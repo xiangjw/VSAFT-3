@@ -237,14 +237,19 @@ void VTKView::enableCellPicking() { mode_ = SelectionMode::Cell; }
 void VTKView::ensureHeadArray() {
     if (!grid_) return;
     auto pd = grid_->GetPointData();
+    if (!pd) return;  // Add null check for point data
+    
     auto head = vtkFloatArray::SafeDownCast(pd->GetArray("Head"));
     if (!head) {
-        head = vtkSmartPointer<vtkFloatArray>::New();
-        head->SetName("Head");
-        head->SetNumberOfComponents(1);
-        head->SetNumberOfTuples(grid_->GetNumberOfPoints());
-        for (vtkIdType i = 0; i < grid_->GetNumberOfPoints(); ++i) head->SetValue(i, 0.0f);
-        pd->AddArray(head);
+        auto newHead = vtkSmartPointer<vtkFloatArray>::New();
+        newHead->SetName("Head");
+        newHead->SetNumberOfComponents(1);
+        newHead->SetNumberOfTuples(grid_->GetNumberOfPoints());
+        for (vtkIdType i = 0; i < grid_->GetNumberOfPoints(); ++i) {
+            newHead->SetValue(i, 0.0f);
+        }
+        pd->AddArray(newHead);
+        head = newHead;  // Update head pointer to the newly created array
     }
     pd->SetActiveScalars("Head");
 }
