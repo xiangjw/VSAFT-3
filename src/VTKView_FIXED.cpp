@@ -1,0 +1,380 @@
+#include "VTKView.h"
+#include "SelectionManager.h"
+#include "GridBuilder.h"
+#include <QVBoxLayout>
+#include <QApplication>
+#include <QVTKOpenGLNativeWidget.h>
+
+#include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkRenderer.h>
+#include <vtkRenderWindowInteractor.h>
+#include <vtkInteractorStyleTrackballCamera.h>
+#include <vtkOrientationMarkerWidget.h>
+#include <vtkAxesActor.h>
+#include <vtkOutlineFilter.h>
+#include <vtkDataSetSurfaceFilter.h>
+#include <vtkPolyDataMapper.h>
+#include <vtkDataSetMapper.h>
+#include <vtkClipDataSet.h>
+#include <vtkPlane.h>
+#include <vtkCellPicker.h>
+#include <vtkPointPicker.h>
+#include <vtkLookupTable.h>
+#include <vtkFloatArray.h>
+#include <vtkIntArray.h>
+#include <vtkPointData.h>
+#include <vtkCellData.h>
+#include <vtkProperty.h>
+#include <algorithm>
+
+VTKView::VTKView(QWidget* parent) : QWidget(parent) {
+    auto layout = new QVBoxLayout(this);
+    vtkWidget_ = new QVTKOpenGLNativeWidget(this);
+    layout->addWidget(vtkWidget_);
+
+    glWindow_ = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
+    vtkWidget_->setRenderWindow(glWindow_);
+
+    renderer_ = vtkSmartPointer<vtkRenderer>::New();
+    glWindow_->AddRenderer(renderer_);
+
+    cellPicker_ = vtkSmartPointer<vtkCellPicker>::New();
+    cellPicker_->SetTolerance(0.0005);
+    pointPicker_ = vtkSmartPointer<vtkPointPicker>::New();
+    pointPicker_->SetTolerance(0.005);
+
+    setupDefaultPipeline();
+    installInteractorStyle();
+}
+
+void VTKView::setupDefaultPipeline() {
+    renderer_->SetBackground(0.1, 0.1, 0.15);
+    auto axes = vtkSmartPointer<vtkAxesActor>::New();
+    auto omw = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
+    omw->SetOrientationMarker(axes);
+    omw->SetInteractor(vtkWidget_->interactor());
+    omw->SetEnabled(1);
+    omw->SetInteractive(0);
+}
+
+void VTKView::installInteractorStyle() {
+    auto style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
+    vtkWidget_->interactor()->SetInteractorStyle(style);
+
+    vtkWidget_->interactor()->AddObserver(vtkCommand::LeftButtonPressEvent, this, &VTKView::onLeftButtonPress);
+}
+
+void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
+    int* pos = vtkWidget_->interactor()->GetEventPosition();
+    auto mods = QApplication::keyboardModifiers();
+    const bool append = mods & Qt::ShiftModifier;
+    const bool remove = mods & Qt::ControlModifier;
+
+    auto replaceIfNone = [&](auto clearFn) {
+        if (!append && !remove) clearFn();
+    };
+
+    if (mode_ == SelectionMode::Face) {
+        cellPicker_->InitializePickList();
+        cellPicker_->AddPickList(surfaceActor_);
+        cellPicker_->PickFromListOn();
+        if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
+            auto surfCellId = cellPicker_->GetCellId();
+            auto volCellId  = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+            double p[3]; cellPicker_->GetPickPosition(p);
+            if (remove) selection_->RemovePickedFace(volCellId, surfCellId);
+            else { replaceIfNone([&]{ selection_->ClearPickedFaces(); }); selection_->AddPickedFace(volCellId, surfCellId); }
+            emit signalFacePicked(volCellId, surfCellId);
+            emit signalFacePickedWithPos(volCellId, surfCellId, p[0], p[1], p[2]);
+            selection_->UpdateFaceOverlay(renderer_);
+            vtkWidget_->GetRenderWindow()->Render();
+        }
+    } else if (mode_ == SelectionMode::Node) {
+        if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
+            auto pid = pointPicker_->GetPointId();
+            double p[3]; grid_->GetPoint(pid, p);
+            if (remove) selection_->RemovePickedNode(pid);
+            else { replaceIfNone([&]{ selection_->ClearPickedNodes(); }); selection_->AddPickedNode(pid); }
+            emit signalNodePicked(pid);
+            emit signalNodePickedWithPos(pid, p[0], p[1], p[2]);
+            selection_->UpdateNodeOverlay(renderer_);
+            vtkWidget_->GetRenderWindow()->Render();
+        }
+    } else if (mode_ == SelectionMode::Cell) {
+        cellPicker_->InitializePickList();
+        cellPicker_->AddPickList(volumeActor_);
+        cellPicker_->PickFromListOn();
+        if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
+            auto cid = cellPicker_->GetCellId();
+            double p[3]; cellPicker_->GetPickPosition(p);
+            if (remove) selection_->RemovePickedCell(cid);
+            else { replaceIfNone([&]{ selection_->ClearCellSelection(); }); selection_->AddPickedCell(cid); }
+            emit signalCellPicked(cid, p[0], p[1], p[2]);
+            selection_->UpdateCellOverlay(renderer_, grid_);
+            vtkWidget_->GetRenderWindow()->Render();
+        }
+    }
+}
+
+void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
+    nx_ = nx; ny_ = ny; nz_ = nz;
+    selection_ = std::make_unique<SelectionManager>();
+    grid_ = GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+    grid_->GetBounds(bounds_);
+
+    renderer_->RemoveAllViewProps();
+    rebuildClipPipeline();
+    rebuildSurfaceAndVolumeActors();
+
+    selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
+
+    // Outline (original bounds)
+    auto outline = vtkSmartPointer<vtkOutlineFilter>::New();
+    outline->SetInputData(grid_);
+    auto outlineMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    outlineMapper->SetInputConnection(outline->GetOutputPort());
+    volumeOutlineActor_ = vtkSmartPointer<vtkActor>::New();
+    volumeOutlineActor_->SetMapper(outlineMapper);
+    volumeOutlineActor_->GetProperty()->SetColor(1,1,1);
+    renderer_->AddActor(volumeOutlineActor_);
+
+    resetCamera();
+    vtkWidget_->GetRenderWindow()->Render();
+
+    ensureHeadArray();
+    ensureMaterialArrays();
+}
+
+void VTKView::rebuildClipPipeline() {
+    planeX_ = vtkSmartPointer<vtkPlane>::New();
+    planeY_ = vtkSmartPointer<vtkPlane>::New();
+    planeZ_ = vtkSmartPointer<vtkPlane>::New();
+
+    auto setPlane = [&](Axis ax, vtkPlane* p) {
+        double origin[3] = {0,0,0}, normal[3] = {0,0,0};
+        double min = 0, max = 0;
+        if (ax == Axis::X) { min=bounds_[0]; max=bounds_[1]; origin[0] = min + clipNorm01_[0]*(max-min); normal[0] = clipFromMin_[0] ? 1 : -1; }
+        if (ax == Axis::Y) { min=bounds_[2]; max=bounds_[3]; origin[1] = min + clipNorm01_[1]*(max-min); normal[1] = clipFromMin_[1] ? 1 : -1; }
+        if (ax == Axis::Z) { min=bounds_[4]; max=bounds_[5]; origin[2] = min + clipNorm01_[2]*(max-min); normal[2] = clipFromMin_[2] ? 1 : -1; }
+        p->SetOrigin(origin);
+        p->SetNormal(normal);
+    };
+    setPlane(Axis::X, planeX_.GetPointer());
+    setPlane(Axis::Y, planeY_.GetPointer());
+    setPlane(Axis::Z, planeZ_.GetPointer());
+
+    clipX_ = nullptr; clipY_ = nullptr; clipZ_ = nullptr;
+
+    vtkAlgorithmOutput* out = nullptr;
+    if (clipEnabled_[0]) {
+        clipX_ = vtkSmartPointer<vtkClipDataSet>::New();
+        clipX_->SetInputData(grid_);
+        clipX_->SetClipFunction(planeX_);
+        clipX_->InsideOutOff();
+        clipX_->Update();
+        out = clipX_->GetOutputPort();
+    }
+    if (clipEnabled_[1]) {
+        clipY_ = vtkSmartPointer<vtkClipDataSet>::New();
+        if (out) clipY_->SetInputConnection(out); else clipY_->SetInputData(grid_);
+        clipY_->SetClipFunction(planeY_);
+        clipY_->InsideOutOff();
+        clipY_->Update();
+        out = clipY_->GetOutputPort();
+    }
+    if (clipEnabled_[2]) {
+        clipZ_ = vtkSmartPointer<vtkClipDataSet>::New();
+        if (out) clipZ_->SetInputConnection(out); else clipZ_->SetInputData(grid_);
+        clipZ_->SetClipFunction(planeZ_);
+        clipZ_->InsideOutOff();
+        clipZ_->Update();
+        out = clipZ_->GetOutputPort();
+    }
+
+    surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+    if (out) surfFilter_->SetInputConnection(out);
+    else     surfFilter_->SetInputData(grid_);
+    surfFilter_->PassThroughPointIdsOn();
+    surfFilter_->PassThroughCellIdsOn();
+    surfFilter_->SetOriginalPointIdsName("vtkOriginalPointIds");
+    surfFilter_->SetOriginalCellIdsName("vtkOriginalCellIds");
+    surfFilter_->Update();
+}
+
+void VTKView::rebuildSurfaceAndVolumeActors() {
+    // Surface
+    auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
+    surfMapper->SetScalarModeToUsePointData();
+    surfMapper->SetScalarVisibility(false);
+    surfaceActor_ = vtkSmartPointer<vtkActor>::New();
+    surfaceActor_->SetMapper(surfMapper);
+    surfaceActor_->GetProperty()->SetOpacity(0.40);
+    surfaceActor_->GetProperty()->SetColor(0.2,0.6,0.8);
+    renderer_->AddActor(surfaceActor_);
+
+    // Volume
+    auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
+    if (clipZ_) volMapper->SetInputConnection(clipZ_->GetOutputPort());
+    else if (clipY_) volMapper->SetInputConnection(clipY_->GetOutputPort());
+    else if (clipX_) volMapper->SetInputConnection(clipX_->GetOutputPort());
+    else            volMapper->SetInputData(grid_);
+    volMapper->SetScalarVisibility(false);
+    volumeActor_ = vtkSmartPointer<vtkActor>::New();
+    volumeActor_->SetMapper(volMapper);
+    volumeActor_->GetProperty()->SetOpacity(0.10);
+    volumeActor_->GetProperty()->SetColor(0.8,0.8,0.85);
+    renderer_->AddActor(volumeActor_);
+}
+
+void VTKView::resetCamera() { renderer_->ResetCamera(); vtkWidget_->GetRenderWindow()->Render(); }
+
+void VTKView::enableFacePicking() { mode_ = SelectionMode::Face; }
+void VTKView::enableNodePicking() { mode_ = SelectionMode::Node; }
+void VTKView::enableCellPicking() { mode_ = SelectionMode::Cell; }
+
+void VTKView::ensureHeadArray() {
+    if (!grid_) return;
+    auto pd = grid_->GetPointData();
+    auto head = vtkFloatArray::SafeDownCast(pd->GetArray("Head"));
+    if (!head) {
+        head = vtkSmartPointer<vtkFloatArray>::New();
+        head->SetName("Head");
+        head->SetNumberOfComponents(1);
+        head->SetNumberOfTuples(grid_->GetNumberOfPoints());
+        for (vtkIdType i = 0; i < grid_->GetNumberOfPoints(); ++i) head->SetValue(i, 0.0f);
+        pd->AddArray(head);
+    }
+    pd->SetActiveScalars("Head");
+}
+
+void VTKView::ensureMaterialArrays() {
+    auto cd = grid_->GetCellData();
+    auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+    if (!matId) {
+        auto arr = vtkSmartPointer<vtkIntArray>::New();
+        arr->SetName("MaterialId");
+        arr->SetNumberOfComponents(1);
+        arr->SetNumberOfTuples(grid_->GetNumberOfCells());
+        for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) arr->SetValue(i, 0);
+        cd->AddArray(arr);
+    }
+    auto ensureProp = [cd](const char* name) {
+        auto a = vtkFloatArray::SafeDownCast(cd->GetArray(name));
+        if (!a) {
+            auto arr = vtkSmartPointer<vtkFloatArray>::New();
+            arr->SetName(name);
+            arr->SetNumberOfComponents(1);
+            arr->SetNumberOfTuples(cd->GetArray("MaterialId")->GetNumberOfTuples());
+            arr->FillComponent(0, 0.0f);
+            cd->AddArray(arr);
+        }
+    };
+    ensureProp("Kx"); ensureProp("Ky"); ensureProp("Kz"); ensureProp("Ss");
+    updateMaterialColors();
+}
+
+void VTKView::updateMaterialColors() {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    if (!materialsVisible_) { mapper->SetScalarVisibility(false); return; }
+    mapper->SetScalarModeToUseCellData();
+    mapper->SelectColorArray("MaterialId");
+    mapper->SetScalarVisibility(true);
+    applyMaterialLUTColors();
+}
+
+void VTKView::applyMaterialLUTColors() {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    auto lut = vtkSmartPointer<vtkLookupTable>::New();
+    int n = std::max(1, (int)materialDefs_.size());
+    lut->SetNumberOfTableValues(n);
+    lut->Build();
+    for (int i = 0; i < n; ++i) {
+        int id = materialDefs_[i].id;
+        QColor c = materialColors_.count(id) ? materialColors_[id] : QColor::fromRgbF(0.2 + 0.1*i, 0.6, 0.8 - 0.1*i);
+        lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
+    }
+    mapper->SetLookupTable(lut);
+    // NOTE: assumes MaterialId values are 0..n-1. For non-contiguous IDs, use indexed LUT + annotations (TODO).
+}
+
+void VTKView::onToggleMaterialVisualization(bool on) { materialsVisible_ = on; updateMaterialColors(); vtkWidget_->GetRenderWindow()->Render(); }
+void VTKView::onMaterialLibraryChanged(const std::vector<MaterialDef>& defs) { materialDefs_ = defs; applyMaterialLUTColors(); }
+void VTKView::onAssignMaterialToSelection(int materialId) {
+    selection_->ApplyMaterialToPickedCells(grid_, materialId);
+    selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materialDefs_);
+    updateMaterialColors();
+    vtkWidget_->GetRenderWindow()->Render();
+}
+void VTKView::onClearCellSelection() { selection_->ClearCellSelection(); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->GetRenderWindow()->Render(); }
+void VTKView::onSelectCellLayers(Axis axis, bool fromMin, int layers) { selection_->SelectCellLayers(axis, fromMin, layers); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->GetRenderWindow()->Render(); }
+
+void VTKView::onMaterialChanged(double, double, double, double) { updateMaterialsLegend(); vtkWidget_->GetRenderWindow()->Render(); }
+
+void VTKView::onShowScalar(const QString& name) {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    if (name == "Head") {
+        ensureHeadArray();
+        mapper->SelectColorArray("Head");
+        mapper->SetScalarModeToUsePointData();
+        mapper->SetScalarVisibility(true);
+    } else {
+        mapper->SetScalarVisibility(false);
+    }
+    vtkWidget_->GetRenderWindow()->Render();
+}
+
+void VTKView::onModelSettingsChanged(bool transient, double dt) { modelSettings_.transient = transient; modelSettings_.dt = dt; }
+
+void VTKView::onSelectFaceGroup(FaceGroup group) {
+    auto picks = selection_->SelectFaceGroup(group);
+    for (const auto& p : picks) emit signalFacePicked(p.volCellId, p.surfCellId);
+    selection_->UpdateFaceOverlay(renderer_);
+    vtkWidget_->GetRenderWindow()->Render();
+}
+
+void VTKView::onClipEnabled(Axis axis, bool enabled) {
+    int idx = (axis==Axis::X?0:axis==Axis::Y?1:2);
+    clipEnabled_[idx] = enabled;
+    rebuildClipPipeline();
+    renderer_->RemoveActor(surfaceActor_);
+    renderer_->RemoveActor(volumeActor_);
+    rebuildSurfaceAndVolumeActors();
+    vtkWidget_->GetRenderWindow()->Render();
+}
+
+void VTKView::onClipPosition(Axis axis, double normalized01) {
+    int idx = (axis==Axis::X?0:axis==Axis::Y?1:2);
+    clipNorm01_[idx] = std::clamp(normalized01, 0.0, 1.0);
+    onClipEnabled(axis, clipEnabled_[idx]);
+}
+
+void VTKView::onClipFromMin(Axis axis, bool fromMin) {
+    int idx = (axis==Axis::X?0:axis==Axis::Y?1:2);
+    clipFromMin_[idx] = fromMin;
+    onClipEnabled(axis, clipEnabled_[idx]);
+}
+
+void VTKView::onBCColorChanged(BCType type, const QColor& color) {
+    switch (type) {
+        case BCType::Flux:           bcFaceFluxColor_ = color; break;
+        case BCType::NoFlow:         bcFaceNoFlowColor_ = color; break;
+        case BCType::DirichletHead:  bcFaceHeadColor_ = color; bcNodeHeadColor_ = color; break;
+        case BCType::PumpingWell:    bcNodeWellColor_ = color; break;
+    }
+    applyBCOverlayColors();
+    vtkWidget_->GetRenderWindow()->Render();
+}
+
+void VTKView::applyBCOverlayColors() {
+    selection_->SetFaceOverlayColor(bcFaceFluxColor_);
+    selection_->SetNodeOverlayColor(bcNodeWellColor_, bcNodeHeadColor_);
+}
+
+void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
+    materialColors_[materialId] = color;
+    applyMaterialLUTColors();
+    vtkWidget_->GetRenderWindow()->Render();
+}
+
+void VTKView::updateMaterialsLegend() { /* TODO: viewport annotation */ }

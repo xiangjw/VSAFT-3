@@ -1,0 +1,75 @@
+{
+  "version": 5,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "win-intel-debug",
+      "displayName": "Windows � Intel oneAPI (Debug)",
+      "description": "Configure with Intel icx and Ninja (Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/win-intel-debug",
+      "environment": {
+        "LIB": "D:/Programs/Intel/oneAPI/compiler/2025.3/lib;$penv{LIB}"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "D:/Programs//Intel/oneAPI/compiler/latest/bin/icx.exe",
+        "CMAKE_CXX_COMPILER": "D:/Programs/Intel/oneAPI/compiler/latest/bin/icx.exe",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "Qt6_DIR": "F:/Qt/6.10.1/msvc2022_64/lib/cmake/Qt6",
+        "VTK_DIR": "F:/Libs/VTK/Install/lib/cmake/vtk-9.5"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "intelliSenseMode": "windows-clang-x64"
+        }
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "win-intel-release",
+      "inherits": "win-intel-debug",
+      "displayName": "Windows � Intel oneAPI (Release)",
+      "description": "Configure with Intel icx and Ninja (Release)",
+      "binaryDir": "${sourceDir}/build/win-intel-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "hidden": true,
+      "name": "Qt",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
+      },
+      "vendor": {
+        "qt-project.org/Qt": {
+          "checksum": "wVa86FgEkvdCTVp1/nxvrkaemJc="
+        }
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "build-debug",
+      "configurePreset": "win-intel-debug"
+    },
+    {
+      "name": "build-release",
+      "configurePreset": "win-intel-release"
+    }
+  ],
+  "vendor": {
+    "qt-project.org/Presets": {
+      "enabled": false,
+      "checksum": "d5VE9WUBH00oNPm7IBOa9aJamYU="
+    }
+  }
+}

@@ -1,0 +1,22 @@
+
+#pragma once
+#include <QMainWindow>
+class VTKView; class BCManagerPanel; class MaterialsPanel; class PropertiesPanel; class ResultsPanel; class InfoPanel; class ClippingPanel; class LegendPanel;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget* parent = nullptr);
+private:
+    VTKView* vtkView_{};
+    BCManagerPanel* bcPanel_{};
+    MaterialsPanel* materialsPanel_{};
+    PropertiesPanel* propPanel_{};
+    ResultsPanel* resultsPanel_{};
+    InfoPanel* infoPanel_{};
+    void createMenus();
+    void createLayout();
+private slots:
+    void onNewGrid();
+    void onResetView();
+};

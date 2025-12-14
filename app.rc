@@ -1,0 +1,3 @@
+
+// Windows resource file to embed an application icon into the EXE.
+IDI_APP_ICON ICON "icons/app.ico"

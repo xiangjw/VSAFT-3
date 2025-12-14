@@ -1,0 +1,13 @@
+
+
+<RCC>
+  <qresource prefix="/">
+    <file>icons/newgrid.png</file>
+    <file>icons/reset.png</file>
+    <file>icons/face.png</file>
+    <file>icons/node.png</file>
+    <file>icons/cell.png</file>
+    <file>icons/exit.png</file>
+    <file>icons/app_logo.png</file>
+  </qresource>
+</RCC>

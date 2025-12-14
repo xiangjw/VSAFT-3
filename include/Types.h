@@ -1,0 +1,20 @@
+
+#pragma once
+#include <QString>
+
+enum class SelectionMode { None, Face, Node, Cell };
+enum class FaceGroup { Top, Bottom, XMin, XMax, YMin, YMax };
+enum class Axis { X, Y, Z };
+enum class BCType { DirichletHead, Flux, NoFlow, PumpingWell };
+
+struct ModelSettings {
+    bool transient{false};
+    double dt{1.0};
+};
+
+struct MaterialDef {
+    int id{0};
+    QString name;
+    double Kx{1e-5}, Ky{1e-5}, Kz{1e-6};
+    double Ss{1e-5};
+};

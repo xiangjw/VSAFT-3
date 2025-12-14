@@ -1,0 +1,117 @@
+
+#pragma once
+#include <QWidget>
+#include <QColor>
+#include <map>
+#include <memory>
+#include <vtkSmartPointer.h>
+#include "Types.h"
+
+class QVTKOpenGLNativeWidget;
+class vtkRenderer;
+class vtkGenericOpenGLRenderWindow;
+class vtkUnstructuredGrid;
+class vtkActor;
+class vtkCellPicker;
+class vtkPointPicker;
+class vtkDataSetSurfaceFilter;
+class vtkClipDataSet;
+class vtkPlane;
+class vtkObject;
+
+class SelectionManager;
+
+class VTKView : public QWidget {
+    Q_OBJECT
+public:
+    explicit VTKView(QWidget* parent = nullptr);
+    void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
+    void resetCamera();
+
+signals:
+    void signalFacePicked(long volumeCellId, long surfaceCellId);
+    void signalNodePicked(long pointId);
+    void signalFacePickedWithPos(long volumeCellId, long surfaceCellId, double x, double y, double z);
+    void signalNodePickedWithPos(long pointId, double x, double y, double z);
+    void signalCellPicked(long cellId, double x, double y, double z);
+
+public slots:
+    // Modes
+    void enableFacePicking();
+    void enableNodePicking();
+    void enableCellPicking();
+
+    // Panels
+    void onMaterialChanged(double Kx, double Ky, double Kz, double porosity);
+    void onShowScalar(const QString& name);
+    void onModelSettingsChanged(bool transient, double dt);
+    void onSelectFaceGroup(FaceGroup group);
+
+    // Materials
+    void onMaterialLibraryChanged(const std::vector<MaterialDef>& defs);
+    void onAssignMaterialToSelection(int materialId);
+    void onClearCellSelection();
+    void onSelectCellLayers(Axis axis, bool fromMin, int layers);
+    void onToggleMaterialVisualization(bool on);
+
+    // Clipping
+    void onClipEnabled(Axis axis, bool enabled);
+    void onClipPosition(Axis axis, double normalized01);
+    void onClipFromMin(Axis axis, bool fromMin);
+
+    // Legend colors
+    void onBCColorChanged(BCType type, const QColor& color);
+    void onMaterialColorChanged(int materialId, const QColor& color);
+
+private:
+    QVTKOpenGLNativeWidget* vtkWidget_{};
+    vtkSmartPointer<vtkGenericOpenGLRenderWindow> glWindow_;
+    vtkSmartPointer<vtkRenderer> renderer_;
+
+    vtkSmartPointer<vtkUnstructuredGrid> grid_;
+    vtkSmartPointer<vtkActor> volumeOutlineActor_;
+    vtkSmartPointer<vtkActor> surfaceActor_;
+    vtkSmartPointer<vtkActor> volumeActor_;
+    vtkSmartPointer<vtkCellPicker> cellPicker_;
+    vtkSmartPointer<vtkPointPicker> pointPicker_;
+    std::unique_ptr<SelectionManager> selection_;
+
+    SelectionMode mode_{SelectionMode::None};
+    ModelSettings modelSettings_{};
+
+    bool materialsVisible_{false};
+    std::vector<MaterialDef> materialDefs_;
+    std::map<int, QColor> materialColors_;
+
+    int nx_{0}, ny_{0}, nz_{0};
+    double bounds_[6]{0,0,0,0,0,0};
+
+    // clipping
+    bool clipEnabled_[3] = {false,false,false};
+    double clipNorm01_[3] = {0.5,0.5,0.5};
+    bool clipFromMin_[3]  = {true,true,true};
+    vtkSmartPointer<vtkPlane> planeX_, planeY_, planeZ_;
+    vtkSmartPointer<vtkClipDataSet> clipX_, clipY_, clipZ_;
+    vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
+
+    // bc colors
+    QColor bcFaceFluxColor_{255,77,77};
+    QColor bcFaceNoFlowColor_{230,230,77};
+    QColor bcFaceHeadColor_{77,153,255};
+    QColor bcNodeHeadColor_{77,153,255};
+    QColor bcNodeWellColor_{51,255,128};
+
+    void setupDefaultPipeline();
+    void installInteractorStyle();
+    void rebuildClipPipeline();
+    void rebuildSurfaceAndVolumeActors();
+    void ensureHeadArray();
+    void ensureMaterialArrays();
+    void updateMaterialColors();
+    void applyMaterialLUTColors();
+    void applyBCOverlayColors();
+    void updateMaterialsLegend();
+    
+    // VTK callback
+    void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
+};
