@@ -16,10 +16,11 @@ signals:
     void signalAssignMaterial(int materialId);
     void signalClearCellSelection();
     void signalSelectCellLayers(Axis axis, bool fromMin, int layers);
-    void signalToggleMaterialVisualization(bool on);
     void signalMaterialLibraryChanged(const std::vector<MaterialDef>& defs);
+    void signalMaterialColorChanged(int materialId, const QColor& color);
+    void signalToggleCellBoundaries(bool on);
 
-public slots:
+ public slots:
     void onCellPicked(long cellId, double x, double y, double z);
 
 private:
@@ -31,8 +32,7 @@ private:
     QLabel* selectionCountLabel_{};
     QComboBox* assignCombo_{};
     QPushButton* assignBtn_{};
-    QCheckBox* visToggle_{};
-
+    QCheckBox* boundariesToggle_{}; 
     QComboBox* axisCombo_{};
     QComboBox* sideCombo_{};
     QSpinBox* layersSpin_{};

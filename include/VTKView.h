@@ -53,7 +53,7 @@ public slots:
     void onAssignMaterialToSelection(int materialId);
     void onClearCellSelection();
     void onSelectCellLayers(Axis axis, bool fromMin, int layers);
-    void onToggleMaterialVisualization(bool on);
+    void onToggleCellBoundaries(bool on);
 
     // Clipping
     void onClipEnabled(Axis axis, bool enabled);
@@ -80,7 +80,8 @@ private:
     SelectionMode mode_{SelectionMode::None};
     ModelSettings modelSettings_{};
 
-    bool materialsVisible_{false};
+    bool cellBoundariesVisible_{false};
+
     std::vector<MaterialDef> materialDefs_;
     std::map<int, QColor> materialColors_;
 
@@ -108,11 +109,15 @@ private:
     void rebuildSurfaceAndVolumeActors();
     void ensureHeadArray();
     void ensureMaterialArrays();
+    void refreshMaterialIndexArray();
     void updateMaterialColors();
     void applyMaterialLUTColors();
     void applyBCOverlayColors();
     void updateMaterialsLegend();
-    
+
+    void setMaterialColoring();
+    void setHeadColoring();
+
     // VTK callback
     void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
 };

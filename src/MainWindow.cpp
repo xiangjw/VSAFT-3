@@ -117,13 +117,6 @@ void MainWindow::createToolbar() {
 
     toolbar->addSeparator();
 
-    // Quick toggles (material visualization & a sample Z clip toggle)
-    auto actMatVis = toolbar->addAction("Materials");
-    actMatVis->setCheckable(true);
-    connect(actMatVis, &QAction::toggled, this, [this](bool on){
-        vtkView_->onToggleMaterialVisualization(on);
-        statusBar()->showMessage(on ? "Material visualization ON" : "Material visualization OFF");
-    });
 
     auto actClipZ = toolbar->addAction("Clip Z");
     actClipZ->setCheckable(true);
@@ -200,12 +193,14 @@ void MainWindow::createLayout() {
     connect(materialsPanel_, &MaterialsPanel::signalAssignMaterial, vtkView_, &VTKView::onAssignMaterialToSelection);
     connect(materialsPanel_, &MaterialsPanel::signalClearCellSelection, vtkView_, &VTKView::onClearCellSelection);
     connect(materialsPanel_, &MaterialsPanel::signalSelectCellLayers, vtkView_, &VTKView::onSelectCellLayers);
-    connect(materialsPanel_, &MaterialsPanel::signalToggleMaterialVisualization, vtkView_, &VTKView::onToggleMaterialVisualization);
     connect(materialsPanel_, &MaterialsPanel::signalMaterialLibraryChanged, vtkView_, &VTKView::onMaterialLibraryChanged);
-
+    connect(materialsPanel_, &MaterialsPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
     // Materials → Legend
     connect(materialsPanel_, &MaterialsPanel::signalMaterialLibraryChanged, legendPanel_,
             [this](const std::vector<MaterialDef>& defs) { legendPanel_->setMaterials(defs); });
+
+    // Material color changes → VTKView
+    connect(materialsPanel_, &MaterialsPanel::signalMaterialColorChanged, vtkView_, &VTKView::onMaterialColorChanged);
 
     // Section planes
     connect(clipping, &ClippingPanel::signalClipEnabled,  vtkView_, &VTKView::onClipEnabled);

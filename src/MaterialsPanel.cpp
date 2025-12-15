@@ -9,16 +9,21 @@
 #include <QLabel>
 #include <QCheckBox>
 #include <QTableWidgetItem>
+#include <QColorDialog>
 
 MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
     auto layout = new QVBoxLayout(this);
 
     materialsTable_ = new QTableWidget(0, 6);
-    materialsTable_->setHorizontalHeaderLabels({"ID", "Name", "Kx", "Ky", "Kz", "Ss"});
-    materialsTable_->horizontalHeader()->setStretchLastSection(true);
+    materialsTable_->setHorizontalHeaderLabels({"Name", "Kx", "Ky", "Kz", "Ss", "Color"});
+    materialsTable_->horizontalHeader()->setStretchLastSection(false);
+    materialsTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    materialsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch); // Name column stretches
+    materialsTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed); // Color column fixed width
+    materialsTable_->setColumnWidth(5, 100); // Fixed width for color column
     materialsTable_->verticalHeader()->setVisible(false);
     materialsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    materialsTable_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::SelectedClicked);
+    materialsTable_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::SelectedClicked | QAbstractItemView::EditKeyPressed);
     layout->addWidget(materialsTable_);
 
     auto toolsLayout = new QHBoxLayout;
@@ -56,17 +61,19 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
     assignRow->addWidget(assignBtn_);
     layout->addLayout(assignRow);
 
-    visToggle_ = new QCheckBox("Visualize Materials on Surface");
-    layout->addWidget(visToggle_);
+    boundariesToggle_ = new QCheckBox("Show cell boundaries (edges)");
+    layout->addWidget(boundariesToggle_);
+
     layout->addStretch();
 
-    materials_.push_back({0, "Default", 1e-5, 1e-5, 1e-6, 1e-5});
+    materials_.push_back({0, "Default", 1e-5, 1e-5, 1e-6, 1e-5, QColor(51, 153, 204)});
     rebuildMaterialsTable();
     emitLibraryChanged();
 
     connect(addMatBtn_, &QPushButton::clicked, this, [this]{
         int newId = materials_.empty() ? 0 : (materials_.back().id + 1);
-        materials_.push_back({newId, QString("Material %1").arg(newId), 1e-5, 1e-5, 1e-6, 1e-5});
+        QColor newColor = QColor::fromHsv((newId * 60) % 360, 180, 220); // Generate different colors
+        materials_.push_back({newId, QString("Material %1").arg(newId), 1e-5, 1e-5, 1e-6, 1e-5, newColor});
         rebuildMaterialsTable();
         emitLibraryChanged();
     });
@@ -94,20 +101,45 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
     });
 
     connect(assignBtn_, &QPushButton::clicked, this, [this]{ emit signalAssignMaterial(currentAssignMaterialId()); });
-    connect(visToggle_, &QCheckBox::toggled, this, [this](bool on){ emit signalToggleMaterialVisualization(on); });
+    
+    connect(boundariesToggle_, &QCheckBox::toggled, this, [this] (bool on) {  emit signalToggleCellBoundaries(on);
+    });
 
-    connect(materialsTable_, &QTableWidget::itemChanged, this, [this]{
-        for (int r = 0; r < materialsTable_->rowCount(); ++r) {
-            materials_[r].id = materialsTable_->item(r, 0)->text().toInt();
-            materials_[r].name = materialsTable_->item(r, 1)->text();
-            materials_[r].Kx = materialsTable_->item(r, 2)->text().toDouble();
-            materials_[r].Ky = materialsTable_->item(r, 3)->text().toDouble();
-            materials_[r].Kz = materialsTable_->item(r, 4)->text().toDouble();
-            materials_[r].Ss = materialsTable_->item(r, 5)->text().toDouble();
+    // Handle cell clicks for color column
+    connect(materialsTable_, &QTableWidget::cellClicked, this, [this](int row, int col){
+        if (col == 5) { // Color column (now at index 5)
+            QColor currentColor = materials_[row].color;
+            QColor newColor = QColorDialog::getColor(currentColor, this, "Select Material Color");
+            if (newColor.isValid() && newColor != currentColor) {
+                materials_[row].color = newColor;
+                rebuildMaterialsTable();
+                emitLibraryChanged();
+                emit signalMaterialColorChanged(materials_[row].id, newColor);
+            }
         }
-        emitLibraryChanged();
-        assignCombo_->clear();
-        for (const auto& m: materials_) assignCombo_->addItem(QString("%1 (%2)").arg(m.name).arg(m.id), m.id);
+    });
+
+    connect(materialsTable_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item){
+        int row = item->row();
+        int col = item->column();
+        
+        // Skip if it's the color column (column 5)
+        if (col == 5) return;
+        
+        if (row >= 0 && row < static_cast<int>(materials_.size())) {
+            switch (col) {
+                case 0: materials_[row].name = item->text(); break;
+                case 1: materials_[row].Kx = item->text().toDouble(); break;
+                case 2: materials_[row].Ky = item->text().toDouble(); break;
+                case 3: materials_[row].Kz = item->text().toDouble(); break;
+                case 4: materials_[row].Ss = item->text().toDouble(); break;
+            }
+            emitLibraryChanged();
+            assignCombo_->clear();
+            for (const auto& m: materials_) {
+                assignCombo_->addItem(QString("%1 (%2)").arg(m.name).arg(m.id), m.id);
+            }
+        }
     });
 }
 
@@ -121,12 +153,19 @@ void MaterialsPanel::rebuildMaterialsTable() {
             it->setFlags(it->flags() | Qt::ItemIsEditable);
             materialsTable_->setItem(r, c, it);
         };
-        mkItem(0, QString::number(m.id));
-        mkItem(1, m.name);
-        mkItem(2, QString::number(m.Kx, 'g', 10));
-        mkItem(3, QString::number(m.Ky, 'g', 10));
-        mkItem(4, QString::number(m.Kz, 'g', 10));
-        mkItem(5, QString::number(m.Ss, 'g', 10));
+        mkItem(0, m.name);
+        mkItem(1, QString::number(m.Kx, 'g', 10));
+        mkItem(2, QString::number(m.Ky, 'g', 10));
+        mkItem(3, QString::number(m.Kz, 'g', 10));
+        mkItem(4, QString::number(m.Ss, 'g', 10));
+        
+        // Color column - not editable by text, only by clicking
+        auto* colorItem = new QTableWidgetItem();
+        colorItem->setBackground(m.color);
+        colorItem->setText(m.color.name());
+        colorItem->setFlags(colorItem->flags() & ~Qt::ItemIsEditable);
+        colorItem->setTextAlignment(Qt::AlignCenter);
+        materialsTable_->setItem(r, 5, colorItem);
     }
     materialsTable_->blockSignals(false);
 
