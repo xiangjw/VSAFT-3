@@ -26,7 +26,9 @@
 #include <vtkCellData.h>
 #include <vtkProperty.h>
 #include <vtkUnstructuredGrid.h>
+#include <vtkMapper.h>
 #include <algorithm>
+#include <QDebug>
 
 VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent) 
     : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -100,6 +102,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
             else { replaceIfNone([&]{ selection_->ClearPickedNodes(); }); selection_->AddPickedNode(pid); }
             emit signalNodePicked(pid);
             emit signalNodePickedWithPos(pid, p[0], p[1], p[2]);
+
             selection_->UpdateNodeOverlay(renderer_);
             vtkWidget_->renderWindow()->Render();
         }
@@ -131,13 +134,11 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
 
     selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
 
-    resetCamera();
-    vtkWidget_->renderWindow()->Render();
-
+    // Setup materials BEFORE camera reset
     ensureHeadArray();
-    ensureMaterialArrays();
+    ensureMaterialArrays();  // This creates the arrays and sets up coloring
     
-    // Enable cell boundaries by default
+    // Enable cell boundaries
     cellBoundariesVisible_ = true;
     if (surfaceActor_) {
         surfaceActor_->GetProperty()->SetEdgeVisibility(true);
@@ -148,6 +149,7 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
         volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
     }
     
+    resetCamera();
     vtkWidget_->renderWindow()->Render();
 }
 
@@ -200,10 +202,10 @@ void VTKView::rebuildClipPipeline() {
     surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
     if (out) surfFilter_->SetInputConnection(out);
     else     surfFilter_->SetInputData(grid_);
-    surfFilter_->PassThroughPointIdsOn();
     surfFilter_->PassThroughCellIdsOn();
-    surfFilter_->SetOriginalPointIdsName("vtkOriginalPointIds");
-    surfFilter_->SetOriginalCellIdsName("vtkOriginalCellIds");
+    surfFilter_->PassThroughPointIdsOn();
+    // IMPORTANT: Make sure cell data is passed through
+    surfFilter_->SetNonlinearSubdivisionLevel(0);
     surfFilter_->Update();
 }
 
@@ -211,13 +213,13 @@ void VTKView::rebuildSurfaceAndVolumeActors() {
     // Surface
     auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
     surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
-    surfMapper->SetScalarModeToUseCellData();  // Change: prepare for material coloring
-    surfMapper->SetScalarVisibility(false);     // Start with no scalars
+    surfMapper->SetScalarModeToUseCellData();
+    surfMapper->SetScalarVisibility(false);  // Will be enabled by setMaterialColoring
     surfaceActor_ = vtkSmartPointer<vtkActor>::New();
     surfaceActor_->SetMapper(surfMapper);
     surfaceActor_->GetProperty()->SetOpacity(1.0);
-    surfaceActor_->GetProperty()->SetColor(0.8, 0.8, 0.8);
-    renderer_->AddActor(surfaceActor_);
+    // DON'T set a solid color - let scalar coloring work
+    renderer_->AddActor(surfaceActor_);  // RE-ENABLE THIS
 
     // Volume
     auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
@@ -225,16 +227,19 @@ void VTKView::rebuildSurfaceAndVolumeActors() {
     else if (clipY_) volMapper->SetInputConnection(clipY_->GetOutputPort());
     else if (clipX_) volMapper->SetInputConnection(clipX_->GetOutputPort());
     else            volMapper->SetInputData(grid_);
-    volMapper->SetScalarModeToUseCellData();    // Change: prepare for material coloring
-    volMapper->SetScalarVisibility(false);       // Start with no scalars
+    volMapper->SetScalarModeToUseCellData();
+    volMapper->SetScalarVisibility(false);  // Will be enabled by setMaterialColoring
     volumeActor_ = vtkSmartPointer<vtkActor>::New();
     volumeActor_->SetMapper(volMapper);
     volumeActor_->GetProperty()->SetOpacity(1.0);
-    volumeActor_->GetProperty()->SetColor(0.8, 0.8, 0.8);
+    // DON'T set a solid color here either!
     renderer_->AddActor(volumeActor_);
 }
 
-void VTKView::resetCamera() { renderer_->ResetCamera(); vtkWidget_->renderWindow()->Render(); }
+void VTKView::resetCamera() { 
+    renderer_->ResetCamera();
+    vtkWidget_->renderWindow()->Render();
+}
 
 void VTKView::enableFacePicking() { mode_ = SelectionMode::Face; }
 void VTKView::enableNodePicking() { mode_ = SelectionMode::Node; }
@@ -263,16 +268,10 @@ void VTKView::ensureHeadArray() {
 
 
 void VTKView::applyMaterialLUTColors() {
-    // Guard against null actors
-    if (!surfaceActor_ || !volumeActor_) return;
-    
-    auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
-    if (!surfMapper || !volMapper) return;
-    
     auto lut = vtkSmartPointer<vtkLookupTable>::New();
     int n = static_cast<int>(materialDefs_->size());
     lut->SetNumberOfTableValues(n);
+    lut->SetTableRange(0, n - 1);
     lut->Build();
     
     for (int i = 0; i < n; ++i) {
@@ -281,13 +280,24 @@ void VTKView::applyMaterialLUTColors() {
         lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
     }
     
-    // Apply to both surface and volume mappers
-    surfMapper->SetLookupTable(lut);
-    surfMapper->Modified();
-    volMapper->SetLookupTable(lut);
-    volMapper->Modified();
+    // Apply to volume mapper
+    if (volumeActor_) {
+        auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+        if (volMapper) {
+            volMapper->SetLookupTable(lut);
+            volMapper->SetScalarRange(0, n - 1);
+        }
+    }
+    
+    // Apply to surface mapper
+    if (surfaceActor_) {
+        auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+        if (surfMapper) {
+            surfMapper->SetLookupTable(lut);
+            surfMapper->SetScalarRange(0, n - 1);
+        }
+    }
 }
-
 
 void VTKView::onMaterialsModified() {
     // Update the visualization when materials are modified
@@ -447,38 +457,38 @@ void VTKView::refreshMaterialIndexArray() {
       idx = it->second;
     matIdx->SetValue(cid, idx);
   }
+  
+  // Mark the array as modified
+  matIdx->Modified();
 }
 
 void VTKView::setMaterialColoring() {
-  if (!surfaceActor_ || !volumeActor_ || !grid_)
+  if (!volumeActor_ || !grid_)
     return;
-  
-  // Ensure material arrays exist first
-  auto cd = grid_->GetCellData();
-  if (!cd->GetArray("MaterialIndex")) {
-    // Arrays don't exist yet, need to create them
-    ensureMaterialArrays();
-    return;  // ensureMaterialArrays calls setMaterialColoring at the end
-  }
-  
-  // Use cell data "MaterialIndex" on both mappers
-  auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-  if (!surfMapper)
-    return;
-  surfMapper->SetScalarModeToUseCellData();
-  surfMapper->SelectColorArray("MaterialIndex");
-  surfMapper->SetScalarVisibility(true);
 
+  // Work with volume mapper - VTK 9.5 compatible
   auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
-  if (!volMapper)
-    return;
-  volMapper->SetScalarModeToUseCellData();
-  volMapper->SelectColorArray("MaterialIndex");
-  volMapper->SetScalarVisibility(true);
+  if (volMapper) {
+      volMapper->SetScalarModeToUseCellFieldData();
+      volMapper->SelectColorArray("MaterialIndex");
+      volMapper->SetScalarVisibility(true);
+      volMapper->SetColorModeToMapScalars();
+      volMapper->SetScalarRange(0, materialDefs_->size() - 1);
+  }
+
+  // Work with surface mapper - VTK 9.5 compatible
+  if (surfaceActor_) {
+      auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+      if (surfMapper) {
+          surfMapper->SetScalarModeToUseCellFieldData();
+          surfMapper->SelectColorArray("MaterialIndex");
+          surfMapper->SetScalarVisibility(true);
+          surfMapper->SetColorModeToMapScalars();
+          surfMapper->SetScalarRange(0, materialDefs_->size() - 1);
+      }
+  }
 
   applyMaterialLUTColors();
-  
-  // Force immediate render
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -497,7 +507,11 @@ void VTKView::setHeadColoring() {
 
 
 void VTKView::ensureMaterialArrays() {
+  if (!grid_) return;
+  
   auto cd = grid_->GetCellData();
+  
+  // Create MaterialId array
   auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
   if (!matId) {
     auto arr = vtkSmartPointer<vtkIntArray>::New();
@@ -508,6 +522,8 @@ void VTKView::ensureMaterialArrays() {
       arr->SetValue(i, 0);
     cd->AddArray(arr);
   }
+  
+  // Create property arrays
   auto ensureProp = [cd](const char* name) {
     auto a = vtkFloatArray::SafeDownCast(cd->GetArray(name));
     if (!a) {
@@ -523,28 +539,69 @@ void VTKView::ensureMaterialArrays() {
   ensureProp("Ky");
   ensureProp("Kz");
   ensureProp("Ss");
+  
+  // Create/update MaterialIndex array
   refreshMaterialIndexArray();
-  setMaterialColoring();  
+  grid_->Modified();
+  
+  // Copy MaterialIndex to surface filter output
+  if (surfFilter_) {
+      surfFilter_->Modified();
+      surfFilter_->Update();
+      
+      auto surfOutput = surfFilter_->GetOutput();
+      auto surfCd = surfOutput->GetCellData();
+      auto origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("vtkOriginalCellIds"));
+      auto gridMatIdx = cd->GetArray("MaterialIndex");
+      
+      if (origCellIds && gridMatIdx) {
+          if (surfCd->GetArray("MaterialIndex")) {
+              surfCd->RemoveArray("MaterialIndex");
+          }
+          
+          auto surfMatIdx = vtkSmartPointer<vtkUnsignedIntArray>::New();
+          surfMatIdx->SetName("MaterialIndex");
+          surfMatIdx->SetNumberOfTuples(surfOutput->GetNumberOfCells());
+          
+          for (vtkIdType i = 0; i < surfOutput->GetNumberOfCells(); ++i) {
+              vtkIdType origId = origCellIds->GetValue(i);
+              unsigned int matIdx = vtkUnsignedIntArray::SafeDownCast(gridMatIdx)->GetValue(origId);
+              surfMatIdx->SetValue(i, matIdx);
+          }
+          
+          surfCd->AddArray(surfMatIdx);
+          surfCd->Modified();
+          surfOutput->Modified();
+      }
+  }
+  
+  setMaterialColoring();
 }
 
 void VTKView::updateMaterialColors() {
+  if (!grid_) return;
+  
   refreshMaterialIndexArray();
+  grid_->Modified();  // Mark grid as modified
   setMaterialColoring();
-  // Additional render call already in setMaterialColoring()
+  vtkWidget_->renderWindow()->Render();
 }
 
 
 void VTKView::onToggleCellBoundaries(bool on) {
   cellBoundariesVisible_ = on;
+  
   if (surfaceActor_) {
     surfaceActor_->GetProperty()->SetRepresentationToSurface();
     surfaceActor_->GetProperty()->SetEdgeVisibility(on);
     surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
   }
+  
   if (volumeActor_) {
     volumeActor_->GetProperty()->SetRepresentationToSurface();
     volumeActor_->GetProperty()->SetEdgeVisibility(on);
     volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
   }
+  
   vtkWidget_->renderWindow()->Render();
 }

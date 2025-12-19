@@ -26,8 +26,15 @@ static const char* kOrigPointIdsName = "vtkOriginalPointIds";
 void SelectionManager::Init(vtkUnstructuredGrid* grid, vtkActor* surfaceActor, int nx, int ny, int nz) {
     grid_ = grid;
     surfaceActor_ = surfaceActor;
-    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    surfaceData_ = vtkPolyData::SafeDownCast(mapper->GetInput());
+    
+    // Handle case where surface actor might be null or not have a mapper
+    if (surfaceActor_) {
+        auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+        if (mapper) {
+            surfaceData_ = vtkPolyData::SafeDownCast(mapper->GetInput());
+        }
+    }
+    
     computeBounds();
     nx_ = nx; ny_ = ny; nz_ = nz;
 }
