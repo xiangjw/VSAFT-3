@@ -136,7 +136,12 @@ void MainWindow::createLayout() {
 
     // Left input panel: tabs
     auto leftTabs = new QTabWidget(splitter);
-    materialsPanel_ = new MaterialsPanel(leftTabs);
+    
+    // Create VTKView first
+    vtkView_ = new VTKView(splitter);
+    
+    // Pass shared materials pointer to MaterialsPanel
+    materialsPanel_ = new MaterialsPanel(vtkView_->getMaterialsPtr(), leftTabs);
     propPanel_      = new PropertiesPanel(leftTabs);
     resultsPanel_   = new ResultsPanel(leftTabs);
     auto clipping   = new ClippingPanel(leftTabs);
@@ -145,9 +150,6 @@ void MainWindow::createLayout() {
     leftTabs->addTab(propPanel_,      "Properties");
     leftTabs->addTab(resultsPanel_,   "Results / Model");
     leftTabs->addTab(clipping,        "Section Planes");
-
-    // Center view
-    vtkView_ = new VTKView(splitter);
 
     // Right panel: BC + Legends
     auto rightContainer = new QWidget(splitter);
@@ -164,7 +166,7 @@ void MainWindow::createLayout() {
     splitter->addWidget(rightContainer);
 
     splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1); // center expands
+    splitter->setStretchFactor(1, 1);
     splitter->setStretchFactor(2, 0);
 
     setCentralWidget(splitter);
@@ -189,18 +191,16 @@ void MainWindow::createLayout() {
     // Face grouping tools
     connect(bcPanel_, &BCManagerPanel::signalSelectFaceGroup, vtkView_, &VTKView::onSelectFaceGroup);
 
-    // Materials selection & assignment
+    // Materials selection & assignment - using shared materials now
     connect(materialsPanel_, &MaterialsPanel::signalAssignMaterial, vtkView_, &VTKView::onAssignMaterialToSelection);
     connect(materialsPanel_, &MaterialsPanel::signalClearCellSelection, vtkView_, &VTKView::onClearCellSelection);
     connect(materialsPanel_, &MaterialsPanel::signalSelectCellLayers, vtkView_, &VTKView::onSelectCellLayers);
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialLibraryChanged, vtkView_, &VTKView::onMaterialLibraryChanged);
+    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, vtkView_, &VTKView::onMaterialsModified);
     connect(materialsPanel_, &MaterialsPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
-    // Materials → Legend
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialLibraryChanged, legendPanel_,
-            [this](const std::vector<MaterialDef>& defs) { legendPanel_->setMaterials(defs); });
-
-    // Material color changes → VTKView
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialColorChanged, vtkView_, &VTKView::onMaterialColorChanged);
+    
+    // Materials → Legend (using shared materials)
+    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
+            [this]() { legendPanel_->setMaterials(*vtkView_->getMaterialsPtr()); });
 
     // Section planes
     connect(clipping, &ClippingPanel::signalClipEnabled,  vtkView_, &VTKView::onClipEnabled);
@@ -208,8 +208,7 @@ void MainWindow::createLayout() {
     connect(clipping, &ClippingPanel::signalClipFromMin,  vtkView_, &VTKView::onClipFromMin);
 
     // Legends → colors
-    connect(legendPanel_, &LegendPanel::signalBCColorChanged,       vtkView_, &VTKView::onBCColorChanged);
-    connect(legendPanel_, &LegendPanel::signalMaterialColorChanged, vtkView_, &VTKView::onMaterialColorChanged);
+    connect(legendPanel_, &LegendPanel::signalBCColorChanged, vtkView_, &VTKView::onBCColorChanged);
 
     // Global properties & results
     connect(propPanel_,    &PropertiesPanel::signalMaterialChanged,   vtkView_, &VTKView::onMaterialChanged);

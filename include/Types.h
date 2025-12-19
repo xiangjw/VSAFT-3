@@ -14,7 +14,7 @@ struct ModelSettings {
 
 struct MaterialDef {
     int id{0};
-    QString name;
+    QString name{"Zone1"};
     double Kx{1e-5}, Ky{1e-5}, Kz{1e-6};
     double Ss{1e-5};
     QColor color{QColor(51, 153, 204)}; // Default blue color

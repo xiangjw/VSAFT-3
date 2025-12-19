@@ -1,12 +1,11 @@
-﻿
-#pragma once
+﻿#pragma once
 #include <QWidget>
 #include <QColor>
 #include <map>
 #include <memory>
 #include <vtkSmartPointer.h>
 #include "Types.h"
-#include "SelectionManager.h"  // ✅ Add this instead of forward declaration
+#include "SelectionManager.h"
 
 class QVTKOpenGLNativeWidget;
 class vtkRenderer;
@@ -20,14 +19,15 @@ class vtkClipDataSet;
 class vtkPlane;
 class vtkObject;
 
-
-
 class VTKView : public QWidget {
     Q_OBJECT
 public:
     explicit VTKView(QWidget* parent = nullptr);
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
+    
+    // Provide access to shared materials for MaterialsPanel
+    std::vector<MaterialDef>* getMaterialsPtr() { return &materialDefs_; }
 
 signals:
     void signalFacePicked(long volumeCellId, long surfaceCellId);
@@ -49,7 +49,7 @@ public slots:
     void onSelectFaceGroup(FaceGroup group);
 
     // Materials
-    void onMaterialLibraryChanged(const std::vector<MaterialDef>& defs);
+    void onMaterialsModified();  // Called when MaterialsPanel modifies shared materials
     void onAssignMaterialToSelection(int materialId);
     void onClearCellSelection();
     void onSelectCellLayers(Axis axis, bool fromMin, int layers);
@@ -62,7 +62,6 @@ public slots:
 
     // Legend colors
     void onBCColorChanged(BCType type, const QColor& color);
-    void onMaterialColorChanged(int materialId, const QColor& color);
 
 private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
@@ -82,7 +81,7 @@ private:
 
     bool cellBoundariesVisible_{false};
 
-    std::vector<MaterialDef> materialDefs_;
+    std::vector<MaterialDef> materialDefs_;  // Shared with MaterialsPanel
     std::map<int, QColor> materialColors_;
 
     int nx_{0}, ny_{0}, nz_{0};

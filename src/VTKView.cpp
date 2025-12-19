@@ -129,21 +129,24 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
 
     selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
 
-    // Outline (original bounds)
-    auto outline = vtkSmartPointer<vtkOutlineFilter>::New();
-    outline->SetInputData(grid_);
-    auto outlineMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-    outlineMapper->SetInputConnection(outline->GetOutputPort());
-    volumeOutlineActor_ = vtkSmartPointer<vtkActor>::New();
-    volumeOutlineActor_->SetMapper(outlineMapper);
-    volumeOutlineActor_->GetProperty()->SetColor(1,1,1);
-    renderer_->AddActor(volumeOutlineActor_);
-
     resetCamera();
     vtkWidget_->renderWindow()->Render();
 
     ensureHeadArray();
     ensureMaterialArrays();
+    
+    // Enable cell boundaries by default
+    cellBoundariesVisible_ = true;
+    if (surfaceActor_) {
+        surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+        surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+    if (volumeActor_) {
+        volumeActor_->GetProperty()->SetEdgeVisibility(true);
+        volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+    
+    vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::rebuildClipPipeline() {
@@ -206,12 +209,12 @@ void VTKView::rebuildSurfaceAndVolumeActors() {
     // Surface
     auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
     surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
-    surfMapper->SetScalarModeToUsePointData();
-    surfMapper->SetScalarVisibility(false);
+    surfMapper->SetScalarModeToUseCellData();  // Change: prepare for material coloring
+    surfMapper->SetScalarVisibility(false);     // Start with no scalars
     surfaceActor_ = vtkSmartPointer<vtkActor>::New();
     surfaceActor_->SetMapper(surfMapper);
-    surfaceActor_->GetProperty()->SetOpacity(0.40);
-    surfaceActor_->GetProperty()->SetColor(0.2,0.6,0.8);
+    surfaceActor_->GetProperty()->SetOpacity(1.0);
+    surfaceActor_->GetProperty()->SetColor(0.8, 0.8, 0.8);
     renderer_->AddActor(surfaceActor_);
 
     // Volume
@@ -220,11 +223,12 @@ void VTKView::rebuildSurfaceAndVolumeActors() {
     else if (clipY_) volMapper->SetInputConnection(clipY_->GetOutputPort());
     else if (clipX_) volMapper->SetInputConnection(clipX_->GetOutputPort());
     else            volMapper->SetInputData(grid_);
-    volMapper->SetScalarVisibility(false);
+    volMapper->SetScalarModeToUseCellData();    // Change: prepare for material coloring
+    volMapper->SetScalarVisibility(false);       // Start with no scalars
     volumeActor_ = vtkSmartPointer<vtkActor>::New();
     volumeActor_->SetMapper(volMapper);
-    volumeActor_->GetProperty()->SetOpacity(0.10);
-    volumeActor_->GetProperty()->SetColor(0.8,0.8,0.85);
+    volumeActor_->GetProperty()->SetOpacity(1.0);
+    volumeActor_->GetProperty()->SetColor(0.8, 0.8, 0.8);
     renderer_->AddActor(volumeActor_);
 }
 
@@ -258,32 +262,37 @@ void VTKView::ensureHeadArray() {
 
 
 void VTKView::applyMaterialLUTColors() {
-    // Guard against null actor
-    if (!surfaceActor_) return;
+    // Guard against null actors
+    if (!surfaceActor_ || !volumeActor_) return;
     
-    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    if (!mapper) return;
+    auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+    if (!surfMapper || !volMapper) return;
     
     auto lut = vtkSmartPointer<vtkLookupTable>::New();
-    int n = std::max(1, (int)materialDefs_.size());
+    int n = static_cast<int>(materialDefs_.size());
     lut->SetNumberOfTableValues(n);
     lut->Build();
+    
     for (int i = 0; i < n; ++i) {
         const MaterialDef& mat = materialDefs_[i];
-        // Use the color from MaterialDef directly
         QColor c = mat.color;
         lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
     }
-    mapper->SetLookupTable(lut);
-    mapper->Modified();
-    // NOTE: assumes MaterialId values are 0..n-1. For non-contiguous IDs, use indexed LUT + annotations (TODO).
+    
+    // Apply to both surface and volume mappers
+    surfMapper->SetLookupTable(lut);
+    surfMapper->Modified();
+    volMapper->SetLookupTable(lut);
+    volMapper->Modified();
 }
 
 
-void VTKView::onMaterialLibraryChanged(const std::vector<MaterialDef>& defs) 
-{
-    materialDefs_ = defs; 
-    updateMaterialColors();
+void VTKView::  onMaterialsModified() {
+    // Update the visualization when materials are modified
+    if (grid_) {
+        updateMaterialColors();
+    }
 }
 
 void VTKView::onAssignMaterialToSelection(int materialId) {
@@ -324,6 +333,24 @@ void VTKView::onClipEnabled(Axis axis, bool enabled) {
     renderer_->RemoveActor(surfaceActor_);
     renderer_->RemoveActor(volumeActor_);
     rebuildSurfaceAndVolumeActors();
+    
+    // Reapply material coloring after rebuilding actors
+    if (grid_) {
+        ensureMaterialArrays();
+    }
+    
+    // Restore cell boundaries state
+    if (cellBoundariesVisible_) {
+        if (surfaceActor_) {
+            surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+            surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+        if (volumeActor_) {
+            volumeActor_->GetProperty()->SetEdgeVisibility(true);
+            volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+    }
+    
     vtkWidget_->renderWindow()->Render();
 }
 
@@ -355,7 +382,7 @@ void VTKView::applyBCOverlayColors() {
     selection_->SetNodeOverlayColor(bcNodeWellColor_, bcNodeHeadColor_);
 }
 
-void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
+/* void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
     // Update the color in materialDefs_ by finding the material with matching ID
     for (auto& mat : materialDefs_) {
         if (mat.id == materialId) {
@@ -370,6 +397,7 @@ void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
     applyMaterialLUTColors();
     vtkWidget_->renderWindow()->Render();
 }
+*/
 
 void VTKView::updateMaterialsLegend() { /* TODO: viewport annotation */ }
 
@@ -383,7 +411,7 @@ void VTKView::refreshMaterialIndexArray() {
   if (!matId)
     return;
 
-  auto matIdx = vtkUnsignedIntArray::SafeDownCast(cd->GetArray("MaterialIndex"));
+  vtkSmartPointer<vtkUnsignedIntArray> matIdx = vtkUnsignedIntArray::SafeDownCast(cd->GetArray("MaterialIndex"));
   if (!matIdx) {
     matIdx = vtkSmartPointer<vtkUnsignedIntArray>::New();
     matIdx->SetName("MaterialIndex");
@@ -409,6 +437,7 @@ void VTKView::refreshMaterialIndexArray() {
 void VTKView::setMaterialColoring() {
   if (!surfaceActor_ || !volumeActor_)
     return;
+  
   // Use cell data "MaterialIndex" on both mappers
   auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
   if (!surfMapper)

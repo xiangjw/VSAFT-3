@@ -1,4 +1,3 @@
-
 #pragma once
 #include <QWidget>
 #include <vector>
@@ -9,19 +8,19 @@ class QTableWidget; class QPushButton; class QComboBox; class QSpinBox; class QL
 class MaterialsPanel : public QWidget {
     Q_OBJECT
 public:
-    explicit MaterialsPanel(QWidget* parent = nullptr);
+    explicit MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
 
 signals:
     void signalStartCellPicking();
     void signalAssignMaterial(int materialId);
     void signalClearCellSelection();
     void signalSelectCellLayers(Axis axis, bool fromMin, int layers);
-    void signalMaterialLibraryChanged(const std::vector<MaterialDef>& defs);
-    void signalMaterialColorChanged(int materialId, const QColor& color);
+    void signalMaterialsModified();  // Signal when shared materials are modified
     void signalToggleCellBoundaries(bool on);
 
- public slots:
+public slots:
     void onCellPicked(long cellId, double x, double y, double z);
+    void refreshTable();  // Public method to refresh table from shared materials
 
 private:
     QTableWidget* materialsTable_{};
@@ -38,8 +37,8 @@ private:
     QSpinBox* layersSpin_{};
     QPushButton* selectLayersBtn_{};
 
-    std::vector<MaterialDef> materials_;
+    std::vector<MaterialDef>* materials_;  // Pointer to shared materials from VTKView
     void rebuildMaterialsTable();
-    void emitLibraryChanged();
+    void notifyMaterialsModified();
     int currentAssignMaterialId() const;
 };
