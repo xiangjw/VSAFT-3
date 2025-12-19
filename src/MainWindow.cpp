@@ -22,12 +22,14 @@
 #include <QIcon>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    // Initialize with default material
+    materialDefs_.push_back(MaterialDef{});
+    
     createMenus();
     createToolbar();
     createStatusBar();
     createLayout();
 }
-
 
 void MainWindow::createMenus() {
     // --- File ---
@@ -65,12 +67,9 @@ void MainWindow::createMenus() {
     auto actAbout = helpMenu->addAction("About...");
     connect(actAbout, &QAction::triggered, this, [this]{
         AboutDialog dlg(this);
-        // Optionally override app info (if you keep version in CMake cache or elsewhere)
-        // dlg.setAppInfo("Groundwater FEA (Student)", "v0.1.0");
         dlg.exec();
     });
 }
-
 
 void MainWindow::createToolbar() {
     auto toolbar = addToolBar("Main Toolbar");
@@ -117,7 +116,6 @@ void MainWindow::createToolbar() {
 
     toolbar->addSeparator();
 
-
     auto actClipZ = toolbar->addAction("Clip Z");
     actClipZ->setCheckable(true);
     connect(actClipZ, &QAction::toggled, this, [this](bool on){
@@ -137,11 +135,11 @@ void MainWindow::createLayout() {
     // Left input panel: tabs
     auto leftTabs = new QTabWidget(splitter);
     
-    // Create VTKView first
-    vtkView_ = new VTKView(splitter);
+    // Create VTKView and pass shared materials pointer
+    vtkView_ = new VTKView(&materialDefs_, splitter);
     
     // Pass shared materials pointer to MaterialsPanel
-    materialsPanel_ = new MaterialsPanel(vtkView_->getMaterialsPtr(), leftTabs);
+    materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
     propPanel_      = new PropertiesPanel(leftTabs);
     resultsPanel_   = new ResultsPanel(leftTabs);
     auto clipping   = new ClippingPanel(leftTabs);
@@ -191,16 +189,16 @@ void MainWindow::createLayout() {
     // Face grouping tools
     connect(bcPanel_, &BCManagerPanel::signalSelectFaceGroup, vtkView_, &VTKView::onSelectFaceGroup);
 
-    // Materials selection & assignment - using shared materials now
+    // Materials selection & assignment - using shared materials
     connect(materialsPanel_, &MaterialsPanel::signalAssignMaterial, vtkView_, &VTKView::onAssignMaterialToSelection);
     connect(materialsPanel_, &MaterialsPanel::signalClearCellSelection, vtkView_, &VTKView::onClearCellSelection);
     connect(materialsPanel_, &MaterialsPanel::signalSelectCellLayers, vtkView_, &VTKView::onSelectCellLayers);
     connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, vtkView_, &VTKView::onMaterialsModified);
     connect(materialsPanel_, &MaterialsPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
     
-    // Materials → Legend (using shared materials)
+    // Materials → Legend (using shared materials from MainWindow)
     connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
-            [this]() { legendPanel_->setMaterials(*vtkView_->getMaterialsPtr()); });
+            [this]() { legendPanel_->setMaterials(materialDefs_); });
 
     // Section planes
     connect(clipping, &ClippingPanel::signalClipEnabled,  vtkView_, &VTKView::onClipEnabled);

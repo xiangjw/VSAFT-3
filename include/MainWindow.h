@@ -1,6 +1,7 @@
-
 #pragma once
 #include <QMainWindow>
+#include <vector>
+#include "Types.h"
 
 class VTKView;
 class BCManagerPanel;
@@ -8,34 +9,34 @@ class MaterialsPanel;
 class PropertiesPanel;
 class ResultsPanel;
 class InfoPanel;
-class ClippingPanel;
 class LegendPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    
+    // Provide access to materials for export and other operations
+    const std::vector<MaterialDef>& getMaterials() const { return materialDefs_; }
+    std::vector<MaterialDef>* getMaterialsPtr() { return &materialDefs_; }
 
 private:
-    // Central components
-    VTKView* vtkView_{};
-    // Left tabs
-    MaterialsPanel* materialsPanel_{};
-    PropertiesPanel* propPanel_{};
-    ResultsPanel* resultsPanel_{};
-    // Right panel
-    BCManagerPanel* bcPanel_{};
-    LegendPanel* legendPanel_{};
-    // Bottom dock
-    InfoPanel* infoPanel_{};
-
-    // UI builders
     void createMenus();
     void createToolbar();
     void createStatusBar();
     void createLayout();
 
-private slots:
     void onNewGrid();
     void onResetView();
+
+    VTKView* vtkView_{};
+    BCManagerPanel* bcPanel_{};
+    MaterialsPanel* materialsPanel_{};
+    PropertiesPanel* propPanel_{};
+    ResultsPanel* resultsPanel_{};
+    InfoPanel* infoPanel_{};
+    LegendPanel* legendPanel_{};
+    
+    // Application-level data
+    std::vector<MaterialDef> materialDefs_;
 };

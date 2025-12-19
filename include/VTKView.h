@@ -22,12 +22,9 @@ class vtkObject;
 class VTKView : public QWidget {
     Q_OBJECT
 public:
-    explicit VTKView(QWidget* parent = nullptr);
+    explicit VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
-    
-    // Provide access to shared materials for MaterialsPanel
-    std::vector<MaterialDef>* getMaterialsPtr() { return &materialDefs_; }
 
 signals:
     void signalFacePicked(long volumeCellId, long surfaceCellId);
@@ -49,7 +46,7 @@ public slots:
     void onSelectFaceGroup(FaceGroup group);
 
     // Materials
-    void onMaterialsModified();  // Called when MaterialsPanel modifies shared materials
+    void onMaterialsModified();
     void onAssignMaterialToSelection(int materialId);
     void onClearCellSelection();
     void onSelectCellLayers(Axis axis, bool fromMin, int layers);
@@ -81,7 +78,7 @@ private:
 
     bool cellBoundariesVisible_{false};
 
-    std::vector<MaterialDef> materialDefs_;  // Shared with MaterialsPanel
+    std::vector<MaterialDef>* materialDefs_;  // Pointer to shared materials from MainWindow
     std::map<int, QColor> materialColors_;
 
     int nx_{0}, ny_{0}, nz_{0};

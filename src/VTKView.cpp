@@ -28,7 +28,9 @@
 #include <vtkUnstructuredGrid.h>
 #include <algorithm>
 
-VTKView::VTKView(QWidget* parent) : QWidget(parent) {
+VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent) 
+    : QWidget(parent), materialDefs_(sharedMaterials) {
+    
     auto layout = new QVBoxLayout(this);
     vtkWidget_ = new QVTKOpenGLNativeWidget(this);
     layout->addWidget(vtkWidget_);
@@ -260,7 +262,6 @@ void VTKView::ensureHeadArray() {
 
 
 
-
 void VTKView::applyMaterialLUTColors() {
     // Guard against null actors
     if (!surfaceActor_ || !volumeActor_) return;
@@ -270,12 +271,12 @@ void VTKView::applyMaterialLUTColors() {
     if (!surfMapper || !volMapper) return;
     
     auto lut = vtkSmartPointer<vtkLookupTable>::New();
-    int n = static_cast<int>(materialDefs_.size());
+    int n = static_cast<int>(materialDefs_->size());
     lut->SetNumberOfTableValues(n);
     lut->Build();
     
     for (int i = 0; i < n; ++i) {
-        const MaterialDef& mat = materialDefs_[i];
+        const MaterialDef& mat = (*materialDefs_)[i];
         QColor c = mat.color;
         lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
     }
@@ -288,16 +289,30 @@ void VTKView::applyMaterialLUTColors() {
 }
 
 
-void VTKView::  onMaterialsModified() {
+void VTKView::onMaterialsModified() {
     // Update the visualization when materials are modified
     if (grid_) {
-        updateMaterialColors();
+        // Just update the colors, don't rebuild arrays
+        if (surfaceActor_ && volumeActor_) {
+            auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+            auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+            
+            // Check if we're already using material coloring
+            if (surfMapper && surfMapper->GetScalarVisibility()) {
+                // Just update the LUT with new colors
+                applyMaterialLUTColors();
+                vtkWidget_->renderWindow()->Render();
+            } else {
+                // Not yet set up for material coloring, do full setup
+                updateMaterialColors();
+            }
+        }
     }
 }
 
 void VTKView::onAssignMaterialToSelection(int materialId) {
     selection_->ApplyMaterialToPickedCells(grid_, materialId);
-    selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materialDefs_);
+    selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
     updateMaterialColors();
     vtkWidget_->renderWindow()->Render();
 }
@@ -421,8 +436,8 @@ void VTKView::refreshMaterialIndexArray() {
   }
 
   std::unordered_map<int, unsigned int> idToIndex;
-  for (unsigned int i = 0; i < materialDefs_.size(); ++i)
-    idToIndex[materialDefs_[i].id] = i;
+  for (unsigned int i = 0; i < materialDefs_->size(); ++i)
+    idToIndex[(*materialDefs_)[i].id] = i;
 
   for (vtkIdType cid = 0; cid < grid_->GetNumberOfCells(); ++cid) {
     int id = matId->GetValue(cid);
@@ -435,8 +450,16 @@ void VTKView::refreshMaterialIndexArray() {
 }
 
 void VTKView::setMaterialColoring() {
-  if (!surfaceActor_ || !volumeActor_)
+  if (!surfaceActor_ || !volumeActor_ || !grid_)
     return;
+  
+  // Ensure material arrays exist first
+  auto cd = grid_->GetCellData();
+  if (!cd->GetArray("MaterialIndex")) {
+    // Arrays don't exist yet, need to create them
+    ensureMaterialArrays();
+    return;  // ensureMaterialArrays calls setMaterialColoring at the end
+  }
   
   // Use cell data "MaterialIndex" on both mappers
   auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
@@ -454,6 +477,9 @@ void VTKView::setMaterialColoring() {
   volMapper->SetScalarVisibility(true);
 
   applyMaterialLUTColors();
+  
+  // Force immediate render
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::setHeadColoring() {
@@ -504,7 +530,7 @@ void VTKView::ensureMaterialArrays() {
 void VTKView::updateMaterialColors() {
   refreshMaterialIndexArray();
   setMaterialColoring();
-  vtkWidget_->renderWindow()->Render();
+  // Additional render call already in setMaterialColoring()
 }
 
 
