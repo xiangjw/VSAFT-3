@@ -1,19 +1,107 @@
-
 #include <QApplication>
+#include <QStyleFactory>
+#include <QSplashScreen>
+#include <QTimer>
+#include <QPixmap>
+#include <QPainter>
+#include <QFont>
+#include <QLinearGradient>
 #include <QIcon>
 #include "MainWindow.h"
 
-int main(int argc, char *argv[]) {
-
-QApplication app(argc, argv);
-
-    // Set application/window icon from Qt resources (PNG)
+int main(int argc, char* argv[]) {
+    QApplication app(argc, argv);
+    
+    // Set Windows Vista style
+    QApplication::setStyle(QStyleFactory::create("windowsvista"));
+    
+    // Set application icon
     app.setWindowIcon(QIcon(":/icons/app_logo.png"));
 
+    // Create splash screen pixmap
+    QPixmap splashPixmap(768, 480);
+    splashPixmap.fill(Qt::transparent);
+    
+    QPainter painter(&splashPixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    
+    // Try to load the water background image
+    QImage backgroundImage(":/icons/water.png");
+    
+    if (!backgroundImage.isNull()) {
+        // Draw the water background image (same as About dialog)
+        painter.drawImage(splashPixmap.rect(), backgroundImage);
+    } else {
+        // Fallback: Create a nice water-like gradient background
+        QLinearGradient gradient(0, 0, 0, splashPixmap.height());
+        gradient.setColorAt(0.0, QColor(135, 206, 235));   // Sky blue
+        gradient.setColorAt(0.5, QColor(100, 180, 220));   // Medium blue
+        gradient.setColorAt(1.0, QColor(70, 130, 180));    // Steel blue
+        painter.fillRect(splashPixmap.rect(), gradient);
+    }
+    
+    // Define left margin for text alignment (matching old version)
+    const int leftMargin = 120;
+    const int textWidth = 400;
+    
+    // Draw application title with white outline and black fill
+    painter.setFont(QFont("Arial", 28, QFont::Bold));
+    
+    // Draw white outline/shadow
+    painter.setPen(QPen(Qt::white, 3));
+    painter.drawText(QRect(leftMargin - 1, 79, textWidth, 50), Qt::AlignLeft | Qt::AlignVCenter, "VSAFT3");
+    painter.drawText(QRect(leftMargin + 1, 79, textWidth, 50), Qt::AlignLeft | Qt::AlignVCenter, "VSAFT3");
+    painter.drawText(QRect(leftMargin - 1, 81, textWidth, 50), Qt::AlignLeft | Qt::AlignVCenter, "VSAFT3");
+    painter.drawText(QRect(leftMargin + 1, 81, textWidth, 50), Qt::AlignLeft | Qt::AlignVCenter, "VSAFT3");
+    
+    // Draw black text on top
+    painter.setPen(QPen(Qt::black, 1));
+    painter.drawText(QRect(leftMargin, 80, textWidth, 50), Qt::AlignLeft | Qt::AlignVCenter, "VSAFT3");
+    
+    // Draw subtitle - black text, left aligned
+    painter.setFont(QFont("Arial", 14));
+    painter.setPen(QPen(Qt::black, 1));
+    painter.drawText(QRect(leftMargin, 130, textWidth, 30), 
+                     Qt::AlignLeft | Qt::AlignVCenter, "Groundwater Flow Analysis");
+    
+    // Draw loading message - black text, left aligned
+    painter.setFont(QFont("Arial", 12, QFont::Normal));
+    painter.setPen(QPen(Qt::black, 1));
+    painter.drawText(QRect(leftMargin, 180, textWidth, 25), 
+                     Qt::AlignLeft | Qt::AlignVCenter, "Loading...");
+    
+    // Draw credits - black text, left aligned
+    painter.setFont(QFont("Arial", 10));
+    painter.setPen(QPen(Qt::black, 1));
+    painter.drawText(QRect(leftMargin, 240, textWidth, 40), 
+                     Qt::AlignLeft | Qt::AlignTop,
+                     "By T.-C. Jim Yeh and Colleagues");
+    
+    // Draw version info - black text, left aligned
+    painter.setFont(QFont("Arial", 9));
+    painter.setPen(QPen(Qt::black, 1));
+    painter.drawText(QRect(leftMargin, 350, textWidth, 20), 
+                     Qt::AlignLeft | Qt::AlignVCenter, "Built with Qt 6 & VTK 9.5");
+    
+    painter.end();
+    
+    // Create and show splash screen
+    QSplashScreen splash(splashPixmap, Qt::WindowStaysOnTopHint);
+    splash.show();
+    
+    // Process events to ensure splash screen is visible
+    app.processEvents();
+    
+    // Create main window (but don't show it yet)
     MainWindow w;
-    w.setWindowIcon(QIcon(":/icons/app_logo.png")); // optional explicit set
     w.resize(1400, 900);
-    w.show();
+    
+    // Show splash for 2 seconds, then show main window
+    QTimer::singleShot(2000, [&]() {
+        splash.finish(&w);  // Close splash screen
+        w.show();           // Show main window
+    });
+    
     return app.exec();
-
 }
