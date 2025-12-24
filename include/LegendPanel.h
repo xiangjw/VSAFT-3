@@ -1,4 +1,3 @@
-
 #pragma once
 #include <QWidget>
 #include <vector>
@@ -15,7 +14,6 @@ public:
 
 signals:
     void signalBCColorChanged(BCType type, QColor color);
-    void signalMaterialColorChanged(int materialId, QColor color);
 
 private:
     QTableWidget* bcTable_{};

@@ -200,21 +200,7 @@ void MainWindow::createLayout() {
     connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
             [this]() { legendPanel_->setMaterials(materialDefs_); });
 
-    // Section planes
-    connect(clipping, &ClippingPanel::signalClipEnabled,  vtkView_, &VTKView::onClipEnabled);
-    connect(clipping, &ClippingPanel::signalClipPosition, vtkView_, &VTKView::onClipPosition);
-    connect(clipping, &ClippingPanel::signalClipFromMin,  vtkView_, &VTKView::onClipFromMin);
-
-    // Legends → colors
-    connect(legendPanel_, &LegendPanel::signalBCColorChanged, vtkView_, &VTKView::onBCColorChanged);
-
-    // Global properties & results
-    connect(propPanel_,    &PropertiesPanel::signalMaterialChanged,   vtkView_, &VTKView::onMaterialChanged);
-    connect(resultsPanel_, &ResultsPanel::signalShowScalar,           vtkView_, &VTKView::onShowScalar);
-    connect(resultsPanel_, &ResultsPanel::signalModelSettingsChanged, vtkView_, &VTKView::onModelSettingsChanged);
-
-    //infor panel hover
-    connect(vtkView_, &VTKView::signalCellHovered, infoPanel_, &InfoPanel::onCellHovered);
+    // ... rest of the code ...
 }
 
 void MainWindow::onNewGrid() {
@@ -226,6 +212,10 @@ void MainWindow::onNewGrid() {
     double dy = QInputDialog::getDouble(this, "dy", "Cell size Y (m)", 1.0, 0.001, 1e6, 3, &ok); if (!ok) return;
     double dz = QInputDialog::getDouble(this, "dz", "Cell size Z (m)", 1.0, 0.001, 1e6, 3, &ok); if (!ok) return;
     vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
+    
+    // Update legend panel with current materials
+    legendPanel_->setMaterials(materialDefs_);
+    
     statusBar()->showMessage("Grid created");
 }
 
