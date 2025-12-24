@@ -1,16 +1,17 @@
 #pragma once
 
+#include "DataLayerExport.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
-#include <QColor>
+#include <QtGui/QColor>
 
 namespace DataLayer {
 
 /**
  * @brief Boundary condition types
  */
-enum class BCType {
+enum class DATALAYER_API BCType {
     NoFlow = 0,
     ConstantHead = 1,
     ConstantFlux = 2,
@@ -20,7 +21,7 @@ enum class BCType {
 /**
  * @brief Face-based boundary condition
  */
-struct FaceBoundaryCondition {
+struct DATALAYER_API FaceBoundaryCondition {
     long faceId{-1};
     BCType type{BCType::NoFlow};
     double value{0.0};  // Head (m) or Flux (m³/day)
@@ -34,7 +35,7 @@ struct FaceBoundaryCondition {
 /**
  * @brief Node-based boundary condition (wells, point sources)
  */
-struct NodeBoundaryCondition {
+struct DATALAYER_API NodeBoundaryCondition {
     long nodeId{-1};
     BCType type{BCType::Well};
     double value{0.0};  // Pumping rate (m³/day) or head (m)
@@ -48,7 +49,7 @@ struct NodeBoundaryCondition {
 /**
  * @brief Container for all boundary condition data
  */
-class BoundaryConditionData {
+class DATALAYER_API BoundaryConditionData {
 public:
     BoundaryConditionData();
     ~BoundaryConditionData() = default;

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "DataLayerExport.h"
 #include <string>
 #include <vector>
-#include <QColor>
+#include <unordered_map>
+#include <QtGui/QColor>
 
 namespace DataLayer {
 
@@ -10,7 +12,7 @@ namespace DataLayer {
  * @brief Material definition data structure
  * Pure data - no business logic
  */
-struct MaterialDefinition {
+struct DATALAYER_API MaterialDefinition {
     int id{0};
     std::string name{"Unnamed Material"};
     
@@ -33,7 +35,7 @@ struct MaterialDefinition {
 /**
  * @brief Container for material data
  */
-class MaterialData {
+class DATALAYER_API MaterialData {
 public:
     MaterialData();
     ~MaterialData() = default;

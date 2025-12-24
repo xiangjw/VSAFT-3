@@ -1,5 +1,5 @@
 #include "BusinessLogic/ProjectManager.h"
-#include "GridBuilder.h"
+#include "DataLayer/GridBuilder.h" 
 #include <algorithm>
 
 namespace BusinessLogic {

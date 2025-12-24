@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "DataLayerExport.h"
 #include <vtkSmartPointer.h>
 #include <string>
 #include <memory>
@@ -12,7 +13,7 @@ namespace DataLayer {
  * @brief Pure data class for grid information
  * Contains only data, no business logic or presentation
  */
-class GridData {
+class DATALAYER_API GridData {
 public:
     GridData();
     ~GridData() = default;

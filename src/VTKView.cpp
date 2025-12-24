@@ -1,6 +1,6 @@
 ﻿#include "VTKView.h"
 #include "SelectionManager.h"
-#include "GridBuilder.h"
+#include "DataLayer/GridBuilder.h"  
 #include <QVBoxLayout>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>

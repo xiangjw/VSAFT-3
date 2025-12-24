@@ -19,7 +19,7 @@ if(MSVC)
 endif()
 add_definitions(-D_USE_MATH_DEFINES -DNOMINMAX)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
 # VTK 9.5 modules needed by this skeleton
 set(VTK_USE_VULKAN OFF CACHE BOOL "Disable Vulkan rendering backend" FORCE)
@@ -39,14 +39,17 @@ find_package(VTK 9.5 REQUIRED COMPONENTS
   GUISupportQt
 )
 
+# Build DataLayer and BusinessLogic as shared libraries
+add_subdirectory(src/DataLayer)
+add_subdirectory(src/BusinessLogic)
+
+# Main executable (Presentation Layer only)
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/MainWindow.cpp
   include/MainWindow.h
   src/VTKView.cpp
   include/VTKView.h
-  src/GridBuilder.cpp
-  include/GridBuilder.h
   src/SelectionManager.cpp
   include/SelectionManager.h
   src/BCManagerPanel.cpp
@@ -71,6 +74,8 @@ add_executable(${PROJECT_NAME}
 target_include_directories(${PROJECT_NAME} PRIVATE include)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+  BusinessLogic
+  DataLayer
   Qt6::Widgets
   VTK::CommonCore
   VTK::CommonDataModel
@@ -90,5 +95,16 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 if(WIN32)
   target_sources(${PROJECT_NAME} PRIVATE app.rc)
   set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+  
+  # Copy DLLs to output directory for debugging
+  add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_FILE:DataLayer>
+      $<TARGET_FILE_DIR:${PROJECT_NAME}>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_FILE:BusinessLogic>
+      $<TARGET_FILE_DIR:${PROJECT_NAME}>
+    COMMENT "Copying DLLs to output directory"
+  )
 endif()
 

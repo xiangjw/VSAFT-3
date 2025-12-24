@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BusinessLogicExport.h"
 #include "DataLayer/GridData.h"
 #include "DataLayer/MaterialData.h"
 #include "DataLayer/BoundaryConditionData.h"
@@ -17,7 +18,7 @@ using DataChangeCallback = std::function<void()>;
  * @brief Central business logic coordinator
  * Manages all domain logic and coordinates between data and presentation
  */
-class ProjectManager {
+class BUSINESSLOGIC_API ProjectManager {
 public:
     static ProjectManager& instance();
     
