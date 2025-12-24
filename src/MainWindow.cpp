@@ -189,7 +189,16 @@ void MainWindow::createMenus() {
     auto actAbout = helpMenu->addAction("&About...");
     actAbout->setStatusTip("About this application");
     connect(actAbout, &QAction::triggered, this, [this]{
-        AboutDialog dlg(this);
+        // Format text like old version
+        QString appName = "VSAFT3";
+        QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
+        QString text = QString("<h1>%1</h1>").arg(fullName);
+        text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
+        text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
+        text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
+        text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
+        
+        AboutDialog dlg(QString("About %1").arg(fullName), text, this);
         dlg.exec();
     });
 }
@@ -200,25 +209,22 @@ void MainWindow::createToolbar() {
     toolbar->setMovable(true);
     toolbar->setFloatable(true);
 
-    // File actions - CORRECTED PATHS
-    const QIcon newIcon = QIcon::fromTheme("document-new", QIcon(":/icons/New.png"));
-    auto actNew = toolbar->addAction(newIcon, "New");
+    // File actions
+    auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
     actNew->setStatusTip("Create a new project");
     connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
     
-    const QIcon openIcon = QIcon::fromTheme("document-open", QIcon(":/icons/Open.png"));
-    auto actOpen = toolbar->addAction(openIcon, "Open");
+    auto actOpen = toolbar->addAction(QIcon(":/icons/Open.png"), "Open");
     actOpen->setStatusTip("Open project");
     connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
     
-    const QIcon saveIcon = QIcon::fromTheme("document-save", QIcon(":/icons/Save.png"));
-    auto actSave = toolbar->addAction(saveIcon, "Save");
+    auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
     actSave->setStatusTip("Save project");
     connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
     toolbar->addSeparator();
 
-    // Edit actions - Direct QIcon construction
+    // Edit actions
     auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
     actBC->setStatusTip("Edit boundary conditions");
     connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
@@ -229,44 +235,54 @@ void MainWindow::createToolbar() {
     auto actPump = toolbar->addAction(QIcon(":/icons/Pump.png"), "Pump");
     actPump->setStatusTip("Edit pumping/injection");
     
-    const QIcon monitoringIcon(":/icons/monitoring.png");
-    auto actMonitoring = toolbar->addAction(monitoringIcon, "Monitor");
+    auto actMonitoring = toolbar->addAction(QIcon(":/icons/monitoring.png"), "Monitor");
     actMonitoring->setStatusTip("Edit monitoring points");
     
-    const QIcon observationIcon(":/icons/Observation.png");
-    auto actObservation = toolbar->addAction(observationIcon, "Observe");
+    auto actObservation = toolbar->addAction(QIcon(":/icons/Observation.png"), "Observe");
     actObservation->setStatusTip("Edit observation points");
     
-    const QIcon hardIcon(":/icons/hard.png");
-    auto actHard = toolbar->addAction(hardIcon, "Hard Data");
+    auto actHard = toolbar->addAction(QIcon(":/icons/hard.png"), "Hard Data");
     actHard->setStatusTip("Edit hard data");
     
-    const QIcon groupIcon(":/icons/Group.png");
-    auto actGroup = toolbar->addAction(groupIcon, "Group");
+    auto actGroup = toolbar->addAction(QIcon(":/icons/Group.png"), "Group");
     actGroup->setStatusTip("Edit groups");
 
     toolbar->addSeparator();
 
-    // Cut/Copy/Paste - CORRECTED PATHS
-    const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
-    auto actCut = toolbar->addAction(cutIcon, "Cut");
+    // Cut/Copy/Paste
+    auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
     actCut->setStatusTip("Cut");
     
-    const QIcon copyIcon = QIcon::fromTheme("edit-copy", QIcon(":/icons/Copy.png"));
-    auto actCopy = toolbar->addAction(copyIcon, "Copy");
+    auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
     actCopy->setStatusTip("Copy");
     
-    const QIcon pasteIcon = QIcon::fromTheme("edit-paste", QIcon(":/icons/Paste.png"));
-    auto actPaste = toolbar->addAction(pasteIcon, "Paste");
+    auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
     actPaste->setStatusTip("Paste");
 
     toolbar->addSeparator();
     
-    // Run simulation - CORRECTED PATH
-    const QIcon runIcon(":/icons/Run.png");
-    auto actRun = toolbar->addAction(runIcon, "Run");
+    // Run simulation
+    auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
     actRun->setStatusTip("Run simulation");
     connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
+    
+    toolbar->addSeparator();
+    
+    // About button with icon (matching old version)
+    auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
+    actAbout->setStatusTip("About");
+    connect(actAbout, &QAction::triggered, this, [this]{
+        QString appName = "VSAFT3";
+        QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
+        QString text = QString("<h1>%1</h1>").arg(fullName);
+        text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
+        text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
+        text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
+        text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
+        
+        AboutDialog dlg(QString("About %1").arg(fullName), text, this);
+        dlg.exec();
+    });
 }
 
 void MainWindow::createStatusBar() {

@@ -34,5 +34,6 @@
         <file>icons/well.png</file>
         <file>icons/water.png</file>
         <file>icons/expand.png</file>
+        <file>icons/about.png</file>
     </qresource>
 </RCC>
