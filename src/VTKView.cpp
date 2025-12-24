@@ -67,6 +67,7 @@ void VTKView::installInteractorStyle() {
     vtkWidget_->interactor()->SetInteractorStyle(style);
 
     vtkWidget_->interactor()->AddObserver(vtkCommand::LeftButtonPressEvent, this, &VTKView::onLeftButtonPress);
+    vtkWidget_->interactor()->AddObserver(vtkCommand::MouseMoveEvent, this, &VTKView::onMouseMove);
 }
 
 void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
@@ -120,6 +121,42 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
             vtkWidget_->renderWindow()->Render();
         }
     }
+}
+
+void VTKView::onMouseMove(vtkObject* caller, unsigned long eventId, void* callData) {
+    if (!hoverEnabled_ || !grid_) return;
+    
+    int* pos = vtkWidget_->interactor()->GetEventPosition();
+    
+    // Try to pick volume cells first (for clipped interior)
+    cellPicker_->InitializePickList();
+    cellPicker_->AddPickList(volumeActor_);
+    cellPicker_->PickFromListOn();
+    
+    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
+        auto cellId = cellPicker_->GetCellId();
+        double p[3];
+        cellPicker_->GetPickPosition(p);
+        emit signalCellHovered(cellId, p[0], p[1], p[2]);
+        return;
+    }
+    
+    // If no volume cell picked, try surface
+    cellPicker_->InitializePickList();
+    cellPicker_->AddPickList(surfaceActor_);
+    cellPicker_->PickFromListOn();
+    
+    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
+        auto surfCellId = cellPicker_->GetCellId();
+        auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+        double p[3];
+        cellPicker_->GetPickPosition(p);
+        emit signalCellHovered(volCellId, p[0], p[1], p[2]);
+        return;
+    }
+    
+    // No cell under mouse - emit -1 to clear info
+    emit signalCellHovered(-1, 0, 0, 0);
 }
 
 void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
@@ -301,7 +338,7 @@ void VTKView::applyMaterialLUTColors() {
 
 void VTKView::onMaterialsModified() {
     // Update the visualization when materials are modified
-    if (grid_) {
+    if (grid_) {    
         // Just update the colors, don't rebuild arrays
         if (surfaceActor_ && volumeActor_) {
             auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());

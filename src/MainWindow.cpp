@@ -212,6 +212,9 @@ void MainWindow::createLayout() {
     connect(propPanel_,    &PropertiesPanel::signalMaterialChanged,   vtkView_, &VTKView::onMaterialChanged);
     connect(resultsPanel_, &ResultsPanel::signalShowScalar,           vtkView_, &VTKView::onShowScalar);
     connect(resultsPanel_, &ResultsPanel::signalModelSettingsChanged, vtkView_, &VTKView::onModelSettingsChanged);
+
+    //infor panel hover
+    connect(vtkView_, &VTKView::signalCellHovered, infoPanel_, &InfoPanel::onCellHovered);
 }
 
 void MainWindow::onNewGrid() {

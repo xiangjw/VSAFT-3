@@ -32,6 +32,7 @@ signals:
     void signalFacePickedWithPos(long volumeCellId, long surfaceCellId, double x, double y, double z);
     void signalNodePickedWithPos(long pointId, double x, double y, double z);
     void signalCellPicked(long cellId, double x, double y, double z);
+    void signalCellHovered(long cellId, double x, double y, double z);
 
 public slots:
     // Modes
@@ -59,6 +60,9 @@ public slots:
 
     // Legend colors
     void onBCColorChanged(BCType type, const QColor& color);
+
+public:
+    void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
 
 private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
@@ -116,4 +120,6 @@ private:
 
     // VTK callback
     void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
+    void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
+    bool hoverEnabled_ = true;
 };
