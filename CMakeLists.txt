@@ -65,26 +65,12 @@ add_executable(${PROJECT_NAME}
   include/LegendPanel.h
   src/AboutDialog.cpp
   include/AboutDialog.h
+  resources.qrc
 )
 
+target_include_directories(${PROJECT_NAME} PRIVATE include)
 
-qt_add_resources(${PROJECT_NAME}  "resources"
-    PREFIX "/"
-    FILES
-      resources.qrc
-      icons/newgrid.png
-      icons/reset.png
-      icons/face.png
-      icons/node.png
-      icons/cell.png
-      icons/exit.png
-      icons/app_logo.png 
-)
-
-
-target_include_directories(${PROJECT_NAME}  PRIVATE include)
-
-target_link_libraries(${PROJECT_NAME}  PRIVATE
+target_link_libraries(${PROJECT_NAME} PRIVATE
   Qt6::Widgets
   VTK::CommonCore
   VTK::CommonDataModel
@@ -102,9 +88,7 @@ target_link_libraries(${PROJECT_NAME}  PRIVATE
 )
 
 if(WIN32)
-  
-  target_sources(${PROJECT_NAME}  PRIVATE app.rc)
-
-  set_target_properties(${PROJECT_NAME}  PROPERTIES WIN32_EXECUTABLE TRUE)
+  target_sources(${PROJECT_NAME} PRIVATE app.rc)
+  set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
