@@ -1,1 +1,1 @@
-F:\Qt\6.10.1\msvc2022_64\bin\windeployqt6 build\win-intel-debug\gw_fea.exe
+F:\Qt\6.10.1\msvc2022_64\bin\windeployqt6 build\win-intel-debug\VSaft3.exe

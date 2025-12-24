@@ -33,6 +33,31 @@ A **finite element analysis (FEA) GUI application** for groundwater numerical si
 
 ## 🏗️ Architecture
 
+### Three-Layer Architecture
+
+This project follows a **clean three-layer architecture** for maintainability and testability:
+
+```
+┌─────────────────────────────────┐
+│   PRESENTATION LAYER (UI)       │
+│   MainWindow, Panels, VTKView   │
+└────────────┬────────────────────┘
+             │ Observer Pattern
+             ▼
+┌─────────────────────────────────┐
+│   BUSINESS LOGIC LAYER          │
+│   ProjectManager, Validators    │
+└────────────┬────────────────────┘
+             │ CRUD Operations
+             ▼
+┌─────────────────────────────────┐
+│   DATA LAYER                    │
+│   GridData, MaterialData, BCData│
+└─────────────────────────────────┘
+```
+
+**See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed architecture documentation.**
+
 ### Technology Stack
 - **Qt 6.10.1** - GUI framework
 - **VTK 9.5** - 3D visualization and data processing
