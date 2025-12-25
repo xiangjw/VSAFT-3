@@ -51,6 +51,7 @@ target_include_directories(VSaft3
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/Model/include
         ${CMAKE_SOURCE_DIR}/Module/include
+        ${CMAKE_BINARY_DIR}/generated  # Add this for version.h
 )
 
 # Link libraries
@@ -93,8 +94,6 @@ if(WIN32)
     )
     
     # Post-build: Copy DLLs to executable directory
-    # Since VSaft3.exe is now in CMAKE_BINARY_DIR, DLLs are already there
-    # No need to copy if Model and Module also output to CMAKE_BINARY_DIR
     add_custom_command(TARGET VSaft3 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:Model>

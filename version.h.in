@@ -1,0 +1,13 @@
+#pragma once
+
+#define VSAFT3_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define VSAFT3_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define VSAFT3_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define VSAFT3_VERSION_STRING "@PROJECT_VERSION@"
+
+namespace Version {
+    constexpr int Major = VSAFT3_VERSION_MAJOR;
+    constexpr int Minor = VSAFT3_VERSION_MINOR;
+    constexpr int Patch = VSAFT3_VERSION_PATCH;
+    constexpr const char* String = VSAFT3_VERSION_STRING;
+}

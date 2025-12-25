@@ -1,11 +1,38 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(VSaft3 LANGUAGES CXX)
 
-# Project version
-set(PROJECT_VERSION_MAJOR 1)
-set(PROJECT_VERSION_MINOR 0)
-set(PROJECT_VERSION_PATCH 0)
+# Read version from version.txt
+file(STRINGS "${CMAKE_SOURCE_DIR}/version.txt" VERSION_FILE_CONTENTS)
+foreach(LINE ${VERSION_FILE_CONTENTS})
+    if(LINE MATCHES "^MAJOR_VERSION=([0-9]+)$")
+        set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
+    elseif(LINE MATCHES "^MINOR_VERSION=([0-9]+)$")
+        set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_1})
+    elseif(LINE MATCHES "^PATCH_VERSION=([0-9]+)$")
+        set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_1})
+    endif()
+endforeach()
+
+# Validate that version was read successfully
+if(NOT DEFINED PROJECT_VERSION_MAJOR OR NOT DEFINED PROJECT_VERSION_MINOR OR NOT DEFINED PROJECT_VERSION_PATCH)
+    message(FATAL_ERROR "Failed to read version from version.txt")
+endif()
+
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+
+# Define project with version
+project(VSaft3 
+    VERSION ${PROJECT_VERSION}
+    LANGUAGES CXX
+)
+
+message(STATUS "Building VSaft3 version ${PROJECT_VERSION}")
+
+# Generate version header file
+configure_file(
+    "${CMAKE_SOURCE_DIR}/version.h.in"
+    "${CMAKE_BINARY_DIR}/generated/version.h"
+    @ONLY
+)
 
 # C++ Standard
 set(CMAKE_CXX_STANDARD 20)
@@ -71,6 +98,9 @@ install(TARGETS VSaft3 Model Module
 # Print configuration summary
 message(STATUS "===== VSaft3 Configuration =====")
 message(STATUS "Version: ${PROJECT_VERSION}")
+message(STATUS "  Major: ${PROJECT_VERSION_MAJOR}")
+message(STATUS "  Minor: ${PROJECT_VERSION_MINOR}")
+message(STATUS "  Patch: ${PROJECT_VERSION_PATCH}")
 message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "Build Type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Qt6 Version: ${Qt6_VERSION}")

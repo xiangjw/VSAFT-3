@@ -9,6 +9,7 @@
 #include "LegendPanel.h"
 #include "Types.h"
 #include "AboutDialog.h"
+#include "version.h"  // Add this include
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -189,8 +190,8 @@ void MainWindow::createMenus() {
     auto actAbout = helpMenu->addAction("&About...");
     actAbout->setStatusTip("About this application");
     connect(actAbout, &QAction::triggered, this, [this]{
-        // Format text like old version
-        QString appName = "VSAFT3";
+        // Format text with version from version.txt
+        QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
         QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
         QString text = QString("<h1>%1</h1>").arg(fullName);
         text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
@@ -272,7 +273,7 @@ void MainWindow::createToolbar() {
     auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
     actAbout->setStatusTip("About");
     connect(actAbout, &QAction::triggered, this, [this]{
-        QString appName = "VSAFT3";
+        QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
         QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
         QString text = QString("<h1>%1</h1>").arg(fullName);
         text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";

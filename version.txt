@@ -1,4 +1,3 @@
-#define MAJOR_VERSION     100
-#define MINOR_VERSION     2
-#define FILE_DESCRIPTION  "Variably Saturated Flow and Transport utilizing the Modified Method of Characteristics in 3D"
-#define PRODUCT_NAME      "VSAFT3"
+MAJOR_VERSION=0
+MINOR_VERSION=1
+PATCH_VERSION=0
