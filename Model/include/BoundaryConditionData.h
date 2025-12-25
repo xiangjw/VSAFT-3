@@ -6,28 +6,36 @@
 #include <unordered_map>
 #include <QtGui/QColor>
 
-namespace DataLayer {
+namespace Model {
 
 /**
  * @brief Boundary condition types
  */
-enum class DATALAYER_API BCType {
-    NoFlow = 0,
-    ConstantHead = 1,
-    ConstantFlux = 2,
-    Well = 3
+enum class BCType { 
+    NoFlow = 0, 
+    ConstantHead = 1, 
+    ConstantFlux = 2, 
+    Well = 3 
 };
 
 /**
  * @brief Face-based boundary condition
  */
 struct DATALAYER_API FaceBoundaryCondition {
+    // Explicitly declare special members for proper DLL export
+    FaceBoundaryCondition();
+    ~FaceBoundaryCondition();
+    FaceBoundaryCondition(const FaceBoundaryCondition&);
+    FaceBoundaryCondition& operator=(const FaceBoundaryCondition&);
+    FaceBoundaryCondition(FaceBoundaryCondition&&) noexcept;
+    FaceBoundaryCondition& operator=(FaceBoundaryCondition&&) noexcept;
+
     long faceId{-1};
     BCType type{BCType::NoFlow};
     double value{0.0};  // Head (m) or Flux (m³/day)
     std::string name;
     QColor color{200, 100, 100};
-    
+
     bool isValid() const;
     std::string validationMessage() const;
 };
@@ -36,12 +44,20 @@ struct DATALAYER_API FaceBoundaryCondition {
  * @brief Node-based boundary condition (wells, point sources)
  */
 struct DATALAYER_API NodeBoundaryCondition {
+    // Explicitly declare special members for proper DLL export
+    NodeBoundaryCondition();
+    ~NodeBoundaryCondition();
+    NodeBoundaryCondition(const NodeBoundaryCondition&);
+    NodeBoundaryCondition& operator=(const NodeBoundaryCondition&);
+    NodeBoundaryCondition(NodeBoundaryCondition&&) noexcept;
+    NodeBoundaryCondition& operator=(NodeBoundaryCondition&&) noexcept;
+
     long nodeId{-1};
     BCType type{BCType::Well};
     double value{0.0};  // Pumping rate (m³/day) or head (m)
     std::string name;
     QColor color{100, 200, 100};
-    
+
     bool isValid() const;
     std::string validationMessage() const;
 };
@@ -89,4 +105,4 @@ private:
     std::unordered_map<long, size_t> nodeIndexMap_;  // nodeId -> index in nodeBCs_
 };
 
-} // namespace DataLayer
+} // namespace Model

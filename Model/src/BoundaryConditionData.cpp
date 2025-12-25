@@ -1,7 +1,23 @@
-#include "DataLayer/BoundaryConditionData.h"
+#include "BoundaryConditionData.h"
 #include <algorithm>
 
-namespace DataLayer {
+namespace Model {
+
+// FaceBoundaryCondition special member functions - explicitly defaulted in .cpp to ensure proper DLL export
+FaceBoundaryCondition::FaceBoundaryCondition() = default;
+FaceBoundaryCondition::~FaceBoundaryCondition() = default;
+FaceBoundaryCondition::FaceBoundaryCondition(const FaceBoundaryCondition&) = default;
+FaceBoundaryCondition& FaceBoundaryCondition::operator=(const FaceBoundaryCondition&) = default;
+FaceBoundaryCondition::FaceBoundaryCondition(FaceBoundaryCondition&&) noexcept = default;
+FaceBoundaryCondition& FaceBoundaryCondition::operator=(FaceBoundaryCondition&&) noexcept = default;
+
+// NodeBoundaryCondition special member functions - explicitly defaulted in .cpp to ensure proper DLL export
+NodeBoundaryCondition::NodeBoundaryCondition() = default;
+NodeBoundaryCondition::~NodeBoundaryCondition() = default;
+NodeBoundaryCondition::NodeBoundaryCondition(const NodeBoundaryCondition&) = default;
+NodeBoundaryCondition& NodeBoundaryCondition::operator=(const NodeBoundaryCondition&) = default;
+NodeBoundaryCondition::NodeBoundaryCondition(NodeBoundaryCondition&&) noexcept = default;
+NodeBoundaryCondition& NodeBoundaryCondition::operator=(NodeBoundaryCondition&&) noexcept = default;
 
 bool FaceBoundaryCondition::isValid() const {
     return faceId >= 0 && !name.empty();
@@ -149,4 +165,4 @@ std::string BoundaryConditionData::validationMessage() const {
     return "Valid";
 }
 
-} // namespace DataLayer
+} // namespace Model

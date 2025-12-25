@@ -1,8 +1,19 @@
-#include "BusinessLogic/ProjectManager.h"
-#include "DataLayer/GridBuilder.h" 
+#include "ProjectManager.h"
+#include "GridBuilder.h" 
+#include "GridData.h"
+#include "MaterialData.h"
+#include "BoundaryConditionData.h"
 #include <algorithm>
 
-namespace BusinessLogic {
+using Model::GridData;
+using Model::MaterialData;
+using Model::BoundaryConditionData;
+using Model::BCType;
+using Model::FaceBoundaryCondition;
+using Model::NodeBoundaryCondition;
+using Model::GridBuilder;  // Add this line to resolve GridBuilder identifier
+
+namespace Module {
 
 ProjectManager& ProjectManager::instance() {
     static ProjectManager instance;
@@ -10,9 +21,9 @@ ProjectManager& ProjectManager::instance() {
 }
 
 ProjectManager::ProjectManager() 
-    : gridData_(std::make_unique<DataLayer::GridData>())
-    , materialData_(std::make_unique<DataLayer::MaterialData>())
-    , bcData_(std::make_unique<DataLayer::BoundaryConditionData>())
+    : gridData_(std::make_unique<Model::GridData>())
+    , materialData_(std::make_unique<Model::MaterialData>())
+    , bcData_(std::make_unique<Model::BoundaryConditionData>())
 {
 }
 
@@ -32,7 +43,7 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
         return false;
     }
     
-    // Generate grid using GridBuilder
+    // Generate grid using GridBuilder (now resolved via using declaration)
     auto grid = GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
     if (!grid) {
         return false;
@@ -80,7 +91,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
     return true;
 }
 
-bool ProjectManager::addFaceBoundaryCondition(long faceId, DataLayer::BCType type, 
+bool ProjectManager::addFaceBoundaryCondition(long faceId, Model::BCType type, 
                                                 double value, const std::string& name) {
     // Validate face ID (implementation depends on how faces are mapped)
     if (faceId < 0) {
@@ -95,7 +106,7 @@ bool ProjectManager::addFaceBoundaryCondition(long faceId, DataLayer::BCType typ
     }
     
     // Create and add BC
-    DataLayer::FaceBoundaryCondition bc;
+    Model::FaceBoundaryCondition bc;
     bc.faceId = faceId;
     bc.type = type;
     bc.value = value;
@@ -114,7 +125,7 @@ bool ProjectManager::addFaceBoundaryCondition(long faceId, DataLayer::BCType typ
     return true;
 }
 
-bool ProjectManager::addNodeBoundaryCondition(long nodeId, DataLayer::BCType type,
+bool ProjectManager::addNodeBoundaryCondition(long nodeId, Model::BCType type,
                                                 double value, const std::string& name) {
     // Validate node ID
     int totalNodes = gridData_->totalNodes();
@@ -123,7 +134,7 @@ bool ProjectManager::addNodeBoundaryCondition(long nodeId, DataLayer::BCType typ
     }
     
     // Create and add BC
-    DataLayer::NodeBoundaryCondition bc;
+    Model::NodeBoundaryCondition bc;
     bc.nodeId = nodeId;
     bc.type = type;
     bc.value = value;
@@ -186,9 +197,9 @@ void ProjectManager::registerBCChangeObserver(const DataChangeCallback& callback
 
 void ProjectManager::newProject() {
     // Reset all data
-    gridData_ = std::make_unique<DataLayer::GridData>();
-    materialData_ = std::make_unique<DataLayer::MaterialData>();
-    bcData_ = std::make_unique<DataLayer::BoundaryConditionData>();
+    gridData_ = std::make_unique<Model::GridData>();
+    materialData_ = std::make_unique<Model::MaterialData>();
+    bcData_ = std::make_unique<Model::BoundaryConditionData>();
     
     projectFilename_.clear();
     isDirty_ = false;
@@ -202,6 +213,7 @@ void ProjectManager::newProject() {
 bool ProjectManager::loadProject(const std::string& filename) {
     // TODO: Implement file loading
     // This would use a separate persistence layer
+    (void)filename;  // Suppress unused parameter warning
     projectFilename_ = filename;
     isDirty_ = false;
     return false;  // Not implemented yet
@@ -210,6 +222,7 @@ bool ProjectManager::loadProject(const std::string& filename) {
 bool ProjectManager::saveProject(const std::string& filename) const {
     // TODO: Implement file saving
     // This would use a separate persistence layer
+    (void)filename;  // Suppress unused parameter warning
     return false;  // Not implemented yet
 }
 
@@ -231,4 +244,4 @@ void ProjectManager::notifyBCChanged() {
     }
 }
 
-} // namespace BusinessLogic
+} // namespace Module

@@ -6,13 +6,21 @@
 #include <unordered_map>
 #include <QtGui/QColor>
 
-namespace DataLayer {
+namespace Model {
 
 /**
  * @brief Material definition data structure
  * Pure data - no business logic
  */
 struct DATALAYER_API MaterialDefinition {
+    // Explicitly declare special members for proper DLL export
+    MaterialDefinition();
+    ~MaterialDefinition();
+    MaterialDefinition(const MaterialDefinition&);
+    MaterialDefinition& operator=(const MaterialDefinition&);
+    MaterialDefinition(MaterialDefinition&&) noexcept;
+    MaterialDefinition& operator=(MaterialDefinition&&) noexcept;
+    
     int id{0};
     std::string name{"Unnamed Material"};
     
@@ -69,4 +77,4 @@ private:
     int nextMaterialId_{1};
 };
 
-} // namespace DataLayer
+} // namespace Model

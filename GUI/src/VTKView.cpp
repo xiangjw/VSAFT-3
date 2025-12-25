@@ -1,6 +1,6 @@
 ﻿#include "VTKView.h"
 #include "SelectionManager.h"
-#include "DataLayer/GridBuilder.h"  
+#include "GridBuilder.h"  
 #include <QVBoxLayout>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
@@ -123,7 +123,8 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
     }
 }
 
-void VTKView::onMouseMove(vtkObject* caller, unsigned long eventId, void* callData) {
+void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] unsigned long eventId,
+                          [[maybe_unused]] void* callData) {
     if (!hoverEnabled_ || !grid_) return;
     
     int* pos = vtkWidget_->interactor()->GetEventPosition();
@@ -162,7 +163,7 @@ void VTKView::onMouseMove(vtkObject* caller, unsigned long eventId, void* callDa
 void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
     nx_ = nx; ny_ = ny; nz_ = nz;
     selection_ = std::make_unique<SelectionManager>();
-    grid_ = GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+    grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
     grid_->GetBounds(bounds_);
 
     renderer_->RemoveAllViewProps();
@@ -342,7 +343,7 @@ void VTKView::onMaterialsModified() {
         // Just update the colors, don't rebuild arrays
         if (surfaceActor_ && volumeActor_) {
             auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-            auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+            //auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
             
             // Check if we're already using material coloring
             if (surfMapper && surfMapper->GetScalarVisibility()) {

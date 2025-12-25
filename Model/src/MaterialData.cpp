@@ -1,8 +1,16 @@
-#include "DataLayer/MaterialData.h"
+#include "MaterialData.h"
 #include <algorithm>
 #include <unordered_map>
 
-namespace DataLayer {
+namespace Model {
+
+// MaterialDefinition special member functions - explicitly defaulted in .cpp to ensure proper DLL export
+MaterialDefinition::MaterialDefinition() = default;
+MaterialDefinition::~MaterialDefinition() = default;
+MaterialDefinition::MaterialDefinition(const MaterialDefinition&) = default;
+MaterialDefinition& MaterialDefinition::operator=(const MaterialDefinition&) = default;
+MaterialDefinition::MaterialDefinition(MaterialDefinition&&) noexcept = default;
+MaterialDefinition& MaterialDefinition::operator=(MaterialDefinition&&) noexcept = default;
 
 bool MaterialDefinition::isValid() const {
     return Kx > 0 && Ky > 0 && Kz > 0 && Ss > 0 && porosity > 0 && porosity < 1.0;
@@ -120,4 +128,4 @@ std::string MaterialData::validationMessage() const {
     return "Valid";
 }
 
-} // namespace DataLayer
+} // namespace Model

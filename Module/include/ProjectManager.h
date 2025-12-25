@@ -1,13 +1,13 @@
 #pragma once
 
-#include "BusinessLogicExport.h"
-#include "DataLayer/GridData.h"
-#include "DataLayer/MaterialData.h"
-#include "DataLayer/BoundaryConditionData.h"
+#include "ModuleExport.h"
+#include "GridData.h"
+#include "MaterialData.h"
+#include "BoundaryConditionData.h"
 #include <memory>
 #include <functional>
 
-namespace BusinessLogic {
+namespace Module {
 
 /**
  * @brief Observer pattern callback for data changes
@@ -18,7 +18,7 @@ using DataChangeCallback = std::function<void()>;
  * @brief Central business logic coordinator
  * Manages all domain logic and coordinates between data and presentation
  */
-class BUSINESSLOGIC_API ProjectManager {
+class MODULE_API ProjectManager {
 public:
     static ProjectManager& instance();
     
@@ -27,15 +27,15 @@ public:
     ProjectManager& operator=(const ProjectManager&) = delete;
     
     // Data accessors (read-only for presentation layer)
-    const DataLayer::GridData& gridData() const { return *gridData_; }
-    const DataLayer::MaterialData& materialData() const { return *materialData_; }
-    const DataLayer::BoundaryConditionData& bcData() const { return *bcData_; }
+    const Model::GridData& gridData() const { return *gridData_; }
+    const Model::MaterialData& materialData() const { return *materialData_; }
+    const Model::BoundaryConditionData& bcData() const { return *bcData_; }
     
     // Business operations
     bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
-    bool addFaceBoundaryCondition(long faceId, DataLayer::BCType type, double value, const std::string& name);
-    bool addNodeBoundaryCondition(long nodeId, DataLayer::BCType type, double value, const std::string& name);
+    bool addFaceBoundaryCondition(long faceId, Model::BCType type, double value, const std::string& name);
+    bool addNodeBoundaryCondition(long nodeId, Model::BCType type, double value, const std::string& name);
     
     // Validation
     bool validateProject(std::string& errorMessage) const;
@@ -59,9 +59,9 @@ private:
     void notifyMaterialChanged();
     void notifyBCChanged();
     
-    std::unique_ptr<DataLayer::GridData> gridData_;
-    std::unique_ptr<DataLayer::MaterialData> materialData_;
-    std::unique_ptr<DataLayer::BoundaryConditionData> bcData_;
+    std::unique_ptr<Model::GridData> gridData_;
+    std::unique_ptr<Model::MaterialData> materialData_;
+    std::unique_ptr<Model::BoundaryConditionData> bcData_;
     
     std::vector<DataChangeCallback> gridObservers_;
     std::vector<DataChangeCallback> materialObservers_;
@@ -71,4 +71,4 @@ private:
     std::string projectFilename_;
 };
 
-} // namespace BusinessLogic
+} // namespace Module

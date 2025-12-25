@@ -4,14 +4,14 @@
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
 
-
+namespace Model {
 /**
  * @brief Static utility class for building VTK grids
  * Part of DataLayer - generates grid data structures
  */
 class DATALAYER_API GridBuilder {
-public:
-    /**
+ public:
+  /**
      * @brief Build a structured hexahedral grid
      * @param nx Number of cells in X direction
      * @param ny Number of cells in Y direction
@@ -21,11 +21,10 @@ public:
      * @param dz Cell spacing in Z (meters)
      * @return vtkUnstructuredGrid containing hex cells
      */
-    static vtkSmartPointer<vtkUnstructuredGrid> BuildStructuredHexGrid(
-        int nx, int ny, int nz,
-        double dx, double dy, double dz
-    );
+  static vtkSmartPointer<vtkUnstructuredGrid> BuildStructuredHexGrid(int nx, int ny, int nz, double dx, double dy,
+                                                                     double dz);
 
-private:
-    GridBuilder() = delete;  // Static class, no instantiation
+ private:
+  GridBuilder() = delete;  // Static class, no instantiation
 };
+}  // namespace Model

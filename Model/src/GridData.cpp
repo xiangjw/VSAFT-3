@@ -1,8 +1,8 @@
-﻿#include "DataLayer/GridData.h"
+﻿#include "GridData.h"
 #include <vtkUnstructuredGrid.h>  // ✅ MUST include concrete type
 #include <vtkSmartPointer.h>      // ✅ After concrete type
 
-namespace DataLayer {
+namespace Model {
 
 GridData::GridData() {
     grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();

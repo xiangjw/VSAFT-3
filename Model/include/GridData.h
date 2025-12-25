@@ -1,19 +1,18 @@
 ﻿#pragma once
 
-#include "DataLayerExport.h"
+#include "DataLayerExport.h"  // CHANGED from ModelExport.h
 #include <vtkSmartPointer.h>
+#include <vtkUnstructuredGrid.h>
 #include <string>
 #include <memory>
 
-class vtkUnstructuredGrid;
-
-namespace DataLayer {
+namespace Model {
 
 /**
  * @brief Pure data class for grid information
  * Contains only data, no business logic or presentation
  */
-class DATALAYER_API GridData {
+class DATALAYER_API GridData {  // CHANGED from MODEL_API
 public:
     GridData();
     ~GridData() = default;
@@ -32,8 +31,8 @@ public:
     
     void setSpacing(double dx, double dy, double dz);
 
-    // VTK grid data - FIXED: Return proper type directly
-    vtkUnstructuredGrid* grid() const { return grid_.Get(); }  // ✅ Use .Get() instead of static_cast
+    // VTK grid data
+    vtkUnstructuredGrid* grid() const { return grid_.Get(); }
     void setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid);
 
     // Bounds
@@ -55,8 +54,8 @@ private:
     double dy_{1.0};
     double dz_{1.0};
     
-    vtkSmartPointer<vtkUnstructuredGrid> grid_;  // ✅ Already correct type
+    vtkSmartPointer<vtkUnstructuredGrid> grid_;
     double bounds_[6]{0,0,0,0,0,0};
 };
 
-} // namespace DataLayer
+} // namespace Model

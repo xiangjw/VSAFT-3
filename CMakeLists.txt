@@ -1,11 +1,27 @@
-cmake_minimum_required(VERSION 3.24)
+﻿cmake_minimum_required(VERSION 3.24)
 project(VSaft3 LANGUAGES CXX)
 
+# Project version
+set(PROJECT_VERSION_MAJOR 1)
+set(PROJECT_VERSION_MINOR 0)
+set(PROJECT_VERSION_PATCH 0)
+set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+
+# C++ Standard
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Qt MOC/UIC/RCC
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
+
+# Compiler options
+if(MSVC)
+    add_compile_options(/permissive- /W4 /EHsc)
+endif()
+add_definitions(-D_USE_MATH_DEFINES -DNOMINMAX)
 
 # Disable Vulkan support globally
 set(INPUT_vulkan "no" CACHE STRING "Disable Qt Vulkan support" FORCE)
@@ -14,97 +30,49 @@ set(QT_FEATURE_vulkan OFF CACHE BOOL "Disable Qt Vulkan support" FORCE)
 set(CMAKE_DISABLE_FIND_PACKAGE_Vulkan TRUE)
 set(CMAKE_DISABLE_FIND_PACKAGE_WrapVulkanHeaders TRUE)
 
-if(MSVC)
-  add_compile_options(/permissive- /W4 /EHsc)
-endif()
-add_definitions(-D_USE_MATH_DEFINES -DNOMINMAX)
-
+# Find required packages
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
-# VTK 9.5 modules needed by this skeleton
+# VTK 9.5 modules
 set(VTK_USE_VULKAN OFF CACHE BOOL "Disable Vulkan rendering backend" FORCE)
 find_package(VTK 9.5 REQUIRED COMPONENTS
-  CommonCore
-  CommonDataModel
-  FiltersCore
-  FiltersGeometry
-  FiltersModeling
-  FiltersExtraction
-  FiltersGeneral
-  InteractionStyle
-  InteractionWidgets
-  RenderingCore
-  RenderingOpenGL2
-  RenderingUI
-  GUISupportQt
+    CommonCore
+    CommonDataModel
+    FiltersCore
+    FiltersGeometry
+    FiltersModeling
+    FiltersExtraction
+    FiltersGeneral
+    InteractionStyle
+    InteractionWidgets
+    RenderingCore
+    RenderingOpenGL2
+    RenderingUI
+    GUISupportQt
 )
 
-# Build DataLayer and BusinessLogic as shared libraries
-add_subdirectory(src/DataLayer)
-add_subdirectory(src/BusinessLogic)
+# Build order: Model → Module → GUI
+# Model (Data Layer) - No dependencies
+add_subdirectory(Model)
 
-# Main executable (Presentation Layer only)
-add_executable(${PROJECT_NAME}
-  src/main.cpp
-  src/MainWindow.cpp
-  include/MainWindow.h
-  src/VTKView.cpp
-  include/VTKView.h
-  src/SelectionManager.cpp
-  include/SelectionManager.h
-  src/BCManagerPanel.cpp
-  include/BCManagerPanel.h
-  src/MaterialsPanel.cpp
-  include/MaterialsPanel.h
-  src/PropertiesPanel.cpp
-  include/PropertiesPanel.h
-  src/ResultsPanel.cpp
-  include/ResultsPanel.h
-  src/InfoPanel.cpp
-  include/InfoPanel.h
-  src/ClippingPanel.cpp
-  include/ClippingPanel.h
-  src/LegendPanel.cpp
-  include/LegendPanel.h
-  src/AboutDialog.cpp
-  include/AboutDialog.h
-  resources.qrc
+# Module (Business Logic Layer) - Depends on Model
+add_subdirectory(Module)
+
+# GUI (Presentation Layer) - Depends on Module and Model
+add_subdirectory(GUI)
+
+# Installation rules (optional)
+install(TARGETS VSaft3 Model Module
+    RUNTIME DESTINATION bin
+    LIBRARY DESTINATION lib
+    ARCHIVE DESTINATION lib
 )
 
-target_include_directories(${PROJECT_NAME} PRIVATE include)
-
-target_link_libraries(${PROJECT_NAME} PRIVATE
-  BusinessLogic
-  DataLayer
-  Qt6::Widgets
-  VTK::CommonCore
-  VTK::CommonDataModel
-  VTK::FiltersCore
-  VTK::FiltersGeometry
-  VTK::FiltersModeling
-  VTK::FiltersExtraction
-  VTK::FiltersGeneral
-  VTK::InteractionStyle
-  VTK::InteractionWidgets
-  VTK::RenderingCore
-  VTK::RenderingOpenGL2
-  VTK::RenderingUI
-  VTK::GUISupportQt
-)
-
-if(WIN32)
-  target_sources(${PROJECT_NAME} PRIVATE app.rc)
-  set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
-  
-  # Copy DLLs to output directory for debugging
-  add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-      $<TARGET_FILE:DataLayer>
-      $<TARGET_FILE_DIR:${PROJECT_NAME}>
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-      $<TARGET_FILE:BusinessLogic>
-      $<TARGET_FILE_DIR:${PROJECT_NAME}>
-    COMMENT "Copying DLLs to output directory"
-  )
-endif()
-
+# Print configuration summary
+message(STATUS "===== VSaft3 Configuration =====")
+message(STATUS "Version: ${PROJECT_VERSION}")
+message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
+message(STATUS "Build Type: ${CMAKE_BUILD_TYPE}")
+message(STATUS "Qt6 Version: ${Qt6_VERSION}")
+message(STATUS "VTK Version: ${VTK_VERSION}")
+message(STATUS "===============================")

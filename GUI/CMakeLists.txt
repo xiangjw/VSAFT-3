@@ -1,0 +1,108 @@
+cmake_minimum_required(VERSION 3.24)
+project(GUI LANGUAGES CXX)
+
+# GUI sources
+set(GUI_SOURCES
+    src/main.cpp
+    src/MainWindow.cpp
+    src/VTKView.cpp
+    src/SelectionManager.cpp
+    src/BCManagerPanel.cpp
+    src/MaterialsPanel.cpp
+    src/PropertiesPanel.cpp
+    src/ResultsPanel.cpp
+    src/InfoPanel.cpp
+    src/ClippingPanel.cpp
+    src/LegendPanel.cpp
+    src/AboutDialog.cpp
+)
+
+# GUI headers
+set(GUI_HEADERS
+    include/MainWindow.h
+    include/VTKView.h
+    include/SelectionManager.h
+    include/BCManagerPanel.h
+    include/MaterialsPanel.h
+    include/PropertiesPanel.h
+    include/ResultsPanel.h
+    include/InfoPanel.h
+    include/ClippingPanel.h
+    include/LegendPanel.h
+    include/AboutDialog.h
+    include/Types.h
+)
+
+# Resources
+set(GUI_RESOURCES
+    resources.qrc
+)
+
+# Create executable
+add_executable(VSaft3
+    ${GUI_SOURCES}
+    ${GUI_HEADERS}
+    ${GUI_RESOURCES}
+)
+
+# Include directories
+target_include_directories(VSaft3
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/Model/include
+        ${CMAKE_SOURCE_DIR}/Module/include
+)
+
+# Link libraries
+target_link_libraries(VSaft3
+    PRIVATE
+        Module
+        Model
+        Qt6::Widgets
+        VTK::CommonCore
+        VTK::CommonDataModel
+        VTK::FiltersCore
+        VTK::FiltersGeometry
+        VTK::FiltersModeling
+        VTK::FiltersExtraction
+        VTK::FiltersGeneral
+        VTK::InteractionStyle
+        VTK::InteractionWidgets
+        VTK::RenderingCore
+        VTK::RenderingOpenGL2
+        VTK::RenderingUI
+        VTK::GUISupportQt
+)
+
+# Windows-specific settings
+if(WIN32)
+    # Add application icon
+    target_sources(VSaft3 PRIVATE app.rc)
+    
+    # GUI application (no console window)
+    set_target_properties(VSaft3 PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        OUTPUT_NAME "VSaft3"
+        DEBUG_POSTFIX ""
+        # Output directly to build root instead of GUI subdirectory
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL ${CMAKE_BINARY_DIR}
+    )
+    
+    # Post-build: Copy DLLs to executable directory
+    # Since VSaft3.exe is now in CMAKE_BINARY_DIR, DLLs are already there
+    # No need to copy if Model and Module also output to CMAKE_BINARY_DIR
+    add_custom_command(TARGET VSaft3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:Model>
+            ${CMAKE_BINARY_DIR}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:Module>
+            ${CMAKE_BINARY_DIR}
+        COMMENT "Copying DLLs to output directory"
+    )
+endif()
+
