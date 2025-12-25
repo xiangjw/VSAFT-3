@@ -3,15 +3,16 @@
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
+#include "TimeStepData.h"
 #include <algorithm>
 
 using Model::GridData;
 using Model::MaterialData;
+using Model::MaterialDefinition;
 using Model::BoundaryConditionData;
-using Model::BCType;
-using Model::FaceBoundaryCondition;
-using Model::NodeBoundaryCondition;
-using Model::GridBuilder;  // Add this line to resolve GridBuilder identifier
+using Model::BoundaryConditionDefinition;
+using Model::TimeStepData;
+using Model::GridBuilder;
 
 namespace Module {
 
@@ -24,8 +25,11 @@ ProjectManager::ProjectManager()
     : gridData_(std::make_unique<Model::GridData>())
     , materialData_(std::make_unique<Model::MaterialData>())
     , bcData_(std::make_unique<Model::BoundaryConditionData>())
+    , timeStepData_(std::make_unique<Model::TimeStepData>())
 {
 }
+
+// ========== Grid Operations ==========
 
 bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
     // Business rule validation
@@ -33,7 +37,7 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
         return false;
     }
     
-    if (dx <= 0 || dy <= 0 || dz <= 0) {
+    if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
         return false;
     }
     
@@ -43,7 +47,7 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
         return false;
     }
     
-    // Generate grid using GridBuilder (now resolved via using declaration)
+    // Generate grid using GridBuilder
     auto grid = GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
     if (!grid) {
         return false;
@@ -51,21 +55,110 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
     
     // Update data layer
     gridData_->setDimensions(nx, ny, nz);
-    gridData_->setSpacing(dx, dy, dz);
+    gridData_->setUniformSpacing(dx, dy, dz);
+    gridData_->setOrigin(0.0, 0.0, 0.0);
     gridData_->setGrid(grid);
     
     // Clear existing assignments when new grid is created
     materialData_->clearCellAssignments();
-    bcData_->clearAll();
+    bcData_->clearAllFaceAssignments();
+    bcData_->clearAllNodeAssignments();
     
     // Notify observers
     notifyGridChanged();
     notifyMaterialChanged();
     notifyBCChanged();
     
-    isDirty_ = true;
+    markDirty();
     return true;
 }
+
+bool ProjectManager::createVariableGrid(
+    const std::vector<double>& xSpacing,
+    const std::vector<double>& ySpacing,
+    const std::vector<double>& zSpacing,
+    double originX,
+    double originY,
+    double originZ) {
+    
+    // Validation
+    if (xSpacing.empty() || ySpacing.empty() || zSpacing.empty()) {
+        return false;
+    }
+    
+    for (double dx : xSpacing) {
+        if (dx <= 0.0) return false;
+    }
+    for (double dy : ySpacing) {
+        if (dy <= 0.0) return false;
+    }
+    for (double dz : zSpacing) {
+        if (dz <= 0.0) return false;
+    }
+    
+    // Generate grid
+    auto grid = GridBuilder::BuildVariableSpacingHexGrid(
+        xSpacing, ySpacing, zSpacing, originX, originY, originZ);
+    
+    if (!grid) {
+        return false;
+    }
+    
+    // Update data layer
+    gridData_->setDimensions(
+        static_cast<int>(xSpacing.size()),
+        static_cast<int>(ySpacing.size()),
+        static_cast<int>(zSpacing.size()));
+    gridData_->setXSpacing(xSpacing);
+    gridData_->setYSpacing(ySpacing);
+    gridData_->setZSpacing(zSpacing);
+    gridData_->setOrigin(originX, originY, originZ);
+    gridData_->setGrid(grid);
+    
+    // Clear existing assignments
+    materialData_->clearCellAssignments();
+    bcData_->clearAllFaceAssignments();
+    bcData_->clearAllNodeAssignments();
+    
+    notifyGridChanged();
+    notifyMaterialChanged();
+    notifyBCChanged();
+    
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::refineGridCells(char direction, int start, int end, unsigned char level) {
+    if (!gridData_->isValid()) {
+        return false;
+    }
+    
+    gridData_->refineCellsInDirection(direction, start, end, level);
+    
+    // Rebuild VTK grid with refinement
+    auto grid = GridBuilder::BuildRefinedHexGrid(
+        gridData_->xSpacing(),
+        gridData_->ySpacing(),
+        gridData_->zSpacing(),
+        gridData_->xRefinement(),
+        gridData_->yRefinement(),
+        gridData_->zRefinement(),
+        gridData_->originX(),
+        gridData_->originY(),
+        gridData_->originZ());
+    
+    if (!grid) {
+        return false;
+    }
+    
+    gridData_->setGrid(grid);
+    
+    notifyGridChanged();
+    markDirty();
+    return true;
+}
+
+// ========== Material Operations ==========
 
 bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
     // Validate material exists
@@ -84,74 +177,154 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
     // Perform assignment
     materialData_->assignMaterialToCells(cellIds, materialId);
     
-    // Notify observers
     notifyMaterialChanged();
-    
-    isDirty_ = true;
+    markDirty();
     return true;
 }
 
-bool ProjectManager::addFaceBoundaryCondition(long faceId, Model::BCType type, 
-                                                double value, const std::string& name) {
-    // Validate face ID (implementation depends on how faces are mapped)
-    if (faceId < 0) {
+int ProjectManager::addMaterial(const Model::MaterialDefinition& material) {
+    if (!material.isValid()) {
+        return -1;
+    }
+    
+    materialData_->addMaterial(material);
+    
+    // Get the ID of the newly added material
+    const auto& materials = materialData_->getAllMaterials();
+    int newId = materials.back().id;
+    
+    notifyMaterialChanged();
+    markDirty();
+    return newId;
+}
+
+bool ProjectManager::updateMaterial(int materialId, const Model::MaterialDefinition& material) {
+    if (!material.isValid()) {
         return false;
     }
     
-    // Business rule: Check for conflicts with existing BCs
-    const auto* existing = bcData_->getFaceBC(faceId);
-    if (existing && existing->type != type) {
-        // Conflict: same face with different BC type
+    materialData_->updateMaterial(materialId, material);
+    notifyMaterialChanged();
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::removeMaterial(int materialId) {
+    // Don't allow removing default material
+    if (materialId == 0) {
         return false;
     }
     
-    // Create and add BC
-    Model::FaceBoundaryCondition bc;
-    bc.faceId = faceId;
-    bc.type = type;
-    bc.value = value;
-    bc.name = name;
-    
-    if (!bc.isValid()) {
-        return false;
+    materialData_->removeMaterial(materialId);
+    notifyMaterialChanged();
+    markDirty();
+    return true;
+}
+
+// ========== Boundary Condition Operations ==========
+
+int ProjectManager::addBCDefinition(const Model::BoundaryConditionDefinition& bcDef) {
+    if (!bcDef.isValid()) {
+        return -1;
     }
     
-    bcData_->addFaceBC(bc);
-    
-    // Notify observers
+    int newId = bcData_->addBCDefinition(bcDef);
     notifyBCChanged();
+    markDirty();
+    return newId;
+}
+
+bool ProjectManager::updateBCDefinition(int bcDefinitionId, const Model::BoundaryConditionDefinition& bcDef) {
+    if (!bcDef.isValid()) {
+        return false;
+    }
     
-    isDirty_ = true;
+    // Check if BC definition exists
+    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+        return false;
+    }
+    
+    bcData_->updateBCDefinition(bcDefinitionId, bcDef);
+    notifyBCChanged();
+    markDirty();
     return true;
 }
 
-bool ProjectManager::addNodeBoundaryCondition(long nodeId, Model::BCType type,
-                                                double value, const std::string& name) {
-    // Validate node ID
+bool ProjectManager::assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds) {
+    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+        return false;
+    }
+    
+    bcData_->assignBCToFaces(bcDefinitionId, faceIds);
+    notifyBCChanged();
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds) {
+    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+        return false;
+    }
+    
+    // Validate node IDs
     int totalNodes = gridData_->totalNodes();
-    if (nodeId < 0 || nodeId >= totalNodes) {
-        return false;
+    for (long nodeId : nodeIds) {
+        if (nodeId < 0 || nodeId >= totalNodes) {
+            return false;
+        }
     }
     
-    // Create and add BC
-    Model::NodeBoundaryCondition bc;
-    bc.nodeId = nodeId;
-    bc.type = type;
-    bc.value = value;
-    bc.name = name;
-    
-    if (!bc.isValid()) {
-        return false;
-    }
-    
-    bcData_->addNodeBC(bc);
-    
-    // Notify observers
+    bcData_->assignBCToNodes(bcDefinitionId, nodeIds);
     notifyBCChanged();
-    
-    isDirty_ = true;
+    markDirty();
     return true;
 }
+
+bool ProjectManager::removeBCDefinition(int bcDefinitionId) {
+    // Don't allow removing default BC
+    if (bcDefinitionId == 0) {
+        return false;
+    }
+    
+    bcData_->removeBCDefinition(bcDefinitionId);
+    notifyBCChanged();
+    markDirty();
+    return true;
+}
+
+// ========== Time Step Operations ==========
+
+bool ProjectManager::updateTimeStepSettings(double initialDt, double maxDt, double multiplier, 
+                                            double totalTime, int reductionFactor) {
+    // Validate inputs
+    if (initialDt <= 0.0 || maxDt < initialDt || multiplier < 1.0 || 
+        totalTime <= 0.0 || reductionFactor <= 0) {
+        return false;
+    }
+    
+    timeStepData_->setInitialTimeStep(initialDt);
+    timeStepData_->setMaximumTimeStep(maxDt);
+    timeStepData_->setTimeStepMultiplier(multiplier);
+    timeStepData_->setTotalSimulationTime(totalTime);
+    timeStepData_->setReductionFactor(reductionFactor);
+    
+    notifyTimeStepChanged();
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::addOutputTime(double time) {
+    if (time < 0.0 || time > timeStepData_->totalSimulationTime()) {
+        return false;
+    }
+    
+    timeStepData_->addOutputTime(time);
+    notifyTimeStepChanged();
+    markDirty();
+    return true;
+}
+
+// ========== Validation ==========
 
 bool ProjectManager::validateProject(std::string& errorMessage) const {
     // Validate grid
@@ -172,6 +345,12 @@ bool ProjectManager::validateProject(std::string& errorMessage) const {
         return false;
     }
     
+    // Validate time step settings
+    if (!timeStepData_->isValid()) {
+        errorMessage = "Time Step: " + timeStepData_->validationMessage();
+        return false;
+    }
+    
     errorMessage = "Project is valid";
     return true;
 }
@@ -180,8 +359,10 @@ bool ProjectManager::canRunSimulation() const {
     // Business rule: Need valid grid, at least one material, and at least one BC
     return gridData_->isValid() && 
            materialData_->getMaterialCount() > 0 &&
-           (bcData_->getFaceBCCount() > 0 || bcData_->getNodeBCCount() > 0);
+           (bcData_->getAssignedFaceCount() > 0 || bcData_->getAssignedNodeCount() > 0);
 }
+
+// ========== Observers ==========
 
 void ProjectManager::registerGridChangeObserver(const DataChangeCallback& callback) {
     gridObservers_.push_back(callback);
@@ -195,11 +376,18 @@ void ProjectManager::registerBCChangeObserver(const DataChangeCallback& callback
     bcObservers_.push_back(callback);
 }
 
+void ProjectManager::registerTimeStepChangeObserver(const DataChangeCallback& callback) {
+    timeStepObservers_.push_back(callback);
+}
+
+// ========== Project Operations ==========
+
 void ProjectManager::newProject() {
     // Reset all data
     gridData_ = std::make_unique<Model::GridData>();
     materialData_ = std::make_unique<Model::MaterialData>();
     bcData_ = std::make_unique<Model::BoundaryConditionData>();
+    timeStepData_ = std::make_unique<Model::TimeStepData>();
     
     projectFilename_.clear();
     isDirty_ = false;
@@ -208,23 +396,22 @@ void ProjectManager::newProject() {
     notifyGridChanged();
     notifyMaterialChanged();
     notifyBCChanged();
+    notifyTimeStepChanged();
 }
 
 bool ProjectManager::loadProject(const std::string& filename) {
     // TODO: Implement file loading
-    // This would use a separate persistence layer
-    (void)filename;  // Suppress unused parameter warning
-    projectFilename_ = filename;
-    isDirty_ = false;
-    return false;  // Not implemented yet
+    (void)filename;
+    return false;
 }
 
 bool ProjectManager::saveProject(const std::string& filename) const {
     // TODO: Implement file saving
-    // This would use a separate persistence layer
-    (void)filename;  // Suppress unused parameter warning
-    return false;  // Not implemented yet
+    (void)filename;
+    return false;
 }
+
+// ========== Private Helpers ==========
 
 void ProjectManager::notifyGridChanged() {
     for (const auto& observer : gridObservers_) {
@@ -242,6 +429,16 @@ void ProjectManager::notifyBCChanged() {
     for (const auto& observer : bcObservers_) {
         observer();
     }
+}
+
+void ProjectManager::notifyTimeStepChanged() {
+    for (const auto& observer : timeStepObservers_) {
+        observer();
+    }
+}
+
+void ProjectManager::markDirty() {
+    isDirty_ = true;
 }
 
 } // namespace Module

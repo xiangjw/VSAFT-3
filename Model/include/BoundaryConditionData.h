@@ -10,18 +10,6 @@
 namespace Model {
 
 /**
- * @brief Boundary condition types
- */
-enum class BCType { 
-    NoFlow = 0, 
-    ConstantHead = 1, 
-    ConstantFlux = 2, 
-    Well = 3,
-    TimeDependentHead = 4,
-    TimeDependentFlux = 5
-};
-
-/**
  * @brief Time-dependent boundary condition value
  * Maps time (days) to value
  */
@@ -29,6 +17,7 @@ using TimeValueMap = std::map<double, double>;
 
 /**
  * @brief Boundary condition definition (template for creating BCs)
+ * All BCs are time-dependent and include both water and solute transport
  */
 struct MODEL_API BoundaryConditionDefinition {
     BoundaryConditionDefinition();
@@ -41,30 +30,25 @@ struct MODEL_API BoundaryConditionDefinition {
     int id{-1};                     // Unique BC definition ID
     std::string name;               // BC name
     QColor color{200, 100, 100};    // Visualization color
-    BCType type{BCType::NoFlow};    // BC type
     bool active{true};              // Is BC active
     
-    // For constant BCs
-    double constantValue{0.0};      // Single constant value
+    // ========== Water Boundary Condition ==========
+    bool isFlux{false};             // false = Head (Dirichlet), true = Flux (Neumann)
+    TimeValueMap waterValues;       // Time -> Head (m) or Flux (m³/day)
     
-    // For time-dependent BCs
-    TimeValueMap timeValues;        // Time-dependent values
+    // ========== Solute Boundary Condition ==========
+    // Solute BC is always available
+    bool isSoluteFlux{false};       // false = Concentration, true = Solute Flux
+    TimeValueMap soluteValues;      // Time -> Concentration or Solute Flux
     
     bool isValid() const;
     std::string validationMessage() const;
     
-    // Get value at specific time (interpolates if needed)
-    double getValueAtTime(double time) const;
-};
-
-/**
- * @brief Assignment of BC definition to geometric entities
- */
-struct MODEL_API BoundaryConditionAssignment {
-    int bcDefinitionId{-1};         // Which BC definition to use
-    std::vector<long> entityIds;    // Face IDs or Node IDs
+    // Get water value at specific time (interpolates if needed)
+    double getWaterValueAtTime(double time) const;
     
-    bool isValid() const;
+    // Get solute value at specific time (interpolates if needed)
+    double getSoluteValueAtTime(double time) const;
 };
 
 /**
@@ -95,8 +79,9 @@ public:
         return bcDefinitions_; 
     }
     
-    // Get BC definitions by type
-    std::vector<const BoundaryConditionDefinition*> getBCDefinitionsByType(BCType type) const;
+    // Get BC definitions by water type (head or flux)
+    std::vector<const BoundaryConditionDefinition*> getHeadBCDefinitions() const;
+    std::vector<const BoundaryConditionDefinition*> getFluxBCDefinitions() const;
     
     // ========== Face BC Assignments ==========
     // Assign BC definition to faces
@@ -117,7 +102,7 @@ public:
     }
     
     // ========== Node BC Assignments ==========
-    // Assign BC definition to nodes
+    // Assign BC definition to nodes (for wells/point sources)
     void assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds);
     
     // Remove BC assignment from nodes
@@ -148,6 +133,9 @@ public:
     // ========== Validation ==========
     bool isValid() const;
     std::string validationMessage() const;
+    
+    // Helper: Interpolate value at time (made public for use by BoundaryConditionDefinition)
+    static double interpolateValue(const TimeValueMap& values, double time);
 
 private:
     // BC definitions (templates)
@@ -162,9 +150,5 @@ private:
     std::vector<BoundaryConditionDefinition>::iterator findBCDefinition(int id);
     std::vector<BoundaryConditionDefinition>::const_iterator findBCDefinition(int id) const;
 };
-
-// Helper functions
-MODEL_API std::string bcTypeToString(BCType type);
-MODEL_API BCType bcTypeFromString(const std::string& str);
 
 } // namespace Model

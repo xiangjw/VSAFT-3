@@ -4,6 +4,37 @@
 
 namespace Model {
 
+// Free function for interpolation
+double interpolateTimeValue(const TimeValueMap& values, double time) {
+    if (values.empty()) {
+        return 0.0;
+    }
+    
+    // Find bounding time values
+    auto upper = values.lower_bound(time);
+    
+    // If time is before first entry, use first value
+    if (upper == values.begin()) {
+        return upper->second;
+    }
+    
+    // If time is after last entry, use last value
+    if (upper == values.end()) {
+        return values.rbegin()->second;
+    }
+    
+    // Interpolate between two values
+    auto lower = std::prev(upper);
+    double t0 = lower->first;
+    double t1 = upper->first;
+    double v0 = lower->second;
+    double v1 = upper->second;
+    
+    // Linear interpolation
+    double fraction = (time - t0) / (t1 - t0);
+    return v0 + fraction * (v1 - v0);
+}
+
 // ========== BoundaryConditionDefinition Implementation ==========
 
 BoundaryConditionDefinition::BoundaryConditionDefinition() = default;
@@ -23,11 +54,12 @@ bool BoundaryConditionDefinition::isValid() const {
         return false;
     }
     
-    // For time-dependent BCs, must have at least one time-value pair
-    if ((type == BCType::TimeDependentHead || type == BCType::TimeDependentFlux) &&
-        timeValues.empty()) {
+    // Must have at least one water time-value pair
+    if (waterValues.empty()) {
         return false;
     }
+    
+    // Note: Solute values are optional - if empty, defaults to 0.0
     
     return true;
 }
@@ -37,55 +69,23 @@ std::string BoundaryConditionDefinition::validationMessage() const {
         return "BC name cannot be empty";
     }
     
-    if ((type == BCType::TimeDependentHead || type == BCType::TimeDependentFlux) &&
-        timeValues.empty()) {
-        return "Time-dependent BC must have at least one time-value pair";
+    if (waterValues.empty()) {
+        return "BC must have at least one water time-value pair";
     }
     
     return "Valid";
 }
 
-double BoundaryConditionDefinition::getValueAtTime(double time) const {
-    // For constant BCs, return constant value
-    if (type == BCType::ConstantHead || type == BCType::ConstantFlux || 
-        type == BCType::Well || type == BCType::NoFlow) {
-        return constantValue;
-    }
-    
-    // For time-dependent BCs, interpolate
-    if (timeValues.empty()) {
-        return 0.0;
-    }
-    
-    // Find bounding time values
-    auto upper = timeValues.lower_bound(time);
-    
-    // If time is before first entry, use first value
-    if (upper == timeValues.begin()) {
-        return upper->second;
-    }
-    
-    // If time is after last entry, use last value
-    if (upper == timeValues.end()) {
-        return timeValues.rbegin()->second;
-    }
-    
-    // Interpolate between two values
-    auto lower = std::prev(upper);
-    double t0 = lower->first;
-    double t1 = upper->first;
-    double v0 = lower->second;
-    double v1 = upper->second;
-    
-    // Linear interpolation
-    double fraction = (time - t0) / (t1 - t0);
-    return v0 + fraction * (v1 - v0);
+double BoundaryConditionDefinition::getWaterValueAtTime(double time) const {
+    return interpolateTimeValue(waterValues, time);
 }
 
-// ========== BoundaryConditionAssignment Implementation ==========
-
-bool BoundaryConditionAssignment::isValid() const {
-    return bcDefinitionId >= 0 && !entityIds.empty();
+double BoundaryConditionDefinition::getSoluteValueAtTime(double time) const {
+    // If no solute values defined, return 0.0 (no solute)
+    if (soluteValues.empty()) {
+        return 0.0;
+    }
+    return interpolateTimeValue(soluteValues, time);
 }
 
 // ========== BoundaryConditionData Implementation ==========
@@ -95,8 +95,10 @@ BoundaryConditionData::BoundaryConditionData() {
     BoundaryConditionDefinition defaultBC;
     defaultBC.id = 0;
     defaultBC.name = "No Flow (Default)";
-    defaultBC.type = BCType::NoFlow;
-    defaultBC.constantValue = 0.0;
+    defaultBC.isFlux = true;
+    defaultBC.waterValues[0.0] = 0.0;  // Zero flux
+    defaultBC.isSoluteFlux = true;
+    defaultBC.soluteValues[0.0] = 0.0;  // Zero solute flux
     defaultBC.color = QColor(180, 180, 180);
     bcDefinitions_.push_back(defaultBC);
 }
@@ -157,10 +159,21 @@ BoundaryConditionDefinition* BoundaryConditionData::getBCDefinition(int id) {
 }
 
 std::vector<const BoundaryConditionDefinition*> 
-BoundaryConditionData::getBCDefinitionsByType(BCType type) const {
+BoundaryConditionData::getHeadBCDefinitions() const {
     std::vector<const BoundaryConditionDefinition*> result;
     for (const auto& bc : bcDefinitions_) {
-        if (bc.type == type) {
+        if (!bc.isFlux) {
+            result.push_back(&bc);
+        }
+    }
+    return result;
+}
+
+std::vector<const BoundaryConditionDefinition*> 
+BoundaryConditionData::getFluxBCDefinitions() const {
+    std::vector<const BoundaryConditionDefinition*> result;
+    for (const auto& bc : bcDefinitions_) {
+        if (bc.isFlux) {
             result.push_back(&bc);
         }
     }
@@ -234,8 +247,10 @@ void BoundaryConditionData::clearAllDefinitions() {
     BoundaryConditionDefinition defaultBC;
     defaultBC.id = 0;
     defaultBC.name = "No Flow (Default)";
-    defaultBC.type = BCType::NoFlow;
-    defaultBC.constantValue = 0.0;
+    defaultBC.isFlux = true;
+    defaultBC.waterValues[0.0] = 0.0;
+    defaultBC.isSoluteFlux = true;
+    defaultBC.soluteValues[0.0] = 0.0;
     defaultBC.color = QColor(180, 180, 180);
     bcDefinitions_.push_back(defaultBC);
     
@@ -316,30 +331,6 @@ std::vector<BoundaryConditionDefinition>::const_iterator
 BoundaryConditionData::findBCDefinition(int id) const {
     return std::find_if(bcDefinitions_.begin(), bcDefinitions_.end(),
                        [id](const BoundaryConditionDefinition& bc) { return bc.id == id; });
-}
-
-// ========== Helper Functions ==========
-
-std::string bcTypeToString(BCType type) {
-    switch (type) {
-        case BCType::NoFlow: return "No Flow";
-        case BCType::ConstantHead: return "Constant Head";
-        case BCType::ConstantFlux: return "Constant Flux";
-        case BCType::Well: return "Well";
-        case BCType::TimeDependentHead: return "Time-Dependent Head";
-        case BCType::TimeDependentFlux: return "Time-Dependent Flux";
-        default: return "Unknown";
-    }
-}
-
-BCType bcTypeFromString(const std::string& str) {
-    if (str == "No Flow") return BCType::NoFlow;
-    if (str == "Constant Head") return BCType::ConstantHead;
-    if (str == "Constant Flux") return BCType::Constant Flux;
-    if (str == "Well") return BCType::Well;
-    if (str == "Time-Dependent Head") return BCType::TimeDependentHead;
-    if (str == "Time-Dependent Flux") return BCType::TimeDependentFlux;
-    return BCType::NoFlow;  // Default
 }
 
 } // namespace Model

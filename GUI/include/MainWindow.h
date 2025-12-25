@@ -1,8 +1,10 @@
 #pragma once
+
 #include <QMainWindow>
-#include <vector>
 #include "Types.h"
 
+// Forward declarations
+class QAction;
 class VTKView;
 class BCManagerPanel;
 class MaterialsPanel;
@@ -10,61 +12,61 @@ class PropertiesPanel;
 class ResultsPanel;
 class InfoPanel;
 class LegendPanel;
-class QAction;
-
-enum class ViewDirection { Top, Bottom, Front, Back, Left, Right };
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
+
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override = default;
 
-    // Provide access to materials for export and other operations
-    const std::vector<MaterialDef>& getMaterials() const { return materialDefs_; }
-    std::vector<MaterialDef>* getMaterialsPtr() { return &materialDefs_; }
+private slots:
+    // File menu
+    void onNewProject();
+    void onOpenProject();
+    void onSaveProject();
+    void onSaveAsProject();
+    
+    // Edit menu
+    void onEditBoundary();
+    void onEditMaterials();
+    
+    // View menu
+    void onResetView();
+    void onToggleWireframe(bool enabled);
+    void onToggleEdges(bool enabled);
+    void onSetView(ViewDirection direction);
+    
+    // Analysis menu
+    void onRunSimulation();
+    void onSimulationSettings();
+    
+    // Help menu
+    void onUserGuide();
 
 private:
     void createMenus();
     void createToolbar();
     void createStatusBar();
     void createLayout();
+    
+    // Show new grid dialog (called by both New Project and explicit grid creation)
+    void showNewGridDialog();
 
-    // File menu slots
-    void onNewProject();
-    void onOpenProject();
-    void onSaveProject();
-    void onSaveAsProject();
-    void onNewGrid();
+    // UI components
+    VTKView* vtkView_{nullptr};
+    BCManagerPanel* bcPanel_{nullptr};
+    MaterialsPanel* materialsPanel_{nullptr};
+    PropertiesPanel* propPanel_{nullptr};
+    ResultsPanel* resultsPanel_{nullptr};
+    InfoPanel* infoPanel_{nullptr};
+    LegendPanel* legendPanel_{nullptr};
     
-    // Edit menu slots
-    void onEditBoundary();
-    void onEditMaterials();
+    // Actions
+    QAction* actSave_{nullptr};
+    QAction* actSaveAs_{nullptr};
+    QAction* actRun_{nullptr};
     
-    // View menu slots
-    void onResetView();
-    void onToggleWireframe(bool enabled);
-    void onToggleEdges(bool enabled);
-    void onSetView(ViewDirection direction);
-    
-    // Analysis menu slots
-    void onRunSimulation();
-    void onSimulationSettings();
-    
-    // Help menu slots
-    void onUserGuide();
-
-    VTKView*           vtkView_{};
-    BCManagerPanel*    bcPanel_{};
-    MaterialsPanel*    materialsPanel_{};
-    PropertiesPanel*   propPanel_{};
-    ResultsPanel*      resultsPanel_{};
-    InfoPanel*         infoPanel_{};
-    LegendPanel*       legendPanel_{};
-    
+    // Shared material definitions (for compatibility with existing VTKView)
     std::vector<MaterialDef> materialDefs_;
-    
-    // Menu actions that need to be enabled/disabled
-    QAction* actSave_{};
-    QAction* actSaveAs_{};
-    QAction* actRun_{};
 };

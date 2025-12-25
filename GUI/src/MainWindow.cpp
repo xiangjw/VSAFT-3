@@ -134,21 +134,21 @@ void MainWindow::createMenus() {
     
     auto actFacePick = toolsMenu->addAction(QIcon(":/icons/face.png"), "&Face Picking");
     actFacePick->setStatusTip("Enable face picking mode");
-    connect(actFacePick, &QAction::triggered, this, [this]{ 
+    connect(actFacePick, &QAction::triggered, this, [this]{
         vtkView_->enableFacePicking(); 
         statusBar()->showMessage("Face picking (Shift=add, Ctrl=remove)"); 
     });
     
     auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
     actNodePick->setStatusTip("Enable node picking mode");
-    connect(actNodePick, &QAction::triggered, this, [this]{ 
+    connect(actNodePick, &QAction::triggered, this, [this]{
         vtkView_->enableNodePicking(); 
         statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)"); 
     });
     
     auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
     actCellPick->setStatusTip("Enable cell picking mode");
-    connect(actCellPick, &QAction::triggered, this, [this]{ 
+    connect(actCellPick, &QAction::triggered, this, [this]{
         vtkView_->enableCellPicking(); 
         statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)"); 
     });
@@ -384,7 +384,8 @@ void MainWindow::createLayout() {
 
 // File menu handlers
 void MainWindow::onNewProject() {
-    statusBar()->showMessage("New project created", 2000);
+    // Create new project and show grid dialog
+    showNewGridDialog();
 }
 
 void MainWindow::onOpenProject() {
@@ -407,14 +408,27 @@ void MainWindow::onSaveAsProject() {
     }
 }
 
-void MainWindow::onNewGrid() {
+void MainWindow::showNewGridDialog() {
     bool ok = false;
-    int nx = QInputDialog::getInt(this, "NX", "Number of cells in X", 10, 1, 500, 1, &ok); if (!ok) return;
-    int ny = QInputDialog::getInt(this, "NY", "Number of cells in Y", 10, 1, 500, 1, &ok); if (!ok) return;
-    int nz = QInputDialog::getInt(this, "NZ", "Number of cells in Z", 5, 1, 200, 1, &ok); if (!ok) return;
-    double dx = QInputDialog::getDouble(this, "dx", "Cell size X (m)", 1.0, 0.001, 1e6, 3, &ok); if (!ok) return;
-    double dy = QInputDialog::getDouble(this, "dy", "Cell size Y (m)", 1.0, 0.001, 1e6, 3, &ok); if (!ok) return;
-    double dz = QInputDialog::getDouble(this, "dz", "Cell size Z (m)", 1.0, 0.001, 1e6, 3, &ok); if (!ok) return;
+    int nx = QInputDialog::getInt(this, "NX", "Number of cells in X", 10, 1, 500, 1, &ok); 
+    if (!ok) return;
+    
+    int ny = QInputDialog::getInt(this, "NY", "Number of cells in Y", 10, 1, 500, 1, &ok); 
+    if (!ok) return;
+    
+    int nz = QInputDialog::getInt(this, "NZ", "Number of cells in Z", 5, 1, 200, 1, &ok); 
+    if (!ok) return;
+    
+    double dx = QInputDialog::getDouble(this, "dx", "Cell size X (m)", 1.0, 0.001, 1e6, 3, &ok); 
+    if (!ok) return;
+    
+    double dy = QInputDialog::getDouble(this, "dy", "Cell size Y (m)", 1.0, 0.001, 1e6, 3, &ok); 
+    if (!ok) return;
+    
+    double dz = QInputDialog::getDouble(this, "dz", "Cell size Z (m)", 1.0, 0.001, 1e6, 3, &ok); 
+    if (!ok) return;
+    
+    // Build grid using VTKView
     vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
     
     // Update legend panel with current materials

@@ -16,13 +16,14 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidge
     
     auto layout = new QVBoxLayout(this);
 
-    materialsTable_ = new QTableWidget(0, 6);
-    materialsTable_->setHorizontalHeaderLabels({"Name", "Kx", "Ky", "Kz", "Ss", "Color"});
+    // Update table to have 7 columns instead of 6
+    materialsTable_ = new QTableWidget(0, 7);
+    materialsTable_->setHorizontalHeaderLabels({"Name", "Kx", "Ky", "Kz", "Ss", "Porosity", "Color"});
     materialsTable_->horizontalHeader()->setStretchLastSection(false);
     materialsTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     materialsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    materialsTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed);
-    materialsTable_->setColumnWidth(5, 100);
+    materialsTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);  // Color column is now 6
+    materialsTable_->setColumnWidth(6, 100);
     materialsTable_->verticalHeader()->setVisible(false);
     materialsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     materialsTable_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::SelectedClicked | QAbstractItemView::EditKeyPressed);
@@ -75,7 +76,19 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidge
     connect(addMatBtn_, &QPushButton::clicked, this, [this]{
         int newId = materials_->empty() ? 0 : (materials_->back().id + 1);
         QColor newColor = QColor::fromHsv((newId * 60) % 360, 180, 220);
-        materials_->push_back({newId, QString("Material %1").arg(newId), 1e-5, 1e-5, 1e-6, 1e-5, newColor});
+        
+        // Create MaterialDef with all required fields
+        MaterialDef newMat;
+        newMat.id = newId;
+        newMat.name = QString("Material %1").arg(newId);
+        newMat.Kx = 1e-5;
+        newMat.Ky = 1e-5;
+        newMat.Kz = 1e-6;
+        newMat.Ss = 1e-5;
+        newMat.porosity = 0.3;  // Add porosity
+        newMat.color = newColor;
+        
+        materials_->push_back(newMat);
         rebuildMaterialsTable();
         notifyMaterialsModified();
     });
@@ -111,7 +124,7 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidge
 
     // Handle cell clicks for color column
     connect(materialsTable_, &QTableWidget::cellClicked, this, [this](int row, int col){
-        if (col == 5) { // Color column
+        if (col == 6) { // Color column is now 6
             QColor currentColor = (*materials_)[row].color;
             QColor newColor = QColorDialog::getColor(currentColor, this, "Select Material Color");
             if (newColor.isValid() && newColor != currentColor) {
@@ -126,7 +139,7 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidge
         int row = item->row();
         int col = item->column();
         
-        if (col == 5) return; // Skip color column
+        if (col == 6) return; // Skip color column (now at index 6)
         
         if (row >= 0 && row < static_cast<int>(materials_->size())) {
             switch (col) {
@@ -135,6 +148,7 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidge
                 case 2: (*materials_)[row].Ky = item->text().toDouble(); break;
                 case 3: (*materials_)[row].Kz = item->text().toDouble(); break;
                 case 4: (*materials_)[row].Ss = item->text().toDouble(); break;
+                case 5: (*materials_)[row].porosity = item->text().toDouble(); break;  // Add porosity
             }
             notifyMaterialsModified();
             assignCombo_->clear();
@@ -160,14 +174,15 @@ void MaterialsPanel::rebuildMaterialsTable() {
         mkItem(2, QString::number(m.Ky, 'g', 10));
         mkItem(3, QString::number(m.Kz, 'g', 10));
         mkItem(4, QString::number(m.Ss, 'g', 10));
+        mkItem(5, QString::number(m.porosity, 'g', 10));  // Add porosity column
         
-        // Color column
+        // Color column is now at index 6
         auto* colorItem = new QTableWidgetItem();
         colorItem->setBackground(m.color);
         colorItem->setText(m.color.name());
         colorItem->setFlags(colorItem->flags() & ~Qt::ItemIsEditable);
         colorItem->setTextAlignment(Qt::AlignCenter);
-        materialsTable_->setItem(r, 5, colorItem);
+        materialsTable_->setItem(r, 6, colorItem);  // Changed from 5 to 6
     }
     materialsTable_->blockSignals(false);
 

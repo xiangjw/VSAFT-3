@@ -4,8 +4,11 @@
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
+#include "TimeStepData.h"
 #include <memory>
 #include <functional>
+#include <vector>
+#include <string>
 
 namespace Module {
 
@@ -30,26 +33,64 @@ public:
     const Model::GridData& gridData() const { return *gridData_; }
     const Model::MaterialData& materialData() const { return *materialData_; }
     const Model::BoundaryConditionData& bcData() const { return *bcData_; }
+    const Model::TimeStepData& timeStepData() const { return *timeStepData_; }
     
-    // Business operations
+    // Mutable accessors (for direct modification when needed)
+    Model::GridData& gridData() { return *gridData_; }
+    Model::MaterialData& materialData() { return *materialData_; }
+    Model::BoundaryConditionData& bcData() { return *bcData_; }
+    Model::TimeStepData& timeStepData() { return *timeStepData_; }
+    
+    // ========== Grid Operations ==========
     bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-    bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
-    bool addFaceBoundaryCondition(long faceId, Model::BCType type, double value, const std::string& name);
-    bool addNodeBoundaryCondition(long nodeId, Model::BCType type, double value, const std::string& name);
     
-    // Validation
+    bool createVariableGrid(const std::vector<double>& xSpacing,
+                           const std::vector<double>& ySpacing,
+                           const std::vector<double>& zSpacing,
+                           double originX = 0.0,
+                           double originY = 0.0,
+                           double originZ = 0.0);
+    
+    bool refineGridCells(char direction, int start, int end, unsigned char level);
+    
+    // ========== Material Operations ==========
+    bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
+    int addMaterial(const Model::MaterialDefinition& material);
+    bool updateMaterial(int materialId, const Model::MaterialDefinition& material);
+    bool removeMaterial(int materialId);
+    
+    // ========== Boundary Condition Operations ==========
+    int addBCDefinition(const Model::BoundaryConditionDefinition& bcDef);
+    bool updateBCDefinition(int bcDefinitionId, const Model::BoundaryConditionDefinition& bcDef);
+    bool assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds);
+    bool assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds);
+    bool removeBCDefinition(int bcDefinitionId);
+    void removeFaceAssignments(const std::vector<long>& faceIds);
+    void removeNodeAssignments(const std::vector<long>& nodeIds);
+    
+    // ========== Time Step Operations ==========
+    bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier, 
+                                double totalTime, int reductionFactor);
+    bool addOutputTime(double time);
+    
+    // ========== Validation ==========
     bool validateProject(std::string& errorMessage) const;
     bool canRunSimulation() const;
     
-    // Observers for data changes
+    // ========== Observers for data changes ==========
     void registerGridChangeObserver(const DataChangeCallback& callback);
     void registerMaterialChangeObserver(const DataChangeCallback& callback);
     void registerBCChangeObserver(const DataChangeCallback& callback);
+    void registerTimeStepChangeObserver(const DataChangeCallback& callback);
     
-    // Project operations
+    // ========== Project Operations ==========
     void newProject();
     bool loadProject(const std::string& filename);
     bool saveProject(const std::string& filename) const;
+    
+    // Project state
+    bool isDirty() const { return isDirty_; }
+    const std::string& projectFilename() const { return projectFilename_; }
     
 private:
     ProjectManager();
@@ -58,14 +99,19 @@ private:
     void notifyGridChanged();
     void notifyMaterialChanged();
     void notifyBCChanged();
+    void notifyTimeStepChanged();
+    
+    void markDirty();
     
     std::unique_ptr<Model::GridData> gridData_;
     std::unique_ptr<Model::MaterialData> materialData_;
     std::unique_ptr<Model::BoundaryConditionData> bcData_;
+    std::unique_ptr<Model::TimeStepData> timeStepData_;
     
     std::vector<DataChangeCallback> gridObservers_;
     std::vector<DataChangeCallback> materialObservers_;
     std::vector<DataChangeCallback> bcObservers_;
+    std::vector<DataChangeCallback> timeStepObservers_;
     
     bool isDirty_{false};
     std::string projectFilename_;
