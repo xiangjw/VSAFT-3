@@ -1,0 +1,64 @@
+/* Default Qt Theme - Clean and Simple */
+
+QMainWindow {
+    background-color: #f0f0f0;
+}
+
+QMenuBar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #c0c0c0;
+}
+
+QMenuBar::item:selected {
+    background-color: #e0e0e0;
+}
+
+QMenu {
+    background-color: #ffffff;
+    border: 1px solid #c0c0c0;
+}
+
+QMenu::item:selected {
+    background-color: #0078d4;
+    color: white;
+}
+
+QToolBar {
+    background-color: #f0f0f0;
+    border: 1px solid #c0c0c0;
+    spacing: 3px;
+}
+
+QPushButton {
+    background-color: #e1e1e1;
+    border: 1px solid #a0a0a0;
+    padding: 5px 15px;
+    border-radius: 3px;
+}
+
+QPushButton:hover {
+    background-color: #d0d0d0;
+}
+
+QPushButton:pressed {
+    background-color: #c0c0c0;
+}
+
+QTabWidget::pane {
+    border: 1px solid #c0c0c0;
+}
+
+QTabBar::tab {
+    background-color: #e0e0e0;
+    border: 1px solid #c0c0c0;
+    padding: 5px 10px;
+}
+
+QTabBar::tab:selected {
+    background-color: #ffffff;
+}
+
+QStatusBar {
+    background-color: #f0f0f0;
+    border-top: 1px solid #c0c0c0;
+}

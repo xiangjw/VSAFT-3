@@ -9,7 +9,7 @@
 #include "LegendPanel.h"
 #include "Types.h"
 #include "AboutDialog.h"
-#include "version.h"  // Add this include
+#include "version.h"
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -23,8 +23,21 @@
 #include <QIcon>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QFile>
+#include <QTextStream>
+#include <QApplication>
+#include <QActionGroup>
+#include <QSettings>
+#include <QCloseEvent>
+#include <QCoreApplication>
+#include <QStyle>          // Add this line
+#include <QFileInfo>       // Add this too (for QFileInfo usage)
+#include <QDir>            // Add this (for QDir usage)
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+    // Set application info for QSettings
+    setProgramInfo();
+    
     // Initialize with default material
     materialDefs_.push_back(MaterialDef{});
     
@@ -32,378 +45,566 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     createToolbar();
     createStatusBar();
     createLayout();
+    
+    // Read settings and apply saved theme
+    readSettings();
+}
+
+void MainWindow::setProgramInfo() {
+    QCoreApplication::setOrganizationName("Dr. Yeh");
+    QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
+    QCoreApplication::setApplicationName("VSAFT3");
 }
 
 void MainWindow::createMenus() {
-    // --- File Menu ---
-    auto fileMenu = menuBar()->addMenu("&File");
-    
-    const QIcon newIcon = QIcon::fromTheme("document-new", QIcon(":/icons/New.png"));
-    auto actNew = fileMenu->addAction(newIcon, "&New...");
-    actNew->setShortcuts(QKeySequence::New);
-    actNew->setStatusTip("Create a new project");
-    connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
-    
-    const QIcon openIcon = QIcon::fromTheme("document-open", QIcon(":/icons/Open.png"));
-    auto actOpen = fileMenu->addAction(openIcon, "&Open...");
-    actOpen->setShortcuts(QKeySequence::Open);
-    actOpen->setStatusTip("Open an existing project");
-    connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
-    
-    const QIcon saveIcon = QIcon::fromTheme("document-save", QIcon(":/icons/Save.png"));
-    actSave_ = fileMenu->addAction(saveIcon, "&Save");
-    actSave_->setShortcuts(QKeySequence::Save);
-    actSave_->setStatusTip("Save project");
-    actSave_->setEnabled(false);
-    connect(actSave_, &QAction::triggered, this, &MainWindow::onSaveProject);
-    
-    const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Save.png"));
-    actSaveAs_ = fileMenu->addAction(saveAsIcon, "Save &As...");
-    actSaveAs_->setShortcuts(QKeySequence::SaveAs);
-    actSaveAs_->setStatusTip("Save project under a new name");
-    actSaveAs_->setEnabled(false);
-    connect(actSaveAs_, &QAction::triggered, this, &MainWindow::onSaveAsProject);
-    
-    fileMenu->addSeparator();
-    
-    const QIcon exitIcon = QIcon::fromTheme("application-exit", QIcon(":/icons/exit.png"));
-    auto actExit = fileMenu->addAction(exitIcon, "E&xit");
-    actExit->setShortcuts(QKeySequence::Quit);
-    actExit->setStatusTip("Exit the application");
-    connect(actExit, &QAction::triggered, this, &QWidget::close);
+  // --- File Menu ---
+  auto fileMenu = menuBar()->addMenu("&File");
 
-    // --- Edit Menu ---
-    auto editMenu = menuBar()->addMenu("&Edit");
-    
-    const QIcon bcIcon(":/icons/Boundary.png");
-    auto actBC = editMenu->addAction(bcIcon, "&Boundary Condition");
-    actBC->setStatusTip("Edit boundary conditions");
-    connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
-    
-    editMenu->addSeparator();
-    
-    const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
-    auto actCut = editMenu->addAction(cutIcon, "Cu&t");
-    actCut->setShortcuts(QKeySequence::Cut);
-    actCut->setStatusTip("Cut the current selection");
-    
-    const QIcon copyIcon = QIcon::fromTheme("edit-copy", QIcon(":/icons/Copy.png"));
-    auto actCopy = editMenu->addAction(copyIcon, "&Copy");
-    actCopy->setShortcuts(QKeySequence::Copy);
-    actCopy->setStatusTip("Copy the current selection");
-    
-    const QIcon pasteIcon = QIcon::fromTheme("edit-paste", QIcon(":/icons/Paste.png"));
-    auto actPaste = editMenu->addAction(pasteIcon, "&Paste");
-    actPaste->setShortcuts(QKeySequence::Paste);
-    actPaste->setStatusTip("Paste from clipboard");
+  const QIcon newIcon = QIcon::fromTheme("document-new", QIcon(":/icons/New.png"));
+  auto actNew = fileMenu->addAction(newIcon, "&New...");
+  actNew->setShortcuts(QKeySequence::New);
+  actNew->setStatusTip("Create a new project");
+  connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
 
-    // --- View Menu ---
-    auto viewMenu = menuBar()->addMenu("&View");
-    
-    auto actResetView = viewMenu->addAction(QIcon(":/icons/reset.png"), "Reset &Camera");
-    actResetView->setStatusTip("Reset camera to default view");
-    connect(actResetView, &QAction::triggered, this, &MainWindow::onResetView);
-    
-    viewMenu->addSeparator();
-    
-    auto actWireframe = viewMenu->addAction("&Wireframe");
-    actWireframe->setCheckable(true);
-    actWireframe->setChecked(false);
-    actWireframe->setStatusTip("Toggle wireframe display");
-    connect(actWireframe, &QAction::toggled, this, &MainWindow::onToggleWireframe);
-    
-    auto actEdges = viewMenu->addAction("Show &Edges");
-    actEdges->setCheckable(true);
-    actEdges->setChecked(true);
-    actEdges->setStatusTip("Toggle edge visibility");
-    connect(actEdges, &QAction::toggled, this, &MainWindow::onToggleEdges);
-    
-    viewMenu->addSeparator();
-    
-    // View submenu for standard views
-    auto viewDirectionMenu = viewMenu->addMenu("Set &View");
-    viewDirectionMenu->addAction("&Top",    this, [this]{ onSetView(ViewDirection::Top); });
-    viewDirectionMenu->addAction("&Bottom", this, [this]{ onSetView(ViewDirection::Bottom); });
-    viewDirectionMenu->addAction("&Front",  this, [this]{ onSetView(ViewDirection::Front); });
-    viewDirectionMenu->addAction("B&ack",   this, [this]{ onSetView(ViewDirection::Back); });
-    viewDirectionMenu->addAction("&Left",   this, [this]{ onSetView(ViewDirection::Left); });
-    viewDirectionMenu->addAction("&Right",  this, [this]{ onSetView(ViewDirection::Right); });
+  const QIcon openIcon = QIcon::fromTheme("document-open", QIcon(":/icons/Open.png"));
+  auto actOpen = fileMenu->addAction(openIcon, "&Open...");
+  actOpen->setShortcuts(QKeySequence::Open);
+  actOpen->setStatusTip("Open an existing project");
+  connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
-    // --- Tools Menu ---
-    auto toolsMenu = menuBar()->addMenu("&Tools");
-    
-    auto actFacePick = toolsMenu->addAction(QIcon(":/icons/face.png"), "&Face Picking");
-    actFacePick->setStatusTip("Enable face picking mode");
-    connect(actFacePick, &QAction::triggered, this, [this]{
-        vtkView_->enableFacePicking(); 
-        statusBar()->showMessage("Face picking (Shift=add, Ctrl=remove)"); 
-    });
-    
-    auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
-    actNodePick->setStatusTip("Enable node picking mode");
-    connect(actNodePick, &QAction::triggered, this, [this]{
-        vtkView_->enableNodePicking(); 
-        statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)"); 
-    });
-    
-    auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
-    actCellPick->setStatusTip("Enable cell picking mode");
-    connect(actCellPick, &QAction::triggered, this, [this]{
-        vtkView_->enableCellPicking(); 
-        statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)"); 
-    });
+  const QIcon saveIcon = QIcon::fromTheme("document-save", QIcon(":/icons/Save.png"));
+  actSave_ = fileMenu->addAction(saveIcon, "&Save");
+  actSave_->setShortcuts(QKeySequence::Save);
+  actSave_->setStatusTip("Save project");
+  actSave_->setEnabled(false);
+  connect(actSave_, &QAction::triggered, this, &MainWindow::onSaveProject);
 
-    toolsMenu->addSeparator();
-    
-    auto faceGroupMenu = toolsMenu->addMenu("Select Face &Groups");
-    faceGroupMenu->addAction("Select &Top Faces",    this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::Top); });
-    faceGroupMenu->addAction("Select &Bottom Faces", this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::Bottom); });
-    faceGroupMenu->addAction("Select &Xmin Faces",   this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::XMin); });
-    faceGroupMenu->addAction("Select X&max Faces",   this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::XMax); });
-    faceGroupMenu->addAction("Select &Ymin Faces",   this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::YMin); });
-    faceGroupMenu->addAction("Select Y&max Faces",   this, [this]{ vtkView_->onSelectFaceGroup(FaceGroup::YMax); });
+  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Save.png"));
+  actSaveAs_ = fileMenu->addAction(saveAsIcon, "Save &As...");
+  actSaveAs_->setShortcuts(QKeySequence::SaveAs);
+  actSaveAs_->setStatusTip("Save project under a new name");
+  actSaveAs_->setEnabled(false);
+  connect(actSaveAs_, &QAction::triggered, this, &MainWindow::onSaveAsProject);
 
-    // --- Analysis Menu ---
-    auto analysisMenu = menuBar()->addMenu("&Analysis");
-    
-    const QIcon runIcon(":/icons/Run.png");
-    actRun_ = analysisMenu->addAction(runIcon, "&Run Simulation");
-    actRun_->setStatusTip("Run groundwater flow simulation");
-    actRun_->setEnabled(false);
-    connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
-    
-    analysisMenu->addSeparator();
-    
-    auto actSettings = analysisMenu->addAction("Simulation &Settings...");
-    actSettings->setStatusTip("Configure simulation settings");
-    connect(actSettings, &QAction::triggered, this, &MainWindow::onSimulationSettings);
+  fileMenu->addSeparator();
 
-    // --- Help Menu ---
-    auto helpMenu = menuBar()->addMenu("&Help");
-    
-    auto actUserGuide = helpMenu->addAction("&User Guide");
-    actUserGuide->setStatusTip("Open user guide documentation");
-    connect(actUserGuide, &QAction::triggered, this, &MainWindow::onUserGuide);
-    
-    helpMenu->addSeparator();
-    
-    auto actAbout = helpMenu->addAction("&About...");
-    actAbout->setStatusTip("About this application");
-    connect(actAbout, &QAction::triggered, this, [this]{
-        // Format text with version from version.txt
-        QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
-        QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
-        QString text = QString("<h1>%1</h1>").arg(fullName);
-        text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
-        text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
-        text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
-        text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
-        
-        AboutDialog dlg(QString("About %1").arg(fullName), text, this);
-        dlg.exec();
-    });
+  const QIcon exitIcon = QIcon::fromTheme("application-exit", QIcon(":/icons/exit.png"));
+  auto actExit = fileMenu->addAction(exitIcon, "E&xit");
+  actExit->setShortcuts(QKeySequence::Quit);
+  actExit->setStatusTip("Exit the application");
+  connect(actExit, &QAction::triggered, this, &QWidget::close);
+
+  // --- Edit Menu ---
+  auto editMenu = menuBar()->addMenu("&Edit");
+
+  const QIcon bcIcon(":/icons/Boundary.png");
+  auto actBC = editMenu->addAction(bcIcon, "&Boundary Condition");
+  actBC->setStatusTip("Edit boundary conditions");
+  connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
+
+  editMenu->addSeparator();
+
+  const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
+  auto actCut = editMenu->addAction(cutIcon, "Cu&t");
+  actCut->setShortcuts(QKeySequence::Cut);
+  actCut->setStatusTip("Cut the current selection");
+
+  const QIcon copyIcon = QIcon::fromTheme("edit-copy", QIcon(":/icons/Copy.png"));
+  auto actCopy = editMenu->addAction(copyIcon, "&Copy");
+  actCopy->setShortcuts(QKeySequence::Copy);
+  actCopy->setStatusTip("Copy the current selection");
+
+  const QIcon pasteIcon = QIcon::fromTheme("edit-paste", QIcon(":/icons/Paste.png"));
+  auto actPaste = editMenu->addAction(pasteIcon, "&Paste");
+  actPaste->setShortcuts(QKeySequence::Paste);
+  actPaste->setStatusTip("Paste from clipboard");
+
+  // --- View Menu ---
+  auto viewMenu = menuBar()->addMenu("&View");
+
+  auto actResetView = viewMenu->addAction(QIcon(":/icons/reset.png"), "Reset &Camera");
+  actResetView->setStatusTip("Reset camera to default view");
+  connect(actResetView, &QAction::triggered, this, &MainWindow::onResetView);
+
+  viewMenu->addSeparator();
+
+  auto actWireframe = viewMenu->addAction("&Wireframe");
+  actWireframe->setCheckable(true);
+  actWireframe->setChecked(false);
+  actWireframe->setStatusTip("Toggle wireframe display");
+  connect(actWireframe, &QAction::toggled, this, &MainWindow::onToggleWireframe);
+
+  auto actEdges = viewMenu->addAction("Show &Edges");
+  actEdges->setCheckable(true);
+  actEdges->setChecked(true);
+  actEdges->setStatusTip("Toggle edge visibility");
+  connect(actEdges, &QAction::toggled, this, &MainWindow::onToggleEdges);
+
+  viewMenu->addSeparator();
+
+  // View submenu for standard views
+  auto viewDirectionMenu = viewMenu->addMenu("Set &View");
+  viewDirectionMenu->addAction("&Top", this, [this] { onSetView(ViewDirection::Top); });
+  viewDirectionMenu->addAction("&Bottom", this, [this] { onSetView(ViewDirection::Bottom); });
+  viewDirectionMenu->addAction("&Front", this, [this] { onSetView(ViewDirection::Front); });
+  viewDirectionMenu->addAction("B&ack", this, [this] { onSetView(ViewDirection::Back); });
+  viewDirectionMenu->addAction("&Left", this, [this] { onSetView(ViewDirection::Left); });
+  viewDirectionMenu->addAction("&Right", this, [this] { onSetView(ViewDirection::Right); });
+
+  viewMenu->addSeparator();
+
+  // Theme submenu
+  auto themeMenu = viewMenu->addMenu("&Theme");
+
+  actThemeDefault_ = themeMenu->addAction("&Default");
+  actThemeDefault_->setCheckable(true);
+  actThemeDefault_->setChecked(true);
+  actThemeDefault_->setStatusTip("Apply default theme");
+  connect(actThemeDefault_, &QAction::triggered, this, &MainWindow::onThemeDefault);
+
+  actThemeDark_ = themeMenu->addAction("D&ark");
+  actThemeDark_->setCheckable(true);
+  actThemeDark_->setStatusTip("Apply dark theme");
+  connect(actThemeDark_, &QAction::triggered, this, &MainWindow::onThemeDark);
+
+  actThemeBlue_ = themeMenu->addAction("&Blue");
+  actThemeBlue_->setCheckable(true);
+  actThemeBlue_->setStatusTip("Apply blue theme");
+  connect(actThemeBlue_, &QAction::triggered, this, &MainWindow::onThemeBlue);
+
+  // Create action group for mutual exclusivity
+  auto themeGroup = new QActionGroup(this);
+  themeGroup->addAction(actThemeDefault_);
+  themeGroup->addAction(actThemeDark_);
+  themeGroup->addAction(actThemeBlue_);
+
+  // --- Tools Menu ---
+  auto toolsMenu = menuBar()->addMenu("&Tools");
+
+  auto actFacePick = toolsMenu->addAction(QIcon(":/icons/face.png"), "&Face Picking");
+  actFacePick->setStatusTip("Enable face picking mode");
+  connect(actFacePick, &QAction::triggered, this, [this] {
+    vtkView_->enableFacePicking();
+    statusBar()->showMessage("Face picking (Shift=add, Ctrl=remove)");
+  });
+
+  auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
+  actNodePick->setStatusTip("Enable node picking mode");
+  connect(actNodePick, &QAction::triggered, this, [this] {
+    vtkView_->enableNodePicking();
+    statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)");
+  });
+
+  auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
+  actCellPick->setStatusTip("Enable cell picking mode");
+  connect(actCellPick, &QAction::triggered, this, [this] {
+    vtkView_->enableCellPicking();
+    statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)");
+  });
+
+  toolsMenu->addSeparator();
+
+  auto faceGroupMenu = toolsMenu->addMenu("Select Face &Groups");
+  faceGroupMenu->addAction("Select &Top Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::Top); });
+  faceGroupMenu->addAction("Select &Bottom Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::Bottom); });
+  faceGroupMenu->addAction("Select &Xmin Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::XMin); });
+  faceGroupMenu->addAction("Select X&max Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::XMax); });
+  faceGroupMenu->addAction("Select &Ymin Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::YMin); });
+  faceGroupMenu->addAction("Select Y&max Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::YMax); });
+
+  // --- Analysis Menu ---
+  auto analysisMenu = menuBar()->addMenu("&Analysis");
+
+  const QIcon runIcon(":/icons/Run.png");
+  actRun_ = analysisMenu->addAction(runIcon, "&Run Simulation");
+  actRun_->setStatusTip("Run groundwater flow simulation");
+  actRun_->setEnabled(false);
+  connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
+
+  analysisMenu->addSeparator();
+
+  auto actSettings = analysisMenu->addAction("Simulation &Settings...");
+  actSettings->setStatusTip("Configure simulation settings");
+  connect(actSettings, &QAction::triggered, this, &MainWindow::onSimulationSettings);
+
+  // --- Help Menu ---
+  auto helpMenu = menuBar()->addMenu("&Help");
+
+  auto actUserGuide = helpMenu->addAction("&User Guide");
+  actUserGuide->setStatusTip("Open user guide documentation");
+  connect(actUserGuide, &QAction::triggered, this, &MainWindow::onUserGuide);
+
+  helpMenu->addSeparator();
+
+  auto actAbout = helpMenu->addAction("&About...");
+  actAbout->setStatusTip("About this application");
+  connect(actAbout, &QAction::triggered, this, [this] {
+    QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
+    QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
+    QString text = QString("<h1>%1</h1>").arg(fullName);
+    text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
+    text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
+    text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
+    text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
+
+    AboutDialog dlg(QString("About %1").arg(fullName), text, this);
+    dlg.exec();
+  });
 }
 
 void MainWindow::createToolbar() {
-    auto toolbar = addToolBar("Main Toolbar");
-    toolbar->setObjectName("MainToolBar");
-    toolbar->setMovable(true);
-    toolbar->setFloatable(true);
+  auto toolbar = addToolBar("Main Toolbar");
+  toolbar->setObjectName("MainToolBar");
+  toolbar->setMovable(true);
+  toolbar->setFloatable(true);
 
-    // File actions
-    auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
-    actNew->setStatusTip("Create a new project");
-    connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
-    
-    auto actOpen = toolbar->addAction(QIcon(":/icons/Open.png"), "Open");
-    actOpen->setStatusTip("Open project");
-    connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
-    
-    auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
-    actSave->setStatusTip("Save project");
-    connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
+  // Add key actions to toolbar
+  auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
+  connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
 
-    toolbar->addSeparator();
+  auto actOpen = toolbar->addAction(QIcon(":/icons/Open.png"), "Open");
+  connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
-    // Edit actions
-    auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
-    actBC->setStatusTip("Edit boundary conditions");
-    connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
-    
-    auto actWell = toolbar->addAction(QIcon(":/icons/well.png"), "Well");
-    actWell->setStatusTip("Edit wells");
-    
-    auto actPump = toolbar->addAction(QIcon(":/icons/Pump.png"), "Pump");
-    actPump->setStatusTip("Edit pumping/injection");
-    
-    auto actMonitoring = toolbar->addAction(QIcon(":/icons/monitoring.png"), "Monitor");
-    actMonitoring->setStatusTip("Edit monitoring points");
-    
-    auto actObservation = toolbar->addAction(QIcon(":/icons/Observation.png"), "Observe");
-    actObservation->setStatusTip("Edit observation points");
-    
-    auto actHard = toolbar->addAction(QIcon(":/icons/hard.png"), "Hard Data");
-    actHard->setStatusTip("Edit hard data");
-    
-    auto actGroup = toolbar->addAction(QIcon(":/icons/Group.png"), "Group");
-    actGroup->setStatusTip("Edit groups");
+  auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
+  connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
-    toolbar->addSeparator();
+  toolbar->addSeparator();
 
-    // Cut/Copy/Paste
-    auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
-    actCut->setStatusTip("Cut");
-    
-    auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
-    actCopy->setStatusTip("Copy");
-    
-    auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
-    actPaste->setStatusTip("Paste");
+  auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
+  connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
 
-    toolbar->addSeparator();
-    
-    // Run simulation
-    auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
-    actRun->setStatusTip("Run simulation");
-    connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
-    
-    toolbar->addSeparator();
-    
-    // About button with icon (matching old version)
-    auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
-    actAbout->setStatusTip("About");
-    connect(actAbout, &QAction::triggered, this, [this]{
-        QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
-        QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
-        QString text = QString("<h1>%1</h1>").arg(fullName);
-        text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
-        text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
-        text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
-        text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
-        
-        AboutDialog dlg(QString("About %1").arg(fullName), text, this);
-        dlg.exec();
-    });
+  toolbar->addSeparator();
+
+  auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
+  connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
 }
 
 void MainWindow::createStatusBar() {
-    statusBar()->showMessage("Ready");
+  statusBar()->showMessage("Ready");
 }
 
 void MainWindow::createLayout() {
-    // --- Central splitter (Left / Center / Right) ---
-    auto splitter = new QSplitter(Qt::Horizontal, this);
+  // Create central splitter
+  auto splitter = new QSplitter(Qt::Horizontal, this);
 
-    // Left input panel: tabs
-    auto leftTabs = new QTabWidget(splitter);
+  // Left panel: tabs
+  auto leftTabs = new QTabWidget(splitter);
+  leftTabs->setMaximumWidth(280);  // Reduce from default (was likely 300+)
+  leftTabs->setMinimumWidth(220);  // Set minimum width
+
+  // Create VTKView
+  vtkView_ = new VTKView(&materialDefs_, splitter);
+
+  // Create panels
+  materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
+  propPanel_ = new PropertiesPanel(leftTabs);
+  resultsPanel_ = new ResultsPanel(leftTabs);
+  auto clipping = new ClippingPanel(leftTabs);
+
+  leftTabs->addTab(materialsPanel_, "Materials");
+  leftTabs->addTab(propPanel_, "Properties");
+  leftTabs->addTab(resultsPanel_, "Results / Model");
+  leftTabs->addTab(clipping, "Section Planes");
+
+  // Right panel: BC + Legends
+  auto rightContainer = new QWidget(splitter);
+  auto rightLayout = new QVBoxLayout(rightContainer);
+  rightLayout->setContentsMargins(0, 0, 0, 0);
+  
+  bcPanel_ = new BCManagerPanel(rightContainer);
+  legendPanel_ = new LegendPanel(rightContainer);
+  
+  rightLayout->addWidget(bcPanel_);
+  rightLayout->addWidget(legendPanel_);
+  rightLayout->addStretch();
+  
+  // Reduce right panel width
+  rightContainer->setMaximumWidth(280);  // Reduce from default
+  rightContainer->setMinimumWidth(220);  // Set minimum width
+
+  splitter->addWidget(leftTabs);
+  splitter->addWidget(vtkView_);
+  splitter->addWidget(rightContainer);
+
+  // Set stretch factors to give more space to the VTK view
+  splitter->setStretchFactor(0, 0);  // Left panel: no stretching
+  splitter->setStretchFactor(1, 1);  // VTK view: takes all available space
+  splitter->setStretchFactor(2, 0);  // Right panel: no stretching
+  
+  // Set initial sizes (optional - gives better starting proportions)
+  QList<int> sizes;
+  sizes << 250 << 1400 << 250;  // Left: 250px, Center: 1400px, Right: 250px
+  splitter->setSizes(sizes);
+
+  setCentralWidget(splitter);
+
+  // Info dock
+  infoPanel_ = new InfoPanel(this);
+  auto infoDock = new QDockWidget("Info", this);
+  infoDock->setWidget(infoPanel_);
+  addDockWidget(Qt::BottomDockWidgetArea, infoDock);
+
+  // Connect signals
+  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
+          [this]() { legendPanel_->setMaterials(materialDefs_); });
+
+  // Initialize legend
+  legendPanel_->setMaterials(materialDefs_);
+}
+
+void MainWindow::readSettings() {
+    QSettings settings(QCoreApplication::organizationName(), 
+                      QCoreApplication::applicationName());
     
-    // Create VTKView and pass shared materials pointer
-    vtkView_ = new VTKView(&materialDefs_, splitter);
+    // Restore window geometry
+    settings.beginGroup("Geometry");
+    resize(settings.value("Window Size", QSize(1920, 1080)).toSize());
+    move(settings.value("Window Position", QPoint(200, 200)).toPoint());
+    bool isMax = settings.value("Window Maximized", false).toBool();
+    settings.endGroup();
     
-    // Pass shared materials pointer to MaterialsPanel
-    materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
-    propPanel_      = new PropertiesPanel(leftTabs);
-    resultsPanel_   = new ResultsPanel(leftTabs);
-    auto clipping   = new ClippingPanel(leftTabs);
-
-    leftTabs->addTab(materialsPanel_, "Materials");
-    leftTabs->addTab(propPanel_,      "Properties");
-    leftTabs->addTab(resultsPanel_,   "Results / Model");
-    leftTabs->addTab(clipping,        "Section Planes");
-
-    // Right panel: BC + Legends
-    auto rightContainer = new QWidget(splitter);
-    auto rightLayout = new QVBoxLayout(rightContainer);
-    rightLayout->setContentsMargins(0,0,0,0);
-    bcPanel_ = new BCManagerPanel(rightContainer);
-    legendPanel_ = new LegendPanel(rightContainer);
-    rightLayout->addWidget(bcPanel_);
-    rightLayout->addWidget(legendPanel_);
-    rightLayout->addStretch();
-
-    splitter->addWidget(leftTabs);
-    splitter->addWidget(vtkView_);
-    splitter->addWidget(rightContainer);
-
-    splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1);
-    splitter->setStretchFactor(2, 0);
-
-    setCentralWidget(splitter);
-
-    // Info dock
-    infoPanel_ = new InfoPanel(this);
-    auto infoDock = new QDockWidget("Info", this);
-    infoDock->setWidget(infoPanel_);
-    addDockWidget(Qt::BottomDockWidgetArea, infoDock);
-
-    // --- Wiring: Picking modes & Info ---
-    connect(bcPanel_, &BCManagerPanel::signalStartFacePicking, vtkView_, &VTKView::enableFacePicking);
-    connect(bcPanel_, &BCManagerPanel::signalStartNodePicking, vtkView_, &VTKView::enableNodePicking);
-    connect(materialsPanel_, &MaterialsPanel::signalStartCellPicking, vtkView_, &VTKView::enableCellPicking);
-
-    connect(vtkView_, &VTKView::signalFacePicked, bcPanel_, &BCManagerPanel::onFacePicked);
-    connect(vtkView_, &VTKView::signalNodePicked, bcPanel_, &BCManagerPanel::onNodePicked);
-    connect(vtkView_, &VTKView::signalFacePickedWithPos, infoPanel_, &InfoPanel::onFacePicked);
-    connect(vtkView_, &VTKView::signalNodePickedWithPos, infoPanel_, &InfoPanel::onNodePicked);
-    connect(vtkView_, &VTKView::signalCellPicked, materialsPanel_, &MaterialsPanel::onCellPicked);
-
-    // Face grouping tools
-    connect(bcPanel_, &BCManagerPanel::signalSelectFaceGroup, vtkView_, &VTKView::onSelectFaceGroup);
-
-    // Materials selection & assignment - using shared materials
-    connect(materialsPanel_, &MaterialsPanel::signalAssignMaterial, vtkView_, &VTKView::onAssignMaterialToSelection);
-    connect(materialsPanel_, &MaterialsPanel::signalClearCellSelection, vtkView_, &VTKView::onClearCellSelection);
-    connect(materialsPanel_, &MaterialsPanel::signalSelectCellLayers, vtkView_, &VTKView::onSelectCellLayers);
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, vtkView_, &VTKView::onMaterialsModified);
-    connect(materialsPanel_, &MaterialsPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
+    if (isMax) {
+        setWindowState(Qt::WindowActive | Qt::WindowMaximized);
+    }
     
-    // Materials → Legend (using shared materials from MainWindow)
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
-            [this]() { legendPanel_->setMaterials(materialDefs_); });
-
-    // Section planes
-    connect(clipping, &ClippingPanel::signalClipEnabled,  vtkView_, &VTKView::onClipEnabled);
-    connect(clipping, &ClippingPanel::signalClipPosition, vtkView_, &VTKView::onClipPosition);
-    connect(clipping, &ClippingPanel::signalClipFromMin,  vtkView_, &VTKView::onClipFromMin);
-
-    // Legends → colors
-    connect(legendPanel_, &LegendPanel::signalBCColorChanged, vtkView_, &VTKView::onBCColorChanged);
-
-    // Global properties & results
-    connect(propPanel_,    &PropertiesPanel::signalMaterialChanged,   vtkView_, &VTKView::onMaterialChanged);
-    connect(resultsPanel_, &ResultsPanel::signalShowScalar,           vtkView_, &VTKView::onShowScalar);
-    connect(resultsPanel_, &ResultsPanel::signalModelSettingsChanged, vtkView_, &VTKView::onModelSettingsChanged);
-
-    // Info panel hover
-    connect(vtkView_, &VTKView::signalCellHovered, infoPanel_, &InfoPanel::onCellHovered);
+    // Restore last project
+    settings.beginGroup("Project");
+    currentFile_ = settings.value("last project", QString()).toString();
+    settings.endGroup();
     
-    // Initialize legend with current materials
-    legendPanel_->setMaterials(materialDefs_);
+    // Restore TecPlot directory
+    settings.beginGroup("TecPlot");
+    tecPlotDir_ = settings.value("TecPlot Directory", QString()).toString();
+    settings.endGroup();
+    
+    // Restore and apply theme
+    settings.beginGroup("Theme");
+    QString savedTheme = settings.value("current theme", "default").toString();
+    settings.endGroup();
+    
+    // Apply the saved theme
+    applyTheme(savedTheme);
+    
+    // Update theme menu checkmarks
+    actThemeDefault_->setChecked(savedTheme == "default");
+    actThemeDark_->setChecked(savedTheme == "dark");
+    actThemeBlue_->setChecked(savedTheme == "blue");
+    
+    statusBar()->showMessage("Settings loaded", 2000);
+}
+
+void MainWindow::writeSettings() {
+    QSettings settings(QCoreApplication::organizationName(), 
+                      QCoreApplication::applicationName());
+    
+    // Save window geometry
+    settings.beginGroup("Geometry");
+    if (!isMinimized()) {
+        QPoint p = pos();
+        if (isMaximized()) {
+            p = QPoint(std::max(0, p.x()), std::max(0, p.y()));
+        }
+        settings.setValue("Window Position", p);
+        settings.setValue("Window Size", size());
+        settings.setValue("Window Maximized", isMaximized());
+    }
+    settings.endGroup();
+    
+    // Save last project
+    settings.beginGroup("Project");
+    settings.setValue("last project", currentFile_);
+    settings.endGroup();
+    
+    // Save TecPlot directory
+    settings.beginGroup("TecPlot");
+    settings.setValue("TecPlot Directory", tecPlotDir_);
+    settings.endGroup();
+    
+    // Save current theme
+    settings.beginGroup("Theme");
+    settings.setValue("current theme", currentTheme_);
+    settings.endGroup();
+    
+    settings.sync();
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    // Check if there are unsaved changes
+    if (isDirty_) {
+        QMessageBox::StandardButton reply = QMessageBox::question(
+            this, 
+            "VSAFT3",
+            "The project has been modified.\nDo you want to save your changes?",
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel
+        );
+        
+        if (reply == QMessageBox::Save) {
+            onSaveProject();
+            writeSettings();
+            event->accept();
+        } else if (reply == QMessageBox::Discard) {
+            writeSettings();
+            event->accept();
+        } else {
+            event->ignore();
+            return;
+        }
+    } else {
+        writeSettings();
+        event->accept();
+    }
+}
+
+// Theme menu handlers
+void MainWindow::onThemeDefault() {
+    applyTheme("default");
+    writeSettings();  // Save immediately
+    statusBar()->showMessage("Default theme applied", 2000);
+}
+
+void MainWindow::onThemeDark() {
+    applyTheme("dark");
+    writeSettings();  // Save immediately
+    statusBar()->showMessage("Dark theme applied", 2000);
+}
+
+void MainWindow::onThemeBlue() {
+    applyTheme("blue");
+    writeSettings();  // Save immediately
+    statusBar()->showMessage("Blue theme applied", 2000);
+}
+
+void MainWindow::applyTheme(const QString& themeName) {
+    currentTheme_ = themeName;
+    
+    QString qssFile;
+    if (themeName == "default") {
+        qssFile = ":/styles/default.qss";
+    } else if (themeName == "dark") {
+        qssFile = ":/styles/dark.qss";  // Changed from Dark-Orange.qss
+    } else if (themeName == "blue") {
+        qssFile = ":/styles/blue.qss";  // Changed from Style_Blue.qss
+    }
+    
+    if (!qssFile.isEmpty()) {
+        loadStyleSheet(qssFile);
+    }
+}
+
+void MainWindow::loadStyleSheet(const QString& resourcePath) {
+    QFile file(resourcePath);
+    
+    if (!file.exists()) {
+        statusBar()->showMessage(QString("Theme file not found: %1 - Using default theme").arg(resourcePath), 3000);
+        // Fall back to no stylesheet
+        qApp->setStyleSheet("");
+        return;
+    }
+    
+    if (!file.open(QFile::ReadOnly | QFile::Text)) {
+        QMessageBox::warning(this, "Theme Error",
+            QString("Could not load theme file: %1\n%2").arg(resourcePath, file.errorString()));
+        statusBar()->showMessage("Failed to load theme - using default", 3000);
+        qApp->setStyleSheet("");
+        return;
+    }
+    
+    QTextStream stream(&file);
+    QString styleSheet = stream.readAll();
+    file.close();
+    
+    // Apply to the entire application
+    qApp->setStyleSheet(styleSheet);
+    
+    // Force style refresh
+    if (qApp->style()) {
+        qApp->style()->unpolish(qApp);
+        qApp->style()->polish(qApp);
+    }
 }
 
 // File menu handlers
 void MainWindow::onNewProject() {
+    // Check for unsaved changes
+    if (isDirty_) {
+        QMessageBox::StandardButton reply = QMessageBox::question(
+            this, 
+            "VSAFT3",
+            "The current project has unsaved changes.\nDo you want to save before creating a new project?",
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel
+        );
+        
+        if (reply == QMessageBox::Save) {
+            onSaveProject();
+        } else if (reply == QMessageBox::Cancel) {
+            return;
+        }
+    }
+    
+    // Clear current project
+    currentFile_.clear();
+    isDirty_ = false;
+    
     // Create new project and show grid dialog
     showNewGridDialog();
 }
 
 void MainWindow::onOpenProject() {
-    QString fileName = QFileDialog::getOpenFileName(this, "Open Project", 
-        QString(), "VSAFT Project (*.vsp);;All Files (*.*)");
+    // Check for unsaved changes
+    if (isDirty_) {
+        QMessageBox::StandardButton reply = QMessageBox::question(
+            this, 
+            "VSAFT3",
+            "The current project has unsaved changes.\nDo you want to save before opening another project?",
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel
+        );
+        
+        if (reply == QMessageBox::Save) {
+            onSaveProject();
+        } else if (reply == QMessageBox::Cancel) {
+            return;
+        }
+    }
+    
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Open Project", 
+        currentFile_.isEmpty() ? QDir::currentPath() : QFileInfo(currentFile_).absolutePath(),
+        "VSAFT Project (*.vsp);;All Files (*.*)"
+    );
+    
     if (!fileName.isEmpty()) {
+        currentFile_ = fileName;
+        isDirty_ = false;
+        writeSettings();  // Save the new current file
         statusBar()->showMessage("Project opened: " + fileName, 2000);
     }
 }
 
 void MainWindow::onSaveProject() {
+    if (currentFile_.isEmpty()) {
+        onSaveAsProject();
+        return;
+    }
+    
+    // TODO: Implement actual save logic
+    isDirty_ = false;
+    writeSettings();
     statusBar()->showMessage("Project saved", 2000);
 }
 
 void MainWindow::onSaveAsProject() {
-    QString fileName = QFileDialog::getSaveFileName(this, "Save Project As", 
-        QString(), "VSAFT Project (*.vsp);;All Files (*.*)");
+    QString fileName = QFileDialog::getSaveFileName(
+        this, 
+        "Save Project As", 
+        currentFile_.isEmpty() ? QDir::currentPath() : currentFile_,
+        "VSAFT Project (*.vsp);;All Files (*.*)"
+    );
+    
     if (!fileName.isEmpty()) {
+        currentFile_ = fileName;
+        isDirty_ = false;
+        writeSettings();  // Save the new current file
         statusBar()->showMessage("Project saved as: " + fileName, 2000);
     }
 }

@@ -35,5 +35,8 @@
         <file>icons/water.png</file>
         <file>icons/expand.png</file>
         <file>icons/about.png</file>
+        <file>styles/default.qss</file>
+        <file>styles/blue.qss</file>
+        <file>styles/dark.qss</file>
     </qresource>
 </RCC>

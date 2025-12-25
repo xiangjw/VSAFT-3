@@ -20,6 +20,9 @@ public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override = default;
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private slots:
     // File menu
     void onNewProject();
@@ -37,6 +40,11 @@ private slots:
     void onToggleEdges(bool enabled);
     void onSetView(ViewDirection direction);
     
+    // Theme menu
+    void onThemeDefault();
+    void onThemeDark();
+    void onThemeBlue();
+    
     // Analysis menu
     void onRunSimulation();
     void onSimulationSettings();
@@ -50,8 +58,17 @@ private:
     void createStatusBar();
     void createLayout();
     
+    // Settings persistence
+    void readSettings();
+    void writeSettings();
+    void setProgramInfo();
+    
     // Show new grid dialog (called by both New Project and explicit grid creation)
     void showNewGridDialog();
+    
+    // Theme management
+    void applyTheme(const QString& themeName);
+    void loadStyleSheet(const QString& resourcePath);
 
     // UI components
     VTKView* vtkView_{nullptr};
@@ -67,6 +84,17 @@ private:
     QAction* actSaveAs_{nullptr};
     QAction* actRun_{nullptr};
     
+    // Theme actions
+    QAction* actThemeDefault_{nullptr};
+    QAction* actThemeDark_{nullptr};
+    QAction* actThemeBlue_{nullptr};
+    
     // Shared material definitions (for compatibility with existing VTKView)
     std::vector<MaterialDef> materialDefs_;
+    
+    // Current state
+    QString currentTheme_{"default"};
+    QString currentFile_;
+    QString tecPlotDir_;
+    bool isDirty_{false};
 };

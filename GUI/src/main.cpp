@@ -98,7 +98,7 @@ int main(int argc, char* argv[]) {
     w.resize(1400, 900);
     
     // Show splash for 2 seconds, then show main window
-    QTimer::singleShot(2000, [&]() {
+    QTimer::singleShot(1000, [&]() {
         splash.finish(&w);  // Close splash screen
         w.show();           // Show main window
     });
