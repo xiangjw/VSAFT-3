@@ -1,61 +1,139 @@
 ﻿#pragma once
 
-#include "ModelExport.h"  // CHANGED from ModelExport.h
+#include "ModelExport.h"
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
 #include <string>
 #include <memory>
+#include <vector>
 
 namespace Model {
 
 /**
  * @brief Pure data class for grid information
- * Contains only data, no business logic or presentation
+ * Contains only data, no business logic
+ * Supports variable spacing and multi-level refinement
  */
-class MODEL_API GridData {  // CHANGED from MODEL_API
- public:
+class MODEL_API GridData {
+public:
     GridData();
     ~GridData() = default;
 
-    // Grid dimensions
+    // ========== Grid Dimensions (Base Grid) ==========
     int nx() const { return nx_; }
     int ny() const { return ny_; }
     int nz() const { return nz_; }
     
     void setDimensions(int nx, int ny, int nz);
 
-    // Cell spacing
-    double dx() const { return dx_; }
-    double dy() const { return dy_; }
-    double dz() const { return dz_; }
+    // ========== Origin ==========
+    double originX() const { return originX_; }
+    double originY() const { return originY_; }
+    double originZ() const { return originZ_; }
     
-    void setSpacing(double dx, double dy, double dz);
+    void setOrigin(double x, double y, double z);
 
-    // VTK grid data
+    // ========== Variable Spacing (Cell Sizes) ==========
+    // Get spacing arrays for each direction
+    const std::vector<double>& xSpacing() const { return xSpacing_; }
+    const std::vector<double>& ySpacing() const { return ySpacing_; }
+    const std::vector<double>& zSpacing() const { return zSpacing_; }
+    
+    // Set uniform spacing (simple case)
+    void setUniformSpacing(double dx, double dy, double dz);
+    
+    // Set variable spacing (advanced case)
+    void setXSpacing(const std::vector<double>& spacing);
+    void setYSpacing(const std::vector<double>& spacing);
+    void setZSpacing(const std::vector<double>& spacing);
+    
+    // ========== Refinement Information ==========
+    // Refinement levels for each cell (0 = no refinement, 1+ = refined)
+    const std::vector<unsigned char>& xRefinement() const { return xRefinement_; }
+    const std::vector<unsigned char>& yRefinement() const { return yRefinement_; }
+    const std::vector<unsigned char>& zRefinement() const { return zRefinement_; }
+    
+    void setXRefinement(const std::vector<unsigned char>& refinement);
+    void setYRefinement(const std::vector<unsigned char>& refinement);
+    void setZRefinement(const std::vector<unsigned char>& refinement);
+    
+    // Apply refinement to specific cells
+    void refineCell(int i, int j, int k, unsigned char level);
+    void refineCellsInDirection(char direction, int start, int end, unsigned char level);
+    
+    // ========== Computed Properties ==========
+    // Get coordinate arrays (accumulated spacing from origin)
+    std::vector<double> getXCoordinates() const;
+    std::vector<double> getYCoordinates() const;
+    std::vector<double> getZCoordinates() const;
+    
+    // Get spacing at specific index
+    double getXSpacing(int i) const;
+    double getYSpacing(int j) const;
+    double getZSpacing(int k) const;
+    
+    // Get coordinate at specific index
+    double getXCoordinate(int i) const;
+    double getYCoordinate(int j) const;
+    double getZCoordinate(int k) const;
+    
+    // Minimum spacing (for visualization scaling)
+    double minSpacing() const;
+    
+    // Total domain extent
+    double extentX() const;
+    double extentY() const;
+    double extentZ() const;
+
+    // ========== VTK Grid ==========
     vtkUnstructuredGrid* grid() const { return grid_.Get(); }
     void setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid);
 
-    // Bounds
+    // ========== Bounds ==========
     void getBounds(double bounds[6]) const;
 
-    // Validation
+    // ========== Validation ==========
     bool isValid() const;
     std::string validationMessage() const;
 
-    // Total cells/nodes
+    // ========== Statistics ==========
     int totalCells() const;
     int totalNodes() const;
+    
+    // Get total refined cells (considering refinement)
+    int totalRefinedCells() const;
+    int totalRefinedNodes() const;
 
 private:
+    // Base grid dimensions
     int nx_{0};
     int ny_{0};
     int nz_{0};
-    double dx_{1.0};
-    double dy_{1.0};
-    double dz_{1.0};
     
+    // Origin
+    double originX_{0.0};
+    double originY_{0.0};
+    double originZ_{0.0};
+    
+    // Variable spacing for each cell
+    std::vector<double> xSpacing_;  // Size of each cell in X direction
+    std::vector<double> ySpacing_;  // Size of each cell in Y direction
+    std::vector<double> zSpacing_;  // Size of each cell in Z direction
+    
+    // Refinement levels (0 = no refinement)
+    std::vector<unsigned char> xRefinement_;  // Refinement level for each X cell
+    std::vector<unsigned char> yRefinement_;  // Refinement level for each Y cell
+    std::vector<unsigned char> zRefinement_;  // Refinement level for each Z cell
+    
+    // VTK grid representation
     vtkSmartPointer<vtkUnstructuredGrid> grid_;
     double bounds_[6]{0,0,0,0,0,0};
+    
+    // Helper: Update spacing arrays to match dimensions
+    void updateSpacingArrays();
+    
+    // Helper: Compute coordinates from spacing
+    void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const;
 };
 
 } // namespace Model
