@@ -10,6 +10,8 @@
 #include "Types.h"
 #include "AboutDialog.h"
 #include "version.h"
+#include "GridPanel.h"  // Add this include
+#include "GridDialog.h"  // Add this include
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -289,21 +291,24 @@ void MainWindow::createLayout() {
 
   // Left panel: tabs
   auto leftTabs = new QTabWidget(splitter);
-  leftTabs->setMaximumWidth(280);  // Reduce from default (was likely 300+)
-  leftTabs->setMinimumWidth(220);  // Set minimum width
+  leftTabs->setMaximumWidth(280);
+  leftTabs->setMinimumWidth(220);
 
   // Create VTKView
   vtkView_ = new VTKView(&materialDefs_, splitter);
 
   // Create panels
+  gridPanel_ = new GridPanel(leftTabs);  // Add Grid Panel
   materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
   propPanel_ = new PropertiesPanel(leftTabs);
   resultsPanel_ = new ResultsPanel(leftTabs);
   auto clipping = new ClippingPanel(leftTabs);
 
+  // Add tabs in logical order
+  leftTabs->addTab(gridPanel_, "Grid");  // Grid comes first
   leftTabs->addTab(materialsPanel_, "Materials");
   leftTabs->addTab(propPanel_, "Properties");
-  leftTabs->addTab(resultsPanel_, "Results / Model");
+  leftTabs->addTab(resultsPanel_, "Results");
   leftTabs->addTab(clipping, "Section Planes");
 
   // Right panel: BC + Legends
@@ -350,6 +355,21 @@ void MainWindow::createLayout() {
 
   // Initialize legend
   legendPanel_->setMaterials(materialDefs_);
+
+  // Connect grid panel signals
+  connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {
+      vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
+      legendPanel_->setMaterials(materialDefs_);
+      actSave_->setEnabled(true);
+      actSaveAs_->setEnabled(true);
+      actRun_->setEnabled(true);
+      statusBar()->showMessage("Grid created");
+  });
+
+  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this, [this](char direction, const std::vector<double>& spacing) {
+      // TODO: Implement variable spacing update in VTKView
+      statusBar()->showMessage(QString("Updated %1-direction spacing").arg(direction));
+  });
 }
 
 void MainWindow::readSettings() {
@@ -610,37 +630,33 @@ void MainWindow::onSaveAsProject() {
 }
 
 void MainWindow::showNewGridDialog() {
-    bool ok = false;
-    int nx = QInputDialog::getInt(this, "NX", "Number of cells in X", 10, 1, 500, 1, &ok); 
-    if (!ok) return;
+    GridDialog dialog(this);
     
-    int ny = QInputDialog::getInt(this, "NY", "Number of cells in Y", 10, 1, 500, 1, &ok); 
-    if (!ok) return;
-    
-    int nz = QInputDialog::getInt(this, "NZ", "Number of cells in Z", 5, 1, 200, 1, &ok); 
-    if (!ok) return;
-    
-    double dx = QInputDialog::getDouble(this, "dx", "Cell size X (m)", 1.0, 0.001, 1e6, 3, &ok); 
-    if (!ok) return;
-    
-    double dy = QInputDialog::getDouble(this, "dy", "Cell size Y (m)", 1.0, 0.001, 1e6, 3, &ok); 
-    if (!ok) return;
-    
-    double dz = QInputDialog::getDouble(this, "dz", "Cell size Z (m)", 1.0, 0.001, 1e6, 3, &ok); 
-    if (!ok) return;
-    
-    // Build grid using VTKView
-    vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
-    
-    // Update legend panel with current materials
-    legendPanel_->setMaterials(materialDefs_);
-    
-    // Enable save actions when we have a grid
-    actSave_->setEnabled(true);
-    actSaveAs_->setEnabled(true);
-    actRun_->setEnabled(true);
-    
-    statusBar()->showMessage("Grid created");
+    if (dialog.exec() == QDialog::Accepted) {
+        if (dialog.getGridType() == GridDialog::Uniform) {
+            // Build uniform grid
+            vtkView_->buildGrid(
+                dialog.getNX(), dialog.getNY(), dialog.getNZ(),
+                dialog.getDX(), dialog.getDY(), dialog.getDZ()
+            );
+        } else if (dialog.getGridType() == GridDialog::Variable) {
+            // Build variable grid
+            // TODO: Implement variable grid in VTKView
+            QMessageBox::information(this, "Variable Grid",
+                "Variable grid support coming soon!");
+            return;
+        }
+        
+        // Update legend panel with current materials
+        legendPanel_->setMaterials(materialDefs_);
+        
+        // Enable save actions when we have a grid
+        actSave_->setEnabled(true);
+        actSaveAs_->setEnabled(true);
+        actRun_->setEnabled(true);
+        
+        statusBar()->showMessage("Grid created");
+    }
 }
 
 // Edit menu handlers

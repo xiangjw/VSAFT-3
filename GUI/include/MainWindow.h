@@ -12,6 +12,7 @@ class PropertiesPanel;
 class ResultsPanel;
 class InfoPanel;
 class LegendPanel;
+class GridPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -72,6 +73,7 @@ private:
 
     // UI components
     VTKView* vtkView_{nullptr};
+    GridPanel* gridPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     PropertiesPanel* propPanel_{nullptr};

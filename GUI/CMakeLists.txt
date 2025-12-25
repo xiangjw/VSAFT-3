@@ -15,6 +15,8 @@ set(GUI_SOURCES
     src/ClippingPanel.cpp
     src/LegendPanel.cpp
     src/AboutDialog.cpp
+    src/GridPanel.cpp
+    src/GridDialog.cpp  # Add this
 )
 
 # GUI headers
@@ -31,6 +33,8 @@ set(GUI_HEADERS
     include/LegendPanel.h
     include/AboutDialog.h
     include/Types.h
+    include/GridPanel.h
+    include/GridDialog.h  # Add this
 )
 
 # Resources
