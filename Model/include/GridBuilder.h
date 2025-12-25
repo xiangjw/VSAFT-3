@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DataLayerExport.h"
+#include "ModelExport.h"
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
 
@@ -9,7 +9,7 @@ namespace Model {
  * @brief Static utility class for building VTK grids
  * Part of DataLayer - generates grid data structures
  */
-class DATALAYER_API GridBuilder {
+class MODEL_API GridBuilder {
  public:
   /**
      * @brief Build a structured hexahedral grid

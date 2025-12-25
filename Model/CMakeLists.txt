@@ -12,6 +12,7 @@ set(MODEL_SOURCES
     src/MaterialData.cpp
     src/BoundaryConditionData.cpp
     src/GridBuilder.cpp
+    src/TimeStepData.cpp
 )
 
 # Model library headers
@@ -20,8 +21,8 @@ set(MODEL_HEADERS
     include/MaterialData.h
     include/BoundaryConditionData.h
     include/GridBuilder.h
+    include/TimeStepData.h
     include/ModelExport.h
-    include/DataLayerExport.h
 )
 
 # Create shared library
@@ -30,8 +31,8 @@ add_library(Model SHARED
     ${MODEL_HEADERS}
 )
 
-# Define export macro - CHANGED FROM MODEL_EXPORTS TO DATALAYER_EXPORTS
-target_compile_definitions(Model PRIVATE DATALAYER_EXPORTS)
+# Define export macro
+target_compile_definitions(Model PRIVATE MODEL_EXPORTS)
 
 # Include directories
 target_include_directories(Model

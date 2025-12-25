@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DataLayerExport.h"
+#include "ModelExport.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -21,7 +21,7 @@ enum class BCType {
 /**
  * @brief Face-based boundary condition
  */
-struct DATALAYER_API FaceBoundaryCondition {
+struct MODEL_API FaceBoundaryCondition {
     // Explicitly declare special members for proper DLL export
     FaceBoundaryCondition();
     ~FaceBoundaryCondition();
@@ -43,7 +43,7 @@ struct DATALAYER_API FaceBoundaryCondition {
 /**
  * @brief Node-based boundary condition (wells, point sources)
  */
-struct DATALAYER_API NodeBoundaryCondition {
+struct MODEL_API NodeBoundaryCondition {
     // Explicitly declare special members for proper DLL export
     NodeBoundaryCondition();
     ~NodeBoundaryCondition();
@@ -65,8 +65,8 @@ struct DATALAYER_API NodeBoundaryCondition {
 /**
  * @brief Container for all boundary condition data
  */
-class DATALAYER_API BoundaryConditionData {
-public:
+class MODEL_API BoundaryConditionData {
+ public:
     BoundaryConditionData();
     ~BoundaryConditionData() = default;
 

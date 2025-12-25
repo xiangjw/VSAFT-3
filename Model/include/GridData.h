@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "DataLayerExport.h"  // CHANGED from ModelExport.h
+#include "ModelExport.h"  // CHANGED from ModelExport.h
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
 #include <string>
@@ -12,8 +12,8 @@ namespace Model {
  * @brief Pure data class for grid information
  * Contains only data, no business logic or presentation
  */
-class DATALAYER_API GridData {  // CHANGED from MODEL_API
-public:
+class MODEL_API GridData {  // CHANGED from MODEL_API
+ public:
     GridData();
     ~GridData() = default;
 

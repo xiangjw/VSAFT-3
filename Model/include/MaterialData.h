@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DataLayerExport.h"
+#include "ModelExport.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -12,7 +12,7 @@ namespace Model {
  * @brief Material definition data structure
  * Pure data - no business logic
  */
-struct DATALAYER_API MaterialDefinition {
+struct MODEL_API MaterialDefinition {
     // Explicitly declare special members for proper DLL export
     MaterialDefinition();
     ~MaterialDefinition();
@@ -43,8 +43,8 @@ struct DATALAYER_API MaterialDefinition {
 /**
  * @brief Container for material data
  */
-class DATALAYER_API MaterialData {
-public:
+class MODEL_API MaterialData {
+ public:
     MaterialData();
     ~MaterialData() = default;
 
