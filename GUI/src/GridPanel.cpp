@@ -109,13 +109,13 @@ void GridPanel::setupUI() {
     mainLayout->addWidget(createGroup_);
 
     // ========== Cell Spacing Editor Section ==========
-    spacingGroup_ = new QGroupBox("Edit Cell Spacing", this);
+    spacingGroup_ = new QGroupBox("Edit Cell Spacing & Refinement", this);
     auto* spacingLayout = new QVBoxLayout(spacingGroup_);
 
     auto* dirButtonLayout = new QHBoxLayout();
-    btnEditX_ = new QPushButton("Edit X Spacing", this);
-    btnEditY_ = new QPushButton("Edit Y Spacing", this);
-    btnEditZ_ = new QPushButton("Edit Z Spacing", this);
+    btnEditX_ = new QPushButton("Edit X", this);
+    btnEditY_ = new QPushButton("Edit Y", this);
+    btnEditZ_ = new QPushButton("Edit Z", this);
 
     connect(btnEditX_, &QPushButton::clicked, this, &GridPanel::onEditXSpacing);
     connect(btnEditY_, &QPushButton::clicked, this, &GridPanel::onEditYSpacing);
@@ -126,13 +126,45 @@ void GridPanel::setupUI() {
     dirButtonLayout->addWidget(btnEditZ_);
     spacingLayout->addLayout(dirButtonLayout);
 
-    // Spacing table
+    // Spacing table - SUPER COMPACT
     spacingTable_ = new QTableWidget(0, 3, this);
-    spacingTable_->setHorizontalHeaderLabels({"Layer", "Size (m)", "Refinement"});
-    spacingTable_->horizontalHeader()->setStretchLastSection(true);
-    spacingTable_->setMaximumHeight(200);
+    spacingTable_->setHorizontalHeaderLabels({"Layer", "Size (m)", "Refine"});
+    
+    // Make header smaller
+    spacingTable_->horizontalHeader()->setDefaultSectionSize(60);
+    spacingTable_->horizontalHeader()->setMinimumSectionSize(40);
+    spacingTable_->horizontalHeader()->setMaximumHeight(18);
+    
+    // Make vertical header invisible to save space
+    spacingTable_->verticalHeader()->setVisible(false);
+    
+    // Set very compact row height
+    spacingTable_->verticalHeader()->setDefaultSectionSize(16);
+    
+    // Set specific column widths
+    spacingTable_->setColumnWidth(0, 45);   // Layer column - narrower
+    spacingTable_->setColumnWidth(1, 70);   // Size column
+    spacingTable_->setColumnWidth(2, 55);   // Refinement column - narrower
+    
+    // Adjust size policy and height
+    spacingTable_->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
+    spacingTable_->setMaximumHeight(400);  // Allow more rows to be visible
     spacingTable_->setVisible(false);
+    
+    // Remove grid lines to make it cleaner
+    spacingTable_->setShowGrid(true);
+    spacingTable_->setStyleSheet("QTableWidget { gridline-color: #ddd; font-size: 8pt; }");
+    
     spacingLayout->addWidget(spacingTable_);
+    
+    // Add info label with CORRECTED text
+    auto* infoLabel = new QLabel(
+        "Edit cell sizes and refinement levels in the table.\n"
+        "Refinement: 1=no refinement (1 cell), 2=split into 2, 4=split into 4, etc.\n"
+        "Click Apply to update the grid.", this);
+    infoLabel->setWordWrap(true);
+    infoLabel->setStyleSheet("QLabel { color: #666; font-size: 7pt; padding: 2px; }");
+    spacingLayout->addWidget(infoLabel);
 
     // Apply/Reset buttons
     auto* buttonLayout = new QHBoxLayout();
@@ -149,43 +181,6 @@ void GridPanel::setupUI() {
     spacingLayout->addLayout(buttonLayout);
 
     mainLayout->addWidget(spacingGroup_);
-
-    // ========== Refinement Section ==========
-    refineGroup_ = new QGroupBox("Refine Grid", this);
-    auto* refineLayout = new QVBoxLayout(refineGroup_);
-
-    // Refinement button
-    btnRefineGrid_ = new QPushButton("Refine Selected Layers", this);
-    btnRefineGrid_->setMinimumHeight(32);
-    connect(btnRefineGrid_, &QPushButton::clicked, this, &GridPanel::onRefineGrid);
-    refineLayout->addWidget(btnRefineGrid_);
-
-    // Update refinement info label
-    auto* infoLabel = new QLabel(
-        "Refine specific layers by splitting cells.\n"
-        "Refined cells automatically inherit the material from their parent cell.", this);
-    infoLabel->setWordWrap(true);
-    infoLabel->setStyleSheet("QLabel { color: #0066cc; font-size: 9pt; background-color: #e3f2fd; padding: 5px; border-radius: 3px; }");
-    refineLayout->addWidget(infoLabel);
-
-    // Add visual example
-    auto* exampleGroup = new QGroupBox("Example", this);
-    auto* exampleLayout = new QVBoxLayout(exampleGroup);
-    
-    auto* exampleLabel = new QLabel(
-        "<b>Before Refinement:</b><br>"
-        "Cell 5: Material A (10m)<br><br>"
-        "<b>After Refinement (×2):</b><br>"
-        "Cell 10: Material A (5m)<br>"
-        "Cell 11: Material A (5m)<br><br>"
-        "<i>Both new cells inherit Material A</i>", this);
-    exampleLabel->setWordWrap(true);
-    exampleLabel->setStyleSheet("QLabel { background-color: #f9f9f9; padding: 8px; border: 1px solid #ddd; border-radius: 3px; }");
-    exampleLayout->addWidget(exampleLabel);
-    
-    refineLayout->addWidget(exampleGroup);
-
-    mainLayout->addWidget(refineGroup_);
 
     mainLayout->addStretch();
 }
@@ -245,18 +240,25 @@ void GridPanel::showSpacingEditor(char direction, const QString& title) {
 
     // Populate table
     spacingTable_->setRowCount(count);
+    
     for (int i = 0; i < count; ++i) {
+        // Set very compact row height
+        spacingTable_->setRowHeight(i, 16);
+        
         // Layer number
         auto* itemLayer = new QTableWidgetItem(QString::number(i + 1));
         itemLayer->setFlags(itemLayer->flags() & ~Qt::ItemIsEditable);
+        itemLayer->setTextAlignment(Qt::AlignCenter);
         spacingTable_->setItem(i, 0, itemLayer);
 
         // Size
         auto* itemSize = new QTableWidgetItem(QString::number((*spacing)[i], 'f', 3));
+        itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
         spacingTable_->setItem(i, 1, itemSize);
 
-        // Refinement level
+        // Refinement level - default to 1 (no refinement)
         auto* itemRefine = new QTableWidgetItem("1");
+        itemRefine->setTextAlignment(Qt::AlignCenter);
         spacingTable_->setItem(i, 2, itemRefine);
     }
 
@@ -267,9 +269,11 @@ void GridPanel::showSpacingEditor(char direction, const QString& title) {
 
 void GridPanel::onApplySpacing() {
     std::vector<double> newSpacing;
+    std::vector<int> refinementLevels;
     int rowCount = spacingTable_->rowCount();
 
     for (int i = 0; i < rowCount; ++i) {
+        // Get size
         bool ok;
         double size = spacingTable_->item(i, 1)->text().toDouble(&ok);
         if (!ok || size <= 0.0) {
@@ -278,6 +282,21 @@ void GridPanel::onApplySpacing() {
             return;
         }
         newSpacing.push_back(size);
+        
+        // Get refinement level
+        int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
+        if (!ok || refLevel < 1) {
+            QMessageBox::warning(this, "Invalid Input",
+                QString("Invalid refinement level at layer %1. Must be >= 1.").arg(i + 1));
+            return;
+        }
+        // Validate that refinement is a power of 2
+        if ((refLevel & (refLevel - 1)) != 0) {
+            QMessageBox::warning(this, "Invalid Input",
+                QString("Refinement level at layer %1 must be a power of 2 (1, 2, 4, 8, ...).").arg(i + 1));
+            return;
+        }
+        refinementLevels.push_back(refLevel);
     }
 
     // Update internal spacing
@@ -289,65 +308,44 @@ void GridPanel::onApplySpacing() {
         zSpacing_ = newSpacing;
     }
 
+    // First, apply spacing changes
     emit signalUpdateSpacing(currentDirection_, newSpacing);
+    
+    // Then apply refinement for each layer that has refinement > 1
+    bool anyRefinement = false;
+    for (int i = 0; i < rowCount; ++i) {
+        if (refinementLevels[i] > 1) {
+            anyRefinement = true;
+            // Convert refinement count to level (log2)
+            // refinement=2 -> level=1, refinement=4 -> level=2, etc.
+            int level = 0;
+            int temp = refinementLevels[i];
+            while (temp > 1) {
+                temp >>= 1;
+                level++;
+            }
+            
+            // Emit signal for this specific layer
+            // The signal parameters are: (direction, layer_index, refinement_level)
+            emit signalRefineLayer(currentDirection_, i, static_cast<unsigned char>(level));
+        }
+    }
+    
     updateGridInfo();
 
-    QMessageBox::information(this, "Success", 
-        QString("%1-direction spacing updated successfully").arg(currentDirection_));
+    if (anyRefinement) {
+        QMessageBox::information(this, "Success", 
+            QString("%1-direction spacing and refinement updated successfully.\n"
+                    "The grid has been rebuilt with the new structure.")
+                    .arg(currentDirection_));
+    } else {
+        QMessageBox::information(this, "Success", 
+            QString("%1-direction spacing updated successfully.").arg(currentDirection_));
+    }
 }
 
 void GridPanel::onResetSpacing() {
     showSpacingEditor(currentDirection_, spacingGroup_->title());
-}
-
-void GridPanel::onRefineGrid() {
-    // Get current direction and selected layers from the table
-    if (!spacingTable_->isVisible()) {
-        QMessageBox::information(this, "No Direction Selected",
-            "Please select a direction (X, Y, or Z) first using the 'Edit Spacing' buttons.");
-        return;
-    }
-
-    // Get selected rows
-    QList<QTableWidgetItem*> selectedItems = spacingTable_->selectedItems();
-    if (selectedItems.isEmpty()) {
-        QMessageBox::information(this, "No Layers Selected",
-            "Please select layers to refine in the table.");
-        return;
-    }
-
-    // Extract unique row indices
-    QSet<int> selectedRows;
-    for (QTableWidgetItem* item : selectedItems) {
-        selectedRows.insert(item->row());
-    }
-
-    // Get refinement level from the first selected row
-    if (selectedRows.isEmpty()) {
-        return;
-    }
-
-    int firstRow = *selectedRows.begin();
-    bool ok;
-    int refinementLevel = spacingTable_->item(firstRow, 2)->text().toInt(&ok);
-    if (!ok || refinementLevel < 1) {
-        QMessageBox::warning(this, "Invalid Refinement",
-            "Please enter a valid refinement level (1 or higher).");
-        return;
-    }
-
-    // Apply refinement to each selected layer
-    for (int row : selectedRows) {
-        emit signalRefineLayer(currentDirection_, row, refinementLevel);
-    }
-
-    QMessageBox::information(this, "Refinement Applied",
-        QString("Refined %1 layer(s) in %2-direction with level %3")
-            .arg(selectedRows.size())
-            .arg(currentDirection_)
-            .arg(refinementLevel));
-    
-    updateGridInfo();
 }
 
 void GridPanel::updateGridInfo() {
@@ -384,3 +382,4 @@ void GridPanel::updateGridInfo() {
     lblMinCellSize_->setText(QString("Min Cell: %1 m").arg(minCell, 0, 'f', 3));
     lblMaxCellSize_->setText(QString("Max Cell: %1 m").arg(maxCell, 0, 'f', 3));
 }
+

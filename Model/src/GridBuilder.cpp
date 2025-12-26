@@ -130,7 +130,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
 
 // ========== Refined Grid ==========
 
-vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedHexGrid(
+vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     const std::vector<double>& xSpacing,
     const std::vector<double>& ySpacing,
     const std::vector<double>& zSpacing,
@@ -141,97 +141,54 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedHexGrid(
     double originY,
     double originZ) {
     
-    auto ug = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    auto pts = vtkSmartPointer<vtkPoints>::New();
-    pts->SetDataType(VTK_DOUBLE);
-
-    // Compute refined node coordinates
-    std::vector<double> xCoords, yCoords, zCoords;
-    ComputeRefinedCoordinates(xSpacing, xRefinement, originX, xCoords);
-    ComputeRefinedCoordinates(ySpacing, yRefinement, originY, yCoords);
-    ComputeRefinedCoordinates(zSpacing, zRefinement, originZ, zCoords);
-
-    const int px = static_cast<int>(xCoords.size());
-    const int py = static_cast<int>(yCoords.size());
-    const int pz = static_cast<int>(zCoords.size());
-    const int nx = px - 1;
-    const int ny = py - 1;
-    const int nz = pz - 1;
-
-    // Create points
-    const vtkIdType nPoints = static_cast<vtkIdType>(px) * py * pz;
-    pts->SetNumberOfPoints(nPoints);
+    // Calculate refined spacing arrays
+    std::vector<double> refinedXSpacing, refinedYSpacing, refinedZSpacing;
     
-    auto idx = [px, py](int i, int j, int k) -> vtkIdType {
-        return static_cast<vtkIdType>(k * px * py + j * px + i);
-    };
-
-    for (int k = 0; k < pz; ++k) {
-        for (int j = 0; j < py; ++j) {
-            for (int i = 0; i < px; ++i) {
-                pts->SetPoint(idx(i, j, k), xCoords[i], yCoords[j], zCoords[k]);
-            }
-        }
-    }
-
-    ug->SetPoints(pts);
-
-    // Create cells
-    for (int k = 0; k < nz; ++k) {
-        for (int j = 0; j < ny; ++j) {
-            for (int i = 0; i < nx; ++i) {
-                vtkIdType p0 = idx(i, j, k);
-                vtkIdType p1 = idx(i + 1, j, k);
-                vtkIdType p2 = idx(i + 1, j + 1, k);
-                vtkIdType p3 = idx(i, j + 1, k);
-                vtkIdType p4 = idx(i, j, k + 1);
-                vtkIdType p5 = idx(i + 1, j, k + 1);
-                vtkIdType p6 = idx(i + 1, j + 1, k + 1);
-                vtkIdType p7 = idx(i, j + 1, k + 1);
-
-                auto hex = vtkSmartPointer<vtkHexahedron>::New();
-                hex->GetPointIds()->SetId(0, p0);
-                hex->GetPointIds()->SetId(1, p1);
-                hex->GetPointIds()->SetId(2, p2);
-                hex->GetPointIds()->SetId(3, p3);
-                hex->GetPointIds()->SetId(4, p4);
-                hex->GetPointIds()->SetId(5, p5);
-                hex->GetPointIds()->SetId(6, p6);
-                hex->GetPointIds()->SetId(7, p7);
-
-                ug->InsertNextCell(hex->GetCellType(), hex->GetPointIds());
-            }
-        }
-    }
-
-    // Add structured indices (for refined cells)
-    auto I = vtkSmartPointer<vtkIntArray>::New();
-    I->SetName("I");
-    auto J = vtkSmartPointer<vtkIntArray>::New();
-    J->SetName("J");
-    auto K = vtkSmartPointer<vtkIntArray>::New();
-    K->SetName("K");
-    
-    vtkIdType cid = 0;
-    I->SetNumberOfTuples(ug->GetNumberOfCells());
-    J->SetNumberOfTuples(ug->GetNumberOfCells());
-    K->SetNumberOfTuples(ug->GetNumberOfCells());
-    
-    for (int kk = 0; kk < nz; ++kk) {
-        for (int jj = 0; jj < ny; ++jj) {
-            for (int ii = 0; ii < nx; ++ii, ++cid) {
-                I->SetValue(cid, ii);
-                J->SetValue(cid, jj);
-                K->SetValue(cid, kk);
+    // Refine X spacing
+    for (size_t i = 0; i < xSpacing.size(); ++i) {
+        unsigned char level = xRefinement[i];
+        if (level == 0) {
+            refinedXSpacing.push_back(xSpacing[i]);
+        } else {
+            int splits = (1 << level);
+            double subSize = xSpacing[i] / splits;
+            for (int s = 0; s < splits; ++s) {
+                refinedXSpacing.push_back(subSize);
             }
         }
     }
     
-    ug->GetCellData()->AddArray(I);
-    ug->GetCellData()->AddArray(J);
-    ug->GetCellData()->AddArray(K);
-
-    return ug;
+    // Refine Y spacing
+    for (size_t j = 0; j < ySpacing.size(); ++j) {
+        unsigned char level = yRefinement[j];
+        if (level == 0) {
+            refinedYSpacing.push_back(ySpacing[j]);
+        } else {
+            int splits = (1 << level);
+            double subSize = ySpacing[j] / splits;
+            for (int s = 0; s < splits; ++s) {
+                refinedYSpacing.push_back(subSize);
+            }
+        }
+    }
+    
+    // Refine Z spacing
+    for (size_t k = 0; k < zSpacing.size(); ++k) {
+        unsigned char level = zRefinement[k];
+        if (level == 0) {
+            refinedZSpacing.push_back(zSpacing[k]);
+        } else {
+            int splits = (1 << level);
+            double subSize = zSpacing[k] / splits;
+            for (int s = 0; s < splits; ++s) {
+                refinedZSpacing.push_back(subSize);
+            }
+        }
+    }
+    
+    // Build grid with refined spacing
+    return BuildVariableSpacingHexGrid(refinedXSpacing, refinedYSpacing, refinedZSpacing,
+                                       originX, originY, originZ);
 }
 
 // ========== Helper Functions ==========

@@ -37,11 +37,9 @@ private slots:
     void onEditZSpacing();
     void onApplySpacing();
     void onResetSpacing();
-    void onRefineGrid();
 
 private:
     void setupUI();
-    void updateSummary();
     void showSpacingEditor(char direction, const QString& title);
 
     // UI Components - Summary
@@ -70,10 +68,6 @@ private:
     QTableWidget* spacingTable_{nullptr};
     QPushButton* btnApplySpacing_{nullptr};
     QPushButton* btnResetSpacing_{nullptr};
-
-    // UI Components - Refinement
-    QGroupBox* refineGroup_{nullptr};
-    QPushButton* btnRefineGrid_{nullptr};
 
     // Current grid data
     int nx_{10}, ny_{10}, nz_{5};

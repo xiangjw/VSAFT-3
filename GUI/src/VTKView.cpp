@@ -28,7 +28,7 @@
 #include <vtkUnstructuredGrid.h>
 #include <vtkMapper.h>
 #include <algorithm>
-#include <QDebug>
+#include "ProjectManager.h" // Add this at the top of the file, after other includes
 
 VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent) 
     : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -646,16 +646,33 @@ void VTKView::onToggleCellBoundaries(bool on) {
 
 void VTKView::updateGrid() {
     // This method is called after grid refinement or structure changes
-    // We need to rebuild the visualization pipeline
+    // Fetch the updated grid from ProjectManager
     
+    auto& gridData = Module::ProjectManager::instance().gridData();
+    
+    // Check if grid is valid
+    if (!gridData.isValid()) {
+        return;
+    }
+    
+    // Get the updated VTK grid
+    grid_ = gridData.grid();
     if (!grid_) {
         return;
     }
     
+    // Update bounds
+    grid_->GetBounds(bounds_);
+    
+    // Update dimensions (may have changed due to refinement)
+    nx_ = gridData.nx();
+    ny_ = gridData.ny();
+    nz_ = gridData.nz();
+    
     // Save current selection state
     auto savedMode = mode_;
     
-    // Rebuild the clipping pipeline with current grid
+    // Rebuild the clipping pipeline with updated grid
     rebuildClipPipeline();
     
     // Remove and rebuild actors

@@ -57,7 +57,7 @@ class MODEL_API GridBuilder {
      * @param originZ Z coordinate of origin (default 0.0)
      * @return vtkUnstructuredGrid containing hex cells with refinement
      */
-  static vtkSmartPointer<vtkUnstructuredGrid> BuildRefinedHexGrid(
+  static vtkSmartPointer<vtkUnstructuredGrid> BuildRefinedGrid(
       const std::vector<double>& xSpacing,
       const std::vector<double>& ySpacing,
       const std::vector<double>& zSpacing,

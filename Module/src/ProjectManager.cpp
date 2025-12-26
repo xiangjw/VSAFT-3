@@ -133,17 +133,14 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
         return false;
     }
     
-    // STEP 1: Get current material assignments BEFORE refinement
-    auto oldAssignments = materialData_->getAllCellAssignments();
+    // Get material assignments BEFORE refinement
+    auto oldMaterialAssignments = materialData_->getAllCellAssignments();
     
-    // STEP 2: Apply refinement to grid data structure
+    // Apply refinement to grid data
     gridData_->refineCellsInDirection(direction, start, end, level);
     
-    // STEP 3: Calculate mapping from old cell IDs to new cell IDs
-    auto cellMapping = gridData_->calculateCellMapping();
-    
-    // STEP 4: Rebuild VTK grid with refinement
-    auto grid = GridBuilder::BuildRefinedHexGrid(
+    // Rebuild the VTK grid with refined structure
+    auto newGrid = Model::GridBuilder::BuildRefinedGrid(
         gridData_->xSpacing(),
         gridData_->ySpacing(),
         gridData_->zSpacing(),
@@ -155,23 +152,140 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
         gridData_->originZ()
     );
     
-    if (!grid) {
+    if (!newGrid) {
         return false;
     }
     
-    // STEP 5: Set new grid
-    gridData_->setGrid(grid);
+    // Update grid data with new grid
+    gridData_->setGrid(newGrid);
     
-    // STEP 6: Update material assignments using the mapping
-    // Each old cell's material is inherited by all its child cells
-    materialData_->updateCellAssignmentsAfterRefinement(cellMapping);
+    // Calculate cell mapping: old cell ID -> new cell IDs
+    auto cellMapping = calculateCellMappingAfterRefinement(direction, start, end, level);
     
-    // STEP 7: Notify observers
+    // Apply material assignments to new cells
+    for (const auto& [oldCellId, newCellIds] : cellMapping) {
+        // Find material for old cell
+        int materialId = materialData_->getMaterialForCell(oldCellId);
+        
+        // Assign same material to all new cells
+        for (long newCellId : newCellIds) {
+            materialData_->assignMaterialToCell(newCellId, materialId);
+        }
+    }
+    
+    // Notify observers
     notifyGridChanged();
     notifyMaterialChanged();
-    markDirty();
     
     return true;
+}
+
+// Helper function to calculate cell mapping
+std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
+    char direction, int start, int end, unsigned char level) {
+    
+    std::unordered_map<long, std::vector<long>> mapping;
+    
+    int nx = gridData_->nx();
+    int ny = gridData_->ny();
+    int nz = gridData_->nz();
+    
+    // Calculate how many cells each refined cell splits into
+    int splitFactor = (1 << level);  // 2^level
+    
+    // Iterate through all cells
+    for (int k = 0; k < nz; ++k) {
+        for (int j = 0; j < ny; ++j) {
+            for (int i = 0; i < nx; ++i) {
+                long oldCellId = i + j * nx + k * nx * ny;
+                
+                bool isRefined = false;
+                int refinedIdx = -1;
+                
+                // Check if this cell is in the refined range
+                switch (direction) {
+                    case 'X':
+                    case 'x':
+                        if (i >= start && i <= end) {
+                            isRefined = true;
+                            refinedIdx = i;
+                        }
+                        break;
+                    case 'Y':
+                    case 'y':
+                        if (j >= start && j <= end) {
+                            isRefined = true;
+                            refinedIdx = j;
+                        }
+                        break;
+                    case 'Z':
+                    case 'z':
+                        if (k >= start && k <= end) {
+                            isRefined = true;
+                            refinedIdx = k;
+                        }
+                        break;
+                }
+                
+                std::vector<long> newCellIds;
+                
+                if (isRefined) {
+                    // Cell was refined - map to multiple new cells
+                    for (int s = 0; s < splitFactor; ++s) {
+                        long newCellId = calculateNewCellId(i, j, k, s, direction, start, 
+                                                           splitFactor, nx, ny, nz);
+                        newCellIds.push_back(newCellId);
+                    }
+                } else {
+                    // Cell was not refined - map to single new cell (ID may have shifted)
+                    long newCellId = calculateNewCellId(i, j, k, 0, direction, start, 
+                                                        splitFactor, nx, ny, nz);
+                    newCellIds.push_back(newCellId);
+                }
+                
+                mapping[oldCellId] = newCellIds;
+            }
+        }
+    }
+    
+    return mapping;
+}
+
+// Helper to calculate new cell ID after refinement
+long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex, 
+                                        char direction, int refineStart, int splitFactor,
+                                        int nx, int ny, int nz) {
+    // Calculate the new cell ID considering the refinement
+    // This depends on your grid numbering scheme
+    
+    int newI = i, newJ = j, newK = k;
+    
+    switch (direction) {
+        case 'X':
+        case 'x':
+            if (i >= refineStart) {
+                newI = refineStart + (i - refineStart) * splitFactor + subIndex;
+            }
+            break;
+        case 'Y':
+        case 'y':
+            if (j >= refineStart) {
+                newJ = refineStart + (j - refineStart) * splitFactor + subIndex;
+            }
+            break;
+        case 'Z':
+        case 'z':
+            if (k >= refineStart) {
+                newK = refineStart + (k - refineStart) * splitFactor + subIndex;
+            }
+            break;
+    }
+    
+    // Calculate new grid dimensions
+    int newNx = nx, newNy = ny, newNz = nz;
+    // Adjust based on refinement...
+    
+    return newI + newJ * newNx + newK * newNx * newNy;
 }
 
 // ========== Material Operations ==========

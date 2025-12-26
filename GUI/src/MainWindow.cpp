@@ -357,17 +357,27 @@ void MainWindow::createLayout() {
   // Initialize legend
   legendPanel_->setMaterials(materialDefs_);
 
-  // Connect grid panel signals
+  // Connect grid panel signals - FIXED VERSION
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {
-      vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
-      legendPanel_->setMaterials(materialDefs_);
-      actSave_->setEnabled(true);
-      actSaveAs_->setEnabled(true);
-      actRun_->setEnabled(true);
-      statusBar()->showMessage("Grid created");
+      // Create grid through ProjectManager instead of directly in VTKView
+      bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
+      
+      if (success) {
+          // Now update VTKView with the grid from ProjectManager
+          auto& gridData = Module::ProjectManager::instance().gridData();
+          vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
+          
+          legendPanel_->setMaterials(materialDefs_);
+          actSave_->setEnabled(true);
+          actSaveAs_->setEnabled(true);
+          actRun_->setEnabled(true);
+          statusBar()->showMessage("Grid created");
+      } else {
+          QMessageBox::warning(this, "Error", "Failed to create grid");
+      }
   });
 
-  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this, [this](char direction, const std::vector<double>& spacing) {
+  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this, [this](char direction, [[maybe_unused]] const std::vector<double>& spacing) {
       // TODO: Implement variable spacing update in VTKView
       statusBar()->showMessage(QString("Updated %1-direction spacing").arg(direction));
   });
@@ -375,10 +385,10 @@ void MainWindow::createLayout() {
   // Connect grid refinement signal
   connect(gridPanel_, &GridPanel::signalRefineLayer, this, 
         [this](char dir, int layer, int level) {
-            // Note: signalRefineLayer emits (char direction, int layer, int refinementLevel)
-            // We treat single layer as both start and end
+            // Call refineGridCells with layer as BOTH start and end (single layer)
+            // The level parameter is already the log2 value (0, 1, 2, 3...)
             bool success = Module::ProjectManager::instance()
-                .refineGridCells(dir, layer, layer, level);
+                .refineGridCells(dir, layer, layer, static_cast<unsigned char>(level));
             
             if (success) {
                 // Update VTK view to show refined cells
@@ -388,21 +398,15 @@ void MainWindow::createLayout() {
                 legendPanel_->setMaterials(materialDefs_);
                 
                 statusBar()->showMessage(
-                    QString("Refined %1-direction layer %2 (×%3). Materials preserved.")
+                    QString("Refined %1-direction layer %2 (level %3). Materials preserved.")
                     .arg(dir).arg(layer).arg(level), 5000);
                 
-                // Show grid info
-                auto& gridData = Module::ProjectManager::instance().gridData();
-                int totalCells = gridData.getTotalCellsWithRefinement();
-                
-                QMessageBox::information(this, "Refinement Applied",
-                    QString("Grid refined successfully.\n\n"
-                            "New total cells: %1\n"
-                            "Materials have been automatically assigned to refined cells.")
-                    .arg(totalCells));
+                // Update grid info
+                gridPanel_->updateGridInfo();
             } else {
                 QMessageBox::warning(this, "Refinement Failed",
-                    "Could not apply grid refinement.");
+                    QString("Could not apply grid refinement to %1-direction layer %2.")
+                    .arg(dir).arg(layer));
             }
         });
 }

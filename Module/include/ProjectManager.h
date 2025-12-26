@@ -9,6 +9,7 @@
 #include <functional>
 #include <vector>
 #include <string>
+#include <unordered_map>
 
 namespace Module {
 
@@ -66,18 +67,17 @@ public:
     bool assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds);
     bool removeBCDefinition(int bcDefinitionId);
     void removeFaceAssignments(const std::vector<long>& faceIds);
-    void removeNodeAssignments(const std::vector<long>& nodeIds);
     
     // ========== Time Step Operations ==========
     bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier, 
-                                double totalTime, int reductionFactor);
+                               double totalTime, int reductionFactor);
     bool addOutputTime(double time);
     
     // ========== Validation ==========
     bool validateProject(std::string& errorMessage) const;
     bool canRunSimulation() const;
     
-    // ========== Observers for data changes ==========
+    // ========== Observer Registration ==========
     void registerGridChangeObserver(const DataChangeCallback& callback);
     void registerMaterialChangeObserver(const DataChangeCallback& callback);
     void registerBCChangeObserver(const DataChangeCallback& callback);
@@ -88,33 +88,42 @@ public:
     bool loadProject(const std::string& filename);
     bool saveProject(const std::string& filename) const;
     
-    // Project state
     bool isDirty() const { return isDirty_; }
     const std::string& projectFilename() const { return projectFilename_; }
-    
+
 private:
     ProjectManager();
-    ~ProjectManager() = default;
     
-    void notifyGridChanged();
-    void notifyMaterialChanged();
-    void notifyBCChanged();
-    void notifyTimeStepChanged();
-    
-    void markDirty();
-    
+    // Data storage
     std::unique_ptr<Model::GridData> gridData_;
     std::unique_ptr<Model::MaterialData> materialData_;
     std::unique_ptr<Model::BoundaryConditionData> bcData_;
     std::unique_ptr<Model::TimeStepData> timeStepData_;
     
+    // Project state
+    std::string projectFilename_;
+    bool isDirty_{false};
+    
+    // Observers
     std::vector<DataChangeCallback> gridObservers_;
     std::vector<DataChangeCallback> materialObservers_;
     std::vector<DataChangeCallback> bcObservers_;
     std::vector<DataChangeCallback> timeStepObservers_;
     
-    bool isDirty_{false};
-    std::string projectFilename_;
+    // Helper methods for notifications
+    void notifyGridChanged();
+    void notifyMaterialChanged();
+    void notifyBCChanged();
+    void notifyTimeStepChanged();
+    void markDirty();
+    
+    // Helper methods for grid refinement
+    std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(
+        char direction, int start, int end, unsigned char level);
+    
+    long calculateNewCellId(int i, int j, int k, int subIndex, 
+                           char direction, int refineStart, int splitFactor,
+                           int nx, int ny, int nz);
 };
 
 } // namespace Module
