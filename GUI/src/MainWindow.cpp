@@ -299,16 +299,14 @@ void MainWindow::createLayout() {
   vtkView_ = new VTKView(&materialDefs_, splitter);
 
   // Create panels
-  gridPanel_ = new GridPanel(leftTabs);  // Add Grid Panel
+  gridPanel_ = new GridPanel(leftTabs);
   materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
-  propPanel_ = new PropertiesPanel(leftTabs);
   resultsPanel_ = new ResultsPanel(leftTabs);
   auto clipping = new ClippingPanel(leftTabs);
 
   // Add tabs in logical order
-  leftTabs->addTab(gridPanel_, "Grid");  // Grid comes first
+  leftTabs->addTab(gridPanel_, "Grid");
   leftTabs->addTab(materialsPanel_, "Materials");
-  leftTabs->addTab(propPanel_, "Properties");
   leftTabs->addTab(resultsPanel_, "Results");
   leftTabs->addTab(clipping, "Section Planes");
 
@@ -336,12 +334,6 @@ void MainWindow::createLayout() {
   splitter->setStretchFactor(0, 0);  // Left panel: no stretching
   splitter->setStretchFactor(1, 1);  // VTK view: takes all available space
   splitter->setStretchFactor(2, 0);  // Right panel: no stretching
-  
-  // Set initial sizes (optional - gives better starting proportions)
-  QList<int> sizes;
-  sizes << 250 << 1400 << 250;  // Left: 250px, Center: 1400px, Right: 250px
-  splitter->setSizes(sizes);
-
   setCentralWidget(splitter);
 
   // Info dock
@@ -364,7 +356,6 @@ void MainWindow::createLayout() {
       
       if (success) {
           // Now update VTKView with the grid from ProjectManager
-          auto& gridData = Module::ProjectManager::instance().gridData();
           vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
           
           legendPanel_->setMaterials(materialDefs_);
@@ -409,6 +400,70 @@ void MainWindow::createLayout() {
                     .arg(dir).arg(layer));
             }
         });
+  
+  // Connect materials panel - UPDATED to refresh VTK view when materials change
+  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
+      legendPanel_->setMaterials(materialDefs_);
+      
+      // Update VTK view to reflect color changes
+      vtkView_->onMaterialsModified();
+      
+      // Update material usage statistics
+      auto& materialData = Module::ProjectManager::instance().materialData();
+      auto cellAssignments = materialData.getAllCellAssignments();
+      materialsPanel_->updateMaterialUsage(cellAssignments);
+  });
+  
+  connect(materialsPanel_, &MaterialsPanel::signalAssignMaterialToSelection, 
+          vtkView_, &VTKView::onAssignMaterialToSelection);
+
+  // Connect VTK view hover signal to info panel
+  connect(vtkView_, &VTKView::signalCellHovered, this, 
+      [this](long cellId, double x, double y, double z) {
+          if (cellId >= 0) {
+              // Get material for this cell
+              auto& materialData = Module::ProjectManager::instance().materialData();
+              int materialId = materialData.getMaterialForCell(cellId);
+              
+              // Find material name
+              QString materialName = "Unknown";
+              for (const auto& mat : materialDefs_) {
+                  if (mat.id == materialId) {
+                      materialName = mat.name;
+                      break;
+                  }
+              }
+              
+              // Get cell IJK indices (if available)
+              auto& gridData = Module::ProjectManager::instance().gridData();
+              int nx = gridData.nx();
+              int ny = gridData.ny();
+              int nz = gridData.nz();
+              
+              int k = cellId / (nx * ny);
+              int j = (cellId % (nx * ny)) / nx;
+              int i = cellId % nx;
+              
+              // Display info
+              QString info = QString(
+                  "<b>Cell Information</b><br>"
+                  "Cell ID: %1<br>"
+                  "IJK: (%2, %3, %4)<br>"
+                  "Position: (%.3f, %.3f, %.3f)<br>"
+                  "Material: %5")
+                  .arg(cellId)
+                  .arg(i).arg(j).arg(k)
+                  .arg(x, 0, 'f', 3).arg(y, 0, 'f', 3).arg(z, 0, 'f', 3)
+                  .arg(materialName);
+              
+              infoPanel_->setInfo(info);
+          } else {
+              // Clear info when no cell is hovered
+              infoPanel_->clearInfo();
+          }
+      });
+
+  // ... rest of existing code ...
 }
 
 void MainWindow::readSettings() {

@@ -1,44 +1,60 @@
 #pragma once
+
 #include <QWidget>
 #include <vector>
+#include <unordered_map>
 #include "Types.h"
 
-class QTableWidget; class QPushButton; class QComboBox; class QSpinBox; class QLabel; class QCheckBox;
+class QTableWidget;
+class QTableWidgetItem;
+class QPushButton;
+class QLabel;
+class QGroupBox;
+class QComboBox;
 
+/**
+ * @brief Enhanced Materials panel with properties display
+ * Shows materials list with usage statistics and allows property viewing
+ */
 class MaterialsPanel : public QWidget {
     Q_OBJECT
+
 public:
-    explicit MaterialsPanel(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
+    explicit MaterialsPanel(std::vector<MaterialDef>* materials, QWidget* parent = nullptr);
+    ~MaterialsPanel() override = default;
+
+    void updateMaterialsList();
+    void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
 
 signals:
-    void signalStartCellPicking();
-    void signalAssignMaterial(int materialId);
-    void signalClearCellSelection();
-    void signalSelectCellLayers(Axis axis, bool fromMin, int layers);
-    void signalMaterialsModified();  // Signal when shared materials are modified
-    void signalToggleCellBoundaries(bool on);
+    void signalMaterialsModified();
+    void signalMaterialSelected(int materialId);
+    void signalAssignMaterialToSelection(int materialId);
 
-public slots:
-    void onCellPicked(long cellId, double x, double y, double z);
-    void refreshTable();  // Public method to refresh table from shared materials
+private slots:
+    void onAddMaterial();
+    void onRemoveMaterial();
+    void onAssignToSelection();
+    void onMaterialSelectionChanged();
+    void onMaterialItemChanged(QTableWidgetItem* item);
+    void onMaterialCellClicked(int row, int col);
 
 private:
-    QTableWidget* materialsTable_{};
-    QPushButton* addMatBtn_{};
-    QPushButton* removeMatBtn_{};
-    QPushButton* pickCellsBtn_{};
-    QPushButton* clearSelectionBtn_{};
-    QLabel* selectionCountLabel_{};
-    QComboBox* assignCombo_{};
-    QPushButton* assignBtn_{};
-    QCheckBox* boundariesToggle_{}; 
-    QComboBox* axisCombo_{};
-    QComboBox* sideCombo_{};
-    QSpinBox* layersSpin_{};
-    QPushButton* selectLayersBtn_{};
+    void setupUI();
+    void updatePropertiesDisplay(int materialId);
 
-    std::vector<MaterialDef>* materials_;  // Pointer to shared materials from VTKView
-    void rebuildMaterialsTable();
-    void notifyMaterialsModified();
-    int currentAssignMaterialId() const;
+    std::vector<MaterialDef>* materials_;
+    
+    // UI Components - Materials List
+    QGroupBox* materialsGroup_{nullptr};
+    QTableWidget* materialsTable_{nullptr};
+    QPushButton* btnAdd_{nullptr};
+    QPushButton* btnRemove_{nullptr};
+    QPushButton* btnAssign_{nullptr};
+    
+    // UI Components - Properties Display
+    QGroupBox* propertiesGroup_{nullptr};
+    QTableWidget* propertiesTable_{nullptr};
+    
+    int selectedMaterialId_{-1};
 };

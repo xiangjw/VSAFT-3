@@ -1,38 +1,24 @@
 #include "InfoPanel.h"
 #include <QVBoxLayout>
-#include <QLabel>
+#include <QTextBrowser>
 
 InfoPanel::InfoPanel(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(modeLabel_);
-    layout->addWidget(idLabel_);
-    layout->addWidget(coordLabel_);
+    layout->setContentsMargins(5, 5, 5, 5);
     
-    // Add hover info label
-    hoverLabel_ = new QLabel("Hover: -", this);
-    hoverLabel_->setStyleSheet("QLabel { color: #999; font-size: 9pt; }");
-    layout->addWidget(hoverLabel_);
+    browser_ = new QTextBrowser(this);
+    browser_->setOpenExternalLinks(false);
+    browser_->setMaximumHeight(120);
     
-    layout->addStretch();
+    layout->addWidget(browser_);
+    
+    clearInfo();
 }
-void InfoPanel::onFacePicked(long volCellId, long surfCellId, double x, double y, double z) {
-    modeLabel_->setText("Mode: Face selection");
-    idLabel_->setText(QString("Face IDs: volume=%1, surface=%2").arg(volCellId).arg(surfCellId));
-    coordLabel_->setText(QString("Pick position: (%.6f, %.6f, %.6f)").arg(x).arg(y).arg(z));
+
+void InfoPanel::setInfo(const QString& html) {
+    browser_->setHtml(html);
 }
-void InfoPanel::onNodePicked(long pointId, double x, double y, double z) {
-    modeLabel_->setText("Mode: Node selection");
-    idLabel_->setText(QString("Node ID: %1").arg(pointId));
-    coordLabel_->setText(QString("Coordinates: (%.6f, %.6f, %.6f)").arg(x).arg(y).arg(z));
-}
-void InfoPanel::onCellHovered(long cellId, double x, double y, double z) {
-    if (cellId < 0) {
-        hoverLabel_->setText("Hover: -");
-    } else {
-        hoverLabel_->setText(QString("Hover: Cell %1 @ (%2, %3, %4)")
-            .arg(cellId)
-            .arg(x, 0, 'f', 2)
-            .arg(y, 0, 'f', 2)
-            .arg(z, 0, 'f', 2));
-    }
+
+void InfoPanel::clearInfo() {
+    browser_->setHtml("<i>Hover over a cell to see information</i>");
 }
