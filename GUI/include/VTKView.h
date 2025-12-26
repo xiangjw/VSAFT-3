@@ -62,6 +62,11 @@ public slots:
     void onBCColorChanged(BCType type, const QColor& color);
 
 public:
+    /**
+     * @brief Update the grid visualization after grid structure changes (e.g., refinement).
+     *        This should refresh the VTK pipeline and redraw the grid.
+     */
+    void updateGrid();
     void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
 
 private:

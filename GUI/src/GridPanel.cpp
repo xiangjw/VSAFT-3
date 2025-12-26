@@ -150,6 +150,43 @@ void GridPanel::setupUI() {
 
     mainLayout->addWidget(spacingGroup_);
 
+    // ========== Refinement Section ==========
+    refineGroup_ = new QGroupBox("Refine Grid", this);
+    auto* refineLayout = new QVBoxLayout(refineGroup_);
+
+    // Refinement button
+    btnRefineGrid_ = new QPushButton("Refine Selected Layers", this);
+    btnRefineGrid_->setMinimumHeight(32);
+    connect(btnRefineGrid_, &QPushButton::clicked, this, &GridPanel::onRefineGrid);
+    refineLayout->addWidget(btnRefineGrid_);
+
+    // Update refinement info label
+    auto* infoLabel = new QLabel(
+        "Refine specific layers by splitting cells.\n"
+        "Refined cells automatically inherit the material from their parent cell.", this);
+    infoLabel->setWordWrap(true);
+    infoLabel->setStyleSheet("QLabel { color: #0066cc; font-size: 9pt; background-color: #e3f2fd; padding: 5px; border-radius: 3px; }");
+    refineLayout->addWidget(infoLabel);
+
+    // Add visual example
+    auto* exampleGroup = new QGroupBox("Example", this);
+    auto* exampleLayout = new QVBoxLayout(exampleGroup);
+    
+    auto* exampleLabel = new QLabel(
+        "<b>Before Refinement:</b><br>"
+        "Cell 5: Material A (10m)<br><br>"
+        "<b>After Refinement (×2):</b><br>"
+        "Cell 10: Material A (5m)<br>"
+        "Cell 11: Material A (5m)<br><br>"
+        "<i>Both new cells inherit Material A</i>", this);
+    exampleLabel->setWordWrap(true);
+    exampleLabel->setStyleSheet("QLabel { background-color: #f9f9f9; padding: 8px; border: 1px solid #ddd; border-radius: 3px; }");
+    exampleLayout->addWidget(exampleLabel);
+    
+    refineLayout->addWidget(exampleGroup);
+
+    mainLayout->addWidget(refineGroup_);
+
     mainLayout->addStretch();
 }
 
@@ -261,6 +298,56 @@ void GridPanel::onApplySpacing() {
 
 void GridPanel::onResetSpacing() {
     showSpacingEditor(currentDirection_, spacingGroup_->title());
+}
+
+void GridPanel::onRefineGrid() {
+    // Get current direction and selected layers from the table
+    if (!spacingTable_->isVisible()) {
+        QMessageBox::information(this, "No Direction Selected",
+            "Please select a direction (X, Y, or Z) first using the 'Edit Spacing' buttons.");
+        return;
+    }
+
+    // Get selected rows
+    QList<QTableWidgetItem*> selectedItems = spacingTable_->selectedItems();
+    if (selectedItems.isEmpty()) {
+        QMessageBox::information(this, "No Layers Selected",
+            "Please select layers to refine in the table.");
+        return;
+    }
+
+    // Extract unique row indices
+    QSet<int> selectedRows;
+    for (QTableWidgetItem* item : selectedItems) {
+        selectedRows.insert(item->row());
+    }
+
+    // Get refinement level from the first selected row
+    if (selectedRows.isEmpty()) {
+        return;
+    }
+
+    int firstRow = *selectedRows.begin();
+    bool ok;
+    int refinementLevel = spacingTable_->item(firstRow, 2)->text().toInt(&ok);
+    if (!ok || refinementLevel < 1) {
+        QMessageBox::warning(this, "Invalid Refinement",
+            "Please enter a valid refinement level (1 or higher).");
+        return;
+    }
+
+    // Apply refinement to each selected layer
+    for (int row : selectedRows) {
+        emit signalRefineLayer(currentDirection_, row, refinementLevel);
+    }
+
+    QMessageBox::information(this, "Refinement Applied",
+        QString("Refined %1 layer(s) in %2-direction with level %3")
+            .arg(selectedRows.size())
+            .arg(currentDirection_)
+            .arg(refinementLevel));
+    
+    updateGridInfo();
 }
 
 void GridPanel::updateGridInfo() {

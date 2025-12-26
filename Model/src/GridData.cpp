@@ -1,21 +1,33 @@
 ﻿#include "GridData.h"
-#include <vtkUnstructuredGrid.h>
 #include <algorithm>
 #include <numeric>
 #include <cmath>
+#include <stdexcept>
 
 namespace Model {
+
+// ========== Constructor ==========
 
 GridData::GridData() {
     grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
 }
 
+// ========== Grid Dimensions ==========
+
 void GridData::setDimensions(int nx, int ny, int nz) {
+    if (nx <= 0 || ny <= 0 || nz <= 0) {
+        throw std::invalid_argument("Grid dimensions must be positive");
+    }
+    
     nx_ = nx;
     ny_ = ny;
     nz_ = nz;
+    
     updateSpacingArrays();
+    initializeRefinement();
 }
+
+// ========== Origin ==========
 
 void GridData::setOrigin(double x, double y, double z) {
     originX_ = x;
@@ -23,54 +35,92 @@ void GridData::setOrigin(double x, double y, double z) {
     originZ_ = z;
 }
 
+// ========== Spacing ==========
+
 void GridData::setUniformSpacing(double dx, double dy, double dz) {
+    if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
+        throw std::invalid_argument("Spacing must be positive");
+    }
+    
     xSpacing_.assign(nx_, dx);
     ySpacing_.assign(ny_, dy);
     zSpacing_.assign(nz_, dz);
-    
-    // Clear refinement
-    xRefinement_.assign(nx_, 0);
-    yRefinement_.assign(ny_, 0);
-    zRefinement_.assign(nz_, 0);
 }
 
 void GridData::setXSpacing(const std::vector<double>& spacing) {
     if (spacing.size() != static_cast<size_t>(nx_)) {
-        return;  // Invalid size
+        throw std::invalid_argument("X spacing size must match nx");
     }
     xSpacing_ = spacing;
 }
 
 void GridData::setYSpacing(const std::vector<double>& spacing) {
     if (spacing.size() != static_cast<size_t>(ny_)) {
-        return;  // Invalid size
+        throw std::invalid_argument("Y spacing size must match ny");
     }
     ySpacing_ = spacing;
 }
 
 void GridData::setZSpacing(const std::vector<double>& spacing) {
     if (spacing.size() != static_cast<size_t>(nz_)) {
-        return;  // Invalid size
+        throw std::invalid_argument("Z spacing size must match nz");
     }
     zSpacing_ = spacing;
 }
 
-void GridData::setXRefinement(const std::vector<unsigned char>& refinement) {
-    if (refinement.size() == static_cast<size_t>(nx_)) {
-        xRefinement_ = refinement;
+// ========== Refinement ==========
+
+void GridData::refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level) {
+    switch (direction) {
+        case 'X':
+        case 'x':
+            for (int i = startLayer; i <= endLayer && i < nx_; ++i) {
+                xRefinement_[i] = level;
+            }
+            break;
+        case 'Y':
+        case 'y':
+            for (int j = startLayer; j <= endLayer && j < ny_; ++j) {
+                yRefinement_[j] = level;
+            }
+            break;
+        case 'Z':
+        case 'z':
+            for (int k = startLayer; k <= endLayer && k < nz_; ++k) {
+                zRefinement_[k] = level;
+            }
+            break;
     }
 }
 
-void GridData::setYRefinement(const std::vector<unsigned char>& refinement) {
-    if (refinement.size() == static_cast<size_t>(ny_)) {
-        yRefinement_ = refinement;
-    }
+void GridData::clearRefinement() {
+    xRefinement_.assign(nx_, 0);
+    yRefinement_.assign(ny_, 0);
+    zRefinement_.assign(nz_, 0);
 }
 
-void GridData::setZRefinement(const std::vector<unsigned char>& refinement) {
-    if (refinement.size() == static_cast<size_t>(nz_)) {
-        zRefinement_ = refinement;
+int GridData::getTotalCellsWithRefinement() const {
+    int totalX = 0, totalY = 0, totalZ = 0;
+    
+    for (unsigned char level : xRefinement_) {
+        totalX += (level == 0) ? 1 : (1 << level);
     }
+    
+    for (unsigned char level : yRefinement_) {
+        totalY += (level == 0) ? 1 : (1 << level);
+    }
+    
+    for (unsigned char level : zRefinement_) {
+        totalZ += (level == 0) ? 1 : (1 << level);
+    }
+    
+    return totalX * totalY * totalZ;
+}
+
+std::unordered_map<long, std::vector<long>> GridData::calculateCellMapping() const {
+    std::unordered_map<long, std::vector<long>> mapping;
+    // TODO: Implement cell mapping calculation
+    return mapping;
 }
 
 void GridData::refineCell(int i, int j, int k, unsigned char level) {
@@ -79,98 +129,43 @@ void GridData::refineCell(int i, int j, int k, unsigned char level) {
     if (k >= 0 && k < nz_) zRefinement_[k] = level;
 }
 
-void GridData::refineCellsInDirection(char direction, int start, int end, unsigned char level) {
-    std::vector<unsigned char>* refinement = nullptr;
-    int maxIndex = 0;
-    
-    switch (direction) {
-        case 'X':
-        case 'x':
-            refinement = &xRefinement_;
-            maxIndex = nx_;
-            break;
-        case 'Y':
-        case 'y':
-            refinement = &yRefinement_;
-            maxIndex = ny_;
-            break;
-        case 'Z':
-        case 'z':
-            refinement = &zRefinement_;
-            maxIndex = nz_;
-            break;
-        default:
-            return;
-    }
-    
-    start = std::max(0, start);
-    end = std::min(maxIndex, end);
-    
-    for (int i = start; i < end; ++i) {
-        (*refinement)[i] = level;
-    }
-}
+// ========== Computed Properties ==========
 
 std::vector<double> GridData::getXCoordinates() const {
     std::vector<double> coords;
     computeCoordinates(xSpacing_, coords);
-    
-    // Add origin offset
-    for (double& coord : coords) {
-        coord += originX_;
-    }
-    
     return coords;
 }
 
 std::vector<double> GridData::getYCoordinates() const {
     std::vector<double> coords;
     computeCoordinates(ySpacing_, coords);
-    
-    // Add origin offset
-    for (double& coord : coords) {
-        coord += originY_;
-    }
-    
     return coords;
 }
 
 std::vector<double> GridData::getZCoordinates() const {
     std::vector<double> coords;
     computeCoordinates(zSpacing_, coords);
-    
-    // Add origin offset
-    for (double& coord : coords) {
-        coord += originZ_;
-    }
-    
     return coords;
 }
 
 double GridData::getXSpacing(int i) const {
-    if (i >= 0 && i < static_cast<int>(xSpacing_.size())) {
-        return xSpacing_[i];
-    }
-    return 0.0;
+    if (i < 0 || i >= static_cast<int>(xSpacing_.size())) return 0.0;
+    return xSpacing_[i];
 }
 
 double GridData::getYSpacing(int j) const {
-    if (j >= 0 && j < static_cast<int>(ySpacing_.size())) {
-        return ySpacing_[j];
-    }
-    return 0.0;
+    if (j < 0 || j >= static_cast<int>(ySpacing_.size())) return 0.0;
+    return ySpacing_[j];
 }
 
 double GridData::getZSpacing(int k) const {
-    if (k >= 0 && k < static_cast<int>(zSpacing_.size())) {
-        return zSpacing_[k];
-    }
-    return 0.0;
+    if (k < 0 || k >= static_cast<int>(zSpacing_.size())) return 0.0;
+    return zSpacing_[k];
 }
 
 double GridData::getXCoordinate(int i) const {
-    if (i < 0 || i > nx_) return originX_;
-    
+    if (i < 0 || i > static_cast<int>(xSpacing_.size())) return originX_;
     double coord = originX_;
     for (int idx = 0; idx < i; ++idx) {
         coord += xSpacing_[idx];
@@ -179,8 +174,7 @@ double GridData::getXCoordinate(int i) const {
 }
 
 double GridData::getYCoordinate(int j) const {
-    if (j < 0 || j > ny_) return originY_;
-    
+    if (j < 0 || j > static_cast<int>(ySpacing_.size())) return originY_;
     double coord = originY_;
     for (int idx = 0; idx < j; ++idx) {
         coord += ySpacing_[idx];
@@ -189,8 +183,7 @@ double GridData::getYCoordinate(int j) const {
 }
 
 double GridData::getZCoordinate(int k) const {
-    if (k < 0 || k > nz_) return originZ_;
-    
+    if (k < 0 || k > static_cast<int>(zSpacing_.size())) return originZ_;
     double coord = originZ_;
     for (int idx = 0; idx < k; ++idx) {
         coord += zSpacing_[idx];
@@ -199,19 +192,11 @@ double GridData::getZCoordinate(int k) const {
 }
 
 double GridData::minSpacing() const {
-    double minSpace = std::numeric_limits<double>::max();
+    double minX = xSpacing_.empty() ? 0.0 : *std::min_element(xSpacing_.begin(), xSpacing_.end());
+    double minY = ySpacing_.empty() ? 0.0 : *std::min_element(ySpacing_.begin(), ySpacing_.end());
+    double minZ = zSpacing_.empty() ? 0.0 : *std::min_element(zSpacing_.begin(), zSpacing_.end());
     
-    if (!xSpacing_.empty()) {
-        minSpace = std::min(minSpace, *std::min_element(xSpacing_.begin(), xSpacing_.end()));
-    }
-    if (!ySpacing_.empty()) {
-        minSpace = std::min(minSpace, *std::min_element(ySpacing_.begin(), ySpacing_.end()));
-    }
-    if (!zSpacing_.empty()) {
-        minSpace = std::min(minSpace, *std::min_element(zSpacing_.begin(), zSpacing_.end()));
-    }
-    
-    return (minSpace == std::numeric_limits<double>::max()) ? 0.0 : minSpace;
+    return std::min({minX, minY, minZ});
 }
 
 double GridData::extentX() const {
@@ -226,6 +211,8 @@ double GridData::extentZ() const {
     return std::accumulate(zSpacing_.begin(), zSpacing_.end(), 0.0);
 }
 
+// ========== VTK Grid ==========
+
 void GridData::setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid) {
     grid_ = grid;
     if (grid_) {
@@ -233,19 +220,46 @@ void GridData::setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid) {
     }
 }
 
+// ========== Bounds ==========
+
 void GridData::getBounds(double bounds[6]) const {
-    for (int i = 0; i < 6; ++i) {
-        bounds[i] = bounds_[i];
+    if (grid_ && grid_->GetNumberOfPoints() > 0) {
+        grid_->GetBounds(bounds);
+    } else {
+        bounds[0] = originX_;
+        bounds[1] = originX_ + extentX();
+        bounds[2] = originY_;
+        bounds[3] = originY_ + extentY();
+        bounds[4] = originZ_;
+        bounds[5] = originZ_ + extentZ();
     }
 }
 
+// ========== Validation ==========
+
 bool GridData::isValid() const {
-    return nx_ > 0 && ny_ > 0 && nz_ > 0 &&
-           xSpacing_.size() == static_cast<size_t>(nx_) &&
-           ySpacing_.size() == static_cast<size_t>(ny_) &&
-           zSpacing_.size() == static_cast<size_t>(nz_) &&
-           grid_ != nullptr &&
-           grid_->GetNumberOfCells() > 0;
+    if (nx_ <= 0 || ny_ <= 0 || nz_ <= 0) {
+        return false;
+    }
+    
+    if (xSpacing_.size() != static_cast<size_t>(nx_) ||
+        ySpacing_.size() != static_cast<size_t>(ny_) ||
+        zSpacing_.size() != static_cast<size_t>(nz_)) {
+        return false;
+    }
+    
+    // Check all spacings are positive
+    for (double dx : xSpacing_) {
+        if (dx <= 0.0) return false;
+    }
+    for (double dy : ySpacing_) {
+        if (dy <= 0.0) return false;
+    }
+    for (double dz : zSpacing_) {
+        if (dz <= 0.0) return false;
+    }
+    
+    return true;
 }
 
 std::string GridData::validationMessage() const {
@@ -253,90 +267,70 @@ std::string GridData::validationMessage() const {
         return "Grid dimensions must be positive";
     }
     
-    if (xSpacing_.size() != static_cast<size_t>(nx_)) {
-        return "X spacing array size doesn't match nx";
+    if (xSpacing_.size() != static_cast<size_t>(nx_) ||
+        ySpacing_.size() != static_cast<size_t>(ny_) ||
+        zSpacing_.size() != static_cast<size_t>(nz_)) {
+        return "Spacing array size mismatch with dimensions";
     }
     
-    if (ySpacing_.size() != static_cast<size_t>(ny_)) {
-        return "Y spacing array size doesn't match ny";
-    }
-    
-    if (zSpacing_.size() != static_cast<size_t>(nz_)) {
-        return "Z spacing array size doesn't match nz";
-    }
-    
-    // Check for non-positive spacing
     for (double dx : xSpacing_) {
-        if (dx <= 0.0) return "All X spacing values must be positive";
+        if (dx <= 0.0) return "X spacing must be positive";
     }
     for (double dy : ySpacing_) {
-        if (dy <= 0.0) return "All Y spacing values must be positive";
+        if (dy <= 0.0) return "Y spacing must be positive";
     }
     for (double dz : zSpacing_) {
-        if (dz <= 0.0) return "All Z spacing values must be positive";
-    }
-    
-    if (!grid_ || grid_->GetNumberOfCells() == 0) {
-        return "Grid data is empty or invalid";
+        if (dz <= 0.0) return "Z spacing must be positive";
     }
     
     return "Valid";
 }
 
+// ========== Statistics ==========
+
 int GridData::totalCells() const {
-    return grid_ ? static_cast<int>(grid_->GetNumberOfCells()) : 0;
+    return nx_ * ny_ * nz_;
 }
 
 int GridData::totalNodes() const {
-    return grid_ ? static_cast<int>(grid_->GetNumberOfPoints()) : 0;
+    return (nx_ + 1) * (ny_ + 1) * (nz_ + 1);
 }
 
 int GridData::totalRefinedCells() const {
-    // Calculate total cells considering refinement
-    // Each refinement level multiplies the cell count
-    int totalX = 0;
-    for (size_t i = 0; i < xRefinement_.size(); ++i) {
-        totalX += (1 << xRefinement_[i]);  // 2^refinement_level
-    }
-    
-    int totalY = 0;
-    for (size_t j = 0; j < yRefinement_.size(); ++j) {
-        totalY += (1 << yRefinement_[j]);
-    }
-    
-    int totalZ = 0;
-    for (size_t k = 0; k < zRefinement_.size(); ++k) {
-        totalZ += (1 << zRefinement_[k]);
-    }
-    
-    return totalX * totalY * totalZ;
+    return getTotalCellsWithRefinement();
 }
 
 int GridData::totalRefinedNodes() const {
-    return (totalRefinedCells() > 0) ? totalRefinedCells() + 1 : 0;
+    // Approximate for now
+    return totalRefinedCells() + 1;
 }
 
+// ========== Private Helpers ==========
+
 void GridData::updateSpacingArrays() {
-    xSpacing_.resize(nx_, 1.0);
-    ySpacing_.resize(ny_, 1.0);
-    zSpacing_.resize(nz_, 1.0);
-    
-    xRefinement_.resize(nx_, 0);
-    yRefinement_.resize(ny_, 0);
-    zRefinement_.resize(nz_, 0);
+    // Initialize with default spacing of 1.0
+    xSpacing_.assign(nx_, 1.0);
+    ySpacing_.assign(ny_, 1.0);
+    zSpacing_.assign(nz_, 1.0);
 }
 
 void GridData::computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const {
     coords.clear();
     coords.reserve(spacing.size() + 1);
     
-    double cumulative = 0.0;
-    coords.push_back(cumulative);
+    double coord = 0.0;
+    coords.push_back(coord);
     
-    for (double space : spacing) {
-        cumulative += space;
-        coords.push_back(cumulative);
+    for (double s : spacing) {
+        coord += s;
+        coords.push_back(coord);
     }
+}
+
+void GridData::initializeRefinement() {
+    xRefinement_.assign(nx_, 0);
+    yRefinement_.assign(ny_, 0);
+    zRefinement_.assign(nz_, 0);
 }
 
 } // namespace Model

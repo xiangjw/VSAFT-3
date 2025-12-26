@@ -133,9 +133,16 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
         return false;
     }
     
+    // STEP 1: Get current material assignments BEFORE refinement
+    auto oldAssignments = materialData_->getAllCellAssignments();
+    
+    // STEP 2: Apply refinement to grid data structure
     gridData_->refineCellsInDirection(direction, start, end, level);
     
-    // Rebuild VTK grid with refinement
+    // STEP 3: Calculate mapping from old cell IDs to new cell IDs
+    auto cellMapping = gridData_->calculateCellMapping();
+    
+    // STEP 4: Rebuild VTK grid with refinement
     auto grid = GridBuilder::BuildRefinedHexGrid(
         gridData_->xSpacing(),
         gridData_->ySpacing(),
@@ -145,16 +152,25 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
         gridData_->zRefinement(),
         gridData_->originX(),
         gridData_->originY(),
-        gridData_->originZ());
+        gridData_->originZ()
+    );
     
     if (!grid) {
         return false;
     }
     
+    // STEP 5: Set new grid
     gridData_->setGrid(grid);
     
+    // STEP 6: Update material assignments using the mapping
+    // Each old cell's material is inherited by all its child cells
+    materialData_->updateCellAssignmentsAfterRefinement(cellMapping);
+    
+    // STEP 7: Notify observers
     notifyGridChanged();
+    notifyMaterialChanged();
     markDirty();
+    
     return true;
 }
 

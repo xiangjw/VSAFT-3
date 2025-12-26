@@ -12,6 +12,7 @@
 #include "version.h"
 #include "GridPanel.h"  // Add this include
 #include "GridDialog.h"  // Add this include
+#include "ProjectManager.h"
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -370,6 +371,40 @@ void MainWindow::createLayout() {
       // TODO: Implement variable spacing update in VTKView
       statusBar()->showMessage(QString("Updated %1-direction spacing").arg(direction));
   });
+
+  // Connect grid refinement signal
+  connect(gridPanel_, &GridPanel::signalRefineLayer, this, 
+        [this](char dir, int layer, int level) {
+            // Note: signalRefineLayer emits (char direction, int layer, int refinementLevel)
+            // We treat single layer as both start and end
+            bool success = Module::ProjectManager::instance()
+                .refineGridCells(dir, layer, layer, level);
+            
+            if (success) {
+                // Update VTK view to show refined cells
+                vtkView_->updateGrid();
+                
+                // Update legend to reflect material assignments
+                legendPanel_->setMaterials(materialDefs_);
+                
+                statusBar()->showMessage(
+                    QString("Refined %1-direction layer %2 (×%3). Materials preserved.")
+                    .arg(dir).arg(layer).arg(level), 5000);
+                
+                // Show grid info
+                auto& gridData = Module::ProjectManager::instance().gridData();
+                int totalCells = gridData.getTotalCellsWithRefinement();
+                
+                QMessageBox::information(this, "Refinement Applied",
+                    QString("Grid refined successfully.\n\n"
+                            "New total cells: %1\n"
+                            "Materials have been automatically assigned to refined cells.")
+                    .arg(totalCells));
+            } else {
+                QMessageBox::warning(this, "Refinement Failed",
+                    "Could not apply grid refinement.");
+            }
+        });
 }
 
 void MainWindow::readSettings() {

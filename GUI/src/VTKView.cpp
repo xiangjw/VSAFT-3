@@ -643,3 +643,51 @@ void VTKView::onToggleCellBoundaries(bool on) {
   
   vtkWidget_->renderWindow()->Render();
 }
+
+void VTKView::updateGrid() {
+    // This method is called after grid refinement or structure changes
+    // We need to rebuild the visualization pipeline
+    
+    if (!grid_) {
+        return;
+    }
+    
+    // Save current selection state
+    auto savedMode = mode_;
+    
+    // Rebuild the clipping pipeline with current grid
+    rebuildClipPipeline();
+    
+    // Remove and rebuild actors
+    renderer_->RemoveActor(surfaceActor_);
+    renderer_->RemoveActor(volumeActor_);
+    rebuildSurfaceAndVolumeActors();
+    
+    // Reinitialize selection manager with updated grid
+    if (selection_) {
+        selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
+    }
+    
+    // Restore material visualization
+    ensureHeadArray();
+    ensureMaterialArrays();
+    
+    // Restore cell boundaries state
+    if (cellBoundariesVisible_) {
+        if (surfaceActor_) {
+            surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+            surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+        if (volumeActor_) {
+            volumeActor_->GetProperty()->SetEdgeVisibility(true);
+            volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+    }
+    
+    // Restore selection mode
+    mode_ = savedMode;
+    
+    // Update the display
+    resetCamera();
+    vtkWidget_->renderWindow()->Render();
+}

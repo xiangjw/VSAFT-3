@@ -3,9 +3,8 @@
 #include "ModelExport.h"
 #include <vtkSmartPointer.h>
 #include <vtkUnstructuredGrid.h>
-#include <string>
-#include <memory>
 #include <vector>
+#include <unordered_map>
 
 namespace Model {
 
@@ -53,13 +52,15 @@ public:
     const std::vector<unsigned char>& yRefinement() const { return yRefinement_; }
     const std::vector<unsigned char>& zRefinement() const { return zRefinement_; }
     
-    void setXRefinement(const std::vector<unsigned char>& refinement);
-    void setYRefinement(const std::vector<unsigned char>& refinement);
-    void setZRefinement(const std::vector<unsigned char>& refinement);
+    void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
+    void clearRefinement();
+    int getTotalCellsWithRefinement() const;
     
+    // Get mapping from old cell IDs to new cell IDs after refinement
+    std::unordered_map<long, std::vector<long>> calculateCellMapping() const;
+
     // Apply refinement to specific cells
     void refineCell(int i, int j, int k, unsigned char level);
-    void refineCellsInDirection(char direction, int start, int end, unsigned char level);
     
     // ========== Computed Properties ==========
     // Get coordinate arrays (accumulated spacing from origin)
@@ -134,6 +135,8 @@ private:
     
     // Helper: Compute coordinates from spacing
     void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const;
+    
+    void initializeRefinement();
 };
 
 } // namespace Model

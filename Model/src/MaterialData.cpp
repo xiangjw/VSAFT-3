@@ -152,8 +152,8 @@ std::map<std::string, std::string> MaterialDefinition::getPropertyDescriptions()
         {"residualContent", "Residual Water Content"},
         {"longitudinalDispersivity", "Longitudinal Dispersivity (m)"},
         {"transverseDispersivity", "Transverse Dispersivity (m)"},
-        {"molecularDiffusion", "Apparent Molecular Diffusion (m²/day)"},
-        {"bulkDensity", "Bulk Density (g/cm³)"}
+        {"molecularDiffusion", "Apparent Molecular Diffusion (m^2/day)"},
+        {"bulkDensity", "Bulk Density (g/cm^3)"}
     };
 }
 
@@ -202,27 +202,27 @@ const MaterialDefinition* MaterialData::getMaterial(int id) const {
 }
 
 void MaterialData::assignMaterialToCell(long cellId, int materialId) {
-    cellMaterialMap_[cellId] = materialId;
+    cellAssignments_[cellId] = materialId;
 }
 
 void MaterialData::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
     for (long cellId : cellIds) {
-        cellMaterialMap_[cellId] = materialId;
+        cellAssignments_[cellId] = materialId;
     }
 }
 
 void MaterialData::clearCellAssignments() {
-    cellMaterialMap_.clear();
+    cellAssignments_.clear();
 }
 
 int MaterialData::getMaterialForCell(long cellId) const {
-    auto it = cellMaterialMap_.find(cellId);
-    return (it != cellMaterialMap_.end()) ? it->second : 0;  // Default to material 0
+    auto it = cellAssignments_.find(cellId);
+    return (it != cellAssignments_.end()) ? it->second : 0;  // Default to material 0
 }
 
 std::vector<long> MaterialData::getCellsWithMaterial(int materialId) const {
     std::vector<long> cells;
-    for (const auto& pair : cellMaterialMap_) {
+    for (const auto& pair : cellAssignments_) {
         if (pair.second == materialId) {
             cells.push_back(pair.first);
         }
@@ -251,11 +251,42 @@ std::string MaterialData::validationMessage() const {
     
     for (const auto& mat : materials_) {
         if (!mat.isValid()) {
-            return "Material '" + mat.name + "': " + mat.validationMessage();
+            return "Material '" + mat.name.toStdString() + "': " + mat.validationMessage();
         }
     }
     
     return "Valid";
+}
+
+std::unordered_map<long, int> MaterialData::getAllCellAssignments() const {
+    return cellAssignments_;
+}
+
+void MaterialData::updateCellAssignmentsAfterRefinement(
+    const std::unordered_map<long, std::vector<long>>& oldToNewCellMapping) {
+    
+    // Create new assignments map
+    std::unordered_map<long, int> newAssignments;
+    
+    // For each old cell assignment
+    for (const auto& [oldCellId, materialId] : cellAssignments_) {
+        // Check if this cell was refined
+        auto it = oldToNewCellMapping.find(oldCellId);
+        
+        if (it != oldToNewCellMapping.end()) {
+            // Cell was refined - assign same material to all new cells
+            for (long newCellId : it->second) {
+                newAssignments[newCellId] = materialId;
+            }
+        } else {
+            // Cell was not refined - keep original assignment
+            // (but cell ID may have shifted due to refinement of other cells)
+            newAssignments[oldCellId] = materialId;
+        }
+    }
+    
+    // Replace with new assignments
+    cellAssignments_ = std::move(newAssignments);
 }
 
 // ========== Helper Functions ==========

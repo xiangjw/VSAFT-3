@@ -17,12 +17,13 @@ set(MODEL_SOURCES
 
 # Model library headers
 set(MODEL_HEADERS
+    include/ModelExport.h
     include/GridData.h
+    include/GridBuilder.h
+    include/MaterialDefinition.h    # Add this line
     include/MaterialData.h
     include/BoundaryConditionData.h
-    include/GridBuilder.h
     include/TimeStepData.h
-    include/ModelExport.h
 )
 
 # Create shared library
