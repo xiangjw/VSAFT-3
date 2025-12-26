@@ -12,6 +12,7 @@
 #include "GridPanel.h"  // Add this include
 #include "GridDialog.h"  // Add this include
 #include "ProjectManager.h"
+#include "SettingsPanel.h"  // Add this include
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -302,8 +303,17 @@ void MainWindow::createLayout() {
   leftTabs->setMaximumWidth(300);
   leftTabs->setMinimumWidth(250);
 
-  // General Tab: Grid operations
-  gridPanel_ = new GridPanel(leftTabs);
+  // General Tab: Grid operations + Settings
+  auto generalWidget = new QWidget(leftTabs);
+  auto generalLayout = new QVBoxLayout(generalWidget);
+  generalLayout->setContentsMargins(0, 0, 0, 0);
+  
+  gridPanel_ = new GridPanel(generalWidget);
+  settingsPanel_ = new SettingsPanel(generalWidget);  // ADD THIS
+  
+  generalLayout->addWidget(gridPanel_);
+  generalLayout->addWidget(settingsPanel_);  // ADD THIS
+  generalLayout->addStretch();
   
   // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps
   auto settingTabs = new QTabWidget(leftTabs);
@@ -316,7 +326,7 @@ void MainWindow::createLayout() {
   settingTabs->addTab(resultsPanel_, "Time Steps");
 
   // Add main tabs
-  leftTabs->addTab(gridPanel_, "General");
+  leftTabs->addTab(generalWidget, "General");
   leftTabs->addTab(settingTabs, "Setting");
 
   // ========== CENTER: VTK View ==========
@@ -439,7 +449,7 @@ void MainWindow::createLayout() {
       // Update material combo
       materialCombo_->clear();
       for (const auto& mat : materialDefs_) {
-          materialCombo_->addItem(mat.name, mat.id);
+          materialCombo_->addItem(mat.name, QVariant(mat.id));  // FIX: Wrap mat.id in QVariant
       }
       
       auto& materialData = Module::ProjectManager::instance().materialData();
@@ -450,7 +460,7 @@ void MainWindow::createLayout() {
   // Initialize combos
   legendPanel_->setMaterials(materialDefs_);
   for (const auto& mat : materialDefs_) {
-      materialCombo_->addItem(mat.name, mat.id);
+      materialCombo_->addItem(mat.name, QVariant(mat.id));  // FIX: Wrap mat.id in QVariant
   }
 
   // Grid panel connections

@@ -1,16 +1,9 @@
 #pragma once
 
-/**
- * @file ModelExport.h
- * @brief Export/import macros for Model DLL (Data Layer)
- */
+#include <QtCore/qglobal.h>
 
-#if defined(_WIN32) || defined(_WIN64)
-    #ifdef MODEL_EXPORTS
-        #define MODEL_API __declspec(dllexport)
-    #else
-        #define MODEL_API __declspec(dllimport)
-    #endif
+#if defined(MODEL_LIBRARY)
+#  define MODEL_EXPORT Q_DECL_EXPORT
 #else
-    #define MODEL_API
+#  define MODEL_EXPORT Q_DECL_IMPORT
 #endif

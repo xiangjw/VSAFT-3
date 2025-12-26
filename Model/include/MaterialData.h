@@ -7,8 +7,8 @@
 
 namespace Model {
 
-class MODEL_API MaterialData {
-public:
+class MODEL_EXPORT MaterialData {
+ public:
     MaterialData();  // Add constructor
     
     // Material management

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModelExport.h"
 #include <string>
@@ -10,7 +10,7 @@ namespace Model {
  * @brief Time stepping parameters for transient simulations
  * Pure data - no business logic
  */
-class MODEL_API TimeStepData {
+class MODEL_EXPORT TimeStepData {  // CHANGED: MODEL_API → MODEL_EXPORT
  public:
     TimeStepData();
     ~TimeStepData() = default;

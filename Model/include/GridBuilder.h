@@ -11,7 +11,7 @@ namespace Model {
  * Part of DataLayer - generates grid data structures
  * Supports both uniform and variable spacing
  */
-class MODEL_API GridBuilder {
+class MODEL_EXPORT GridBuilder {
  public:
   /**
      * @brief Build a structured hexahedral grid with uniform spacing

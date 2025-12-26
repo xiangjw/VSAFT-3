@@ -2,7 +2,6 @@
 
 #include <QMainWindow>
 #include "Types.h"
-#include <QComboBox>
 
 // Forward declarations
 class QAction;
@@ -13,7 +12,9 @@ class ResultsPanel;
 class InfoPanel;
 class LegendPanel;
 class GridPanel;
-class ViewPanel;  // ADD THIS
+class ViewPanel;
+class SettingsPanel;  // ADD THIS forward declaration
+class QComboBox;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -78,6 +79,7 @@ private:
     BCManagerPanel* bcPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     ViewPanel* viewPanel_{nullptr};
+    SettingsPanel* settingsPanel_{nullptr};  // ADD THIS
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};

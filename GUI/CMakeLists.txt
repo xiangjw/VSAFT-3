@@ -9,13 +9,14 @@ set(GUI_SOURCES
     src/SelectionManager.cpp
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
-    src/ViewPanel.cpp          # ADD THIS
+    src/ViewPanel.cpp
     src/ResultsPanel.cpp
     src/InfoPanel.cpp
     src/LegendPanel.cpp
     src/AboutDialog.cpp
     src/GridPanel.cpp
     src/GridDialog.cpp
+    src/SettingsPanel.cpp
 )
 
 # GUI headers
@@ -25,7 +26,7 @@ set(GUI_HEADERS
     include/SelectionManager.h
     include/BCManagerPanel.h
     include/MaterialsPanel.h
-    include/ViewPanel.h        # ADD THIS
+    include/ViewPanel.h
     include/ResultsPanel.h
     include/InfoPanel.h
     include/LegendPanel.h
@@ -33,6 +34,7 @@ set(GUI_HEADERS
     include/Types.h
     include/GridPanel.h
     include/GridDialog.h
+    include/SettingsPanel.h
 )
 
 # Resources

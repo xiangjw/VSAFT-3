@@ -22,7 +22,7 @@ enum class ConstitutiveModel {
  * @brief Complete material definition with hydraulic properties
  * Based on old HydroProperties and Zone classes
  */
-struct MODEL_API MaterialDefinition {
+struct MODEL_EXPORT MaterialDefinition {
     // Identification
     int id{0};
     QString name{"Material"};
@@ -83,7 +83,7 @@ struct MODEL_API MaterialDefinition {
 };
 
 // Helper functions
-MODEL_API std::string constitutiveModelToString(ConstitutiveModel model);
-MODEL_API ConstitutiveModel constitutiveModelFromString(const std::string& str);
+MODEL_EXPORT std::string constitutiveModelToString(ConstitutiveModel model);
+MODEL_EXPORT ConstitutiveModel constitutiveModelFromString(const std::string& str);
 
 } // namespace Model

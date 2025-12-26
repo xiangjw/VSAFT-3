@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModelExport.h"
 #include <string>
@@ -19,43 +19,43 @@ using TimeValueMap = std::map<double, double>;
  * @brief Boundary condition definition (template for creating BCs)
  * All BCs are time-dependent and include both water and solute transport
  */
-struct MODEL_API BoundaryConditionDefinition {
-    BoundaryConditionDefinition();
-    ~BoundaryConditionDefinition();
-    BoundaryConditionDefinition(const BoundaryConditionDefinition&);
-    BoundaryConditionDefinition& operator=(const BoundaryConditionDefinition&);
-    BoundaryConditionDefinition(BoundaryConditionDefinition&&) noexcept;
-    BoundaryConditionDefinition& operator=(BoundaryConditionDefinition&&) noexcept;
+struct MODEL_EXPORT BoundaryConditionDefinition {  // CHANGED: MODEL_API → MODEL_EXPORT
+  BoundaryConditionDefinition();
+  ~BoundaryConditionDefinition();
+  BoundaryConditionDefinition(const BoundaryConditionDefinition&);
+  BoundaryConditionDefinition& operator=(const BoundaryConditionDefinition&);
+  BoundaryConditionDefinition(BoundaryConditionDefinition&&) noexcept;
+  BoundaryConditionDefinition& operator=(BoundaryConditionDefinition&&) noexcept;
 
-    int id{-1};                     // Unique BC definition ID
-    std::string name;               // BC name
-    QColor color{200, 100, 100};    // Visualization color
-    bool active{true};              // Is BC active
-    
-    // ========== Water Boundary Condition ==========
-    bool isFlux{false};             // false = Head (Dirichlet), true = Flux (Neumann)
-    TimeValueMap waterValues;       // Time -> Head (m) or Flux (m�/day)
-    
-    // ========== Solute Boundary Condition ==========
-    // Solute BC is always available
-    bool isSoluteFlux{false};       // false = Concentration, true = Solute Flux
-    TimeValueMap soluteValues;      // Time -> Concentration or Solute Flux
-    
-    bool isValid() const;
-    std::string validationMessage() const;
-    
-    // Get water value at specific time (interpolates if needed)
-    double getWaterValueAtTime(double time) const;
-    
-    // Get solute value at specific time (interpolates if needed)
-    double getSoluteValueAtTime(double time) const;
+  int id{-1};                   // Unique BC definition ID
+  std::string name;             // BC name
+  QColor color{200, 100, 100};  // Visualization color
+  bool active{true};            // Is BC active
+
+  // ========== Water Boundary Condition ==========
+  bool isFlux{false};        // false = Head (Dirichlet), true = Flux (Neumann)
+  TimeValueMap waterValues;  // Time -> Head (m) or Flux (m³/day)
+
+  // ========== Solute Boundary Condition ==========
+  // Solute BC is always available
+  bool isSoluteFlux{false};   // false = Concentration, true = Solute Flux
+  TimeValueMap soluteValues;  // Time -> Concentration or Solute Flux
+
+  bool isValid() const;
+  std::string validationMessage() const;
+
+  // Get water value at specific time (interpolates if needed)
+  double getWaterValueAtTime(double time) const;
+
+  // Get solute value at specific time (interpolates if needed)
+  double getSoluteValueAtTime(double time) const;
 };
 
 /**
  * @brief Container for boundary condition data
  * Separates BC definitions from their geometric assignments
  */
-class MODEL_API BoundaryConditionData {
+class MODEL_EXPORT BoundaryConditionData {  // CHANGED: MODEL_API → MODEL_EXPORT
 public:
     BoundaryConditionData();
     ~BoundaryConditionData() = default;

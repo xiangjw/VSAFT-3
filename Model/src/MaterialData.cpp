@@ -1,161 +1,7 @@
 #include "MaterialData.h"
 #include <algorithm>
-#include <stdexcept>
 
 namespace Model {
-
-// ========== MaterialDefinition Implementation ==========
-
-MaterialDefinition::MaterialDefinition() = default;
-
-MaterialDefinition::~MaterialDefinition() = default;
-
-MaterialDefinition::MaterialDefinition(const MaterialDefinition&) = default;
-
-MaterialDefinition& MaterialDefinition::operator=(const MaterialDefinition&) = default;
-
-MaterialDefinition::MaterialDefinition(MaterialDefinition&&) noexcept = default;
-
-MaterialDefinition& MaterialDefinition::operator=(MaterialDefinition&&) noexcept = default;
-
-bool MaterialDefinition::isValid() const {
-    // Check conductivities are positive
-    if (Kx <= 0.0 || Ky <= 0.0 || Kz <= 0.0) {
-        return false;
-    }
-    
-    // Check porosity is in valid range [0, 1]
-    if (porosity < 0.0 || porosity > 1.0) {
-        return false;
-    }
-    
-    // Check specific storage is positive
-    if (Ss <= 0.0) {
-        return false;
-    }
-    
-    // Check saturated and residual content are in valid range
-    if (saturatedContent < 0.0 || saturatedContent > 1.0 ||
-        residualContent < 0.0 || residualContent > 1.0) {
-        return false;
-    }
-    
-    // Saturated content must be greater than residual content
-    if (saturatedContent <= residualContent) {
-        return false;
-    }
-    
-    // Check bulk density is positive
-    if (bulkDensity <= 0.0) {
-        return false;
-    }
-    
-    return true;
-}
-
-std::string MaterialDefinition::validationMessage() const {
-    if (Kx <= 0.0 || Ky <= 0.0 || Kz <= 0.0) {
-        return "Hydraulic conductivities must be positive";
-    }
-    
-    if (porosity < 0.0 || porosity > 1.0) {
-        return "Porosity must be between 0 and 1";
-    }
-    
-    if (Ss <= 0.0) {
-        return "Specific storage must be positive";
-    }
-    
-    if (saturatedContent < 0.0 || saturatedContent > 1.0) {
-        return "Saturated water content must be between 0 and 1";
-    }
-    
-    if (residualContent < 0.0 || residualContent > 1.0) {
-        return "Residual water content must be between 0 and 1";
-    }
-    
-    if (saturatedContent <= residualContent) {
-        return "Saturated content must be greater than residual content";
-    }
-    
-    if (bulkDensity <= 0.0) {
-        return "Bulk density must be positive";
-    }
-    
-    return "Valid";
-}
-
-double MaterialDefinition::getProperty(const std::string& propertyName) const {
-    if (propertyName == "Kx") return Kx;
-    if (propertyName == "Ky") return Ky;
-    if (propertyName == "Kz") return Kz;
-    if (propertyName == "porosity") return porosity;
-    if (propertyName == "Ss") return Ss;
-    if (propertyName == "alphaX") return alphaX;
-    if (propertyName == "betaX") return betaX;
-    if (propertyName == "alphaY") return alphaY;
-    if (propertyName == "betaY") return betaY;
-    if (propertyName == "alphaZ") return alphaZ;
-    if (propertyName == "betaZ") return betaZ;
-    if (propertyName == "alphaM") return alphaM;
-    if (propertyName == "betaM") return betaM;
-    if (propertyName == "saturatedContent") return saturatedContent;
-    if (propertyName == "residualContent") return residualContent;
-    if (propertyName == "longitudinalDispersivity") return longitudinalDispersivity;
-    if (propertyName == "transverseDispersivity") return transverseDispersivity;
-    if (propertyName == "molecularDiffusion") return molecularDiffusion;
-    if (propertyName == "bulkDensity") return bulkDensity;
-    
-    throw std::invalid_argument("Unknown property name: " + propertyName);
-}
-
-void MaterialDefinition::setProperty(const std::string& propertyName, double value) {
-    if (propertyName == "Kx") { Kx = value; return; }
-    if (propertyName == "Ky") { Ky = value; return; }
-    if (propertyName == "Kz") { Kz = value; return; }
-    if (propertyName == "porosity") { porosity = value; return; }
-    if (propertyName == "Ss") { Ss = value; return; }
-    if (propertyName == "alphaX") { alphaX = value; return; }
-    if (propertyName == "betaX") { betaX = value; return; }
-    if (propertyName == "alphaY") { alphaY = value; return; }
-    if (propertyName == "betaY") { betaY = value; return; }
-    if (propertyName == "alphaZ") { alphaZ = value; return; }
-    if (propertyName == "betaZ") { betaZ = value; return; }
-    if (propertyName == "alphaM") { alphaM = value; return; }
-    if (propertyName == "betaM") { betaM = value; return; }
-    if (propertyName == "saturatedContent") { saturatedContent = value; return; }
-    if (propertyName == "residualContent") { residualContent = value; return; }
-    if (propertyName == "longitudinalDispersivity") { longitudinalDispersivity = value; return; }
-    if (propertyName == "transverseDispersivity") { transverseDispersivity = value; return; }
-    if (propertyName == "molecularDiffusion") { molecularDiffusion = value; return; }
-    if (propertyName == "bulkDensity") { bulkDensity = value; return; }
-    
-    throw std::invalid_argument("Unknown property name: " + propertyName);
-}
-
-std::map<std::string, std::string> MaterialDefinition::getPropertyDescriptions() {
-    return {
-        {"Kx", "First Principal Conductivity (m/day)"},
-        {"Ky", "Second Principal Conductivity (m/day)"},
-        {"Kz", "Third Principal Conductivity (m/day)"},
-        {"porosity", "Effective Porosity"},
-        {"Ss", "Specific Storage (1/m)"},
-        {"alphaX", "Alpha(x) in the K-equation"},
-        {"betaX", "Beta(x) in the K-equation"},
-        {"alphaY", "Alpha(y) in the K-equation"},
-        {"betaY", "Beta(y) in the K-equation"},
-        {"alphaZ", "Alpha(z) in the K-equation"},
-        {"betaZ", "Beta(z) in the K-equation"},
-        {"alphaM", "Alpha in the theta-equation"},
-        {"betaM", "Beta in the theta-equation"},
-        {"saturatedContent", "Saturated Water Content"},
-        {"residualContent", "Residual Water Content"},
-        {"longitudinalDispersivity", "Longitudinal Dispersivity (m)"},
-        {"transverseDispersivity", "Transverse Dispersivity (m)"},
-        {"molecularDiffusion", "Apparent Molecular Diffusion (m^2/day)"},
-        {"bulkDensity", "Bulk Density (g/cm^3)"}
-    };
-}
 
 // ========== MaterialData Implementation ==========
 
@@ -289,24 +135,16 @@ void MaterialData::updateCellAssignmentsAfterRefinement(
     cellAssignments_ = std::move(newAssignments);
 }
 
-// ========== Helper Functions ==========
-
+// ========== REMOVED: Helper Functions ==========
+// DELETE THESE - they are already in MaterialDefinition.cpp:/
+/*
 std::string constitutiveModelToString(ConstitutiveModel model) {
-    switch (model) {
-        case ConstitutiveModel::VanGenuchten: return "Van Genuchten";
-        case ConstitutiveModel::Exponential: return "Exponential";
-        case ConstitutiveModel::GardnerRusso: return "Gardner-Russo";
-        case ConstitutiveModel::UserSpecified: return "User Specified";
-        default: return "Unknown";
-    }
+    // ... REMOVED
 }
 
 ConstitutiveModel constitutiveModelFromString(const std::string& str) {
-    if (str == "Van Genuchten") return ConstitutiveModel::VanGenuchten;
-    if (str == "Exponential") return ConstitutiveModel::Exponential;
-    if (str == "Gardner-Russo") return ConstitutiveModel::GardnerRusso;
-    if (str == "User Specified") return ConstitutiveModel::UserSpecified;
-    return ConstitutiveModel::Exponential;  // Default
+    // ... REMOVED
 }
+*/
 
 } // namespace Model

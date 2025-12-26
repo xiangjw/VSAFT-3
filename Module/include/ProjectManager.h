@@ -5,6 +5,7 @@
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
+#include "ModelSettings.h"
 #include <memory>
 #include <functional>
 #include <vector>
@@ -91,6 +92,10 @@ public:
     bool isDirty() const { return isDirty_; }
     const std::string& projectFilename() const { return projectFilename_; }
 
+    // Add settings access
+    Model::ModelSettings& modelSettings() { return modelSettings_; }
+    const Model::ModelSettings& modelSettings() const { return modelSettings_; }
+
 private:
     ProjectManager();
     
@@ -124,6 +129,8 @@ private:
     long calculateNewCellId(int i, int j, int k, int subIndex, 
                            char direction, int refineStart, int splitFactor,
                            int nx, int ny, int nz);
+
+    Model::ModelSettings modelSettings_;  // ADD THIS
 };
 
 } // namespace Module

@@ -13,6 +13,8 @@ set(MODEL_SOURCES
     src/BoundaryConditionData.cpp
     src/GridBuilder.cpp
     src/TimeStepData.cpp
+    src/ModelSettings.cpp
+    src/MaterialDefinition.cpp
 )
 
 # Model library headers
@@ -20,10 +22,11 @@ set(MODEL_HEADERS
     include/ModelExport.h
     include/GridData.h
     include/GridBuilder.h
-    include/MaterialDefinition.h    # Add this line
+    include/MaterialDefinition.h
     include/MaterialData.h
     include/BoundaryConditionData.h
     include/TimeStepData.h
+    include/ModelSettings.h
 )
 
 # Create shared library
@@ -32,33 +35,42 @@ add_library(Model SHARED
     ${MODEL_HEADERS}
 )
 
-# Define export macro
-target_compile_definitions(Model PRIVATE MODEL_EXPORTS)
+# Define MODEL_LIBRARY when building the Model library
+target_compile_definitions(Model PRIVATE MODEL_LIBRARY)
 
 # Include directories
 target_include_directories(Model
     PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include/Model>
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
 # Link dependencies (Qt6 Gui for QColor, VTK for grid operations)
 target_link_libraries(Model
     PUBLIC
         Qt6::Core
-        Qt6::Gui
+        Qt6::Gui          # ADD THIS - provides QColor
         VTK::CommonCore
         VTK::CommonDataModel
 )
 
-# Windows DLL settings
+# Set library properties
+set_target_properties(Model PROPERTIES
+    OUTPUT_NAME "Model"
+    DEBUG_POSTFIX ""
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
+
+# Windows-specific: Copy DLL to build directory
 if(WIN32)
-    set_target_properties(Model PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        OUTPUT_NAME "Model"
-        DEBUG_POSTFIX "d"
+    add_custom_command(TARGET Model POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:Model>
+            ${CMAKE_BINARY_DIR}
+        COMMENT "Copying Model.dll to output directory"
     )
 endif()
 

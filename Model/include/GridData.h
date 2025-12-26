@@ -13,7 +13,7 @@ namespace Model {
  * Contains only data, no business logic
  * Supports variable spacing and multi-level refinement
  */
-class MODEL_API GridData {
+class MODEL_EXPORT GridData {
 public:
     GridData();
     ~GridData() = default;
