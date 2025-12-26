@@ -2,10 +2,9 @@
 #include "VTKView.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
-#include "PropertiesPanel.h"
+#include "ViewPanel.h"  // ADD THIS LINE
 #include "ResultsPanel.h"
 #include "InfoPanel.h"
-#include "ClippingPanel.h"
 #include "LegendPanel.h"
 #include "Types.h"
 #include "AboutDialog.h"
@@ -36,6 +35,14 @@
 #include <QStyle>          // Add this line
 #include <QFileInfo>       // Add this too (for QFileInfo usage)
 #include <QDir>            // Add this (for QDir usage)
+#include <QComboBox>       // Add this (for QComboBox usage)
+#include <QLabel>       
+#include <QPushButton>       
+#include <QGroupBox>       
+    
+
+
+    
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Set application info for QSettings
@@ -290,50 +297,107 @@ void MainWindow::createLayout() {
   // Create central splitter
   auto splitter = new QSplitter(Qt::Horizontal, this);
 
-  // Left panel: tabs
+  // ========== LEFT PANEL: Input Tabs ==========
   auto leftTabs = new QTabWidget(splitter);
-  leftTabs->setMaximumWidth(280);
-  leftTabs->setMinimumWidth(220);
+  leftTabs->setMaximumWidth(300);
+  leftTabs->setMinimumWidth(250);
 
-  // Create VTKView
+  // General Tab: Grid operations
+  gridPanel_ = new GridPanel(leftTabs);
+  
+  // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps
+  auto settingTabs = new QTabWidget(leftTabs);
+  materialsPanel_ = new MaterialsPanel(&materialDefs_, settingTabs);
+  bcPanel_ = new BCManagerPanel(settingTabs);
+  resultsPanel_ = new ResultsPanel(settingTabs);
+  
+  settingTabs->addTab(materialsPanel_, "Materials");
+  settingTabs->addTab(bcPanel_, "Boundary Conditions");
+  settingTabs->addTab(resultsPanel_, "Time Steps");
+
+  // Add main tabs
+  leftTabs->addTab(gridPanel_, "General");
+  leftTabs->addTab(settingTabs, "Setting");
+
+  // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialDefs_, splitter);
 
-  // Create panels
-  gridPanel_ = new GridPanel(leftTabs);
-  materialsPanel_ = new MaterialsPanel(&materialDefs_, leftTabs);
-  resultsPanel_ = new ResultsPanel(leftTabs);
-  auto clipping = new ClippingPanel(leftTabs);
+  // ========== RIGHT SIDE: View Controls + Legends ==========
+  auto rightWidget = new QWidget(splitter);
+  auto rightLayout = new QVBoxLayout(rightWidget);
+  rightLayout->setContentsMargins(5, 5, 5, 5);
+  rightLayout->setSpacing(5);
 
-  // Add tabs in logical order
-  leftTabs->addTab(gridPanel_, "Grid");
-  leftTabs->addTab(materialsPanel_, "Materials");
-  leftTabs->addTab(resultsPanel_, "Results");
-  leftTabs->addTab(clipping, "Section Planes");
+  // View Controls Section
+  viewPanel_ = new ViewPanel(rightWidget);
+  rightLayout->addWidget(viewPanel_);
 
-  // Right panel: BC + Legends
-  auto rightContainer = new QWidget(splitter);
-  auto rightLayout = new QVBoxLayout(rightContainer);
-  rightLayout->setContentsMargins(0, 0, 0, 0);
+  // Material Assignment Section (quick assign)
+  auto materialAssignGroup = new QGroupBox("Assign Material", rightWidget);
+  auto materialAssignLayout = new QVBoxLayout(materialAssignGroup);
   
-  bcPanel_ = new BCManagerPanel(rightContainer);
-  legendPanel_ = new LegendPanel(rightContainer);
+  auto materialLabel = new QLabel("Select material then click cells:", rightWidget);
+  materialLabel->setStyleSheet("QLabel { font-size: 8pt; color: #666; }");
+  materialAssignLayout->addWidget(materialLabel);
   
-  rightLayout->addWidget(bcPanel_);
+  materialCombo_ = new QComboBox(rightWidget);
+  materialCombo_->setToolTip("Choose material to assign");
+  materialAssignLayout->addWidget(materialCombo_);
+  
+  auto btnAssignMat = new QPushButton("Assign to Selected", rightWidget);
+  btnAssignMat->setToolTip("Apply material to selected cells");
+  connect(btnAssignMat, &QPushButton::clicked, this, [this]() {
+      int materialId = materialCombo_->currentData().toInt();
+      vtkView_->onAssignMaterialToSelection(materialId);
+  });
+  materialAssignLayout->addWidget(btnAssignMat);
+  
+  rightLayout->addWidget(materialAssignGroup);
+
+  // BC Assignment Section (quick assign)
+  auto bcAssignGroup = new QGroupBox("Assign BC", rightWidget);
+  auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
+  
+  auto bcLabel = new QLabel("Select BC then click faces:", rightWidget);
+  bcLabel->setStyleSheet("QLabel { font-size: 8pt; color: #666; }");
+  bcAssignLayout->addWidget(bcLabel);
+  
+  bcCombo_ = new QComboBox(rightWidget);
+  bcCombo_->setToolTip("Choose boundary condition to assign");
+  bcAssignLayout->addWidget(bcCombo_);
+  
+  auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
+  btnAssignBC->setToolTip("Apply BC to selected faces");
+  connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
+      // TODO: Implement BC assignment
+      statusBar()->showMessage("BC assignment coming soon", 2000);
+  });
+  bcAssignLayout->addWidget(btnAssignBC);
+  
+  rightLayout->addWidget(bcAssignGroup);
+
+  // Legends
+  legendPanel_ = new LegendPanel(rightWidget);
   rightLayout->addWidget(legendPanel_);
+  
   rightLayout->addStretch();
   
-  // Reduce right panel width
-  rightContainer->setMaximumWidth(280);  // Reduce from default
-  rightContainer->setMinimumWidth(220);  // Set minimum width
+  rightWidget->setMaximumWidth(300);
+  rightWidget->setMinimumWidth(250);
 
+  // Add to splitter
   splitter->addWidget(leftTabs);
   splitter->addWidget(vtkView_);
-  splitter->addWidget(rightContainer);
+  splitter->addWidget(rightWidget);
 
-  // Set stretch factors to give more space to the VTK view
-  splitter->setStretchFactor(0, 0);  // Left panel: no stretching
-  splitter->setStretchFactor(1, 1);  // VTK view: takes all available space
-  splitter->setStretchFactor(2, 0);  // Right panel: no stretching
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  splitter->setStretchFactor(2, 0);
+  
+  QList<int> sizes;
+  sizes << 280 << 1400 << 280;
+  splitter->setSizes(sizes);
+
   setCentralWidget(splitter);
 
   // Info dock
@@ -342,22 +406,59 @@ void MainWindow::createLayout() {
   infoDock->setWidget(infoPanel_);
   addDockWidget(Qt::BottomDockWidgetArea, infoDock);
 
-  // Connect signals
-  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, legendPanel_,
-          [this]() { legendPanel_->setMaterials(materialDefs_); });
+  // Connect ViewPanel signals
+  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
+      // First reset camera (zoom extent)
+      vtkView_->resetCamera();
+      
+      // Then explicitly set to Top view - THIS WAS MISSING!
+      vtkView_->setView(ViewDirection::Top);
+      
+      statusBar()->showMessage("Default view: Zoom extent, view from top", 2000);
+  });
+  
+  connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
+      vtkView_->setView(dir);
+      const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
+      statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
+  });
+  
+  connect(viewPanel_, &ViewPanel::signalEnableFacePicking, vtkView_, &VTKView::enableFacePicking);
+  connect(viewPanel_, &ViewPanel::signalEnableNodePicking, vtkView_, &VTKView::enableNodePicking);
+  connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
+  connect(viewPanel_, &ViewPanel::signalSelectFaceGroup, vtkView_, &VTKView::onSelectFaceGroup);
+  connect(viewPanel_, &ViewPanel::signalClearSelection, vtkView_, &VTKView::onClearCellSelection);
+  connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
+  connect(viewPanel_, &ViewPanel::signalClipEnabled, vtkView_, &VTKView::onClipEnabled);
 
-  // Initialize legend
+  // Update material combo when materials change
+  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
+      legendPanel_->setMaterials(materialDefs_);
+      vtkView_->onMaterialsModified();
+      
+      // Update material combo
+      materialCombo_->clear();
+      for (const auto& mat : materialDefs_) {
+          materialCombo_->addItem(mat.name, mat.id);
+      }
+      
+      auto& materialData = Module::ProjectManager::instance().materialData();
+      auto cellAssignments = materialData.getAllCellAssignments();
+      materialsPanel_->updateMaterialUsage(cellAssignments);
+  });
+
+  // Initialize combos
   legendPanel_->setMaterials(materialDefs_);
+  for (const auto& mat : materialDefs_) {
+      materialCombo_->addItem(mat.name, mat.id);
+  }
 
-  // Connect grid panel signals - FIXED VERSION
+  // Grid panel connections
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {
-      // Create grid through ProjectManager instead of directly in VTKView
       bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
       
       if (success) {
-          // Now update VTKView with the grid from ProjectManager
           vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
-          
           legendPanel_->setMaterials(materialDefs_);
           actSave_->setEnabled(true);
           actSaveAs_->setEnabled(true);
@@ -368,31 +469,17 @@ void MainWindow::createLayout() {
       }
   });
 
-  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this, [this](char direction, [[maybe_unused]] const std::vector<double>& spacing) {
-      // TODO: Implement variable spacing update in VTKView
-      statusBar()->showMessage(QString("Updated %1-direction spacing").arg(direction));
-  });
-
-  // Connect grid refinement signal
   connect(gridPanel_, &GridPanel::signalRefineLayer, this, 
         [this](char dir, int layer, int level) {
-            // Call refineGridCells with layer as BOTH start and end (single layer)
-            // The level parameter is already the log2 value (0, 1, 2, 3...)
             bool success = Module::ProjectManager::instance()
                 .refineGridCells(dir, layer, layer, static_cast<unsigned char>(level));
             
             if (success) {
-                // Update VTK view to show refined cells
                 vtkView_->updateGrid();
-                
-                // Update legend to reflect material assignments
                 legendPanel_->setMaterials(materialDefs_);
-                
                 statusBar()->showMessage(
                     QString("Refined %1-direction layer %2 (level %3). Materials preserved.")
                     .arg(dir).arg(layer).arg(level), 5000);
-                
-                // Update grid info
                 gridPanel_->updateGridInfo();
             } else {
                 QMessageBox::warning(this, "Refinement Failed",
@@ -400,32 +487,15 @@ void MainWindow::createLayout() {
                     .arg(dir).arg(layer));
             }
         });
-  
-  // Connect materials panel - UPDATED to refresh VTK view when materials change
-  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
-      legendPanel_->setMaterials(materialDefs_);
-      
-      // Update VTK view to reflect color changes
-      vtkView_->onMaterialsModified();
-      
-      // Update material usage statistics
-      auto& materialData = Module::ProjectManager::instance().materialData();
-      auto cellAssignments = materialData.getAllCellAssignments();
-      materialsPanel_->updateMaterialUsage(cellAssignments);
-  });
-  
-  connect(materialsPanel_, &MaterialsPanel::signalAssignMaterialToSelection, 
-          vtkView_, &VTKView::onAssignMaterialToSelection);
 
-  // Connect VTK view hover signal to info panel
+  // VTK view hover signal
   connect(vtkView_, &VTKView::signalCellHovered, this, 
       [this](long cellId, double x, double y, double z) {
           if (cellId >= 0) {
-              // Get material for this cell
               auto& materialData = Module::ProjectManager::instance().materialData();
               int materialId = materialData.getMaterialForCell(cellId);
               
-              // Find material name
+
               QString materialName = "Unknown";
               for (const auto& mat : materialDefs_) {
                   if (mat.id == materialId) {
@@ -434,17 +504,15 @@ void MainWindow::createLayout() {
                   }
               }
               
-              // Get cell IJK indices (if available)
               auto& gridData = Module::ProjectManager::instance().gridData();
               int nx = gridData.nx();
               int ny = gridData.ny();
-              int nz = gridData.nz();
               
+
               int k = cellId / (nx * ny);
               int j = (cellId % (nx * ny)) / nx;
               int i = cellId % nx;
               
-              // Display info
               QString info = QString(
                   "<b>Cell Information</b><br>"
                   "Cell ID: %1<br>"
@@ -458,12 +526,9 @@ void MainWindow::createLayout() {
               
               infoPanel_->setInfo(info);
           } else {
-              // Clear info when no cell is hovered
               infoPanel_->clearInfo();
           }
       });
-
-  // ... rest of existing code ...
 }
 
 void MainWindow::readSettings() {

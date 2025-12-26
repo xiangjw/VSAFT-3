@@ -2,17 +2,18 @@
 
 #include <QMainWindow>
 #include "Types.h"
+#include <QComboBox>
 
 // Forward declarations
 class QAction;
 class VTKView;
 class BCManagerPanel;
 class MaterialsPanel;
-class PropertiesPanel;
 class ResultsPanel;
 class InfoPanel;
 class LegendPanel;
 class GridPanel;
+class ViewPanel;  // ADD THIS
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -76,10 +77,14 @@ private:
     GridPanel* gridPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
-    PropertiesPanel* propPanel_{nullptr};
+    ViewPanel* viewPanel_{nullptr};
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};
+    
+    // Quick assignment combos
+    QComboBox* materialCombo_{nullptr};
+    QComboBox* bcCombo_{nullptr};
     
     // Actions
     QAction* actSave_{nullptr};

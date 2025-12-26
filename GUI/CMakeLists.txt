@@ -9,14 +9,13 @@ set(GUI_SOURCES
     src/SelectionManager.cpp
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
-    src/PropertiesPanel.cpp
+    src/ViewPanel.cpp          # ADD THIS
     src/ResultsPanel.cpp
     src/InfoPanel.cpp
-    src/ClippingPanel.cpp
     src/LegendPanel.cpp
     src/AboutDialog.cpp
     src/GridPanel.cpp
-    src/GridDialog.cpp  # Add this
+    src/GridDialog.cpp
 )
 
 # GUI headers
@@ -26,15 +25,14 @@ set(GUI_HEADERS
     include/SelectionManager.h
     include/BCManagerPanel.h
     include/MaterialsPanel.h
-    include/PropertiesPanel.h
+    include/ViewPanel.h        # ADD THIS
     include/ResultsPanel.h
     include/InfoPanel.h
-    include/ClippingPanel.h
     include/LegendPanel.h
     include/AboutDialog.h
     include/Types.h
     include/GridPanel.h
-    include/GridDialog.h  # Add this
+    include/GridDialog.h
 )
 
 # Resources
@@ -55,7 +53,7 @@ target_include_directories(VSaft3
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/Model/include
         ${CMAKE_SOURCE_DIR}/Module/include
-        ${CMAKE_BINARY_DIR}/generated  # Add this for version.h
+        ${CMAKE_BINARY_DIR}/generated
 )
 
 # Link libraries
@@ -89,7 +87,6 @@ if(WIN32)
         WIN32_EXECUTABLE TRUE
         OUTPUT_NAME "VSaft3"
         DEBUG_POSTFIX ""
-        # Output directly to build root instead of GUI subdirectory
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}
         RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}

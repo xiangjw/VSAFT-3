@@ -25,6 +25,7 @@ public:
     explicit VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
+    void setView(ViewDirection direction);  // ADD THIS
 
 signals:
     void signalFacePicked(long volumeCellId, long surfaceCellId);

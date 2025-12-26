@@ -27,6 +27,7 @@
 #include <vtkProperty.h>
 #include <vtkUnstructuredGrid.h>
 #include <vtkMapper.h>
+#include <vtkCamera.h>          // ADD THIS LINE
 #include <algorithm>
 #include "ProjectManager.h" // Add this at the top of the file, after other includes
 
@@ -706,5 +707,72 @@ void VTKView::updateGrid() {
     
     // Update the display
     resetCamera();
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::setView(ViewDirection direction) {
+    if (!renderer_ || !renderer_->GetActiveCamera()) return;
+    
+    vtkCamera* camera = renderer_->GetActiveCamera();
+    
+    // Get the focal point (center of the scene)
+    double* focalPoint = camera->GetFocalPoint();
+    
+    // Calculate camera position based on view direction
+    double distance = camera->GetDistance();
+    double position[3];
+    
+    switch (direction) {
+        case ViewDirection::Top:
+            position[0] = focalPoint[0];
+            position[1] = focalPoint[1];
+            position[2] = focalPoint[2] + distance;
+            camera->SetPosition(position);
+            camera->SetViewUp(0, 1, 0);  // Y is up
+            break;
+            
+        case ViewDirection::Bottom:
+            position[0] = focalPoint[0];
+            position[1] = focalPoint[1];
+            position[2] = focalPoint[2] - distance;
+            camera->SetPosition(position);
+            camera->SetViewUp(0, -1, 0);
+            break;
+            
+        case ViewDirection::Front:
+            position[0] = focalPoint[0];
+            position[1] = focalPoint[1] - distance;
+            position[2] = focalPoint[2];
+            camera->SetPosition(position);
+            camera->SetViewUp(0, 0, 1);  // Z is up
+            break;
+            
+        case ViewDirection::Back:
+            position[0] = focalPoint[0];
+            position[1] = focalPoint[1] + distance;
+            position[2] = focalPoint[2];
+            camera->SetPosition(position);
+            camera->SetViewUp(0, 0, 1);
+            break;
+            
+        case ViewDirection::Left:
+            position[0] = focalPoint[0] - distance;
+            position[1] = focalPoint[1];
+            position[2] = focalPoint[2];
+            camera->SetPosition(position);
+            camera->SetViewUp(0, 0, 1);
+            break;
+            
+        case ViewDirection::Right:
+            position[0] = focalPoint[0] + distance;
+            position[1] = focalPoint[1];
+            position[2] = focalPoint[2];
+            camera->SetPosition(position);
+            camera->SetViewUp(0, 0, 1);
+            break;
+    }
+    
+    camera->OrthogonalizeViewUp();
+    renderer_->ResetCameraClippingRange();
     vtkWidget_->renderWindow()->Render();
 }
