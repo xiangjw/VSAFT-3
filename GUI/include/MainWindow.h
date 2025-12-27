@@ -14,9 +14,9 @@ class LegendPanel;
 class GridPanel;
 class ViewPanel;
 class SettingsPanel;
-class InitialConditionPanel;  // ADD THIS forward declaration
+class InitialConditionPanel;
 class QComboBox;
-class WellPanel;  // Add forward declaration
+class WellPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -58,6 +58,7 @@ private slots:
     void onUserGuide();
 
 private:
+    // UI Creation methods (defined in MainWindowUI.cpp)
     void createMenus();
     void createToolbar();
     void createStatusBar();
@@ -68,25 +69,26 @@ private:
     void writeSettings();
     void setProgramInfo();
     
-    // Show new grid dialog
+    // Dialogs
     void showNewGridDialog();
     
     // Theme management
     void applyTheme(const QString& themeName);
     void loadStyleSheet(const QString& resourcePath);
 
-    // UI components
+    // UI components - Made protected so UI file can access
+protected:
     VTKView* vtkView_{nullptr};
     GridPanel* gridPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     ViewPanel* viewPanel_{nullptr};
     SettingsPanel* settingsPanel_{nullptr};
-    InitialConditionPanel* initialConditionPanel_{nullptr};  // ADD THIS
+    InitialConditionPanel* initialConditionPanel_{nullptr};
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};
-    WellPanel* wellPanel_{nullptr};  // ADD THIS
+    WellPanel* wellPanel_{nullptr};
     
     // Quick assignment combos
     QComboBox* materialCombo_{nullptr};

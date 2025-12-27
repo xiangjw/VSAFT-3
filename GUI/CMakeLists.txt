@@ -5,6 +5,8 @@ project(GUI LANGUAGES CXX)
 set(GUI_SOURCES
     src/main.cpp
     src/MainWindow.cpp
+    src/MainWindowUI.cpp         # ADD THIS
+    src/MainWindowSlots.cpp      # ADD THIS
     src/VTKView.cpp
     src/SelectionManager.cpp
     src/BCManagerPanel.cpp
