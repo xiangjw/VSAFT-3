@@ -73,7 +73,7 @@ void GridPanel::setupUI() {
 
     createLayout->addLayout(nLayout);
 
-    // DX, DY, DZ - REMOVED " m" suffix
+    // DX, DY, DZ - No unit suffix
     auto* dLayout = new QHBoxLayout();
     dLayout->addWidget(new QLabel("ΔX:", this));
     spinDX_ = new QDoubleSpinBox(this);
@@ -123,7 +123,7 @@ void GridPanel::setupUI() {
     dirButtonLayout->addWidget(btnEditZ_);
     spacingLayout->addLayout(dirButtonLayout);
 
-    // Spacing table - SUPER COMPACT - Changed header from "Size (m)" to "Size"
+    // Spacing table - SUPER COMPACT
     spacingTable_ = new QTableWidget(0, 3, this);
     spacingTable_->setHorizontalHeaderLabels({"Layer", "Size", "Refine"});
     
@@ -154,20 +154,11 @@ void GridPanel::setupUI() {
     
     spacingLayout->addWidget(spacingTable_);
     
-
-    // Apply/Reset buttons
-    auto* buttonLayout = new QHBoxLayout();
+    // Apply button only (Reset button removed)
     btnApplySpacing_ = new QPushButton("Apply", this);
-    btnResetSpacing_ = new QPushButton("Reset", this);
     btnApplySpacing_->setEnabled(false);
-    btnResetSpacing_->setEnabled(false);
-
     connect(btnApplySpacing_, &QPushButton::clicked, this, &GridPanel::onApplySpacing);
-    connect(btnResetSpacing_, &QPushButton::clicked, this, &GridPanel::onResetSpacing);
-
-    buttonLayout->addWidget(btnApplySpacing_);
-    buttonLayout->addWidget(btnResetSpacing_);
-    spacingLayout->addLayout(buttonLayout);
+    spacingLayout->addWidget(btnApplySpacing_);
 
     mainLayout->addWidget(spacingGroup_);
 
@@ -253,7 +244,6 @@ void GridPanel::showSpacingEditor(char direction, const QString& title) {
 
     spacingTable_->setVisible(true);
     btnApplySpacing_->setEnabled(true);
-    btnResetSpacing_->setEnabled(true);
 }
 
 void GridPanel::onApplySpacing() {
@@ -272,17 +262,11 @@ void GridPanel::onApplySpacing() {
         }
         newSpacing.push_back(size);
         
-        // Get refinement level
+        // Get refinement level - can be any positive integer (2, 3, 4, 5, etc.)
         int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
         if (!ok || refLevel < 1) {
             QMessageBox::warning(this, "Invalid Input",
                 QString("Invalid refinement level at layer %1. Must be >= 1.").arg(i + 1));
-            return;
-        }
-        // Validate that refinement is a power of 2
-        if ((refLevel & (refLevel - 1)) != 0) {
-            QMessageBox::warning(this, "Invalid Input",
-                QString("Refinement level at layer %1 must be a power of 2 (1, 2, 4, 8, ...).").arg(i + 1));
             return;
         }
         refinementLevels.push_back(refLevel);
@@ -305,17 +289,14 @@ void GridPanel::onApplySpacing() {
     for (int i = 0; i < rowCount; ++i) {
         if (refinementLevels[i] > 1) {
             anyRefinement = true;
-            // Convert refinement count to level (log2)
-            // refinement=2 -> level=1, refinement=4 -> level=2, etc.
-            int level = 0;
-            int temp = refinementLevels[i];
-            while (temp > 1) {
-                temp >>= 1;
-                level++;
-            }
+            
+            // The refinement level IS the number of divisions
+            // refLevel=2 means divide into 2 pieces
+            // refLevel=3 means divide into 3 pieces, etc.
+            int level = refinementLevels[i];
             
             // Emit signal for this specific layer
-            // The signal parameters are: (direction, layer_index, refinement_level)
+            // The signal parameters are: (direction, layer_index, number_of_divisions)
             emit signalRefineLayer(currentDirection_, i, static_cast<unsigned char>(level));
         }
     }
@@ -331,10 +312,6 @@ void GridPanel::onApplySpacing() {
         QMessageBox::information(this, "Success", 
             QString("%1-direction spacing updated successfully.").arg(currentDirection_));
     }
-}
-
-void GridPanel::onResetSpacing() {
-    showSpacingEditor(currentDirection_, spacingGroup_->title());
 }
 
 void GridPanel::updateGridInfo() {
@@ -363,7 +340,7 @@ void GridPanel::updateGridInfo() {
                                 *std::max_element(ySpacing_.begin(), ySpacing_.end()),
                                 *std::max_element(zSpacing_.begin(), zSpacing_.end())});
 
-    // Update labels - REMOVED all " m" suffixes
+    // Update labels - No unit suffixes
     lblGridDimensions_->setText(QString("Dimensions: %1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
     lblTotalCells_->setText(QString("Total Cells: %1").arg(totalCells));
     lblDomainSize_->setText(QString("Domain Size: %1 × %2 × %3")

@@ -3,13 +3,12 @@
 #include <QWidget>
 #include <vector>
 
-// Forward declarations
-class QTableWidget;
-class QPushButton;
-class QLabel;
-class QGroupBox;
 class QSpinBox;
 class QDoubleSpinBox;
+class QPushButton;
+class QTableWidget;
+class QGroupBox;
+class QLabel;
 
 /**
  * @brief Panel for grid creation and editing
@@ -28,7 +27,7 @@ public:
 signals:
     void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void signalUpdateSpacing(char direction, const std::vector<double>& spacing);
-    void signalRefineLayer(char direction, int layer, int refinementLevel);
+    void signalRefineLayer(char direction, int layer, unsigned char level);
 
 private slots:
     void onCreateUniformGrid();
@@ -36,13 +35,28 @@ private slots:
     void onEditYSpacing();
     void onEditZSpacing();
     void onApplySpacing();
-    void onResetSpacing();
 
 private:
     void setupUI();
     void showSpacingEditor(char direction, const QString& title);
 
-    // UI Components - Summary
+    // Grid dimensions
+    int nx_{0};
+    int ny_{0};
+    int nz_{0};
+    double dx_{1.0};
+    double dy_{1.0};
+    double dz_{1.0};
+
+    // Current spacing for each direction
+    std::vector<double> xSpacing_;
+    std::vector<double> ySpacing_;
+    std::vector<double> zSpacing_;
+
+    // Current direction being edited
+    char currentDirection_{'X'};
+
+    // UI components
     QGroupBox* summaryGroup_{nullptr};
     QLabel* lblGridDimensions_{nullptr};
     QLabel* lblTotalCells_{nullptr};
@@ -50,7 +64,6 @@ private:
     QLabel* lblMinCellSize_{nullptr};
     QLabel* lblMaxCellSize_{nullptr};
 
-    // UI Components - Quick Create
     QGroupBox* createGroup_{nullptr};
     QSpinBox* spinNX_{nullptr};
     QSpinBox* spinNY_{nullptr};
@@ -60,20 +73,10 @@ private:
     QDoubleSpinBox* spinDZ_{nullptr};
     QPushButton* btnCreateGrid_{nullptr};
 
-    // UI Components - Spacing Editor
     QGroupBox* spacingGroup_{nullptr};
     QPushButton* btnEditX_{nullptr};
     QPushButton* btnEditY_{nullptr};
     QPushButton* btnEditZ_{nullptr};
     QTableWidget* spacingTable_{nullptr};
     QPushButton* btnApplySpacing_{nullptr};
-    QPushButton* btnResetSpacing_{nullptr};
-
-    // Current grid data
-    int nx_{10}, ny_{10}, nz_{5};
-    double dx_{1.0}, dy_{1.0}, dz_{1.0};
-    std::vector<double> xSpacing_;
-    std::vector<double> ySpacing_;
-    std::vector<double> zSpacing_;
-    char currentDirection_{'X'};
 };

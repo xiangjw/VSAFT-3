@@ -16,41 +16,89 @@ public:
     ModelSettings();
     ~ModelSettings() = default;
 
-    // Simulation type
+    // Simulation type enum (4 types from old VSAFTGUI)
     enum class SimulationType {
-        SteadyState,
-        Transient
+        SteadyStateFlow = 0,                    // Steady State Flow
+        TransientFlow = 1,                       // Transient Flow
+        SteadyFlowTransientTransport = 2,       // Steady State Flow & Transient Transport
+        TransientFlowTransientTransport = 3     // Transient Flow & Transient Transport
     };
 
-    // Getters
+    // Problem Definition
+    QString title() const { return title_; }
     SimulationType simulationType() const { return simulationType_; }
-    double convergenceCriteria() const { return convergenceCriteria_; }
+    bool isForward() const { return isForward_; }
+    
+    void setTitle(const QString& title) { title_ = title; }
+    void setSimulationType(SimulationType type) { simulationType_ = type; }
+    void setIsForward(bool forward) { isForward_ = forward; }
+
+    // Simulation Control
+    bool isPicard() const { return isPicard_; }
+    int storageScheme() const { return storageScheme_; }
+    bool isConstantConductivity() const { return isConstantConductivity_; }
     int maxIterations() const { return maxIterations_; }
-    double relaxationFactor() const { return relaxationFactor_; }
-    double timeStep() const { return timeStep_; }
+    double headTolerance() const { return headTolerance_; }
+    
+    void setIsPicard(bool picard) { isPicard_ = picard; }
+    void setStorageScheme(int scheme) { storageScheme_ = scheme; }
+    void setIsConstantConductivity(bool constant) { isConstantConductivity_ = constant; }
+    void setMaxIterations(int value) { maxIterations_ = value; }
+    void setHeadTolerance(double value) { headTolerance_ = value; }
+
+    // Time Stepping
+    double timeStepInitial() const { return timeStepInitial_; }
+    double timeStepMaximum() const { return timeStepMaximum_; }
+    double timeStepMultiplier() const { return timeStepMultiplier_; }
     double totalTime() const { return totalTime_; }
-    int outputInterval() const { return outputInterval_; }
+    int maxTimeStepReductions() const { return maxTimeStepReductions_; }
+    
+    void setTimeStepInitial(double value) { timeStepInitial_ = value; }
+    void setTimeStepMaximum(double value) { timeStepMaximum_ = value; }
+    void setTimeStepMultiplier(double value) { timeStepMultiplier_ = value; }
+    void setTotalTime(double value) { totalTime_ = value; }
+    void setMaxTimeStepReductions(int value) { maxTimeStepReductions_ = value; }
+
+    // Transport Properties
+    bool isPressureHead() const { return isPressureHead_; }
+    bool tracePulse() const { return tracePulse_; }
+    double partitioning() const { return partitioning_; }
+    double forwardRate() const { return forwardRate_; }
+    double backwardRate() const { return backwardRate_; }
+    double equilibrium() const { return equilibrium_; }
+    double decay() const { return decay_; }
+    
+    void setIsPressureHead(bool pressure) { isPressureHead_ = pressure; }
+    void setTracePulse(bool trace) { tracePulse_ = trace; }
+    void setPartitioning(double value) { partitioning_ = value; }
+    void setForwardRate(double value) { forwardRate_ = value; }
+    void setBackwardRate(double value) { backwardRate_ = value; }
+    void setEquilibrium(double value) { equilibrium_ = value; }
+    void setDecay(double value) { decay_ = value; }
+
+    // Output Control
     QString outputDirectory() const { return outputDirectory_; }
     bool saveVTK() const { return saveVTK_; }
     bool saveTecplot() const { return saveTecplot_; }
+    int outputInterval() const { return outputInterval_; }
+    
+    void setOutputDirectory(const QString& dir) { outputDirectory_ = dir; }
+    void setSaveVTK(bool enable) { saveVTK_ = enable; }
+    void setSaveTecplot(bool enable) { saveTecplot_ = enable; }
+    void setOutputInterval(int value) { outputInterval_ = value; }
+
+    // Legacy getters (for backward compatibility)
+    double convergenceCriteria() const { return headTolerance_; }
+    double relaxationFactor() const { return 1.0; }
+    double timeStep() const { return timeStepInitial_; }
+    
+    void setConvergenceCriteria(double value) { headTolerance_ = value; }
+    void setRelaxationFactor(double /*value*/) { /* deprecated */ }
+    void setTimeStep(double value) { timeStepInitial_ = value; }
     
     // Generic setting access (for compatibility)
     QVariant getSetting(const QString& key) const;
     QMap<QString, QVariant> getAllSettings() const;
-
-    // Setters
-    void setSimulationType(SimulationType type) { simulationType_ = type; }
-    void setConvergenceCriteria(double value) { convergenceCriteria_ = value; }
-    void setMaxIterations(int value) { maxIterations_ = value; }
-    void setRelaxationFactor(double value) { relaxationFactor_ = value; }
-    void setTimeStep(double value) { timeStep_ = value; }
-    void setTotalTime(double value) { totalTime_ = value; }
-    void setOutputInterval(int value) { outputInterval_ = value; }
-    void setOutputDirectory(const QString& dir) { outputDirectory_ = dir; }
-    void setSaveVTK(bool enable) { saveVTK_ = enable; }
-    void setSaveTecplot(bool enable) { saveTecplot_ = enable; }
-    
-    // Generic setting setter
     void setSetting(const QString& key, const QVariant& value);
 
     // Validation
@@ -61,16 +109,39 @@ public:
     void resetToDefaults();
 
 private:
-    SimulationType simulationType_{SimulationType::SteadyState};
-    double convergenceCriteria_{1e-6};
+    // Problem Definition
+    QString title_{"VSAFT3 Project"};
+    SimulationType simulationType_{SimulationType::SteadyStateFlow};
+    bool isForward_{true};
+
+    // Simulation Control
+    bool isPicard_{true};
+    int storageScheme_{0};  // 0=Consistent, 1=Lumped, 2=Diagonal Lumping
+    bool isConstantConductivity_{true};
     int maxIterations_{1000};
-    double relaxationFactor_{1.0};
-    double timeStep_{1.0};           // days
-    double totalTime_{100.0};        // days
-    int outputInterval_{10};         // timesteps
+    double headTolerance_{1e-6};
+
+    // Time Stepping
+    double timeStepInitial_{1.0};
+    double timeStepMaximum_{100.0};
+    double timeStepMultiplier_{1.2};
+    double totalTime_{1000.0};
+    int maxTimeStepReductions_{5};
+
+    // Transport Properties
+    bool isPressureHead_{true};
+    bool tracePulse_{false};
+    double partitioning_{0.0};
+    double forwardRate_{0.0};
+    double backwardRate_{0.0};
+    double equilibrium_{0.0};
+    double decay_{0.0};
+
+    // Output Control
     QString outputDirectory_;
     bool saveVTK_{true};
     bool saveTecplot_{false};
+    int outputInterval_{10};
 
     void initializeDefaults();
 };
