@@ -80,6 +80,36 @@ void MainWindow::createMenus() {
     actBC->setStatusTip("Edit boundary conditions");
     connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
 
+    const QIcon wellIcon(":/icons/well.png");
+    auto actWell = editMenu->addAction(wellIcon, "&Well");
+    actWell->setStatusTip("Edit wells");
+    connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
+
+    const QIcon pumpIcon(":/icons/Pump.png");
+    auto actPump = editMenu->addAction(pumpIcon, "&Pumping/Injection");
+    actPump->setStatusTip("Edit pumping and injection");
+    connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
+
+    const QIcon monitorIcon(":/icons/monitoring.png");
+    auto actMonitor = editMenu->addAction(monitorIcon, "&Monitoring");
+    actMonitor->setStatusTip("Edit monitoring points");
+    connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
+
+    const QIcon obsIcon(":/icons/Observation.png");
+    auto actObs = editMenu->addAction(obsIcon, "&Observation");
+    actObs->setStatusTip("Edit observation points");
+    connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
+
+    const QIcon hardIcon(":/icons/Hard.png");
+    auto actHard = editMenu->addAction(hardIcon, "&Hard Data");
+    actHard->setStatusTip("Edit hard data");
+    connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
+
+    const QIcon groupIcon(":/icons/Group.png");
+    auto actGroup = editMenu->addAction(groupIcon, "&Group");
+    actGroup->setStatusTip("Edit group definition");
+    connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
+
     editMenu->addSeparator();
 
     const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
@@ -205,8 +235,37 @@ void MainWindow::createMenus() {
     actSettings->setStatusTip("Configure simulation settings");
     connect(actSettings, &QAction::triggered, this, &MainWindow::onSimulationSettings);
 
+    // --- Result Menu ---
+    auto resultMenu = menuBar()->addMenu("R&esult");
+    
+    // Forward submenu
+    auto forwardMenu = resultMenu->addMenu("&Forward");
+    forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this, &MainWindow::onStatePlot);
+    
+    auto contourMenu = forwardMenu->addMenu("&Contour");
+    contourMenu->addAction("&Hydraulic Property Field", this, &MainWindow::onPropertyPlot);
+    contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this, &MainWindow::onStateContourPlot);
+    
+    // Inverse submenu
+    auto inverseMenu = resultMenu->addMenu("&Inverse");
+    
+    auto estimateMenu = inverseMenu->addMenu("&Estimated Fields");
+    estimateMenu->addAction("Saturated Hydraulic Conductivity (&Ks)", this, &MainWindow::onConductivityPlot);
+    estimateMenu->addAction("Specific Storage (&Ss)", this, &MainWindow::onStoragePlot);
+    estimateMenu->addAction("&Mean Field", this, &MainWindow::onMeanPlot);
+    estimateMenu->addAction("&Others (estimate.dat)", this, &MainWindow::onOtherPlot);
+    
+    auto performanceMenu = inverseMenu->addMenu("&Performance");
+    auto scatterMenu = performanceMenu->addMenu("Scatter &Plot");
+    scatterMenu->addAction("&Head", this, &MainWindow::onHeadPlot);
+    scatterMenu->addAction("&Drawdown", this, &MainWindow::onDrawdownPlot);
+    scatterMenu->addAction("&Others (scatterplot.dat)", this, &MainWindow::onScatterPlot);
+    performanceMenu->addAction("Iteration &Process", this, &MainWindow::onIterationPlot);
+
     // --- Help Menu ---
     auto helpMenu = menuBar()->addMenu("&Help");
+
+    helpMenu->addAction("&Tecplot Directory...", this, &MainWindow::onTecplotDirectory);
 
     auto actUserGuide = helpMenu->addAction("&User Guide");
     actUserGuide->setStatusTip("Open user guide documentation");
@@ -238,7 +297,7 @@ void MainWindow::createToolbar() {
     toolbar->setMovable(true);
     toolbar->setFloatable(true);
 
-    // Add key actions to toolbar
+    // File actions
     auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
     connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
 
@@ -248,15 +307,62 @@ void MainWindow::createToolbar() {
     auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
     connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
+    auto actSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
+    connect(actSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
+
     toolbar->addSeparator();
 
+    // Edit actions
     auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
     connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
 
+    auto actWell = toolbar->addAction(QIcon(":/icons/well.png"), "Well");
+    connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
+
+    auto actPump = toolbar->addAction(QIcon(":/icons/Pump.png"), "Pump");
+    connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
+
+    auto actMonitor = toolbar->addAction(QIcon(":/icons/monitoring.png"), "Monitor");
+    connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
+
+    auto actObs = toolbar->addAction(QIcon(":/icons/Observation.png"), "Observation");
+    connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
+
+    auto actHard = toolbar->addAction(QIcon(":/icons/Hard.png"), "Hard Data");
+    connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
+
+    auto actGroup = toolbar->addAction(QIcon(":/icons/Group.png"), "Group");
+    connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
+
     toolbar->addSeparator();
 
+    // Standard edit actions
+    auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
+    auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
+    auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
+
+    toolbar->addSeparator();
+
+    // Run action
     auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
     connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
+
+    toolbar->addSeparator();
+
+    // About action
+    auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
+    connect(actAbout, &QAction::triggered, this, [this] {
+        QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
+        QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
+        QString text = QString("<h1>%1</h1>").arg(fullName);
+        text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
+        text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
+        text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
+        text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
+
+        AboutDialog dlg(QString("About %1").arg(fullName), text, this);
+        dlg.exec();
+    });
 }
 
 // ============ Status Bar Creation ============

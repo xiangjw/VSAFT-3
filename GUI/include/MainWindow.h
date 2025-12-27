@@ -38,6 +38,12 @@ private slots:
     // Edit menu
     void onEditBoundary();
     void onEditMaterials();
+    void onEditWell();           // NEW
+    void onEditPump();           // NEW
+    void onEditMonitoring();     // NEW
+    void onEditObservation();    // NEW
+    void onEditHardData();       // NEW
+    void onEditGroup();          // NEW
     
     // View menu
     void onResetView();
@@ -54,7 +60,23 @@ private slots:
     void onRunSimulation();
     void onSimulationSettings();
     
+    // Result menu - Forward
+    void onStatePlot();          // NEW
+    void onPropertyPlot();       // NEW
+    void onStateContourPlot();   // NEW
+    
+    // Result menu - Inverse
+    void onConductivityPlot();   // NEW
+    void onStoragePlot();        // NEW
+    void onMeanPlot();           // NEW
+    void onOtherPlot();          // NEW
+    void onHeadPlot();           // NEW
+    void onDrawdownPlot();       // NEW
+    void onScatterPlot();        // NEW
+    void onIterationPlot();      // NEW
+    
     // Help menu
+    void onTecplotDirectory();   // NEW
     void onUserGuide();
 
 private:

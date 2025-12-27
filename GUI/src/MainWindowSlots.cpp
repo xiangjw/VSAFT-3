@@ -1,13 +1,15 @@
 #include "MainWindow.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
-#include "VTKView.h"  // ADD THIS - needed for vtkView_ member access
-#include "LegendPanel.h"  // ADD THIS - needed for legendPanel_ member access
+#include "VTKView.h"
+#include "LegendPanel.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
 #include <QFileInfo>
-#include <QStatusBar>  // ADD THIS - fixes the incomplete type error
+#include <QStatusBar>
+#include <QProcess>
+#include <QCoreApplication>
 
 // ============ File Menu Slots ============
 
@@ -123,6 +125,30 @@ void MainWindow::onEditMaterials() {
     statusBar()->showMessage("Edit materials", 2000);
 }
 
+void MainWindow::onEditWell() {
+    statusBar()->showMessage("Edit wells", 2000);
+}
+
+void MainWindow::onEditPump() {
+    statusBar()->showMessage("Edit pumping/injection", 2000);
+}
+
+void MainWindow::onEditMonitoring() {
+    statusBar()->showMessage("Edit monitoring points", 2000);
+}
+
+void MainWindow::onEditObservation() {
+    statusBar()->showMessage("Edit observation points", 2000);
+}
+
+void MainWindow::onEditHardData() {
+    statusBar()->showMessage("Edit hard data", 2000);
+}
+
+void MainWindow::onEditGroup() {
+    statusBar()->showMessage("Edit group definition", 2000);
+}
+
 // ============ View Menu Slots ============
 
 void MainWindow::onResetView() {
@@ -176,7 +202,258 @@ void MainWindow::onSimulationSettings() {
     statusBar()->showMessage("Simulation settings", 2000);
 }
 
+// ============ Result Menu Slots - Forward ============
+
+void MainWindow::onStatePlot() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Forward Observation Data File", 
+        QDir::currentPath(),
+        "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
+    );
+    
+    if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << fileName << "FwdObs-Stress#.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onPropertyPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << "\"" + simulationDir + "\\property.dat\" contour.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onStateContourPlot() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Forward State Data File", 
+        QDir::currentPath(),
+        "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
+    );
+    
+    if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << fileName << "contour.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+// ============ Result Menu Slots - Inverse ============
+
+void MainWindow::onConductivityPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\conductivity.dat" << "contour.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onStoragePlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\storage.dat" << "contour.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onMeanPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\O-mean.dat" << "mean.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onOtherPlot() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Estimate Data File", 
+        QDir::currentPath(),
+        "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
+    );
+    
+    if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << fileName << "contour.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onHeadPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\O-scatterplot_head.dat" << "scatterplot.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onDrawdownPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\O-scatterplot_drawdown.dat" << "scatterplot.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onScatterPlot() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Scatter Plot Data File", 
+        QDir::currentPath(),
+        "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
+    );
+    
+    if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << fileName << "scatterplot.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
+void MainWindow::onIterationPlot() {
+    if (tecPlotDir_.isEmpty()) {
+        QMessageBox::warning(this, "Tecplot Not Configured", 
+            "Please set the Tecplot directory first (Help > Tecplot Directory)");
+        return;
+    }
+    
+    QString simulationDir = QFileDialog::getExistingDirectory(
+        this, 
+        "Select Simulation Directory",
+        QDir::currentPath(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (!simulationDir.isEmpty()) {
+        auto process = new QProcess(this);
+        process->setWorkingDirectory(QCoreApplication::applicationDirPath());
+        QStringList arguments;
+        arguments << simulationDir + "\\iteration.dat" << "criteria.mcr";
+        process->start(tecPlotDir_, arguments);
+    }
+}
+
 // ============ Help Menu Slots ============
+
+void MainWindow::onTecplotDirectory() {
+    QFileInfo checkFile(tecPlotDir_);
+    QString dir = checkFile.absolutePath();
+    
+    QString fileName = QFileDialog::getOpenFileName(
+        this, 
+        "Tecplot Executable File Location", 
+        dir, 
+        "Executable Files (*.exe);;All Files (*.*)"
+    );
+    
+    if (!fileName.isEmpty()) {
+        tecPlotDir_ = fileName.trimmed();
+        writeSettings();
+        statusBar()->showMessage("Tecplot directory updated", 2000);
+    }
+}
 
 void MainWindow::onUserGuide() {
     statusBar()->showMessage("Opening user guide...", 2000);
