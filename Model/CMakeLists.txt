@@ -20,6 +20,7 @@ set(MODEL_SOURCES
     src/WellDefinition.cpp
     src/WellData.cpp
     src/Stress.cpp                    # THIS MUST BE HERE
+    src/HardData.cpp
 )
 
 # Model library headers
@@ -36,6 +37,8 @@ set(MODEL_HEADERS
     include/InitialConditionData.h
     include/WellDefinition.h
     include/WellData.h
+    include/HardData.h
+    include/Stress.h
 )
 
 # Create shared library

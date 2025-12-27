@@ -16,6 +16,7 @@
 #include "InitialConditionPanel.h"  // Add include
 #include "WellPanel.h"  // Add include
 #include "StressPanel.h"  // Add include at top
+#include "HardDataPanel.h"
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -332,6 +333,7 @@ void MainWindow::createLayout() {
   settingTabs->addTab(initialConditionPanel_, "Initial Conditions");  // ADD THIS
   settingTabs->addTab(wellPanel_, "Wells");  // ADD THIS
   settingTabs->addTab(new StressPanel(settingTabs), "Stress Periods");  // ADD THIS
+  settingTabs->addTab(new HardDataPanel(settingTabs), "Hard Data");  // ADD THIS
 
   // Add main tabs
   leftTabs->addTab(generalWidget, "General");

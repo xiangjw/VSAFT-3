@@ -6,6 +6,7 @@
 #include "TimeStepData.h"
 #include "WellData.h"
 #include "Stress.h"
+#include "HardData.h"
 #include <algorithm>
 
 using Model::GridData;
@@ -30,6 +31,7 @@ ProjectManager::ProjectManager()
     , timeStepData_(std::make_unique<Model::TimeStepData>())
     , wellData_(std::make_unique<Model::WellData>())
     , stressData_(std::make_unique<Model::StressData>())
+    , hardData_(std::make_unique<Model::HardData>())
 {
 }
 
@@ -648,6 +650,27 @@ void ProjectManager::removeStress(int stressId) {
 void ProjectManager::moveStress(int stressId, int newPosition) {
     stressData_->moveStress(stressId, newPosition);
     markDirty();
+}
+
+int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
+    int index = hardData_->addDataPoint(point);
+    markDirty();
+    return index;
+}
+
+void ProjectManager::removeHardDataPoint(int index) {
+    hardData_->removeDataPoint(index);
+    markDirty();
+}
+
+bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMsg) {
+    bool result = hardData_->importFromCSV(filename, errorMsg);
+    if (result) markDirty();
+    return result;
+}
+
+bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const {
+    return hardData_->exportToCSV(filename, errorMsg);
 }
 
 } // namespace Module

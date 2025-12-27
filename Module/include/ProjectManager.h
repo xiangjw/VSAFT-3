@@ -9,6 +9,7 @@
 #include "InitialConditionData.h"
 #include "WellData.h"
 #include "Stress.h"
+#include "HardData.h"
 #include <memory>
 #include <functional>
 #include <vector>
@@ -125,6 +126,15 @@ public:
     void removeStress(int stressId);
     void moveStress(int stressId, int newPosition);
 
+    // Hard data operations
+    Model::HardData& hardData() { return *hardData_; }
+    const Model::HardData& hardData() const { return *hardData_; }
+    
+    int addHardDataPoint(const Model::HardDataPoint& point);
+    void removeHardDataPoint(int index);
+    bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
+    bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
+
 private:
     ProjectManager();
     
@@ -135,6 +145,7 @@ private:
     std::unique_ptr<Model::TimeStepData> timeStepData_;
     std::unique_ptr<Model::WellData> wellData_;
     std::unique_ptr<Model::StressData> stressData_;
+    std::unique_ptr<Model::HardData> hardData_;
     
     // Project state
     std::string projectFilename_;
