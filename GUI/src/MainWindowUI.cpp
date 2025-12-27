@@ -12,6 +12,7 @@
 #include "WellPanel.h"
 #include "StressPanel.h"
 #include "HardDataPanel.h"
+#include "ControlPanel.h"
 #include "ProjectManager.h"
 #include "AboutDialog.h"
 #include "version.h"
@@ -395,42 +396,62 @@ void MainWindow::createLayout() {
     // Create central splitter
     auto splitter = new QSplitter(Qt::Horizontal, this);
 
-    // ========== LEFT PANEL: Input Tabs ==========
+    // ========== LEFT PANEL: Three Main Tabs (General, Setting, Control) ==========
     auto leftTabs = new QTabWidget(splitter);
-    leftTabs->setMaximumWidth(300);
-    leftTabs->setMinimumWidth(250);
+    leftTabs->setMaximumWidth(350);
+    leftTabs->setMinimumWidth(280);
 
-    // General Tab: Grid operations + Settings
+    // ========== TAB 1: GENERAL ==========
+    // Contains: Grid, Problem Definition, Simulation Control, Time Steps
     auto generalWidget = new QWidget(leftTabs);
     auto generalLayout = new QVBoxLayout(generalWidget);
     generalLayout->setContentsMargins(0, 0, 0, 0);
+    generalLayout->setSpacing(5);
     
+    // Grid panel
     gridPanel_ = new GridPanel(generalWidget);
-    settingsPanel_ = new SettingsPanel(generalWidget);
-    
     generalLayout->addWidget(gridPanel_);
-    generalLayout->addWidget(settingsPanel_);
-    generalLayout->addStretch();
     
-    // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps, Initial Conditions, Wells, Stress
+    // Settings panel (Problem Definition, Simulation Control, Time Steps, Transport Properties)
+    settingsPanel_ = new SettingsPanel(generalWidget);
+    generalLayout->addWidget(settingsPanel_);
+    
+    generalLayout->addStretch();
+
+    // ========== TAB 2: SETTING ==========
+    // Contains: Materials, Boundary Conditions, Initial Conditions, Wells, Stress Periods, Hard Data
     auto settingTabs = new QTabWidget(leftTabs);
+    settingTabs->setTabPosition(QTabWidget::North);
+    
     materialsPanel_ = new MaterialsPanel(&materialDefs_, settingTabs);
     bcPanel_ = new BCManagerPanel(settingTabs);
-    resultsPanel_ = new ResultsPanel(settingTabs);
     initialConditionPanel_ = new InitialConditionPanel(settingTabs);
     wellPanel_ = new WellPanel(settingTabs);
-        
+    stressPanel_ = new StressPanel(settingTabs);
+    hardDataPanel_ = new HardDataPanel(settingTabs);
+    
     settingTabs->addTab(materialsPanel_, "Materials");
     settingTabs->addTab(bcPanel_, "Boundary Conditions");
-    settingTabs->addTab(resultsPanel_, "Time Steps");
     settingTabs->addTab(initialConditionPanel_, "Initial Conditions");
     settingTabs->addTab(wellPanel_, "Wells");
-    settingTabs->addTab(new StressPanel(settingTabs), "Stress Periods");
-    settingTabs->addTab(new HardDataPanel(settingTabs), "Hard Data");
+    settingTabs->addTab(stressPanel_, "Stress Periods");
+    settingTabs->addTab(hardDataPanel_, "Hard Data");
 
-    // Add main tabs
+    // ========== TAB 3: CONTROL ==========
+    // Contains: Output Control, SLE Control, Advanced Options
+    auto controlWidget = new QWidget(leftTabs);
+    auto controlLayout = new QVBoxLayout(controlWidget);
+    controlLayout->setContentsMargins(5, 5, 5, 5);
+    controlLayout->setSpacing(10);
+    
+    controlPanel_ = new ControlPanel(controlWidget);
+    controlLayout->addWidget(controlPanel_);
+    controlLayout->addStretch();
+
+    // Add three main tabs
     leftTabs->addTab(generalWidget, "General");
     leftTabs->addTab(settingTabs, "Setting");
+    leftTabs->addTab(controlWidget, "Control");
 
     // ========== CENTER: VTK View ==========
     vtkView_ = new VTKView(&materialDefs_, splitter);
@@ -492,7 +513,7 @@ void MainWindow::createLayout() {
     legendPanel_ = new LegendPanel(rightWidget);
     rightLayout->addWidget(legendPanel_);
     
-    // Info Panel (moved from bottom dock to here)
+    // Info Panel
     infoPanel_ = new InfoPanel(rightWidget);
     auto infoGroup = new QGroupBox("Cell Info", rightWidget);
     auto infoGroupLayout = new QVBoxLayout(infoGroup);
@@ -515,7 +536,7 @@ void MainWindow::createLayout() {
     splitter->setStretchFactor(2, 0);
     
     QList<int> sizes;
-    sizes << 280 << 1400 << 280;
+    sizes << 300 << 1400 << 280;
     splitter->setSizes(sizes);
 
     setCentralWidget(splitter);

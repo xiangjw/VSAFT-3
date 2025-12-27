@@ -5,46 +5,48 @@ project(GUI LANGUAGES CXX)
 set(GUI_SOURCES
     src/main.cpp
     src/MainWindow.cpp
-    src/MainWindowUI.cpp         # ADD THIS
-    src/MainWindowSlots.cpp      # ADD THIS
+    src/MainWindowUI.cpp
+    src/MainWindowSlots.cpp
     src/VTKView.cpp
-    src/SelectionManager.cpp
+    src/SelectionManager.cpp         # <-- ADD THIS LINE
+    src/GridDialog.cpp
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
     src/ViewPanel.cpp
     src/ResultsPanel.cpp
     src/InfoPanel.cpp
     src/LegendPanel.cpp
-    src/AboutDialog.cpp
     src/GridPanel.cpp
-    src/GridDialog.cpp
     src/SettingsPanel.cpp
     src/InitialConditionPanel.cpp
     src/WellPanel.cpp
     src/StressPanel.cpp
     src/HardDataPanel.cpp
+    src/ControlPanel.cpp
+    src/AboutDialog.cpp
 )
 
 # GUI headers
 set(GUI_HEADERS
     include/MainWindow.h
     include/VTKView.h
-    include/SelectionManager.h
+    include/SelectionManager.h       # <-- ADD THIS LINE
+    include/GridDialog.h
     include/BCManagerPanel.h
     include/MaterialsPanel.h
     include/ViewPanel.h
     include/ResultsPanel.h
     include/InfoPanel.h
     include/LegendPanel.h
-    include/AboutDialog.h
-    include/Types.h
     include/GridPanel.h
-    include/GridDialog.h
     include/SettingsPanel.h
     include/InitialConditionPanel.h
     include/WellPanel.h
     include/StressPanel.h
     include/HardDataPanel.h
+    include/ControlPanel.h
+    include/AboutDialog.h
+    include/Types.h
 )
 
 # Resources

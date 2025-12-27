@@ -17,6 +17,9 @@ class SettingsPanel;
 class InitialConditionPanel;
 class QComboBox;
 class WellPanel;
+class ControlPanel;
+class StressPanel;
+class HardDataPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -111,6 +114,9 @@ protected:
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};
     WellPanel* wellPanel_{nullptr};
+    ControlPanel* controlPanel_{nullptr};
+    StressPanel* stressPanel_{nullptr};
+    HardDataPanel* hardDataPanel_{nullptr};
     
     // Quick assignment combos
     QComboBox* materialCombo_{nullptr};
