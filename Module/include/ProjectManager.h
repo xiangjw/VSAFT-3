@@ -8,6 +8,7 @@
 #include "ModelSettings.h"
 #include "InitialConditionData.h"
 #include "WellData.h"
+#include "Stress.h"
 #include <memory>
 #include <functional>
 #include <vector>
@@ -115,6 +116,15 @@ public:
     bool removeWell(int wellId);
     bool assignWellToGrid(int wellId);
     
+    // Stress data operations
+    Model::StressData& stressData() { return *stressData_; }
+    const Model::StressData& stressData() const { return *stressData_; }
+    
+    int addStress(const Model::Stress& stress);
+    void updateStress(int stressId, const Model::Stress& stress);
+    void removeStress(int stressId);
+    void moveStress(int stressId, int newPosition);
+
 private:
     ProjectManager();
     
@@ -124,6 +134,7 @@ private:
     std::unique_ptr<Model::BoundaryConditionData> bcData_;
     std::unique_ptr<Model::TimeStepData> timeStepData_;
     std::unique_ptr<Model::WellData> wellData_;
+    std::unique_ptr<Model::StressData> stressData_;
     
     // Project state
     std::string projectFilename_;

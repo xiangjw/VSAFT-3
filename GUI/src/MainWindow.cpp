@@ -15,6 +15,7 @@
 #include "SettingsPanel.h"  // Add this include
 #include "InitialConditionPanel.h"  // Add include
 #include "WellPanel.h"  // Add include
+#include "StressPanel.h"  // Add include at top
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -317,7 +318,7 @@ void MainWindow::createLayout() {
   generalLayout->addWidget(settingsPanel_);  // ADD THIS
   generalLayout->addStretch();
   
-  // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps, Initial Conditions, Wells
+  // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps, Initial Conditions, Wells, Stress
   auto settingTabs = new QTabWidget(leftTabs);
   materialsPanel_ = new MaterialsPanel(&materialDefs_, settingTabs);
   bcPanel_ = new BCManagerPanel(settingTabs);
@@ -330,6 +331,7 @@ void MainWindow::createLayout() {
   settingTabs->addTab(resultsPanel_, "Time Steps");
   settingTabs->addTab(initialConditionPanel_, "Initial Conditions");  // ADD THIS
   settingTabs->addTab(wellPanel_, "Wells");  // ADD THIS
+  settingTabs->addTab(new StressPanel(settingTabs), "Stress Periods");  // ADD THIS
 
   // Add main tabs
   leftTabs->addTab(generalWidget, "General");
@@ -447,6 +449,12 @@ void MainWindow::createLayout() {
   connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
   connect(viewPanel_, &ViewPanel::signalClipEnabled, vtkView_, &VTKView::onClipEnabled);
 
+  // Initialize combos
+  legendPanel_->setMaterials(materialDefs_);
+  for (const auto& mat : materialDefs_) {
+      materialCombo_->addItem(mat.name, static_cast<int>(mat.id));  // FIXED: Cast explicitly
+  }
+
   // Update material combo when materials change
   connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
       legendPanel_->setMaterials(materialDefs_);
@@ -455,19 +463,13 @@ void MainWindow::createLayout() {
       // Update material combo
       materialCombo_->clear();
       for (const auto& mat : materialDefs_) {
-          materialCombo_->addItem(mat.name, QVariant(mat.id));  // FIX: Wrap mat.id in QVariant
+          materialCombo_->addItem(mat.name, static_cast<int>(mat.id));  // FIXED: Cast explicitly
       }
       
       auto& materialData = Module::ProjectManager::instance().materialData();
       auto cellAssignments = materialData.getAllCellAssignments();
       materialsPanel_->updateMaterialUsage(cellAssignments);
   });
-
-  // Initialize combos
-  legendPanel_->setMaterials(materialDefs_);
-  for (const auto& mat : materialDefs_) {
-      materialCombo_->addItem(mat.name, QVariant(mat.id));  // FIX: Wrap mat.id in QVariant
-  }
 
   // Grid panel connections
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {

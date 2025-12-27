@@ -19,6 +19,7 @@ set(GUI_SOURCES
     src/SettingsPanel.cpp
     src/InitialConditionPanel.cpp
     src/WellPanel.cpp
+    src/StressPanel.cpp
 )
 
 # GUI headers
@@ -39,6 +40,7 @@ set(GUI_HEADERS
     include/SettingsPanel.h
     include/InitialConditionPanel.h
     include/WellPanel.h
+    include/StressPanel.h
 )
 
 # Resources

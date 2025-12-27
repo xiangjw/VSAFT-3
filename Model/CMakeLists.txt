@@ -19,6 +19,7 @@ set(MODEL_SOURCES
     src/InitialConditionData.cpp
     src/WellDefinition.cpp
     src/WellData.cpp
+    src/Stress.cpp                    # THIS MUST BE HERE
 )
 
 # Model library headers
