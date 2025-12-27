@@ -27,7 +27,7 @@ void GridPanel::setupUI() {
 
     lblGridDimensions_ = new QLabel("Dimensions: No grid", this);
     lblTotalCells_ = new QLabel("Total Cells: 0", this);
-    lblDomainSize_ = new QLabel("Domain Size: 0.0 × 0.0 × 0.0 m", this);
+    lblDomainSize_ = new QLabel("Domain Size: 0.0 × 0.0 × 0.0", this);
     lblMinCellSize_ = new QLabel("Min Cell: --", this);
     lblMaxCellSize_ = new QLabel("Max Cell: --", this);
 
@@ -73,14 +73,13 @@ void GridPanel::setupUI() {
 
     createLayout->addLayout(nLayout);
 
-    // DX, DY, DZ
+    // DX, DY, DZ - REMOVED " m" suffix
     auto* dLayout = new QHBoxLayout();
     dLayout->addWidget(new QLabel("ΔX:", this));
     spinDX_ = new QDoubleSpinBox(this);
     spinDX_->setRange(0.001, 1e6);
     spinDX_->setDecimals(3);
     spinDX_->setValue(1.0);
-    spinDX_->setSuffix(" m");
     dLayout->addWidget(spinDX_);
 
     dLayout->addWidget(new QLabel("ΔY:", this));
@@ -88,7 +87,6 @@ void GridPanel::setupUI() {
     spinDY_->setRange(0.001, 1e6);
     spinDY_->setDecimals(3);
     spinDY_->setValue(1.0);
-    spinDY_->setSuffix(" m");
     dLayout->addWidget(spinDY_);
 
     dLayout->addWidget(new QLabel("ΔZ:", this));
@@ -96,7 +94,6 @@ void GridPanel::setupUI() {
     spinDZ_->setRange(0.001, 1e6);
     spinDZ_->setDecimals(3);
     spinDZ_->setValue(1.0);
-    spinDZ_->setSuffix(" m");
     dLayout->addWidget(spinDZ_);
 
     createLayout->addLayout(dLayout);
@@ -126,9 +123,9 @@ void GridPanel::setupUI() {
     dirButtonLayout->addWidget(btnEditZ_);
     spacingLayout->addLayout(dirButtonLayout);
 
-    // Spacing table - SUPER COMPACT
+    // Spacing table - SUPER COMPACT - Changed header from "Size (m)" to "Size"
     spacingTable_ = new QTableWidget(0, 3, this);
-    spacingTable_->setHorizontalHeaderLabels({"Layer", "Size (m)", "Refine"});
+    spacingTable_->setHorizontalHeaderLabels({"Layer", "Size", "Refine"});
     
     // Make header smaller
     spacingTable_->horizontalHeader()->setDefaultSectionSize(60);
@@ -157,14 +154,6 @@ void GridPanel::setupUI() {
     
     spacingLayout->addWidget(spacingTable_);
     
-    // Add info label with CORRECTED text
-    auto* infoLabel = new QLabel(
-        "Edit cell sizes and refinement levels in the table.\n"
-        "Refinement: 1=no refinement (1 cell), 2=split into 2, 4=split into 4, etc.\n"
-        "Click Apply to update the grid.", this);
-    infoLabel->setWordWrap(true);
-    infoLabel->setStyleSheet("QLabel { color: #666; font-size: 7pt; padding: 2px; }");
-    spacingLayout->addWidget(infoLabel);
 
     // Apply/Reset buttons
     auto* buttonLayout = new QHBoxLayout();
@@ -352,7 +341,7 @@ void GridPanel::updateGridInfo() {
     if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
         lblGridDimensions_->setText("Dimensions: No grid");
         lblTotalCells_->setText("Total Cells: 0");
-        lblDomainSize_->setText("Domain Size: 0.0 × 0.0 × 0.0 m");
+        lblDomainSize_->setText("Domain Size: 0.0 × 0.0 × 0.0");
         lblMinCellSize_->setText("Min Cell: --");
         lblMaxCellSize_->setText("Max Cell: --");
         return;
@@ -374,12 +363,12 @@ void GridPanel::updateGridInfo() {
                                 *std::max_element(ySpacing_.begin(), ySpacing_.end()),
                                 *std::max_element(zSpacing_.begin(), zSpacing_.end())});
 
-    // Update labels
+    // Update labels - REMOVED all " m" suffixes
     lblGridDimensions_->setText(QString("Dimensions: %1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
     lblTotalCells_->setText(QString("Total Cells: %1").arg(totalCells));
-    lblDomainSize_->setText(QString("Domain Size: %1 × %2 × %3 m")
+    lblDomainSize_->setText(QString("Domain Size: %1 × %2 × %3")
         .arg(domainX, 0, 'f', 2).arg(domainY, 0, 'f', 2).arg(domainZ, 0, 'f', 2));
-    lblMinCellSize_->setText(QString("Min Cell: %1 m").arg(minCell, 0, 'f', 3));
-    lblMaxCellSize_->setText(QString("Max Cell: %1 m").arg(maxCell, 0, 'f', 3));
+    lblMinCellSize_->setText(QString("Min Cell: %1").arg(minCell, 0, 'f', 3));
+    lblMaxCellSize_->setText(QString("Max Cell: %1").arg(maxCell, 0, 'f', 3));
 }
 

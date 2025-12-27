@@ -393,12 +393,12 @@ void BCManagerPanel::onAddTimeValue() {
     // This is for adding water time values
     bool ok;
     double time = QInputDialog::getDouble(this, "Add Time Value", 
-        "Time (days):", 0.0, 0.0, 1e9, 3, &ok);
+        "Time:", 0.0, 0.0, 1e9, 3, &ok);
     
     if (!ok) return;
     
     double value = QInputDialog::getDouble(this, "Add Time Value",
-        chkIsFlux_->isChecked() ? "Flux value:" : "Head value (m):",
+        chkIsFlux_->isChecked() ? "Flux value:" : "Head value:",
         0.0, -1e9, 1e9, 6, &ok);
     
     if (!ok) return;

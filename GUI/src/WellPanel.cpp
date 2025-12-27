@@ -113,7 +113,7 @@ void WellPanel::refreshWellTable() {
         tblWells_->setItem(row, 2, new QTableWidgetItem(locStr));
         
         // Depth range
-        QString depthStr = QString("%1 to %2 m").arg(well.topZ, 0, 'f', 2).arg(well.bottomZ, 0, 'f', 2);
+        QString depthStr = QString("%1 to %2").arg(well.topZ, 0, 'f', 2).arg(well.bottomZ, 0, 'f', 2);
         tblWells_->setItem(row, 3, new QTableWidgetItem(depthStr));
         
         // Active
@@ -162,13 +162,11 @@ void WellPanel::onAddWell() {
     auto* spnX = new QDoubleSpinBox(&dialog);
     spnX->setRange(-10000, 10000);
     spnX->setDecimals(2);
-    spnX->setSuffix(" m");
     layout->addRow("X Coordinate:", spnX);
     
     auto* spnY = new QDoubleSpinBox(&dialog);
     spnY->setRange(-10000, 10000);
     spnY->setDecimals(2);
-    spnY->setSuffix(" m");
     layout->addRow("Y Coordinate:", spnY);
     
     // Depth
@@ -176,14 +174,12 @@ void WellPanel::onAddWell() {
     spnTopZ->setRange(-1000, 1000);
     spnTopZ->setValue(0.0);
     spnTopZ->setDecimals(2);
-    spnTopZ->setSuffix(" m");
     layout->addRow("Top Elevation:", spnTopZ);
     
     auto* spnBottomZ = new QDoubleSpinBox(&dialog);
     spnBottomZ->setRange(-1000, 1000);
     spnBottomZ->setValue(-10.0);
     spnBottomZ->setDecimals(2);
-    spnBottomZ->setSuffix(" m");
     layout->addRow("Bottom Elevation:", spnBottomZ);
     
     // Radius
@@ -191,7 +187,6 @@ void WellPanel::onAddWell() {
     spnRadius->setRange(0.01, 10.0);
     spnRadius->setValue(0.1);
     spnRadius->setDecimals(3);
-    spnRadius->setSuffix(" m");
     layout->addRow("Well Radius:", spnRadius);
     
     // Pumping rate (for pumping wells)
@@ -199,7 +194,6 @@ void WellPanel::onAddWell() {
     spnRate->setRange(-10000, 10000);
     spnRate->setValue(-100.0);
     spnRate->setDecimals(2);
-    spnRate->setSuffix(" m³/day");
     spnRate->setToolTip("Negative for pumping, positive for injection");
     layout->addRow("Pumping Rate:", spnRate);
     
@@ -306,9 +300,9 @@ void WellPanel::onWellSelectionChanged() {
             QString info = QString(
                 "<b>%1</b><br>"
                 "Type: %2<br>"
-                "Location: (%3, %4) m<br>"
-                "Depth: %5 to %6 m<br>"
-                "Radius: %7 m<br>"
+                "Location: (%3, %4)<br>"
+                "Depth: %5 to %6<br>"
+                "Radius: %7<br>"
                 "Status: %8<br>")
                 .arg(QString::fromStdString(well->name))
                 .arg(QString::fromStdString(Model::wellTypeToString(well->type)))
@@ -329,7 +323,7 @@ void WellPanel::onWellSelectionChanged() {
                 int count = 0;
                 for (const auto& [time, rate] : well->pumpingRate) {
                     if (count++ < 3) {
-                        info += QString("t=%1d: %2 m³/day<br>").arg(time, 0, 'f', 1).arg(rate, 0, 'f', 2);
+                        info += QString("t=%1d: %2<br>").arg(time, 0, 'f', 1).arg(rate, 0, 'f', 2);
                     }
                 }
                 if (well->pumpingRate.size() > 3) {

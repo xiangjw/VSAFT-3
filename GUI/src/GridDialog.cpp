@@ -212,7 +212,7 @@ void GridDialog::createVariableTab() {
     auto* xWidget = new QWidget(this);
     auto* xLayout = new QVBoxLayout(xWidget);
     tableXSpacing_ = new QTableWidget(0, 2, this);
-    tableXSpacing_->setHorizontalHeaderLabels({"Layer", "Size (m)"});
+    tableXSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
     tableXSpacing_->horizontalHeader()->setStretchLastSection(true);
     xLayout->addWidget(tableXSpacing_);
     btnGenerateX_ = new QPushButton("Generate Pattern...", this);
@@ -224,7 +224,7 @@ void GridDialog::createVariableTab() {
     auto* yWidget = new QWidget(this);
     auto* yLayout = new QVBoxLayout(yWidget);
     tableYSpacing_ = new QTableWidget(0, 2, this);
-    tableYSpacing_->setHorizontalHeaderLabels({"Layer", "Size (m)"});
+    tableYSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
     tableYSpacing_->horizontalHeader()->setStretchLastSection(true);
     yLayout->addWidget(tableYSpacing_);
     btnGenerateY_ = new QPushButton("Generate Pattern...", this);
@@ -236,7 +236,7 @@ void GridDialog::createVariableTab() {
     auto* zWidget = new QWidget(this);
     auto* zLayout = new QVBoxLayout(zWidget);
     tableZSpacing_ = new QTableWidget(0, 2, this);
-    tableZSpacing_->setHorizontalHeaderLabels({"Layer", "Size (m)"});
+    tableZSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
     tableZSpacing_->horizontalHeader()->setStretchLastSection(true);
     zLayout->addWidget(tableZSpacing_);
     btnGenerateZ_ = new QPushButton("Generate Pattern...", this);
@@ -310,7 +310,7 @@ void GridDialog::generateVariableSpacing(char direction) {
     
     if (item == "Uniform") {
         double size = QInputDialog::getDouble(this, "Uniform Spacing",
-            "Enter uniform cell size (m):", 1.0, 0.001, 1e6, 3, &ok);
+            "Enter uniform cell size:", 1.0, 0.001, 1e6, 3, &ok);
         if (!ok) return;
         
         for (int i = 0; i < count; ++i) {
@@ -319,11 +319,11 @@ void GridDialog::generateVariableSpacing(char direction) {
         }
     } else if (item.startsWith("Graded")) {
         double minSize = QInputDialog::getDouble(this, "Graded Spacing",
-            "Enter minimum cell size (m):", 0.5, 0.001, 1e6, 3, &ok);
+            "Enter minimum cell size:", 0.5, 0.001, 1e6, 3, &ok);
         if (!ok) return;
         
         double maxSize = QInputDialog::getDouble(this, "Graded Spacing",
-            "Enter maximum cell size (m):", 2.0, 0.001, 1e6, 3, &ok);
+            "Enter maximum cell size:", 2.0, 0.001, 1e6, 3, &ok);
         if (!ok) return;
         
         bool fineToCoarse = item.contains("Fine to Coarse");

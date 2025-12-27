@@ -26,7 +26,6 @@ void InitialConditionPanel::setupUI() {
     spnUniformHead_->setRange(-1000.0, 10000.0);
     spnUniformHead_->setValue(100.0);
     spnUniformHead_->setDecimals(2);
-    spnUniformHead_->setSuffix(" m");
     spnUniformHead_->setToolTip("Initial hydraulic head for all nodes");
     uniformLayout->addRow("Initial Head:", spnUniformHead_);
     
@@ -34,7 +33,6 @@ void InitialConditionPanel::setupUI() {
     spnUniformConcentration_->setRange(0.0, 100000.0);
     spnUniformConcentration_->setValue(0.0);
     spnUniformConcentration_->setDecimals(3);
-    spnUniformConcentration_->setSuffix(" mg/L");
     spnUniformConcentration_->setToolTip("Initial solute concentration for all nodes");
     uniformLayout->addRow("Initial Concentration:", spnUniformConcentration_);
     
@@ -57,7 +55,6 @@ void InitialConditionPanel::setupUI() {
     spnSelectionHead_->setRange(-1000.0, 10000.0);
     spnSelectionHead_->setValue(100.0);
     spnSelectionHead_->setDecimals(2);
-    spnSelectionHead_->setSuffix(" m");
     spnSelectionHead_->setToolTip("Initial head for selected nodes");
     selectionLayout->addRow("Head:", spnSelectionHead_);
     
@@ -65,7 +62,6 @@ void InitialConditionPanel::setupUI() {
     spnSelectionConcentration_->setRange(0.0, 100000.0);
     spnSelectionConcentration_->setValue(0.0);
     spnSelectionConcentration_->setDecimals(3);
-    spnSelectionConcentration_->setSuffix(" mg/L");
     spnSelectionConcentration_->setToolTip("Initial concentration for selected nodes");
     selectionLayout->addRow("Concentration:", spnSelectionConcentration_);
     
@@ -126,8 +122,8 @@ void InitialConditionPanel::onApplyUniform() {
     
     QMessageBox::information(this, "Initial Conditions Applied",
         QString("Uniform initial conditions applied:\n"
-                "Head: %1 m\n"
-                "Concentration: %2 mg/L")
+                "Head: %1\n"
+                "Concentration: %2")
         .arg(spnUniformHead_->value(), 0, 'f', 2)
         .arg(spnUniformConcentration_->value(), 0, 'f', 3));
 }

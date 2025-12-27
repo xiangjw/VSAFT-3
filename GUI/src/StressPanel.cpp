@@ -280,7 +280,7 @@ void StressPanel::showWellConfigDialog(int stressId) {
     // Table for well rates
     auto* tblWells = new QTableWidget(&dialog);
     tblWells->setColumnCount(3);
-    tblWells->setHorizontalHeaderLabels({"Well Name", "Pumping Rate (m³/day)", "Type"});
+    tblWells->setHorizontalHeaderLabels({"Well Name", "Pumping Rate", "Type"});
     tblWells->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     tblWells->setRowCount(static_cast<int>(wells.size()));
     
@@ -395,7 +395,7 @@ void StressPanel::onStressSelectionChanged() {
                     if (well) {
                         QString type = (rate == 0.0) ? "Monitoring" : 
                                       (rate < 0.0) ? "Pumping" : "Injection";
-                        info += QString("• %1: %2 m³/day (%3)<br>")
+                        info += QString("• %1: %2 (%3)<br>")
                             .arg(QString::fromStdString(well->name))
                             .arg(rate, 0, 'f', 2)
                             .arg(type);

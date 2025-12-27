@@ -37,7 +37,7 @@ void HardDataPanel::setupUI() {
     // Table
     tblData_ = new QTableWidget(this);
     tblData_->setColumnCount(6);
-    tblData_->setHorizontalHeaderLabels({"Location (X, Y, Z)", "K (m/day)", "n", "Ss (1/m)", "T (m²/day)", "Head (m)"});
+    tblData_->setHorizontalHeaderLabels({"Location (X, Y, Z)", "K", "n", "Ss", "T", "Head"});
     tblData_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblData_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblData_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -145,19 +145,16 @@ void HardDataPanel::onAddPoint() {
     auto* spnX = new QDoubleSpinBox(&dialog);
     spnX->setRange(-100000, 100000);
     spnX->setDecimals(2);
-    spnX->setSuffix(" m");
     layout->addRow("X Coordinate:", spnX);
     
     auto* spnY = new QDoubleSpinBox(&dialog);
     spnY->setRange(-100000, 100000);
     spnY->setDecimals(2);
-    spnY->setSuffix(" m");
     layout->addRow("Y Coordinate:", spnY);
     
     auto* spnZ = new QDoubleSpinBox(&dialog);
     spnZ->setRange(-1000, 1000);
     spnZ->setDecimals(2);
-    spnZ->setSuffix(" m");
     layout->addRow("Z Coordinate:", spnZ);
     
     layout->addRow(new QLabel("<i>Optional measurements (uncheck if not measured):</i>", &dialog));
@@ -168,7 +165,6 @@ void HardDataPanel::onAddPoint() {
     spnK->setRange(1e-12, 1e6);
     spnK->setDecimals(6);
     spnK->setValue(1e-5);
-    spnK->setSuffix(" m/day");
     spnK->setEnabled(false);
     connect(chkK, &QCheckBox::toggled, spnK, &QDoubleSpinBox::setEnabled);
     auto* kLayout = new QHBoxLayout();
@@ -195,7 +191,6 @@ void HardDataPanel::onAddPoint() {
     spnSs->setRange(1e-12, 1.0);
     spnSs->setDecimals(6);
     spnSs->setValue(1e-5);
-    spnSs->setSuffix(" 1/m");
     spnSs->setEnabled(false);
     connect(chkSs, &QCheckBox::toggled, spnSs, &QDoubleSpinBox::setEnabled);
     auto* ssLayout = new QHBoxLayout();
@@ -209,7 +204,6 @@ void HardDataPanel::onAddPoint() {
     spnT->setRange(1e-12, 1e6);
     spnT->setDecimals(6);
     spnT->setValue(1e-4);
-    spnT->setSuffix(" m²/day");
     spnT->setEnabled(false);
     connect(chkT, &QCheckBox::toggled, spnT, &QDoubleSpinBox::setEnabled);
     auto* tLayout = new QHBoxLayout();
@@ -223,7 +217,6 @@ void HardDataPanel::onAddPoint() {
     spnH->setRange(-1000, 10000);
     spnH->setDecimals(2);
     spnH->setValue(100.0);
-    spnH->setSuffix(" m");
     spnH->setEnabled(false);
     connect(chkH, &QCheckBox::toggled, spnH, &QDoubleSpinBox::setEnabled);
     auto* hLayout = new QHBoxLayout();
@@ -343,9 +336,9 @@ void HardDataPanel::onShowStatistics() {
     // Hydraulic Conductivity
     if (auto kStats = hardData.getStatistics(&Model::HardDataPoint::hydraulicConductivity)) {
         stats += QString("<b>Hydraulic Conductivity (%1 measurements):</b><br>").arg(kStats->count);
-        stats += QString("Min: %1 m/day<br>").arg(kStats->min, 0, 'e', 2);
-        stats += QString("Max: %1 m/day<br>").arg(kStats->max, 0, 'e', 2);
-        stats += QString("Mean: %1 m/day<br>").arg(kStats->mean, 0, 'e', 2);
+        stats += QString("Min: %1<br>").arg(kStats->min, 0, 'e', 2);
+        stats += QString("Max: %1<br>").arg(kStats->max, 0, 'e', 2);
+        stats += QString("Mean: %1<br>").arg(kStats->mean, 0, 'e', 2);
         stats += QString("Std Dev: %1<br><br>").arg(kStats->stdDev, 0, 'e', 2);
     }
     
@@ -373,7 +366,7 @@ void HardDataPanel::onSelectionChanged() {
         auto* point = Module::ProjectManager::instance().hardData().getDataPoint(index);
         
         if (point) {
-            QString info = QString("<b>Location:</b> (%1, %2, %3) m<br>")
+            QString info = QString("<b>Location:</b> (%1, %2, %3)<br>")
                 .arg(point->x, 0, 'f', 2)
                 .arg(point->y, 0, 'f', 2)
                 .arg(point->z, 0, 'f', 2);

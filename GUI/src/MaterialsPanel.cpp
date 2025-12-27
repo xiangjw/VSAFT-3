@@ -213,16 +213,16 @@ void MaterialsPanel::updatePropertiesDisplay(int materialId) {
     };
     
     // Add all properties from MaterialDefinition
-    addProperty("Kx (m/day)", QString::number(matDef->Kx, 'e', 3));
-    addProperty("Ky (m/day)", QString::number(matDef->Ky, 'e', 3));
-    addProperty("Kz (m/day)", QString::number(matDef->Kz, 'e', 3));
+    addProperty("Kx", QString::number(matDef->Kx, 'e', 3));
+    addProperty("Ky", QString::number(matDef->Ky, 'e', 3));
+    addProperty("Kz", QString::number(matDef->Kz, 'e', 3));
     addProperty("Porosity", QString::number(matDef->porosity, 'f', 3));
-    addProperty("Specific Storage (1/m)", QString::number(matDef->Ss, 'e', 3));
+    addProperty("Specific Storage", QString::number(matDef->Ss, 'e', 3));
     addProperty("Sat. Water Content", QString::number(matDef->saturatedContent, 'f', 3));
     addProperty("Res. Water Content", QString::number(matDef->residualContent, 'f', 3));
-    addProperty("Long. Dispersivity (m)", QString::number(matDef->longitudinalDispersivity, 'f', 3));
-    addProperty("Trans. Dispersivity (m)", QString::number(matDef->transverseDispersivity, 'f', 3));
-    addProperty("Bulk Density (g/cm³)", QString::number(matDef->bulkDensity, 'f', 2));
+    addProperty("Long. Dispersivity", QString::number(matDef->longitudinalDispersivity, 'f', 3));
+    addProperty("Trans. Dispersivity", QString::number(matDef->transverseDispersivity, 'f', 3));
+    addProperty("Bulk Density", QString::number(matDef->bulkDensity, 'f', 2));
 }
 
 void MaterialsPanel::onMaterialSelectionChanged() {
