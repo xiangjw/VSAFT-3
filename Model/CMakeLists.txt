@@ -15,6 +15,10 @@ set(MODEL_SOURCES
     src/TimeStepData.cpp
     src/ModelSettings.cpp
     src/MaterialDefinition.cpp
+    src/State.cpp
+    src/InitialConditionData.cpp
+    src/WellDefinition.cpp
+    src/WellData.cpp
 )
 
 # Model library headers
@@ -27,6 +31,10 @@ set(MODEL_HEADERS
     include/BoundaryConditionData.h
     include/TimeStepData.h
     include/ModelSettings.h
+    include/State.h
+    include/InitialConditionData.h
+    include/WellDefinition.h
+    include/WellData.h
 )
 
 # Create shared library

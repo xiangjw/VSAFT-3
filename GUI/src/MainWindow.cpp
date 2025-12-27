@@ -13,6 +13,8 @@
 #include "GridDialog.h"  // Add this include
 #include "ProjectManager.h"
 #include "SettingsPanel.h"  // Add this include
+#include "InitialConditionPanel.h"  // Add include
+#include "WellPanel.h"  // Add include
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -315,15 +317,19 @@ void MainWindow::createLayout() {
   generalLayout->addWidget(settingsPanel_);  // ADD THIS
   generalLayout->addStretch();
   
-  // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps
+  // Setting Tab: Contains sub-tabs for Materials, BC, Time Steps, Initial Conditions, Wells
   auto settingTabs = new QTabWidget(leftTabs);
   materialsPanel_ = new MaterialsPanel(&materialDefs_, settingTabs);
   bcPanel_ = new BCManagerPanel(settingTabs);
   resultsPanel_ = new ResultsPanel(settingTabs);
-  
+  initialConditionPanel_ = new InitialConditionPanel(settingTabs);  // ADD THIS
+  wellPanel_ = new WellPanel(settingTabs);  // ADD THIS
+    
   settingTabs->addTab(materialsPanel_, "Materials");
   settingTabs->addTab(bcPanel_, "Boundary Conditions");
   settingTabs->addTab(resultsPanel_, "Time Steps");
+  settingTabs->addTab(initialConditionPanel_, "Initial Conditions");  // ADD THIS
+  settingTabs->addTab(wellPanel_, "Wells");  // ADD THIS
 
   // Add main tabs
   leftTabs->addTab(generalWidget, "General");

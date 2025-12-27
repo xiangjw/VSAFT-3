@@ -17,6 +17,8 @@ set(GUI_SOURCES
     src/GridPanel.cpp
     src/GridDialog.cpp
     src/SettingsPanel.cpp
+    src/InitialConditionPanel.cpp
+    src/WellPanel.cpp
 )
 
 # GUI headers
@@ -35,6 +37,8 @@ set(GUI_HEADERS
     include/GridPanel.h
     include/GridDialog.h
     include/SettingsPanel.h
+    include/InitialConditionPanel.h
+    include/WellPanel.h
 )
 
 # Resources

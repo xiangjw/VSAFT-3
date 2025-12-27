@@ -6,6 +6,8 @@
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
 #include "ModelSettings.h"
+#include "InitialConditionData.h"
+#include "WellData.h"
 #include <memory>
 #include <functional>
 #include <vector>
@@ -95,7 +97,24 @@ public:
     // Add settings access
     Model::ModelSettings& modelSettings() { return modelSettings_; }
     const Model::ModelSettings& modelSettings() const { return modelSettings_; }
-
+    
+    // Add initial condition access
+    Model::InitialConditionData& initialConditionData() { 
+        return initialConditionData_; 
+    }
+    const Model::InitialConditionData& initialConditionData() const { 
+        return initialConditionData_; 
+    }
+    
+    // Well operations
+    Model::WellData& wellData() { return *wellData_; }
+    const Model::WellData& wellData() const { return *wellData_; }
+    
+    int addWell(const Model::WellDefinition& well);
+    bool updateWell(int wellId, const Model::WellDefinition& well);
+    bool removeWell(int wellId);
+    bool assignWellToGrid(int wellId);
+    
 private:
     ProjectManager();
     
@@ -104,6 +123,7 @@ private:
     std::unique_ptr<Model::MaterialData> materialData_;
     std::unique_ptr<Model::BoundaryConditionData> bcData_;
     std::unique_ptr<Model::TimeStepData> timeStepData_;
+    std::unique_ptr<Model::WellData> wellData_;
     
     // Project state
     std::string projectFilename_;
@@ -130,7 +150,8 @@ private:
                            char direction, int refineStart, int splitFactor,
                            int nx, int ny, int nz);
 
-    Model::ModelSettings modelSettings_;  // ADD THIS
+    Model::ModelSettings modelSettings_;  
+    Model::InitialConditionData initialConditionData_;  
 };
 
 } // namespace Module

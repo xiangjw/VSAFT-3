@@ -4,6 +4,7 @@
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
+#include "WellData.h"
 #include <algorithm>
 
 using Model::GridData;
@@ -26,6 +27,7 @@ ProjectManager::ProjectManager()
     , materialData_(std::make_unique<Model::MaterialData>())
     , bcData_(std::make_unique<Model::BoundaryConditionData>())
     , timeStepData_(std::make_unique<Model::TimeStepData>())
+    , wellData_(std::make_unique<Model::WellData>())
 {
 }
 
@@ -200,7 +202,6 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
                 long oldCellId = i + j * nx + k * nx * ny;
                 
                 bool isRefined = false;
-                int refinedIdx = -1;
                 
                 // Check if this cell is in the refined range
                 switch (direction) {
@@ -208,21 +209,19 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
                     case 'x':
                         if (i >= start && i <= end) {
                             isRefined = true;
-                            refinedIdx = i;
                         }
                         break;
                     case 'Y':
                     case 'y':
                         if (j >= start && j <= end) {
                             isRefined = true;
-                            refinedIdx = j;
+
                         }
                         break;
                     case 'Z':
                     case 'z':
                         if (k >= start && k <= end) {
                             isRefined = true;
-                            refinedIdx = k;
                         }
                         break;
                 }
@@ -253,8 +252,7 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
 
 // Helper to calculate new cell ID after refinement
 long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex, 
-                                        char direction, int refineStart, int splitFactor,
-                                        int nx, int ny, int nz) {
+                                        char direction, int refineStart, int splitFactor, int nx, int ny, [[maybe_unused]] int nz) {
     // Calculate the new cell ID considering the refinement
     // This depends on your grid numbering scheme
     
@@ -282,7 +280,7 @@ long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex,
     }
     
     // Calculate new grid dimensions
-    int newNx = nx, newNy = ny, newNz = nz;
+    int newNx = nx, newNy = ny;
     // Adjust based on refinement...
     
     return newI + newJ * newNx + newK * newNx * newNy;
@@ -569,6 +567,61 @@ void ProjectManager::notifyTimeStepChanged() {
 
 void ProjectManager::markDirty() {
     isDirty_ = true;
+}
+
+// ========== Well Operations ==========
+
+int ProjectManager::addWell(const Model::WellDefinition& well) {
+    if (!well.isValid()) {
+        return -1;
+    }
+    
+    int newId = wellData_->addWell(well);
+    markDirty();
+    return newId;
+}
+
+bool ProjectManager::updateWell(int wellId, const Model::WellDefinition& well) {
+    if (!well.isValid()) {
+        return false;
+    }
+    
+    wellData_->updateWell(wellId, well);
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::removeWell(int wellId) {
+    wellData_->removeWell(wellId);
+    markDirty();
+    return true;
+}
+
+bool ProjectManager::assignWellToGrid(int wellId) {
+    if (!gridData_->isValid()) {
+        return false;
+    }
+    
+    // Get spacing - use first element from spacing vectors for uniform grids
+    const auto& xSpacing = gridData_->xSpacing();
+    const auto& ySpacing = gridData_->ySpacing();
+    const auto& zSpacing = gridData_->zSpacing();
+    
+    // For uniform grids, all spacings are the same; use first element
+    // For non-uniform grids, this is an approximation (well assignment should use actual positions)
+    double dx = xSpacing.empty() ? 1.0 : xSpacing[0];
+    double dy = ySpacing.empty() ? 1.0 : ySpacing[0];
+    double dz = zSpacing.empty() ? 1.0 : zSpacing[0];
+    
+    wellData_->autoAssignWellToGrid(
+        wellId,
+        gridData_->nx(), gridData_->ny(), gridData_->nz(),
+        dx, dy, dz,
+        gridData_->originX(), gridData_->originY(), gridData_->originZ()
+    );
+    
+    markDirty();
+    return true;
 }
 
 } // namespace Module

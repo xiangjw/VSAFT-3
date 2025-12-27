@@ -13,8 +13,10 @@ class InfoPanel;
 class LegendPanel;
 class GridPanel;
 class ViewPanel;
-class SettingsPanel;  // ADD THIS forward declaration
+class SettingsPanel;
+class InitialConditionPanel;  // ADD THIS forward declaration
 class QComboBox;
+class WellPanel;  // Add forward declaration
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -66,7 +68,7 @@ private:
     void writeSettings();
     void setProgramInfo();
     
-    // Show new grid dialog (called by both New Project and explicit grid creation)
+    // Show new grid dialog
     void showNewGridDialog();
     
     // Theme management
@@ -79,10 +81,12 @@ private:
     BCManagerPanel* bcPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     ViewPanel* viewPanel_{nullptr};
-    SettingsPanel* settingsPanel_{nullptr};  // ADD THIS
+    SettingsPanel* settingsPanel_{nullptr};
+    InitialConditionPanel* initialConditionPanel_{nullptr};  // ADD THIS
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};
+    WellPanel* wellPanel_{nullptr};  // ADD THIS
     
     // Quick assignment combos
     QComboBox* materialCombo_{nullptr};
@@ -98,7 +102,7 @@ private:
     QAction* actThemeDark_{nullptr};
     QAction* actThemeBlue_{nullptr};
     
-    // Shared material definitions (for compatibility with existing VTKView)
+    // Shared material definitions
     std::vector<MaterialDef> materialDefs_;
     
     // Current state
