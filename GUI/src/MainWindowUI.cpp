@@ -299,58 +299,76 @@ void MainWindow::createToolbar() {
 
     // File actions
     auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
+    actNew->setToolTip("Create a new project");
     connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
 
     auto actOpen = toolbar->addAction(QIcon(":/icons/Open.png"), "Open");
+    actOpen->setToolTip("Open an existing project");
     connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
     auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
+    actSave->setToolTip("Save current project");
     connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
     auto actSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
+    actSaveAs->setToolTip("Save project under a new name");
     connect(actSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
 
     toolbar->addSeparator();
 
     // Edit actions
     auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
+    actBC->setToolTip("Edit boundary conditions");
     connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
 
     auto actWell = toolbar->addAction(QIcon(":/icons/well.png"), "Well");
+    actWell->setToolTip("Edit well definitions");
     connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
 
     auto actPump = toolbar->addAction(QIcon(":/icons/Pump.png"), "Pump");
+    actPump->setToolTip("Edit pumping and injection rates");
     connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
 
     auto actMonitor = toolbar->addAction(QIcon(":/icons/monitoring.png"), "Monitor");
+    actMonitor->setToolTip("Edit monitoring point locations");
     connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
 
     auto actObs = toolbar->addAction(QIcon(":/icons/Observation.png"), "Observation");
+    actObs->setToolTip("Edit observation point data");
     connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
 
     auto actHard = toolbar->addAction(QIcon(":/icons/Hard.png"), "Hard Data");
+    actHard->setToolTip("Edit hard data (field measurements)");
     connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
 
     auto actGroup = toolbar->addAction(QIcon(":/icons/Group.png"), "Group");
+    actGroup->setToolTip("Edit group definitions");
     connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
 
     toolbar->addSeparator();
 
     // Standard edit actions
     auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
+    actCut->setToolTip("Cut selected content to clipboard");
+    
     auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
+    actCopy->setToolTip("Copy selected content to clipboard");
+    
     auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
+    actPaste->setToolTip("Paste content from clipboard");
 
     toolbar->addSeparator();
 
     // Run action
     auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
+    actRun->setToolTip("Run groundwater flow simulation");
     connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
     toolbar->addSeparator();
 
     // About action
     auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
+    actAbout->setToolTip("About VSAFT3 application");
     connect(actAbout, &QAction::triggered, this, [this] {
         QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
         QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);

@@ -38,5 +38,7 @@
         <file>styles/default.qss</file>
         <file>styles/blue.qss</file>
         <file>styles/dark.qss</file>
+        <file>icons/Hard.png</file>
+        <file>icons/Saveas.png</file>
     </qresource>
 </RCC>
