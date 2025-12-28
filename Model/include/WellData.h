@@ -9,8 +9,8 @@
 namespace Model {
 
 /**
- * @brief Container for well data management
- * Manages well definitions and their node assignments
+ * @brief Container for well definition management
+ * Manages well definitions and their node assignments (one well -> one node)
  */
 class MODEL_EXPORT WellData {
 public:
@@ -25,7 +25,7 @@ public:
     // Update existing well
     void updateWell(int wellId, const WellDefinition& well);
     
-    // Remove well (also removes node assignments)
+    // Remove well by ID
     void removeWell(int wellId);
     
     // Get well by ID
@@ -40,30 +40,27 @@ public:
     std::vector<const WellDefinition*> getPumpingWells() const;
     std::vector<const WellDefinition*> getMonitoringWells() const;
     
-    // ========== Node Assignment ==========
+    // ========== Node Assignment (One Well -> One Node) ==========
     
-    // Manually assign well to specific nodes
-    void assignWellToNodes(int wellId, const std::vector<long>& nodeIds);
+    // Assign well to a specific node
+    void assignWellToNode(int wellId, long nodeId);
     
-    // Auto-assign well to nodes based on location
-    void autoAssignWellToGrid(int wellId, int nx, int ny, int nz,
-                              double dx, double dy, double dz,
-                              double originX, double originY, double originZ);
+    // Get the node assigned to a well (-1 if not assigned)
+    long getNodeForWell(int wellId) const;
     
-    // Get nodes assigned to a well
-    std::vector<long> getNodesForWell(int wellId) const;
-    
-    // Get well ID assigned to a node (-1 if none)
+    // Get the well assigned to a node (-1 if not assigned)
     int getWellForNode(long nodeId) const;
     
-    // Remove well assignments from nodes
-    void removeWellFromNodes(const std::vector<long>& nodeIds);
+    // Remove well assignment from its node
+    void removeWellFromNode(int wellId);
+    
+    // Clear all node assignments
     void clearAllNodeAssignments();
     
     // ========== Statistics ==========
     
     int getWellCount() const { return static_cast<int>(wells_.size()); }
-    int getAssignedNodeCount() const { return static_cast<int>(nodeAssignments_.size()); }
+    int getAssignedWellCount() const { return static_cast<int>(wellToNode_.size()); }
     
     // ========== Validation ==========
     
@@ -78,8 +75,9 @@ private:
     std::vector<WellDefinition> wells_;
     int nextWellId_{1};
     
-    // Node assignments: nodeId -> wellId
-    std::unordered_map<long, int> nodeAssignments_;
+    // Well to node assignment (one-to-one mapping)
+    std::unordered_map<int, long> wellToNode_;  // wellId -> nodeId
+    std::unordered_map<long, int> nodeToWell_;  // nodeId -> wellId
     
     // Helper: Find well by ID
     std::vector<WellDefinition>::iterator findWell(int wellId);

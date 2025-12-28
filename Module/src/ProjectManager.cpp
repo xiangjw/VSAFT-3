@@ -601,56 +601,12 @@ bool ProjectManager::removeWell(int wellId) {
     return true;
 }
 
-bool ProjectManager::assignWellToGrid(int wellId) {
-    if (!gridData_->isValid()) {
-        return false;
-    }
-    
-    // Get spacing - use first element from spacing vectors for uniform grids
-    const auto& xSpacing = gridData_->xSpacing();
-    const auto& ySpacing = gridData_->ySpacing();
-    const auto& zSpacing = gridData_->zSpacing();
-    
-    // For uniform grids, all spacings are the same; use first element
-    // For non-uniform grids, this is an approximation (well assignment should use actual positions)
-    double dx = xSpacing.empty() ? 1.0 : xSpacing[0];
-    double dy = ySpacing.empty() ? 1.0 : ySpacing[0];
-    double dz = zSpacing.empty() ? 1.0 : zSpacing[0];
-    
-    wellData_->autoAssignWellToGrid(
-        wellId,
-        gridData_->nx(), gridData_->ny(), gridData_->nz(),
-        dx, dy, dz,
-        gridData_->originX(), gridData_->originY(), gridData_->originZ()
-    );
-    
-    markDirty();
-    return true;
-}
-
 // ========== Stress Operations ==========
 
-int ProjectManager::addStress(const Model::Stress& stress) {
-    if (!stress.isValid()) return -1;
-    int id = stressData_->addStress(stress);
-    markDirty();
-    return id;
-}
+// NOTE: The old stress operations are obsolete with the new architecture
+// Remove or update these based on the new StressData design
 
-void ProjectManager::updateStress(int stressId, const Model::Stress& stress) {
-    stressData_->updateStress(stressId, stress);
-    markDirty();
-}
-
-void ProjectManager::removeStress(int stressId) {
-    stressData_->removeStress(stressId);
-    markDirty();
-}
-
-void ProjectManager::moveStress(int stressId, int newPosition) {
-    stressData_->moveStress(stressId, newPosition);
-    markDirty();
-}
+// ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
     int index = hardData_->addDataPoint(point);

@@ -91,16 +91,18 @@ double BoundaryConditionDefinition::getSoluteValueAtTime(double time) const {
 // ========== BoundaryConditionData Implementation ==========
 
 BoundaryConditionData::BoundaryConditionData() {
-    // Create default no-flow BC definition
+    // Create default BC 1 - Head type
     BoundaryConditionDefinition defaultBC;
     defaultBC.id = 0;
-    defaultBC.name = "No Flow (Default)";
-    defaultBC.isFlux = true;
-    defaultBC.waterValues[0.0] = 0.0;  // Zero flux
-    defaultBC.isSoluteFlux = true;
-    defaultBC.soluteValues[0.0] = 0.0;  // Zero solute flux
+    defaultBC.name = "BC 1";
+    defaultBC.isFlux = false;  // Head BC
+    defaultBC.waterValues[0.0] = 0.0;  // Default head value
+    defaultBC.isSoluteFlux = false;
+    defaultBC.soluteValues[0.0] = 0.0;  // Default concentration
     defaultBC.color = QColor(180, 180, 180);
+    defaultBC.active = true;
     bcDefinitions_.push_back(defaultBC);
+    nextBCDefinitionId_ = 1;  // Next BC will be ID 1
 }
 
 int BoundaryConditionData::addBCDefinition(const BoundaryConditionDefinition& bcDef) {
@@ -243,15 +245,16 @@ void BoundaryConditionData::clearAll() {
 void BoundaryConditionData::clearAllDefinitions() {
     bcDefinitions_.clear();
     
-    // Recreate default BC
+    // Recreate default BC 1 - Head type
     BoundaryConditionDefinition defaultBC;
     defaultBC.id = 0;
-    defaultBC.name = "No Flow (Default)";
-    defaultBC.isFlux = true;
+    defaultBC.name = "BC 1";
+    defaultBC.isFlux = false;  // Head BC
     defaultBC.waterValues[0.0] = 0.0;
-    defaultBC.isSoluteFlux = true;
+    defaultBC.isSoluteFlux = false;
     defaultBC.soluteValues[0.0] = 0.0;
     defaultBC.color = QColor(180, 180, 180);
+    defaultBC.active = true;
     bcDefinitions_.push_back(defaultBC);
     
     nextBCDefinitionId_ = 1;

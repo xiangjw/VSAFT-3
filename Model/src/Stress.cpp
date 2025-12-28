@@ -4,119 +4,88 @@
 
 namespace Model {
 
-// ========== Stress ==========
+// ========== Stress Implementation ==========
 
-double Stress::getWellRate(int wellId) const {
-    auto it = wellRates.find(wellId);
-    return (it != wellRates.end()) ? it->second : 0.0;
-}
+Stress::Stress() = default;
 
-int Stress::pumpingWellCount() const {
-    return std::count_if(wellRates.begin(), wellRates.end(),
-        [](const auto& p) { return p.second != 0.0; });
-}
+Stress::~Stress() = default;
 
-int Stress::monitoringWellCount() const {
-    return std::count_if(wellRates.begin(), wellRates.end(),
-        [](const auto& p) { return p.second == 0.0; });
-}
+Stress::Stress(const Stress&) = default;
+
+Stress& Stress::operator=(const Stress&) = default;
+
+Stress::Stress(Stress&&) noexcept = default;
+
+Stress& Stress::operator=(Stress&&) noexcept = default;
 
 bool Stress::isValid() const {
-    if (duration <= 0.0) return false;
-    if (std::isnan(duration) || std::isinf(duration)) return false;
+    if (wellId_ < 0) {
+        return false;
+    }
     
-    for (const auto& [_, rate] : wellRates) {
-        if (std::isnan(rate) || std::isinf(rate)) return false;
+    // Must be either pumping or monitoring (or both)
+    if (!isPumping_ && !isMonitoring_) {
+        return false;
+    }
+    
+    // If pumping is enabled and flow is enabled, must have flow data
+    if (isPumping_ && hasFlow_ && flowData_.empty()) {
+        return false;
+    }
+    
+    // If pumping is enabled and solute is enabled, must have solute data
+    if (isPumping_ && hasSolute_ && soluteData_.empty()) {
+        return false;
+    }
+    
+    // If monitoring is enabled and head is enabled, must have head data
+    if (isMonitoring_ && hasHead_ && headData_.empty()) {
+        return false;
+    }
+    
+    // If monitoring is enabled and concentration is enabled, must have concentration data
+    if (isMonitoring_ && hasConcentration_ && concentrationData_.empty()) {
+        return false;
+    }
+    
+    // If monitoring is enabled and moisture is enabled, must have moisture data
+    if (isMonitoring_ && hasMoisture_ && moistureData_.empty()) {
+        return false;
     }
     
     return true;
 }
 
 std::string Stress::validationMessage() const {
-    if (duration <= 0.0) return "Duration must be positive";
-    if (std::isnan(duration) || std::isinf(duration)) return "Invalid duration";
+    if (wellId_ < 0) {
+        return "Invalid well ID";
+    }
     
-    for (const auto& [wellId, rate] : wellRates) {
-        if (std::isnan(rate) || std::isinf(rate)) {
-            return "Invalid rate for well " + std::to_string(wellId);
-        }
+    if (!isPumping_ && !isMonitoring_) {
+        return "Well must be either pumping or monitoring";
+    }
+    
+    if (isPumping_ && hasFlow_ && flowData_.empty()) {
+        return "Flow is enabled but no flow data provided";
+    }
+    
+    if (isPumping_ && hasSolute_ && soluteData_.empty()) {
+        return "Solute is enabled but no solute data provided";
+    }
+    
+    if (isMonitoring_ && hasHead_ && headData_.empty()) {
+        return "Head monitoring is enabled but no head data provided";
+    }
+    
+    if (isMonitoring_ && hasConcentration_ && concentrationData_.empty()) {
+        return "Concentration monitoring is enabled but no concentration data provided";
+    }
+    
+    if (isMonitoring_ && hasMoisture_ && moistureData_.empty()) {
+        return "Moisture monitoring is enabled but no moisture data provided";
     }
     
     return "Valid";
-}
-
-// ========== StressData ==========
-
-// CRITICAL: Explicit constructor implementation with body
-StressData::StressData() 
-    : stresses_()
-    , nextId_(1)
-{
-    // Explicit empty body - this forces proper DLL export
-}
-
-int StressData::addStress(const Stress& stress) {
-    Stress newStress = stress;
-    newStress.id = nextId_++;
-    stresses_.push_back(newStress);
-    return newStress.id;
-}
-
-void StressData::updateStress(int stressId, const Stress& stress) {
-    auto it = find(stressId);
-    if (it != stresses_.end()) {
-        Stress updated = stress;
-        updated.id = stressId;
-        *it = updated;
-    }
-}
-
-void StressData::removeStress(int stressId) {
-    stresses_.erase(
-        std::remove_if(stresses_.begin(), stresses_.end(),
-            [stressId](const Stress& s) { return s.id == stressId; }),
-        stresses_.end());
-}
-
-const Stress* StressData::getStress(int stressId) const {
-    auto it = find(stressId);
-    return (it != stresses_.end()) ? &(*it) : nullptr;
-}
-
-Stress* StressData::getStress(int stressId) {
-    auto it = find(stressId);
-    return (it != stresses_.end()) ? &(*it) : nullptr;
-}
-
-void StressData::moveStress(int stressId, int newPosition) {
-    auto it = find(stressId);
-    if (it == stresses_.end()) return;
-    
-    newPosition = std::clamp(newPosition, 0, static_cast<int>(stresses_.size()) - 1);
-    
-    Stress stress = *it;
-    stresses_.erase(it);
-    stresses_.insert(stresses_.begin() + newPosition, stress);
-}
-
-double StressData::totalDuration() const {
-    double total = 0.0;
-    for (const auto& stress : stresses_) {
-        if (stress.active) {
-            total += stress.duration;
-        }
-    }
-    return total;
-}
-
-std::vector<Stress>::iterator StressData::find(int id) {
-    return std::find_if(stresses_.begin(), stresses_.end(),
-        [id](const Stress& s) { return s.id == id; });
-}
-
-std::vector<Stress>::const_iterator StressData::find(int id) const {
-    return std::find_if(stresses_.begin(), stresses_.end(),
-        [id](const Stress& s) { return s.id == id; });
 }
 
 } // namespace Model

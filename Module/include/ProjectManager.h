@@ -9,6 +9,7 @@
 #include "InitialConditionData.h"
 #include "WellData.h"
 #include "Stress.h"
+#include "StressData.h"
 #include "HardData.h"
 #include <memory>
 #include <functional>
@@ -115,16 +116,18 @@ public:
     int addWell(const Model::WellDefinition& well);
     bool updateWell(int wellId, const Model::WellDefinition& well);
     bool removeWell(int wellId);
-    bool assignWellToGrid(int wellId);
     
     // Stress data operations
     Model::StressData& stressData() { return *stressData_; }
     const Model::StressData& stressData() const { return *stressData_; }
     
-    int addStress(const Model::Stress& stress);
-    void updateStress(int stressId, const Model::Stress& stress);
-    void removeStress(int stressId);
-    void moveStress(int stressId, int newPosition);
+    // Note: Stress operations have been redesigned
+    // Stress is now managed per well via StressData::setStressForWell()
+    // Remove these if not used:
+    // int addStress(const Model::Stress& stress);
+    // void updateStress(int stressId, const Model::Stress& stress);
+    // void removeStress(int stressId);
+    // void moveStress(int stressId, int newPosition);
 
     // Hard data operations
     Model::HardData& hardData() { return *hardData_; }

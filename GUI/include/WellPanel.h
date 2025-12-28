@@ -2,12 +2,13 @@
 
 #include <QWidget>
 
+class QGroupBox;
 class QTableWidget;
 class QPushButton;
 class QComboBox;
 class QDoubleSpinBox;
 class QLineEdit;
-class QTextEdit;
+class QCheckBox;
 
 /**
  * @brief Well management panel
@@ -28,20 +29,16 @@ private slots:
     void onEditWell();
     void onRemoveWell();
     void onWellSelectionChanged();
-    void onAssignToGrid();
 
 private:
     void setupUI();
     void loadWells();
     void refreshWellTable();
     
-    // Well list
+    // Well management group
+    QGroupBox* wellGroup_{nullptr};
     QTableWidget* tblWells_{nullptr};
     QPushButton* btnAdd_{nullptr};
     QPushButton* btnEdit_{nullptr};
     QPushButton* btnRemove_{nullptr};
-    QPushButton* btnAssignToGrid_{nullptr};
-    
-    // Quick info display
-    QTextEdit* txtInfo_{nullptr};
 };

@@ -22,11 +22,10 @@ void WellData::updateWell(int wellId, const WellDefinition& well) {
 }
 
 void WellData::removeWell(int wellId) {
-    // Remove node assignments
-    auto nodesToRemove = getNodesForWell(wellId);
-    removeWellFromNodes(nodesToRemove);
+    // Remove node assignment if exists
+    removeWellFromNode(wellId);
     
-    // Remove well definition
+    // Remove well definition by ID
     wells_.erase(
         std::remove_if(wells_.begin(), wells_.end(),
                       [wellId](const WellDefinition& w) { return w.id == wellId; }),
@@ -62,45 +61,44 @@ std::vector<const WellDefinition*> WellData::getMonitoringWells() const {
     return getWellsByType(WellType::Monitoring);
 }
 
-void WellData::assignWellToNodes(int wellId, const std::vector<long>& nodeIds) {
-    for (long nodeId : nodeIds) {
-        nodeAssignments_[nodeId] = wellId;
-    }
-}
-
-void WellData::autoAssignWellToGrid(int wellId, int nx, int ny, int nz,
-                                    double dx, double dy, double dz,
-                                    double originX, double originY, double originZ) {
-    auto* well = getWell(wellId);
-    if (!well) return;
+void WellData::assignWellToNode(int wellId, long nodeId) {
+    // Remove any previous assignment for this well
+    removeWellFromNode(wellId);
     
-    auto nodes = well->getAffectedNodes(nx, ny, nz, dx, dy, dz, originX, originY, originZ);
-    assignWellToNodes(wellId, nodes);
+    // Remove any previous well assigned to this node
+    auto nodeIt = nodeToWell_.find(nodeId);
+    if (nodeIt != nodeToWell_.end()) {
+        wellToNode_.erase(nodeIt->second);
+        nodeToWell_.erase(nodeIt);
+    }
+    
+    // Create new assignment
+    wellToNode_[wellId] = nodeId;
+    nodeToWell_[nodeId] = wellId;
 }
 
-std::vector<long> WellData::getNodesForWell(int wellId) const {
-    std::vector<long> nodes;
-    for (const auto& [nodeId, assignedWellId] : nodeAssignments_) {
-        if (assignedWellId == wellId) {
-            nodes.push_back(nodeId);
-        }
-    }
-    return nodes;
+long WellData::getNodeForWell(int wellId) const {
+    auto it = wellToNode_.find(wellId);
+    return (it != wellToNode_.end()) ? it->second : -1;
 }
 
 int WellData::getWellForNode(long nodeId) const {
-    auto it = nodeAssignments_.find(nodeId);
-    return (it != nodeAssignments_.end()) ? it->second : -1;
+    auto it = nodeToWell_.find(nodeId);
+    return (it != nodeToWell_.end()) ? it->second : -1;
 }
 
-void WellData::removeWellFromNodes(const std::vector<long>& nodeIds) {
-    for (long nodeId : nodeIds) {
-        nodeAssignments_.erase(nodeId);
+void WellData::removeWellFromNode(int wellId) {
+    auto it = wellToNode_.find(wellId);
+    if (it != wellToNode_.end()) {
+        long nodeId = it->second;
+        nodeToWell_.erase(nodeId);
+        wellToNode_.erase(it);
     }
 }
 
 void WellData::clearAllNodeAssignments() {
-    nodeAssignments_.clear();
+    wellToNode_.clear();
+    nodeToWell_.clear();
 }
 
 bool WellData::isValid() const {
@@ -121,7 +119,8 @@ std::string WellData::validationMessage() const {
 
 void WellData::clearAll() {
     wells_.clear();
-    nodeAssignments_.clear();
+    wellToNode_.clear();
+    nodeToWell_.clear();
     nextWellId_ = 1;
 }
 

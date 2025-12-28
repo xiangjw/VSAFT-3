@@ -1,64 +1,101 @@
 #pragma once
 
 #include "ModelExport.h"
+#include <map>
 #include <string>
-#include <unordered_map>
-#include <vector>
 
 namespace Model {
 
+/**
+ * @brief Time series data for stress/well measurements
+ * Maps time -> value
+ */
+using TimeSeriesData = std::map<double, double>;
+
+/**
+ * @brief Stress assignment - defines HOW a well is being used
+ * 
+ * Links to a WellDefinition (which has location, name, etc.)
+ * and defines whether it's pumping, monitoring, or both,
+ * along with the associated time series data.
+ */
 class MODEL_EXPORT Stress {
 public:
-    Stress() = default;  // Simple struct - can use = default
-    ~Stress() = default;
-
-    int id{-1};
-    std::string name{"Stress 1"};
-    double duration{100.0};
-    bool active{true};
-
-    std::unordered_map<int, double> wellRates;
-
-    void setWellRate(int wellId, double rate) { wellRates[wellId] = rate; }
-    double getWellRate(int wellId) const;
-    void removeWell(int wellId) { wellRates.erase(wellId); }
-    bool hasWell(int wellId) const { return wellRates.contains(wellId); }
+    Stress();
+    ~Stress();
     
-    int wellCount() const { return static_cast<int>(wellRates.size()); }
-    int pumpingWellCount() const;
-    int monitoringWellCount() const;
+    Stress(const Stress&);
+    Stress& operator=(const Stress&);
+    Stress(Stress&&) noexcept;
+    Stress& operator=(Stress&&) noexcept;
 
+    // Link to well definition
+    int wellId() const { return wellId_; }
+    void setWellId(int id) { wellId_ = id; }
+
+    // Pumping well properties
+    bool isPumping() const { return isPumping_; }
+    void setPumping(bool pumping) { isPumping_ = pumping; }
+    
+    bool hasFlow() const { return hasFlow_; }
+    void setHasFlow(bool enabled) { hasFlow_ = enabled; }
+    
+    bool hasSolute() const { return hasSolute_; }
+    void setHasSolute(bool enabled) { hasSolute_ = enabled; }
+    
+    const TimeSeriesData& flowData() const { return flowData_; }
+    void setFlowData(const TimeSeriesData& data) { flowData_ = data; }
+    
+    const TimeSeriesData& soluteData() const { return soluteData_; }
+    void setSoluteData(const TimeSeriesData& data) { soluteData_ = data; }
+
+    // Monitoring/Observation well properties
+    bool isMonitoring() const { return isMonitoring_; }
+    void setMonitoring(bool monitoring) { isMonitoring_ = monitoring; }
+    
+    bool hasHead() const { return hasHead_; }
+    void setHasHead(bool enabled) { hasHead_ = enabled; }
+    
+    bool hasConcentration() const { return hasConcentration_; }
+    void setHasConcentration(bool enabled) { hasConcentration_ = enabled; }
+    
+    bool hasMoisture() const { return hasMoisture_; }
+    void setHasMoisture(bool enabled) { hasMoisture_ = enabled; }
+    
+    const TimeSeriesData& headData() const { return headData_; }
+    void setHeadData(const TimeSeriesData& data) { headData_ = data; }
+    
+    const TimeSeriesData& concentrationData() const { return concentrationData_; }
+    void setConcentrationData(const TimeSeriesData& data) { concentrationData_ = data; }
+    
+    const TimeSeriesData& moistureData() const { return moistureData_; }
+    void setMoistureData(const TimeSeriesData& data) { moistureData_ = data; }
+
+    // Active state
+    bool isActive() const { return isPumping_ || isMonitoring_; }
+    
+    // Validation
     bool isValid() const;
     std::string validationMessage() const;
-};
-
-class MODEL_EXPORT StressData {
-public:
-    StressData();  // DECLARED HERE - NO = default
-    ~StressData() = default;
-
-    int addStress(const Stress& stress);
-    void updateStress(int stressId, const Stress& stress);
-    void removeStress(int stressId);
-    
-    const Stress* getStress(int stressId) const;
-    Stress* getStress(int stressId);
-    
-    const std::vector<Stress>& allStresses() const { return stresses_; }
-    
-    void moveStress(int stressId, int newPosition);
-    
-    int count() const { return static_cast<int>(stresses_.size()); }
-    double totalDuration() const;
-    
-    void clear() { stresses_.clear(); nextId_ = 1; }
 
 private:
-    std::vector<Stress> stresses_;
-    int nextId_{1};
+    int wellId_{-1};  // References WellDefinition ID
     
-    std::vector<Stress>::iterator find(int id);
-    std::vector<Stress>::const_iterator find(int id) const;
+    // Pumping well data
+    bool isPumping_{false};
+    bool hasFlow_{false};
+    bool hasSolute_{false};
+    TimeSeriesData flowData_;
+    TimeSeriesData soluteData_;
+    
+    // Monitoring/Observation well data
+    bool isMonitoring_{false};
+    bool hasHead_{false};
+    bool hasConcentration_{false};
+    bool hasMoisture_{false};
+    TimeSeriesData headData_;
+    TimeSeriesData concentrationData_;
+    TimeSeriesData moistureData_;
 };
 
 } // namespace Model

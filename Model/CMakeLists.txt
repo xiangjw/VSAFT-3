@@ -19,7 +19,8 @@ set(MODEL_SOURCES
     src/InitialConditionData.cpp
     src/WellDefinition.cpp
     src/WellData.cpp
-    src/Stress.cpp                    # THIS MUST BE HERE
+    src/Stress.cpp
+    src/StressData.cpp               # NEW: Stress assignment management
     src/HardData.cpp
 )
 
@@ -37,8 +38,9 @@ set(MODEL_HEADERS
     include/InitialConditionData.h
     include/WellDefinition.h
     include/WellData.h
-    include/HardData.h
     include/Stress.h
+    include/StressData.h              # NEW: Stress assignment management
+    include/HardData.h
 )
 
 # Create shared library
@@ -60,7 +62,7 @@ target_include_directories(Model
 target_link_libraries(Model
     PUBLIC
         Qt6::Core
-        Qt6::Gui          # ADD THIS - provides QColor
+        Qt6::Gui          # Provides QColor
         VTK::CommonCore
         VTK::CommonDataModel
 )

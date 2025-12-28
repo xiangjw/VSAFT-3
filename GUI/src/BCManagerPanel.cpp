@@ -144,10 +144,12 @@ void BCManagerPanel::onBCCellDoubleClicked(int /*row*/, int /*column*/) {
 }
 
 void BCManagerPanel::onAddBC() {
+    // Default name is "BC 1", "BC 2", etc.
+    QString defaultName = QString("BC %1").arg(bcTable_->rowCount() + 1);
+    
     bool ok;
     QString name = QInputDialog::getText(this, "Add Boundary Condition",
-        "Enter BC name:", QLineEdit::Normal, 
-        QString("BC %1").arg(bcTable_->rowCount() + 1), &ok);
+        "Enter BC name:", QLineEdit::Normal, defaultName, &ok);
     
     if (ok && !name.trimmed().isEmpty()) {
         Model::BoundaryConditionDefinition newBC;
