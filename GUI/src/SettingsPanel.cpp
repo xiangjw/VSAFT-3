@@ -27,30 +27,36 @@ void SettingsPanel::setupUI() {
 
     // ========== Problem Definition ==========
     problemGroup_ = new QGroupBox("Problem Definition", this);
-    auto* problemLayout = new QFormLayout(problemGroup_);
+    auto* problemLayout = new QVBoxLayout(problemGroup_);
     
+    // Title
+    auto* titleLayout = new QHBoxLayout();
+    titleLayout->addWidget(new QLabel("Title:", this));
     txtTitle_ = new QLineEdit(this);
     txtTitle_->setPlaceholderText("Project title");
-    problemLayout->addRow("Title:", txtTitle_);
+    titleLayout->addWidget(txtTitle_);
+    problemLayout->addLayout(titleLayout);
     
+    // Simulation Type - now on its own line for better visualization
+    problemLayout->addWidget(new QLabel("Simulation Type:", this));
     cmbSimulationType_ = new QComboBox(this);
     cmbSimulationType_->addItem("Steady State Flow");
     cmbSimulationType_->addItem("Transient Flow");
     cmbSimulationType_->addItem("Steady State Flow & Transient Transport");
     cmbSimulationType_->addItem("Transient Flow & Transient Transport");
     cmbSimulationType_->setToolTip("Select simulation type");
-    problemLayout->addRow("Simulation Type:", cmbSimulationType_);
+    problemLayout->addWidget(cmbSimulationType_);
     
-    auto* modelTypeWidget = new QWidget(this);
-    auto* modelTypeLayout = new QHBoxLayout(modelTypeWidget);
-    modelTypeLayout->setContentsMargins(0, 0, 0, 0);
+    // Model Type
+    auto* modelTypeLayout = new QHBoxLayout();
+    modelTypeLayout->addWidget(new QLabel("Model Type:", this));
     rbForward_ = new QRadioButton("Forward", this);
     rbInverse_ = new QRadioButton("Inverse", this);
     rbForward_->setChecked(true);
     modelTypeLayout->addWidget(rbForward_);
     modelTypeLayout->addStretch();
     modelTypeLayout->addWidget(rbInverse_);
-    problemLayout->addRow("Model Type:", modelTypeWidget);
+    problemLayout->addLayout(modelTypeLayout);
     
     mainLayout->addWidget(problemGroup_);
 
@@ -102,6 +108,19 @@ void SettingsPanel::setupUI() {
     
     mainLayout->addWidget(controlGroup_);
 
+    // ========== Head Type (moved above Time Steps) ==========
+    headTypeGroup_ = new QGroupBox("Head Type", this);
+    auto* headTypeLayout = new QHBoxLayout(headTypeGroup_);
+    
+    rbPressure_ = new QRadioButton("Pressure Head", this);
+    rbTotal_ = new QRadioButton("Total Head", this);
+    rbPressure_->setChecked(true);
+    headTypeLayout->addWidget(rbPressure_);
+    headTypeLayout->addStretch();
+    headTypeLayout->addWidget(rbTotal_);
+    
+    mainLayout->addWidget(headTypeGroup_);
+
     // ========== Time Steps (for transient) ==========
     timeGroup_ = new QGroupBox("Time Steps", this);
     auto* timeLayout = new QFormLayout(timeGroup_);
@@ -137,89 +156,56 @@ void SettingsPanel::setupUI() {
     
     mainLayout->addWidget(timeGroup_);
 
-    // ========== Transport Properties ==========
-    transportGroup_ = new QGroupBox("Transport Properties", this);
-    auto* transportLayout = new QFormLayout(transportGroup_);
+    // ========== Solute Transport Properties (Head Type moved out) ==========
+    transportGroup_ = new QGroupBox("Solute Transport Properties", this);
+    auto* transportLayout = new QVBoxLayout(transportGroup_);  // Changed from QFormLayout to QVBoxLayout
     
-    auto* headTypeWidget = new QWidget(this);
-    auto* headTypeLayout = new QHBoxLayout(headTypeWidget);
-    headTypeLayout->setContentsMargins(0, 0, 0, 0);
-    rbPressure_ = new QRadioButton("Pressure Head", this);
-    rbTotal_ = new QRadioButton("Total Head", this);
-    rbPressure_->setChecked(true);
-    headTypeLayout->addWidget(rbPressure_);
-    headTypeLayout->addStretch();
-    headTypeLayout->addWidget(rbTotal_);
-    transportLayout->addRow("Head Type:", headTypeWidget);
-    
+    // Trace Pulse - left aligned
     chkTracePulse_ = new QCheckBox("Trace Pulse", this);
-    transportLayout->addRow("", chkTracePulse_);
+    transportLayout->addWidget(chkTracePulse_);
+    
+    // Add a form layout for the rest of the fields
+    auto* transportFormLayout = new QFormLayout();
     
     spnPartitioning_ = new QDoubleSpinBox(this);
     spnPartitioning_->setRange(0.0, 100.0);
     spnPartitioning_->setValue(0.0);
     spnPartitioning_->setDecimals(5);
-    transportLayout->addRow("Partitioning:", spnPartitioning_);
+    transportFormLayout->addRow("Partitioning:", spnPartitioning_);
     
     spnForwardRate_ = new QDoubleSpinBox(this);
     spnForwardRate_->setRange(0.0, 1000.0);
     spnForwardRate_->setValue(0.0);
     spnForwardRate_->setDecimals(5);
-    transportLayout->addRow("Forward Rate:", spnForwardRate_);
+    transportFormLayout->addRow("Forward Rate:", spnForwardRate_);
     
     spnBackwardRate_ = new QDoubleSpinBox(this);
     spnBackwardRate_->setRange(0.0, 1000.0);
     spnBackwardRate_->setValue(0.0);
     spnBackwardRate_->setDecimals(5);
-    transportLayout->addRow("Backward Rate:", spnBackwardRate_);
+    transportFormLayout->addRow("Backward Rate:", spnBackwardRate_);
     
     spnEquilibrium_ = new QDoubleSpinBox(this);
     spnEquilibrium_->setRange(0.0, 1000.0);
     spnEquilibrium_->setValue(0.0);
     spnEquilibrium_->setDecimals(5);
-    transportLayout->addRow("Equilibrium:", spnEquilibrium_);
+    transportFormLayout->addRow("Equilibrium:", spnEquilibrium_);
     
     spnDecay_ = new QDoubleSpinBox(this);
     spnDecay_->setRange(0.0, 1000.0);
     spnDecay_->setValue(0.0);
     spnDecay_->setDecimals(5);
-    transportLayout->addRow("Decay:", spnDecay_);
+    transportFormLayout->addRow("Decay:", spnDecay_);
+    
+    transportLayout->addLayout(transportFormLayout);
     
     mainLayout->addWidget(transportGroup_);
-
-    // ========== Output Control ==========
-    outputGroup_ = new QGroupBox("Output Control", this);
-    auto* outputLayout = new QFormLayout(outputGroup_);
-    
-    auto* dirLayout = new QHBoxLayout();
-    txtOutputDir_ = new QLineEdit(this);
-    txtOutputDir_->setToolTip("Output directory for simulation results");
-    btnBrowse_ = new QPushButton("Browse...", this);
-    dirLayout->addWidget(txtOutputDir_);
-    dirLayout->addWidget(btnBrowse_);
-    outputLayout->addRow("Output Directory:", dirLayout);
-    
-    chkSaveVTK_ = new QCheckBox("VTK format", this);
-    chkSaveVTK_->setChecked(true);
-    outputLayout->addRow("Save Formats:", chkSaveVTK_);
-    
-    chkSaveTecplot_ = new QCheckBox("Tecplot format", this);
-    outputLayout->addRow("", chkSaveTecplot_);
-    
-    spnOutputInterval_ = new QSpinBox(this);
-    spnOutputInterval_->setRange(1, 10000);
-    spnOutputInterval_->setValue(10);
-    spnOutputInterval_->setSuffix(" steps");
-    outputLayout->addRow("Output Interval:", spnOutputInterval_);
-    
-    mainLayout->addWidget(outputGroup_);
 
     mainLayout->addStretch();
 
     // Connect signals - auto-save on value changes
     connect(cmbSimulationType_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SettingsPanel::onSimulationTypeChanged);
-    connect(btnBrowse_, &QPushButton::clicked, this, &SettingsPanel::onBrowseOutputDirectory);
     
     // Auto-save settings when values change
     connectAutoSave();
@@ -264,11 +250,6 @@ void SettingsPanel::connectAutoSave() {
             this, &SettingsPanel::saveSettings);
     connect(spnDecay_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &SettingsPanel::saveSettings);
-    connect(txtOutputDir_, &QLineEdit::textChanged, this, &SettingsPanel::saveSettings);
-    connect(chkSaveVTK_, &QCheckBox::toggled, this, &SettingsPanel::saveSettings);
-    connect(chkSaveTecplot_, &QCheckBox::toggled, this, &SettingsPanel::saveSettings);
-    connect(spnOutputInterval_, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, &SettingsPanel::saveSettings);
 }
 
 void SettingsPanel::loadSettings() {
@@ -304,11 +285,6 @@ void SettingsPanel::loadSettings() {
     spnEquilibrium_->setValue(settings.equilibrium());
     spnDecay_->setValue(settings.decay());
     
-    txtOutputDir_->setText(settings.outputDirectory());
-    chkSaveVTK_->setChecked(settings.saveVTK());
-    chkSaveTecplot_->setChecked(settings.saveTecplot());
-    spnOutputInterval_->setValue(settings.outputInterval());
-    
     // Unblock all signals
     blockAllSignals(false);
 }
@@ -339,11 +315,6 @@ void SettingsPanel::saveSettings() {
     settings.setBackwardRate(spnBackwardRate_->value());
     settings.setEquilibrium(spnEquilibrium_->value());
     settings.setDecay(spnDecay_->value());
-    
-    settings.setOutputDirectory(txtOutputDir_->text());
-    settings.setSaveVTK(chkSaveVTK_->isChecked());
-    settings.setSaveTecplot(chkSaveTecplot_->isChecked());
-    settings.setOutputInterval(spnOutputInterval_->value());
 }
 
 void SettingsPanel::blockAllSignals(bool block) {
@@ -367,10 +338,6 @@ void SettingsPanel::blockAllSignals(bool block) {
     spnBackwardRate_->blockSignals(block);
     spnEquilibrium_->blockSignals(block);
     spnDecay_->blockSignals(block);
-    txtOutputDir_->blockSignals(block);
-    chkSaveVTK_->blockSignals(block);
-    chkSaveTecplot_->blockSignals(block);
-    spnOutputInterval_->blockSignals(block);
 }
 
 void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
@@ -386,19 +353,6 @@ void SettingsPanel::updateTransientControls() {
 void SettingsPanel::updateTransportControls() {
     bool hasTransport = (cmbSimulationType_->currentIndex() >= 2);
     transportGroup_->setEnabled(hasTransport);
-}
-
-void SettingsPanel::onBrowseOutputDirectory() {
-    QString dir = QFileDialog::getExistingDirectory(
-        this,
-        "Select Output Directory",
-        txtOutputDir_->text(),
-        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-    );
-    
-    if (!dir.isEmpty()) {
-        txtOutputDir_->setText(dir);
-    }
 }
 
 bool SettingsPanel::validateSettings(QString& errorMessage) {

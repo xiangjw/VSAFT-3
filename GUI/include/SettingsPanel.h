@@ -28,7 +28,6 @@ public:
 
 private slots:
     void onSimulationTypeChanged(int index);
-    void onBrowseOutputDirectory();
 
 private:
     void setupUI();
@@ -56,6 +55,11 @@ private:
     QSpinBox* spnMaxIterations_{nullptr};
     QDoubleSpinBox* spnHeadTolerance_{nullptr};
     
+    // Head Type (moved above time steps)
+    QGroupBox* headTypeGroup_{nullptr};
+    QRadioButton* rbPressure_{nullptr};
+    QRadioButton* rbTotal_{nullptr};
+    
     // Time stepping
     QGroupBox* timeGroup_{nullptr};
     QDoubleSpinBox* spnTimeInitial_{nullptr};
@@ -64,22 +68,12 @@ private:
     QDoubleSpinBox* spnTimeTotal_{nullptr};
     QSpinBox* spnTimeReduction_{nullptr};
     
-    // Transport properties
+    // Solute transport properties (without head type)
     QGroupBox* transportGroup_{nullptr};
-    QRadioButton* rbPressure_{nullptr};
-    QRadioButton* rbTotal_{nullptr};
     QCheckBox* chkTracePulse_{nullptr};
     QDoubleSpinBox* spnPartitioning_{nullptr};
     QDoubleSpinBox* spnForwardRate_{nullptr};
     QDoubleSpinBox* spnBackwardRate_{nullptr};
     QDoubleSpinBox* spnEquilibrium_{nullptr};
     QDoubleSpinBox* spnDecay_{nullptr};
-    
-    // Output settings
-    QGroupBox* outputGroup_{nullptr};
-    QLineEdit* txtOutputDir_{nullptr};
-    QPushButton* btnBrowse_{nullptr};
-    QCheckBox* chkSaveVTK_{nullptr};
-    QCheckBox* chkSaveTecplot_{nullptr};
-    QSpinBox* spnOutputInterval_{nullptr};
 };

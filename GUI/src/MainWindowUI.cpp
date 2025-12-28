@@ -32,7 +32,8 @@
 #include <QPushButton>
 #include <QGroupBox>
 #include <QMessageBox>
-
+#include <QScrollArea>
+#include <QFrame>
 // ============ Menu Creation ============
 
 void MainWindow::createMenus() {
@@ -418,24 +419,45 @@ void MainWindow::createLayout() {
     
     generalLayout->addStretch();
 
-    // ========== TAB 2: SETTING ==========
-    // Contains: Materials, Boundary Conditions, Initial Conditions, Wells, Stress Periods, Hard Data
-    auto settingTabs = new QTabWidget(leftTabs);
-    settingTabs->setTabPosition(QTabWidget::North);
+    // ========== TAB 2: SETTING (NO SUB-TABS - Direct scrollable layout) ==========
+    auto settingWidget = new QWidget(leftTabs);
+    auto settingLayout = new QVBoxLayout(settingWidget);
+    settingLayout->setContentsMargins(5, 5, 5, 5);
+    settingLayout->setSpacing(10);
     
-    materialsPanel_ = new MaterialsPanel(&materialDefs_, settingTabs);
-    bcPanel_ = new BCManagerPanel(settingTabs);
-    initialConditionPanel_ = new InitialConditionPanel(settingTabs);
-    wellPanel_ = new WellPanel(settingTabs);
-    stressPanel_ = new StressPanel(settingTabs);
-    hardDataPanel_ = new HardDataPanel(settingTabs);
+    // Create scroll area for all setting panels
+    auto settingScrollArea = new QScrollArea(settingWidget);
+    settingScrollArea->setWidgetResizable(true);
+    settingScrollArea->setFrameShape(QFrame::NoFrame);
     
-    settingTabs->addTab(materialsPanel_, "Materials");
-    settingTabs->addTab(bcPanel_, "Boundary Conditions");
-    settingTabs->addTab(initialConditionPanel_, "Initial Conditions");
-    settingTabs->addTab(wellPanel_, "Wells");
-    settingTabs->addTab(stressPanel_, "Stress Periods");
-    settingTabs->addTab(hardDataPanel_, "Hard Data");
+    auto settingContentWidget = new QWidget();
+    auto settingContentLayout = new QVBoxLayout(settingContentWidget);
+    settingContentLayout->setSpacing(10);
+    settingContentLayout->setContentsMargins(5, 5, 5, 5);
+    
+    // Add all panels directly (no tabs)
+    materialsPanel_ = new MaterialsPanel(&materialDefs_, settingContentWidget);
+    settingContentLayout->addWidget(materialsPanel_);
+    
+    bcPanel_ = new BCManagerPanel(settingContentWidget);
+    settingContentLayout->addWidget(bcPanel_);
+    
+    initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
+    settingContentLayout->addWidget(initialConditionPanel_);
+    
+    wellPanel_ = new WellPanel(settingContentWidget);
+    settingContentLayout->addWidget(wellPanel_);
+    
+    stressPanel_ = new StressPanel(settingContentWidget);
+    settingContentLayout->addWidget(stressPanel_);
+    
+    hardDataPanel_ = new HardDataPanel(settingContentWidget);
+    settingContentLayout->addWidget(hardDataPanel_);
+    
+    settingContentLayout->addStretch();
+    
+    settingScrollArea->setWidget(settingContentWidget);
+    settingLayout->addWidget(settingScrollArea);
 
     // ========== TAB 3: CONTROL ==========
     // Contains: Output Control, SLE Control, Advanced Options
@@ -450,7 +472,7 @@ void MainWindow::createLayout() {
 
     // Add three main tabs
     leftTabs->addTab(generalWidget, "General");
-    leftTabs->addTab(settingTabs, "Setting");
+    leftTabs->addTab(settingWidget, "Setting");
     leftTabs->addTab(controlWidget, "Control");
 
     // ========== CENTER: VTK View ==========
