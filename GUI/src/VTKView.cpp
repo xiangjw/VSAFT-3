@@ -430,20 +430,43 @@ void VTKView::onClipFromMin(Axis axis, bool fromMin) {
     onClipEnabled(axis, clipEnabled_[idx]);
 }
 
-void VTKView::onBCColorChanged(BCType type, const QColor& color) {
-    switch (type) {
-        case BCType::Flux:           bcFaceFluxColor_ = color; break;
-        case BCType::NoFlow:         bcFaceNoFlowColor_ = color; break;
-        case BCType::DirichletHead:  bcFaceHeadColor_ = color; bcNodeHeadColor_ = color; break;
-        case BCType::PumpingWell:    bcNodeWellColor_ = color; break;
-    }
+void VTKView::onBCColorChanged(int bcId, const QColor& color) {
+    bcColors_[bcId] = color;
     applyBCOverlayColors();
     vtkWidget_->renderWindow()->Render();
 }
 
+void VTKView::onBoundaryConditionsModified() {
+    updateBCColors();
+    applyBCOverlayColors();
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::updateBCColors() {
+    // Get all BC definitions from ProjectManager
+    auto& bcData = Module::ProjectManager::instance().bcData();  // ✅ Changed from boundaryConditionData()
+    const auto& allBCs = bcData.getAllBCDefinitions();
+    
+    // Update color map
+    bcColors_.clear();
+    for (const auto& bc : allBCs) {
+        bcColors_[bc.id] = bc.color;
+    }
+}
+
 void VTKView::applyBCOverlayColors() {
-    selection_->SetFaceOverlayColor(bcFaceFluxColor_);
-    selection_->SetNodeOverlayColor(bcNodeWellColor_, bcNodeHeadColor_);
+    // Get BC assignments from ProjectManager
+    auto& bcData = Module::ProjectManager::instance().bcData();  // ✅ Changed from boundaryConditionData()
+    const auto& faceAssignments = bcData.getAllFaceAssignments();
+    
+    // Apply colors based on actual BC assignments
+    for (const auto& [faceId, bcId] : faceAssignments) {
+        auto colorIt = bcColors_.find(bcId);
+        if (colorIt != bcColors_.end()) {
+            // TODO: Apply color to face in VTK grid
+            // This would involve creating/updating a color array on surface cells
+        }
+    }
 }
 
 /* void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {

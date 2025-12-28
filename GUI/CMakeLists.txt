@@ -25,6 +25,7 @@ set(GUI_SOURCES
     src/ControlPanel.cpp
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp  # ADD THIS
+    src/BoundaryConditionDialog.cpp  # ADD
 )
 
 # GUI headers
@@ -48,6 +49,7 @@ set(GUI_HEADERS
     include/ControlPanel.h
     include/AboutDialog.h
     include/MaterialPropertiesDialog.h  # ADD THIS
+    include/BoundaryConditionDialog.h  # ADD
     include/Types.h
 )
 

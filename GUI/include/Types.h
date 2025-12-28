@@ -5,7 +5,6 @@
 enum class SelectionMode { None, Face, Node, Cell };
 enum class FaceGroup { Top, Bottom, XMin, XMax, YMin, YMax };
 enum class Axis { X, Y, Z };
-enum class BCType { DirichletHead, Flux, NoFlow, PumpingWell };
 
 // Add ViewDirection enum for camera positioning
 enum class ViewDirection { Top, Bottom, Front, Back, Left, Right };

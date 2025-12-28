@@ -1,17 +1,17 @@
 #include "LegendPanel.h"
+#include "BoundaryConditionData.h"
 #include <QVBoxLayout>
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QColorDialog>
 #include <QLabel>
 #include <QTableWidgetItem>
-#include <QDebug>
 
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     auto layout = new QVBoxLayout(this);
     
     bcTable_ = new QTableWidget(0, 2);
-    bcTable_->setHorizontalHeaderLabels({"BC Type", "Color"});
+    bcTable_->setHorizontalHeaderLabels({"BC Name", "Color"});
     bcTable_->verticalHeader()->setVisible(false);
     bcTable_->horizontalHeader()->setStretchLastSection(true);
     bcTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -28,49 +28,45 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     layout->addWidget(matTable_);
     layout->addStretch();
 
-    rebuildBC();
-
-    // BC color changing - keep only if you want users to change BC colors
+    // BC color changing
     connect(bcTable_, &QTableWidget::cellClicked, this, [this](int row, int col) {
         if (col != 1) return;
         QColor currentColor = bcTable_->item(row, 1)->background().color();
         QColor c = QColorDialog::getColor(currentColor, this, "Pick BC Color");
         if (!c.isValid()) return;
-        BCType t = static_cast<BCType>(bcTable_->item(row, 0)->data(Qt::UserRole).toInt());
-        emit signalBCColorChanged(t, c);
+        
+        int bcId = bcTable_->item(row, 0)->data(Qt::UserRole).toInt();
+        emit signalBCColorChanged(bcId, c);
         bcTable_->item(row, 1)->setBackground(c);
     });
+}
 
-    // REMOVE THIS - No material color changing in legend:
-    /*
-    connect(matTable_, &QTableWidget::cellClicked, this, [this](int row, int col) {
-        // ... material color picker code ...
-    });
-    */
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs) {
+    bcs_ = bcs;
+    rebuildBC();
 }
 
 void LegendPanel::rebuildBC() {
-    struct Row { QString name; BCType type; QColor def; };
-    std::vector<Row> rows = {
-        {"Flux (Faces)", BCType::Flux, QColor(255,77,77)},
-        {"No-Flow (Faces)", BCType::NoFlow, QColor(230,230,77)},
-        {"Dirichlet Head (Faces)", BCType::DirichletHead, QColor(77,153,255)},
-        {"Constant Head (Nodes)", BCType::DirichletHead, QColor(77,153,255)},
-        {"Pumping Well (Nodes)", BCType::PumpingWell, QColor(51,255,128)}
-    };
-    bcTable_->setRowCount((int)rows.size());
-    for (int r=0; r<(int)rows.size(); ++r) {
-        auto* name = new QTableWidgetItem(rows[r].name);
-        name->setData(Qt::UserRole, (int)rows[r].type);
-        name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);  // Ensure selectable
+    bcTable_->setRowCount(static_cast<int>(bcs_.size()));
+    
+    for (int r = 0; r < static_cast<int>(bcs_.size()); ++r) {
+        const auto& bc = bcs_[r];
+        
+        // BC Name with type indicator
+        QString typeStr = bc.isFlux ? " (Flux)" : " (Head)";
+        QString displayName = QString::fromStdString(bc.name) + typeStr;
+        
+        auto* name = new QTableWidgetItem(displayName);
+        name->setData(Qt::UserRole, bc.id);
+        name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         
         auto* col = new QTableWidgetItem("");
-        col->setBackground(rows[r].def);
-        col->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);  // Ensure selectable
+        col->setBackground(bc.color);
+        col->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         col->setToolTip("Click to change color");
         
-        bcTable_->setItem(r,0,name);
-        bcTable_->setItem(r,1,col);
+        bcTable_->setItem(r, 0, name);
+        bcTable_->setItem(r, 1, col);
     }
 }
 
@@ -80,26 +76,27 @@ void LegendPanel::setMaterials(const std::vector<MaterialDef>& defs) {
 }
 
 void LegendPanel::rebuildMaterials() {
-    matTable_->setRowCount((int)defs_.size());
-    for (int r=0; r<(int)defs_.size(); ++r) {
+    matTable_->setRowCount(static_cast<int>(defs_.size()));
+    
+    for (int r = 0; r < static_cast<int>(defs_.size()); ++r) {
         const auto& m = defs_[r];
         
         auto* id   = new QTableWidgetItem(QString::number(m.id));
-        id->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);  // Ensure selectable
+        id->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         id->setTextAlignment(Qt::AlignCenter);
         
         auto* name = new QTableWidgetItem(m.name);
-        name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);  // Ensure selectable
+        name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         name->setToolTip("Edit name in Materials panel");
         
         auto* color = new QTableWidgetItem(m.color.name());
         color->setBackground(m.color);
-        color->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);  // Ensure selectable
+        color->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         color->setTextAlignment(Qt::AlignCenter);
         color->setToolTip("Click to change color");
         
-        matTable_->setItem(r,0,id);
-        matTable_->setItem(r,1,name);
-        matTable_->setItem(r,2,color);
+        matTable_->setItem(r, 0, id);
+        matTable_->setItem(r, 1, name);
+        matTable_->setItem(r, 2, color);
     }
 }

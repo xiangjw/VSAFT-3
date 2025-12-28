@@ -7,6 +7,10 @@
 #include "Types.h"
 #include "SelectionManager.h"
 
+namespace Model {
+    struct BoundaryConditionDefinition;
+}
+
 class QVTKOpenGLNativeWidget;
 class vtkRenderer;
 class vtkGenericOpenGLRenderWindow;
@@ -25,7 +29,7 @@ public:
     explicit VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
-    void setView(ViewDirection direction);  // ADD THIS
+    void setView(ViewDirection direction);
 
 signals:
     void signalFacePicked(long volumeCellId, long surfaceCellId);
@@ -59,8 +63,9 @@ public slots:
     void onClipPosition(Axis axis, double normalized01);
     void onClipFromMin(Axis axis, bool fromMin);
 
-    // Legend colors
-    void onBCColorChanged(BCType type, const QColor& color);
+    // Boundary Conditions - UPDATED
+    void onBCColorChanged(int bcId, const QColor& color);
+    void onBoundaryConditionsModified();
 
 public:
     /**
@@ -102,12 +107,8 @@ private:
     vtkSmartPointer<vtkClipDataSet> clipX_, clipY_, clipZ_;
     vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
 
-    // bc colors
-    QColor bcFaceFluxColor_{255,77,77};
-    QColor bcFaceNoFlowColor_{230,230,77};
-    QColor bcFaceHeadColor_{77,153,255};
-    QColor bcNodeHeadColor_{77,153,255};
-    QColor bcNodeWellColor_{51,255,128};
+    // BC colors - UPDATED: Store by BC ID instead of BCType enum
+    std::map<int, QColor> bcColors_;  // bcId -> color
 
     void setupDefaultPipeline();
     void installInteractorStyle();
@@ -120,6 +121,7 @@ private:
     void applyMaterialLUTColors();
     void applyBCOverlayColors();
     void updateMaterialsLegend();
+    void updateBCColors();  // NEW: Update BC colors from model
 
     void setMaterialColoring();
     void setHeadColoring();

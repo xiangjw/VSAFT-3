@@ -58,10 +58,10 @@ void MaterialsPanel::setupUI() {
     btnRemove_->setEnabled(false);
     btnRemove_->setToolTip("Remove selected material (only if not used by any cells)");
     
-    btnDefine_ = new QPushButton("Define", this);
+    btnDefine_ = new QPushButton("Edit", this);
     btnDefine_->setMinimumWidth(60);
     btnDefine_->setEnabled(false);
-    btnDefine_->setToolTip("Define detailed properties for selected material");
+    btnDefine_->setToolTip("Edit detailed properties for selected material");
     
     buttonLayout->addWidget(btnAdd_);
     buttonLayout->addWidget(btnRemove_);
