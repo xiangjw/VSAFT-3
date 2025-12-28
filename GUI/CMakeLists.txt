@@ -19,6 +19,7 @@ set(GUI_SOURCES
     src/GridPanel.cpp
     src/SettingsPanel.cpp
     src/InitialConditionPanel.cpp
+    src/InitialConditionTableDialog.cpp
     src/WellPanel.cpp
     src/StressPanel.cpp
     src/HardDataPanel.cpp
@@ -43,6 +44,7 @@ set(GUI_HEADERS
     include/GridPanel.h
     include/SettingsPanel.h
     include/InitialConditionPanel.h
+    include/InitialConditionTableDialog.h
     include/WellPanel.h
     include/StressPanel.h
     include/HardDataPanel.h

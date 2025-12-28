@@ -63,6 +63,7 @@ void SettingsPanel::setupUI() {
     // ========== Simulation Control ==========
     controlGroup_ = new QGroupBox("Simulation Control", this);
     auto* controlLayout = new QFormLayout(controlGroup_);
+    controlLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // Allow fields to grow
     
     auto* iterationWidget = new QWidget(this);
     auto* iterationLayout = new QHBoxLayout(iterationWidget);
@@ -124,6 +125,7 @@ void SettingsPanel::setupUI() {
     // ========== Time Steps (for transient) ==========
     timeGroup_ = new QGroupBox("Time Steps", this);
     auto* timeLayout = new QFormLayout(timeGroup_);
+    timeLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // Allow fields to grow
     
     spnTimeInitial_ = new QDoubleSpinBox(this);
     spnTimeInitial_->setRange(1e-10, 99999.0);
@@ -156,9 +158,8 @@ void SettingsPanel::setupUI() {
     
     mainLayout->addWidget(timeGroup_);
 
-    // ========== Solute Transport Properties (Head Type moved out) ==========
+    // ========== Solute Transport Properties ==========
     transportGroup_ = new QGroupBox("Solute Transport Properties", this);
-    transportGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     auto* transportLayout = new QVBoxLayout(transportGroup_);
     
     // Trace Pulse - left aligned
@@ -167,47 +168,41 @@ void SettingsPanel::setupUI() {
     
     // Add a form layout for the rest of the fields
     auto* transportFormLayout = new QFormLayout();
-    transportFormLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // ADDED
-    transportFormLayout->setLabelAlignment(Qt::AlignLeft);  // ADDED
+    transportFormLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // Allow fields to grow
     
     spnPartitioning_ = new QDoubleSpinBox(this);
     spnPartitioning_->setRange(0.0, 100.0);
     spnPartitioning_->setValue(0.0);
     spnPartitioning_->setDecimals(5);
-    spnPartitioning_->setMinimumWidth(80);  // ADDED: Prevent spinbox from being too wide
-    spnPartitioning_->setMaximumWidth(120);  // ADDED
+    // REMOVED: setMinimumWidth and setMaximumWidth to allow natural expansion
     transportFormLayout->addRow("Partitioning:", spnPartitioning_);
     
     spnForwardRate_ = new QDoubleSpinBox(this);
     spnForwardRate_->setRange(0.0, 1000.0);
     spnForwardRate_->setValue(0.0);
     spnForwardRate_->setDecimals(5);
-    spnForwardRate_->setMinimumWidth(80);  // ADDED
-    spnForwardRate_->setMaximumWidth(120);  // ADDED
+    // REMOVED: setMinimumWidth and setMaximumWidth
     transportFormLayout->addRow("Forward Rate:", spnForwardRate_);
     
     spnBackwardRate_ = new QDoubleSpinBox(this);
     spnBackwardRate_->setRange(0.0, 1000.0);
     spnBackwardRate_->setValue(0.0);
     spnBackwardRate_->setDecimals(5);
-    spnBackwardRate_->setMinimumWidth(80);  // ADDED
-    spnBackwardRate_->setMaximumWidth(120);  // ADDED
+    // REMOVED: setMinimumWidth and setMaximumWidth
     transportFormLayout->addRow("Backward Rate:", spnBackwardRate_);
     
     spnEquilibrium_ = new QDoubleSpinBox(this);
     spnEquilibrium_->setRange(0.0, 1000.0);
     spnEquilibrium_->setValue(0.0);
     spnEquilibrium_->setDecimals(5);
-    spnEquilibrium_->setMinimumWidth(80);  // ADDED
-    spnEquilibrium_->setMaximumWidth(120);  // ADDED
+    // REMOVED: setMinimumWidth and setMaximumWidth
     transportFormLayout->addRow("Equilibrium:", spnEquilibrium_);
     
     spnDecay_ = new QDoubleSpinBox(this);
     spnDecay_->setRange(0.0, 1000.0);
     spnDecay_->setValue(0.0);
     spnDecay_->setDecimals(5);
-    spnDecay_->setMinimumWidth(80);  // ADDED
-    spnDecay_->setMaximumWidth(120);  // ADDED
+    // REMOVED: setMinimumWidth and setMaximumWidth
     transportFormLayout->addRow("Decay:", spnDecay_);
     
     transportLayout->addLayout(transportFormLayout);
