@@ -422,36 +422,44 @@ void MainWindow::createLayout() {
     // ========== TAB 2: SETTING (NO SUB-TABS - Direct scrollable layout) ==========
     auto settingWidget = new QWidget(leftTabs);
     auto settingLayout = new QVBoxLayout(settingWidget);
-    settingLayout->setContentsMargins(5, 5, 5, 5);
-    settingLayout->setSpacing(10);
+    settingLayout->setContentsMargins(0, 0, 0, 0);  // Changed from (5, 5, 5, 5)
+    settingLayout->setSpacing(0);  // Changed from 10
     
     // Create scroll area for all setting panels
     auto settingScrollArea = new QScrollArea(settingWidget);
     settingScrollArea->setWidgetResizable(true);
     settingScrollArea->setFrameShape(QFrame::NoFrame);
+    settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // ADDED: Disable horizontal scroll
+    settingScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);     // ADDED: Only show vertical when needed
     
     auto settingContentWidget = new QWidget();
     auto settingContentLayout = new QVBoxLayout(settingContentWidget);
-    settingContentLayout->setSpacing(10);
+    settingContentLayout->setSpacing(5);  // Changed from 10
     settingContentLayout->setContentsMargins(5, 5, 5, 5);
     
     // Add all panels directly (no tabs)
     materialsPanel_ = new MaterialsPanel(&materialDefs_, settingContentWidget);
+    materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(materialsPanel_);
     
     bcPanel_ = new BCManagerPanel(settingContentWidget);
+    bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(bcPanel_);
     
     initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
+    initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(initialConditionPanel_);
     
     wellPanel_ = new WellPanel(settingContentWidget);
+    wellPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(wellPanel_);
     
     stressPanel_ = new StressPanel(settingContentWidget);
+    stressPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(stressPanel_);
     
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
+    hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(hardDataPanel_);
     
     settingContentLayout->addStretch();

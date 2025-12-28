@@ -24,6 +24,7 @@ set(GUI_SOURCES
     src/HardDataPanel.cpp
     src/ControlPanel.cpp
     src/AboutDialog.cpp
+    src/MaterialPropertiesDialog.cpp  # ADD THIS
 )
 
 # GUI headers
@@ -46,6 +47,7 @@ set(GUI_HEADERS
     include/HardDataPanel.h
     include/ControlPanel.h
     include/AboutDialog.h
+    include/MaterialPropertiesDialog.h  # ADD THIS
     include/Types.h
 )
 

@@ -1,5 +1,6 @@
 #include "MaterialsPanel.h"
-#include "ProjectManager.h"  // Add this
+#include "MaterialPropertiesDialog.h"
+#include "ProjectManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
@@ -23,7 +24,7 @@ void MaterialsPanel::setupUI() {
     mainLayout->setContentsMargins(5, 5, 5, 5);
 
     // ========== Materials List Section ==========
-    materialsGroup_ = new QGroupBox("Materials in Model", this);
+    materialsGroup_ = new QGroupBox("Materials", this);
     auto* materialsLayout = new QVBoxLayout(materialsGroup_);
 
     // Materials table - shows Name, Color, Usage Count
@@ -40,55 +41,35 @@ void MaterialsPanel::setupUI() {
     materialsTable_->setColumnWidth(2, 50);   // Usage count
     
     materialsTable_->horizontalHeader()->setStretchLastSection(false);
-    materialsTable_->setMaximumHeight(200);
+    materialsTable_->setMaximumHeight(120);  // More compact
     materialsTable_->setStyleSheet("QTableWidget { font-size: 8pt; }");
     
     materialsLayout->addWidget(materialsTable_);
 
-    // Info label
-    auto* infoLabel = new QLabel(
-        "Click name to edit, click color to change.\n"
-        "Usage = number of cells using this material.", this);
-    infoLabel->setWordWrap(true);
-    infoLabel->setStyleSheet("QLabel { color: #666; font-size: 7pt; padding: 2px; }");
-    materialsLayout->addWidget(infoLabel);
-
-    // Button row - REMOVED Edit button
+    // Button row - Added Define button
     auto* buttonLayout = new QHBoxLayout();
-    btnAdd_ = new QPushButton("Add Material", this);
-    btnRemove_ = new QPushButton("Remove", this);
-    btnAssign_ = new QPushButton("Assign to Selected Cells", this);
     
-    btnRemove_->setEnabled(false);
-    btnAssign_->setEnabled(false);
-    
+    btnAdd_ = new QPushButton("Add", this);
+    btnAdd_->setMinimumWidth(60);
     btnAdd_->setToolTip("Add a new material to the model");
+    
+    btnRemove_ = new QPushButton("Remove", this);
+    btnRemove_->setMinimumWidth(60);
+    btnRemove_->setEnabled(false);
     btnRemove_->setToolTip("Remove selected material (only if not used by any cells)");
-    btnAssign_->setToolTip("Assign this material to currently selected cells in the view");
+    
+    btnDefine_ = new QPushButton("Define", this);
+    btnDefine_->setMinimumWidth(60);
+    btnDefine_->setEnabled(false);
+    btnDefine_->setToolTip("Define detailed properties for selected material");
     
     buttonLayout->addWidget(btnAdd_);
     buttonLayout->addWidget(btnRemove_);
-    buttonLayout->addWidget(btnAssign_);
+    buttonLayout->addWidget(btnDefine_);
+    buttonLayout->addStretch();
     
     materialsLayout->addLayout(buttonLayout);
     mainLayout->addWidget(materialsGroup_);
-
-    // ========== Properties Display Section ==========
-    propertiesGroup_ = new QGroupBox("Material Properties", this);
-    auto* propertiesLayout = new QVBoxLayout(propertiesGroup_);
-
-    propertiesTable_ = new QTableWidget(0, 2, this);
-    propertiesTable_->setHorizontalHeaderLabels({"Property", "Value"});
-    propertiesTable_->verticalHeader()->setVisible(false);
-    propertiesTable_->verticalHeader()->setDefaultSectionSize(16);
-    propertiesTable_->setColumnWidth(0, 120);
-    propertiesTable_->horizontalHeader()->setStretchLastSection(true);
-    propertiesTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    propertiesTable_->setMaximumHeight(300);
-    propertiesTable_->setStyleSheet("QTableWidget { font-size: 8pt; }");
-    
-    propertiesLayout->addWidget(propertiesTable_);
-    mainLayout->addWidget(propertiesGroup_);
 
     mainLayout->addStretch();
 
@@ -99,9 +80,11 @@ void MaterialsPanel::setupUI() {
             this, &MaterialsPanel::onMaterialItemChanged);
     connect(materialsTable_, &QTableWidget::cellClicked,
             this, &MaterialsPanel::onMaterialCellClicked);
+    connect(materialsTable_, &QTableWidget::cellDoubleClicked,
+            this, &MaterialsPanel::onMaterialCellDoubleClicked);
     connect(btnAdd_, &QPushButton::clicked, this, &MaterialsPanel::onAddMaterial);
     connect(btnRemove_, &QPushButton::clicked, this, &MaterialsPanel::onRemoveMaterial);
-    connect(btnAssign_, &QPushButton::clicked, this, &MaterialsPanel::onAssignToSelection);
+    connect(btnDefine_, &QPushButton::clicked, this, &MaterialsPanel::onDefineMaterial);
 }
 
 void MaterialsPanel::updateMaterialsList() {
@@ -165,6 +148,16 @@ void MaterialsPanel::onMaterialCellClicked(int row, int col) {
     }
 }
 
+void MaterialsPanel::onMaterialCellDoubleClicked(int row, int column) {
+    if (column == 0) {
+        // Double-click on name opens Define dialog
+        onDefineMaterial();
+    } else if (column == 1) {
+        // Double-click on color also opens color picker
+        onMaterialCellClicked(row, column);
+    }
+}
+
 void MaterialsPanel::onMaterialItemChanged(QTableWidgetItem* item) {
     if (!item || item->column() != 0) return;  // Only handle name changes
     
@@ -187,57 +180,24 @@ void MaterialsPanel::onMaterialItemChanged(QTableWidgetItem* item) {
     }
 }
 
-void MaterialsPanel::updatePropertiesDisplay(int materialId) {
-    propertiesTable_->setRowCount(0);
-    
-    // Get the full material definition from ProjectManager
-    const auto* matDef = Module::ProjectManager::instance()
-        .materialData()
-        .getMaterial(materialId);
-    
-    if (!matDef) return;
-    
-    // Helper to add a row
-    auto addProperty = [this](const QString& name, const QString& value) {
-        int row = propertiesTable_->rowCount();
-        propertiesTable_->insertRow(row);
-        propertiesTable_->setRowHeight(row, 16);
-        
-        auto* itemName = new QTableWidgetItem(name);
-        itemName->setFlags(itemName->flags() & ~Qt::ItemIsEditable);
-        propertiesTable_->setItem(row, 0, itemName);
-        
-        auto* itemValue = new QTableWidgetItem(value);
-        itemValue->setFlags(itemValue->flags() & ~Qt::ItemIsEditable);
-        propertiesTable_->setItem(row, 1, itemValue);
-    };
-    
-    // Add all properties from MaterialDefinition
-    addProperty("Kx", QString::number(matDef->Kx, 'e', 3));
-    addProperty("Ky", QString::number(matDef->Ky, 'e', 3));
-    addProperty("Kz", QString::number(matDef->Kz, 'e', 3));
-    addProperty("Porosity", QString::number(matDef->porosity, 'f', 3));
-    addProperty("Specific Storage", QString::number(matDef->Ss, 'e', 3));
-    addProperty("Sat. Water Content", QString::number(matDef->saturatedContent, 'f', 3));
-    addProperty("Res. Water Content", QString::number(matDef->residualContent, 'f', 3));
-    addProperty("Long. Dispersivity", QString::number(matDef->longitudinalDispersivity, 'f', 3));
-    addProperty("Trans. Dispersivity", QString::number(matDef->transverseDispersivity, 'f', 3));
-    addProperty("Bulk Density", QString::number(matDef->bulkDensity, 'f', 2));
-}
-
 void MaterialsPanel::onMaterialSelectionChanged() {
     bool hasSelection = !materialsTable_->selectedItems().isEmpty();
     btnRemove_->setEnabled(hasSelection);
-    btnAssign_->setEnabled(hasSelection);
+    btnDefine_->setEnabled(hasSelection);
     
     if (hasSelection) {
         int row = materialsTable_->currentRow();
         selectedMaterialId_ = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
-        updatePropertiesDisplay(selectedMaterialId_);
-        emit signalMaterialSelected(selectedMaterialId_);
+        
+        // Emit signal with material properties
+        for (const auto& mat : *materials_) {
+            if (mat.id == selectedMaterialId_) {
+                emit signalMaterialSelected(mat.id, mat.Kx, mat.Ky, mat.Kz, mat.Ss);
+                break;
+            }
+        }
     } else {
         selectedMaterialId_ = -1;
-        propertiesTable_->setRowCount(0);
     }
 }
 
@@ -251,10 +211,18 @@ void MaterialsPanel::onAddMaterial() {
         MaterialDef newMat;
         newMat.id = materials_->empty() ? 0 : (*materials_)[materials_->size()-1].id + 1;
         newMat.name = name.trimmed();
-        newMat.color = QColor::fromHsv((newMat.id * 60) % 360, 200, 200);  // Auto-generate color
+        newMat.color = QColor::fromHsv((newMat.id * 60) % 360, 200, 200);
+        newMat.Kx = 1.0;
+        newMat.Ky = 1.0;
+        newMat.Kz = 0.1;
+        newMat.Ss = 0.0001;
         
         materials_->push_back(newMat);
         updateMaterialsList();
+        
+        // Select the newly added material
+        materialsTable_->selectRow(materials_->size() - 1);
+        
         emit signalMaterialsModified();
     }
 }
@@ -299,9 +267,41 @@ void MaterialsPanel::onRemoveMaterial() {
     }
 }
 
-void MaterialsPanel::onAssignToSelection() {
-    if (selectedMaterialId_ >= 0) {
-        emit signalAssignMaterialToSelection(selectedMaterialId_);
+void MaterialsPanel::onDefineMaterial() {
+    int row = materialsTable_->currentRow();
+    if (row < 0 || row >= static_cast<int>(materials_->size())) {
+        QMessageBox::information(this, "No Selection", 
+            "Please select a material first.");
+        return;
+    }
+    
+    // Get the material pointer
+    int materialId = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
+    MaterialDef* mat = nullptr;
+    for (auto& m : *materials_) {
+        if (m.id == materialId) {
+            mat = &m;
+            break;
+        }
+    }
+    
+    if (!mat) return;
+    
+    // Open the Define dialog
+    MaterialPropertiesDialog dialog(mat, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        // Refresh the table to show any name/color changes
+        updateMaterialsList();
+        
+        // Re-select the material
+        for (int i = 0; i < materialsTable_->rowCount(); ++i) {
+            if (materialsTable_->item(i, 0)->data(Qt::UserRole).toInt() == materialId) {
+                materialsTable_->selectRow(i);
+                break;
+            }
+        }
+        
+        emit signalMaterialsModified();
     }
 }
 
