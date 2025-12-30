@@ -3,6 +3,7 @@
 #include "Stress.h"
 #include "StressData.h"
 #include "WellData.h"
+#include "WellAssignDialog.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTableWidget>
@@ -13,12 +14,10 @@
 #include <QDialog>
 #include <QFormLayout>
 #include <QLineEdit>
-#include <QDoubleSpinBox>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QGroupBox>
 #include <QLabel>
-#include <QComboBox>
 
 StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
     setupUI();
@@ -30,31 +29,50 @@ void StressPanel::setupUI() {
     layout->setContentsMargins(10, 10, 10, 10);
     
     auto* infoLabel = new QLabel(
-        "<b>Well Stress Assignments</b><br>"
-        "<i>Configure how each well is used (pumping or monitoring) with time series data.</i>",
+        "<b>Stress Scenarios</b><br>"
+        "<i>Each stress represents a complete pumping test setup with specific BC and well assignments.</i>",
         this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);
     
-    // Table showing wells and their stress assignments
+    // Table
     tblStresses_ = new QTableWidget(this);
-    tblStresses_->setColumnCount(4);
-    tblStresses_->setHorizontalHeaderLabels({"Well Name", "Type", "Assignment", "Status"});
+    tblStresses_->setColumnCount(5);
+    tblStresses_->setHorizontalHeaderLabels({"#", "Name", "Wells", "BCs", "Status"});
     tblStresses_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblStresses_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblStresses_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tblStresses_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tblStresses_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     tblStresses_->setAlternatingRowColors(true);
+    tblStresses_->setColumnWidth(0, 40);
     layout->addWidget(tblStresses_);
     
     // Buttons
     auto* btnLayout = new QHBoxLayout();
     
-    btnConfigureWells_ = new QPushButton("Configure Selected Well...", this);
-    btnConfigureWells_->setEnabled(false);
+    btnAdd_ = new QPushButton("Add", this);
+    btnEdit_ = new QPushButton("Edit...", this);  // Combined button
+    btnDuplicate_ = new QPushButton("Duplicate", this);
+    btnRemove_ = new QPushButton("Remove", this);
+    btnMoveUp_ = new QPushButton("↑", this);
+    btnMoveDown_ = new QPushButton("↓", this);
     
-    btnLayout->addWidget(btnConfigureWells_);
+    btnEdit_->setEnabled(false);
+    btnDuplicate_->setEnabled(false);
+    btnRemove_->setEnabled(false);
+    btnMoveUp_->setEnabled(false);
+    btnMoveDown_->setEnabled(false);
+    
+    btnMoveUp_->setMaximumWidth(40);
+    btnMoveDown_->setMaximumWidth(40);
+    
+    btnLayout->addWidget(btnAdd_);
+    btnLayout->addWidget(btnEdit_);
+    btnLayout->addWidget(btnDuplicate_);
+    btnLayout->addWidget(btnRemove_);
     btnLayout->addStretch();
+    btnLayout->addWidget(btnMoveUp_);
+    btnLayout->addWidget(btnMoveDown_);
     
     layout->addLayout(btnLayout);
     
@@ -62,240 +80,207 @@ void StressPanel::setupUI() {
     txtInfo_ = new QTextEdit(this);
     txtInfo_->setReadOnly(true);
     txtInfo_->setMaximumHeight(100);
-    txtInfo_->setHtml("<i>Select a well to view stress assignment details</i>");
+    txtInfo_->setHtml("<i>Select a stress to view details</i>");
     layout->addWidget(txtInfo_);
     
     // Connect
-    connect(btnConfigureWells_, &QPushButton::clicked, this, &StressPanel::onConfigureWells);
+    connect(btnAdd_, &QPushButton::clicked, this, &StressPanel::onAddStress);
+    connect(btnEdit_, &QPushButton::clicked, this, &StressPanel::onEditStress);
+    connect(btnDuplicate_, &QPushButton::clicked, this, &StressPanel::onDuplicateStress);
+    connect(btnRemove_, &QPushButton::clicked, this, &StressPanel::onRemoveStress);
+    connect(btnMoveUp_, &QPushButton::clicked, this, &StressPanel::onMoveUp);
+    connect(btnMoveDown_, &QPushButton::clicked, this, &StressPanel::onMoveDown);
     connect(tblStresses_, &QTableWidget::itemSelectionChanged, this, &StressPanel::onStressSelectionChanged);
-    connect(tblStresses_, &QTableWidget::cellDoubleClicked, this, &StressPanel::onConfigureWells);
+    connect(tblStresses_, &QTableWidget::cellDoubleClicked, this, &StressPanel::onEditStress);
 }
 
 void StressPanel::refreshTable() {
     tblStresses_->setRowCount(0);
     
-    auto& wellData = Module::ProjectManager::instance().wellData();
     auto& stressData = Module::ProjectManager::instance().stressData();
-    const auto& wells = wellData.getAllWells();
+    const auto& stresses = stressData.getAllStresses();
     
-    for (const auto& well : wells) {
+    int pos = 1;
+    for (const auto& stress : stresses) {
         int row = tblStresses_->rowCount();
         tblStresses_->insertRow(row);
         
-        // Well Name
-        tblStresses_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(well.name)));
+        tblStresses_->setItem(row, 0, new QTableWidgetItem(QString::number(pos++)));
+        tblStresses_->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(stress.name)));
         
-        // Well Type
-        QString typeStr = QString::fromStdString(Model::wellTypeToString(well.type));
-        tblStresses_->setItem(row, 1, new QTableWidgetItem(typeStr));
+        QString wellInfo = QString("%1 total (%2 pumping, %3 monitoring)")
+            .arg(stress.assignedWellCount())
+            .arg(stress.pumpingWellCount())
+            .arg(stress.monitoringWellCount());
+        tblStresses_->setItem(row, 2, new QTableWidgetItem(wellInfo));
         
-        // Assignment
-        const Model::Stress* stress = stressData.getStressForWell(well.id);
-        QString assignment = "Not Configured";
-        QString status = "Inactive";
-        QColor rowColor = QColor(255, 240, 240);
+        QString bcInfo = QString("%1 nodes, %2 faces")
+            .arg(stress.assignedNodeCount())
+            .arg(stress.assignedFaceCount());
+        tblStresses_->setItem(row, 3, new QTableWidgetItem(bcInfo));
         
-        if (stress && stress->isActive()) {
-            QStringList parts;
-            if (stress->isPumping()) {
-                parts << "Pumping";
-                if (stress->hasFlow()) parts << "Flow";
-                if (stress->hasSolute()) parts << "Solute";
-            }
-            if (stress->isMonitoring()) {
-                parts << "Monitoring";
-                if (stress->hasHead()) parts << "Head";
-                if (stress->hasConcentration()) parts << "Conc";
-                if (stress->hasMoisture()) parts << "Moisture";
-            }
-            assignment = parts.join(", ");
-            status = "Active";
-            rowColor = QColor(240, 255, 240);
-        }
+        tblStresses_->setItem(row, 4, new QTableWidgetItem(stress.active ? "Active" : "Inactive"));
         
-        tblStresses_->setItem(row, 2, new QTableWidgetItem(assignment));
-        tblStresses_->setItem(row, 3, new QTableWidgetItem(status));
+        tblStresses_->item(row, 0)->setData(Qt::UserRole, stress.id);
         
-        // Store well ID
-        tblStresses_->item(row, 0)->setData(Qt::UserRole, well.id);
-        
-        // Color code
+        QColor color = stress.active ? QColor(240, 255, 240) : QColor(255, 240, 240);
         for (int col = 0; col < tblStresses_->columnCount(); ++col) {
-            tblStresses_->item(row, col)->setBackground(rowColor);
+            tblStresses_->item(row, col)->setBackground(color);
         }
     }
 }
 
-void StressPanel::onConfigureWells() {
+void StressPanel::onAddStress() {
+    Model::Stress stress;
+    int nextNum = Module::ProjectManager::instance().stressData().getStressCount() + 1;
+    stress.name = "Stress" + std::string(nextNum < 10 ? "0" : "") + std::to_string(nextNum);
+    stress.active = true;
+    
+    int stressId = Module::ProjectManager::instance().addStress(stress);
+    refreshTable();
+    
+    // Auto-open edit dialog for new stress
+    if (stressId >= 0) {
+        showStressEditDialog(stressId);
+    }
+    
+    emit signalStressesChanged();
+}
+
+void StressPanel::onEditStress() {
     auto items = tblStresses_->selectedItems();
     if (items.isEmpty()) return;
     
-    int wellId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
-    showWellConfigDialog(wellId);
+    int stressId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    showStressEditDialog(stressId);
 }
 
-void StressPanel::showWellConfigDialog(int wellId) {
-    auto& wellData = Module::ProjectManager::instance().wellData();
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    
-    const Model::WellDefinition* well = wellData.getWell(wellId);
-    if (!well) return;
-    
-    const Model::Stress* existingStress = stressData.getStressForWell(wellId);
-    
-    QDialog dialog(this);
-    dialog.setWindowTitle(QString("Configure Stress - %1").arg(QString::fromStdString(well->name)));
-    dialog.resize(500, 400);
-    
-    auto* layout = new QVBoxLayout(&dialog);
-    
-    // Pumping group
-    auto* pumpGroup = new QGroupBox("Pumping", &dialog);
-    auto* pumpLayout = new QVBoxLayout(pumpGroup);
-    
-    auto* chkPumping = new QCheckBox("Enable Pumping", &dialog);
-    chkPumping->setChecked(existingStress ? existingStress->isPumping() : false);
-    pumpLayout->addWidget(chkPumping);
-    
-    auto* chkFlow = new QCheckBox("Flow", &dialog);
-    chkFlow->setChecked(existingStress ? existingStress->hasFlow() : false);
-    chkFlow->setEnabled(chkPumping->isChecked());
-    pumpLayout->addWidget(chkFlow);
-    
-    auto* chkSolute = new QCheckBox("Solute", &dialog);
-    chkSolute->setChecked(existingStress ? existingStress->hasSolute() : false);
-    chkSolute->setEnabled(chkPumping->isChecked());
-    pumpLayout->addWidget(chkSolute);
-    
-    connect(chkPumping, &QCheckBox::toggled, [chkFlow, chkSolute](bool checked) {
-        chkFlow->setEnabled(checked);
-        chkSolute->setEnabled(checked);
-    });
-    
-    layout->addWidget(pumpGroup);
-    
-    // Monitoring group
-    auto* monGroup = new QGroupBox("Monitoring/Observation", &dialog);
-    auto* monLayout = new QVBoxLayout(monGroup);
-    
-    auto* chkMonitoring = new QCheckBox("Enable Monitoring", &dialog);
-    chkMonitoring->setChecked(existingStress ? existingStress->isMonitoring() : false);
-    monLayout->addWidget(chkMonitoring);
-    
-    auto* chkHead = new QCheckBox("Head", &dialog);
-    chkHead->setChecked(existingStress ? existingStress->hasHead() : false);
-    chkHead->setEnabled(chkMonitoring->isChecked());
-    monLayout->addWidget(chkHead);
-    
-    auto* chkConc = new QCheckBox("Concentration", &dialog);
-    chkConc->setChecked(existingStress ? existingStress->hasConcentration() : false);
-    chkConc->setEnabled(chkMonitoring->isChecked());
-    monLayout->addWidget(chkConc);
-    
-    auto* chkMoisture = new QCheckBox("Moisture", &dialog);
-    chkMoisture->setChecked(existingStress ? existingStress->hasMoisture() : false);
-    chkMoisture->setEnabled(chkMonitoring->isChecked());
-    monLayout->addWidget(chkMoisture);
-    
-    connect(chkMonitoring, &QCheckBox::toggled, [chkHead, chkConc, chkMoisture](bool checked) {
-        chkHead->setEnabled(checked);
-        chkConc->setEnabled(checked);
-        chkMoisture->setEnabled(checked);
-    });
-    
-    layout->addWidget(monGroup);
-    
-    auto* noteLabel = new QLabel(
-        "<i>Note: Time series data will be configured separately</i>",
-        &dialog);
-    layout->addWidget(noteLabel);
-    
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttonBox);
+void StressPanel::showStressEditDialog(int stressId) {
+    // Use the combined WellAssignDialog which now includes stress properties
+    WellAssignDialog dialog(stressId, this);
     
     if (dialog.exec() == QDialog::Accepted) {
-        Model::Stress stress;
-        stress.setWellId(wellId);
-        stress.setPumping(chkPumping->isChecked());
-        stress.setHasFlow(chkFlow->isChecked());
-        stress.setHasSolute(chkSolute->isChecked());
-        stress.setMonitoring(chkMonitoring->isChecked());
-        stress.setHasHead(chkHead->isChecked());
-        stress.setHasConcentration(chkConc->isChecked());
-        stress.setHasMoisture(chkMoisture->isChecked());
+        // Get modified assignments
+        const auto& assignments = dialog.getAssignments();
         
-        // Copy existing time series data if available
-        if (existingStress) {
-            stress.setFlowData(existingStress->flowData());
-            stress.setSoluteData(existingStress->soluteData());
-            stress.setHeadData(existingStress->headData());
-            stress.setConcentrationData(existingStress->concentrationData());
-            stress.setMoistureData(existingStress->moistureData());
+        // Get stress properties
+        QString name = dialog.getStressName();
+        bool active = dialog.getStressActive();
+        
+        // Update stress
+        auto& stressData = Module::ProjectManager::instance().stressData();
+        auto* stress = stressData.getStress(stressId);
+        if (stress) {
+            Model::Stress updated = *stress;
+            updated.name = name.toStdString();
+            updated.active = active;
+            updated.wellAssignments = assignments;
+            
+            Module::ProjectManager::instance().updateStress(stressId, updated);
+            refreshTable();
+            onStressSelectionChanged();
+            emit signalStressesChanged();
         }
-        
-        stressData.setStressForWell(wellId, stress);
+    }
+}
+
+void StressPanel::onDuplicateStress() {
+    auto items = tblStresses_->selectedItems();
+    if (items.isEmpty()) return;
+    
+    int stressId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
+    if (!stress) return;
+    
+    Model::Stress copy = *stress;
+    copy.name = stress->name + " (Copy)";
+    
+    Module::ProjectManager::instance().addStress(copy);
+    refreshTable();
+    emit signalStressesChanged();
+}
+
+void StressPanel::onRemoveStress() {
+    auto items = tblStresses_->selectedItems();
+    if (items.isEmpty()) return;
+    
+    int stressId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
+    if (!stress) return;
+    
+    auto reply = QMessageBox::question(this, "Remove Stress",
+        QString("Remove stress '%1'?").arg(QString::fromStdString(stress->name)),
+        QMessageBox::Yes | QMessageBox::No);
+    
+    if (reply == QMessageBox::Yes) {
+        Module::ProjectManager::instance().removeStress(stressId);
         refreshTable();
-        onStressSelectionChanged();
         emit signalStressesChanged();
     }
+}
+
+void StressPanel::onMoveUp() {
+    auto items = tblStresses_->selectedItems();
+    if (items.isEmpty()) return;
+    
+    int row = items.first()->row();
+    if (row == 0) return;
+    
+    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+    Module::ProjectManager::instance().moveStress(stressId, row - 1);
+    
+    refreshTable();
+    tblStresses_->selectRow(row - 1);
+}
+
+void StressPanel::onMoveDown() {
+    auto items = tblStresses_->selectedItems();
+    if (items.isEmpty()) return;
+    
+    int row = items.first()->row();
+    if (row == tblStresses_->rowCount() - 1) return;
+    
+    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+    Module::ProjectManager::instance().moveStress(stressId, row + 1);
+    
+    refreshTable();
+    tblStresses_->selectRow(row + 1);
 }
 
 void StressPanel::onStressSelectionChanged() {
     auto items = tblStresses_->selectedItems();
     bool has = !items.isEmpty();
     
-    btnConfigureWells_->setEnabled(has);
+    btnEdit_->setEnabled(has);
+    btnDuplicate_->setEnabled(has);
+    btnRemove_->setEnabled(has);
     
     if (has) {
-        int wellId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+        int row = items.first()->row();
+        btnMoveUp_->setEnabled(row > 0);
+        btnMoveDown_->setEnabled(row < tblStresses_->rowCount() - 1);
         
-        auto& wellData = Module::ProjectManager::instance().wellData();
-        auto& stressData = Module::ProjectManager::instance().stressData();
+        int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+        auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
         
-        const Model::WellDefinition* well = wellData.getWell(wellId);
-        const Model::Stress* stress = stressData.getStressForWell(wellId);
-        
-        if (well) {
-            QString info = QString("<b>%1</b><br>Type: %2<br>")
-                .arg(QString::fromStdString(well->name))
-                .arg(QString::fromStdString(Model::wellTypeToString(well->type)));
+        if (stress) {
+            QString info = QString("<b>%1</b><br>")
+                .arg(QString::fromStdString(stress->name));
             
-            if (stress && stress->isActive()) {
-                info += "<br><b>Assignment:</b><br>";
-                if (stress->isPumping()) {
-                    info += "• Pumping: ";
-                    QStringList parts;
-                    if (stress->hasFlow()) parts << QString("Flow (%1 pts)").arg(stress->flowData().size());
-                    if (stress->hasSolute()) parts << QString("Solute (%1 pts)").arg(stress->soluteData().size());
-                    info += parts.isEmpty() ? "None" : parts.join(", ");
-                    info += "<br>";
-                }
-                if (stress->isMonitoring()) {
-                    info += "• Monitoring: ";
-                    QStringList parts;
-                    if (stress->hasHead()) parts << QString("Head (%1 pts)").arg(stress->headData().size());
-                    if (stress->hasConcentration()) parts << QString("Conc (%1 pts)").arg(stress->concentrationData().size());
-                    if (stress->hasMoisture()) parts << QString("Moisture (%1 pts)").arg(stress->moistureData().size());
-                    info += parts.isEmpty() ? "None" : parts.join(", ");
-                    info += "<br>";
-                }
-            } else {
-                info += "<br><i>Not configured</i>";
-            }
+            info += QString("Wells: %1 total (%2 pumping, %3 monitoring)<br>")
+                .arg(stress->assignedWellCount())
+                .arg(stress->pumpingWellCount())
+                .arg(stress->monitoringWellCount());
+            
+            info += QString("BCs: %1 nodes, %2 faces<br>")
+                .arg(stress->assignedNodeCount())
+                .arg(stress->assignedFaceCount());
             
             txtInfo_->setHtml(info);
         }
     } else {
-        txtInfo_->setHtml("<i>Select a well to view stress assignment details</i>");
+        btnMoveUp_->setEnabled(false);
+        btnMoveDown_->setEnabled(false);
+        txtInfo_->setHtml("<i>Select a stress to view details</i>");
     }
 }
-
-// Remove these methods - they don't apply to the new design:
-// - onAddStress
-// - onEditStress
-// - onDuplicateStress
-// - onRemoveStress
-// - onMoveUp
-// - onMoveDown

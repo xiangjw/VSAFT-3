@@ -3,46 +3,43 @@
 #include "ModelExport.h"
 #include "Stress.h"
 #include <vector>
-#include <unordered_map>
 #include <string>
 
 namespace Model {
 
 /**
- * @brief Container for stress/well assignment management
- * Manages how wells are being used (pumping/monitoring with time series data)
+ * @brief Container for stress scenario management
+ * Manages multiple stress scenarios (different pumping test setups)
  */
 class MODEL_EXPORT StressData {
 public:
     StressData();
     ~StressData() = default;
 
-    // ========== Stress Assignment Management ==========
+    // ========== Stress Management ==========
     
-    // Add/update stress assignment for a well
-    void setStressForWell(int wellId, const Stress& stress);
+    // Add new stress and return its ID
+    int addStress(const Stress& stress);
     
-    // Get stress assignment for a well
-    const Stress* getStressForWell(int wellId) const;
-    Stress* getStressForWell(int wellId);
+    // Update existing stress
+    void updateStress(int stressId, const Stress& stress);
     
-    // Remove stress assignment
-    void removeStressForWell(int wellId);
+    // Remove stress
+    void removeStress(int stressId);
     
-    // Get all active stress assignments
-    std::vector<const Stress*> getAllActiveStresses() const;
+    // Get stress by ID
+    const Stress* getStress(int stressId) const;
+    Stress* getStress(int stressId);
     
-    // Get pumping stresses
-    std::vector<const Stress*> getPumpingStresses() const;
+    // Get all stresses
+    const std::vector<Stress>& getAllStresses() const { return stresses_; }
     
-    // Get monitoring stresses
-    std::vector<const Stress*> getMonitoringStresses() const;
+    // Reorder stresses
+    void moveStress(int stressId, int newPosition);
     
     // ========== Statistics ==========
     
-    int getActiveStressCount() const;
-    int getPumpingWellCount() const;
-    int getMonitoringWellCount() const;
+    int getStressCount() const { return static_cast<int>(stresses_.size()); }
     
     // ========== Validation ==========
     
@@ -54,8 +51,12 @@ public:
     void clearAll();
 
 private:
-    // Map: wellId -> Stress assignment
-    std::unordered_map<int, Stress> stresses_;
+    std::vector<Stress> stresses_;
+    int nextStressId_{1};
+    
+    // Helper: Find stress by ID
+    std::vector<Stress>::iterator findStress(int stressId);
+    std::vector<Stress>::const_iterator findStress(int stressId) const;
 };
 
 } // namespace Model

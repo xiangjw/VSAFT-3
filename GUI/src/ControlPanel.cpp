@@ -138,7 +138,7 @@ void ControlPanel::setupUI() {
 
     // Connect signals
     connect(btnAdvanced_, &QPushButton::toggled, this, &ControlPanel::onAdvancedToggled);
-    connect(chkOutput_, &QCheckBox::stateChanged, this, &ControlPanel::onOutputCheckChanged);
+    connect(chkOutput_, &QCheckBox::checkStateChanged, this, &ControlPanel::onOutputCheckChanged);
     
     connectAutoSave();
 }

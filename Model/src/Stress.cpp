@@ -1,6 +1,5 @@
 #include "Stress.h"
 #include <algorithm>
-#include <cmath>
 
 namespace Model {
 
@@ -8,81 +7,125 @@ namespace Model {
 
 Stress::Stress() = default;
 
-Stress::~Stress() = default;
+void Stress::assignBCToNode(long nodeId, int bcDefinitionId) {
+    nodeBCAssignments[nodeId] = bcDefinitionId;
+}
 
-Stress::Stress(const Stress&) = default;
+void Stress::assignBCToFace(long faceId, int bcDefinitionId) {
+    faceBCAssignments[faceId] = bcDefinitionId;
+}
 
-Stress& Stress::operator=(const Stress&) = default;
+void Stress::removeBCFromNode(long nodeId) {
+    nodeBCAssignments.erase(nodeId);
+}
 
-Stress::Stress(Stress&&) noexcept = default;
+void Stress::removeBCFromFace(long faceId) {
+    faceBCAssignments.erase(faceId);
+}
 
-Stress& Stress::operator=(Stress&&) noexcept = default;
+int Stress::getBCForNode(long nodeId) const {
+    auto it = nodeBCAssignments.find(nodeId);
+    return (it != nodeBCAssignments.end()) ? it->second : -1;
+}
+
+int Stress::getBCForFace(long faceId) const {
+    auto it = faceBCAssignments.find(faceId);
+    return (it != faceBCAssignments.end()) ? it->second : -1;
+}
+
+void Stress::setWellAssignment(int wellId, const WellStressAssignment& assignment) {
+    WellStressAssignment newAssignment = assignment;
+    newAssignment.wellId = wellId;
+    wellAssignments[wellId] = newAssignment;
+}
+
+const WellStressAssignment* Stress::getWellAssignment(int wellId) const {
+    auto it = wellAssignments.find(wellId);
+    return (it != wellAssignments.end()) ? &it->second : nullptr;
+}
+
+WellStressAssignment* Stress::getWellAssignment(int wellId) {
+    auto it = wellAssignments.find(wellId);
+    return (it != wellAssignments.end()) ? &it->second : nullptr;
+}
+
+void Stress::removeWellAssignment(int wellId) {
+    wellAssignments.erase(wellId);
+}
+
+bool Stress::hasWell(int wellId) const {
+    return wellAssignments.find(wellId) != wellAssignments.end();
+}
+
+std::vector<int> Stress::getAssignedWells() const {
+    std::vector<int> wells;
+    wells.reserve(wellAssignments.size());
+    for (const auto& [wellId, _] : wellAssignments) {
+        wells.push_back(wellId);
+    }
+    return wells;
+}
+
+int Stress::pumpingWellCount() const {
+    return static_cast<int>(
+        std::count_if(wellAssignments.begin(), wellAssignments.end(),
+                     [](const auto& p) { return p.second.isPumping; })
+    );
+}
+
+int Stress::monitoringWellCount() const {
+    return static_cast<int>(
+        std::count_if(wellAssignments.begin(), wellAssignments.end(),
+                     [](const auto& p) { return p.second.isMonitoring; })
+    );
+}
 
 bool Stress::isValid() const {
-    if (wellId_ < 0) {
-        return false;
-    }
+    if (name.empty()) return false;
     
-    // Must be either pumping or monitoring (or both)
-    if (!isPumping_ && !isMonitoring_) {
-        return false;
-    }
-    
-    // If pumping is enabled and flow is enabled, must have flow data
-    if (isPumping_ && hasFlow_ && flowData_.empty()) {
-        return false;
-    }
-    
-    // If pumping is enabled and solute is enabled, must have solute data
-    if (isPumping_ && hasSolute_ && soluteData_.empty()) {
-        return false;
-    }
-    
-    // If monitoring is enabled and head is enabled, must have head data
-    if (isMonitoring_ && hasHead_ && headData_.empty()) {
-        return false;
-    }
-    
-    // If monitoring is enabled and concentration is enabled, must have concentration data
-    if (isMonitoring_ && hasConcentration_ && concentrationData_.empty()) {
-        return false;
-    }
-    
-    // If monitoring is enabled and moisture is enabled, must have moisture data
-    if (isMonitoring_ && hasMoisture_ && moistureData_.empty()) {
-        return false;
+    // Validate all well assignments have valid well IDs
+    for (const auto& [wellId, assignment] : wellAssignments) {
+        if (wellId < 0) return false;
+        if (!assignment.isActive()) return false;
+        
+        // If pumping with flow enabled, must have flow data
+        if (assignment.isPumping && assignment.hasFlow && assignment.flowData.empty()) {
+            return false;
+        }
+        
+        // If pumping with solute enabled, must have solute data
+        if (assignment.isPumping && assignment.hasSolute && assignment.soluteData.empty()) {
+            return false;
+        }
+        
+        // If monitoring with head enabled, must have head data
+        if (assignment.isMonitoring && assignment.hasHead && assignment.headData.empty()) {
+            return false;
+        }
     }
     
     return true;
 }
 
 std::string Stress::validationMessage() const {
-    if (wellId_ < 0) {
-        return "Invalid well ID";
-    }
+    if (name.empty()) return "Stress name cannot be empty";
     
-    if (!isPumping_ && !isMonitoring_) {
-        return "Well must be either pumping or monitoring";
-    }
-    
-    if (isPumping_ && hasFlow_ && flowData_.empty()) {
-        return "Flow is enabled but no flow data provided";
-    }
-    
-    if (isPumping_ && hasSolute_ && soluteData_.empty()) {
-        return "Solute is enabled but no solute data provided";
-    }
-    
-    if (isMonitoring_ && hasHead_ && headData_.empty()) {
-        return "Head monitoring is enabled but no head data provided";
-    }
-    
-    if (isMonitoring_ && hasConcentration_ && concentrationData_.empty()) {
-        return "Concentration monitoring is enabled but no concentration data provided";
-    }
-    
-    if (isMonitoring_ && hasMoisture_ && moistureData_.empty()) {
-        return "Moisture monitoring is enabled but no moisture data provided";
+    for (const auto& [wellId, assignment] : wellAssignments) {
+        if (wellId < 0) {
+            return "Invalid well ID: " + std::to_string(wellId);
+        }
+        if (!assignment.isActive()) {
+            return "Well " + std::to_string(wellId) + " is not active (neither pumping nor monitoring)";
+        }
+        if (assignment.isPumping && assignment.hasFlow && assignment.flowData.empty()) {
+            return "Well " + std::to_string(wellId) + " has flow enabled but no flow data";
+        }
+        if (assignment.isPumping && assignment.hasSolute && assignment.soluteData.empty()) {
+            return "Well " + std::to_string(wellId) + " has solute enabled but no solute data";
+        }
+        if (assignment.isMonitoring && assignment.hasHead && assignment.headData.empty()) {
+            return "Well " + std::to_string(wellId) + " has head monitoring enabled but no head data";
+        }
     }
     
     return "Valid";

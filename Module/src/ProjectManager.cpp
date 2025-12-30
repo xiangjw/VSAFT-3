@@ -603,8 +603,27 @@ bool ProjectManager::removeWell(int wellId) {
 
 // ========== Stress Operations ==========
 
-// NOTE: The old stress operations are obsolete with the new architecture
-// Remove or update these based on the new StressData design
+int ProjectManager::addStress(const Model::Stress& stress) {
+    if (!stress.isValid()) return -1;
+    int id = stressData_->addStress(stress);
+    markDirty();
+    return id;
+}
+
+void ProjectManager::updateStress(int stressId, const Model::Stress& stress) {
+    stressData_->updateStress(stressId, stress);
+    markDirty();
+}
+
+void ProjectManager::removeStress(int stressId) {
+    stressData_->removeStress(stressId);
+    markDirty();
+}
+
+void ProjectManager::moveStress(int stressId, int newPosition) {
+    stressData_->moveStress(stressId, newPosition);
+    markDirty();
+}
 
 // ========== Hard Data Operations ==========
 

@@ -117,17 +117,14 @@ public:
     bool updateWell(int wellId, const Model::WellDefinition& well);
     bool removeWell(int wellId);
     
-    // Stress data operations
+    // Stress scenario operations
     Model::StressData& stressData() { return *stressData_; }
     const Model::StressData& stressData() const { return *stressData_; }
     
-    // Note: Stress operations have been redesigned
-    // Stress is now managed per well via StressData::setStressForWell()
-    // Remove these if not used:
-    // int addStress(const Model::Stress& stress);
-    // void updateStress(int stressId, const Model::Stress& stress);
-    // void removeStress(int stressId);
-    // void moveStress(int stressId, int newPosition);
+    int addStress(const Model::Stress& stress);
+    void updateStress(int stressId, const Model::Stress& stress);
+    void removeStress(int stressId);
+    void moveStress(int stressId, int newPosition);
 
     // Hard data operations
     Model::HardData& hardData() { return *hardData_; }

@@ -3,93 +3,81 @@
 
 namespace Model {
 
-StressData::StressData() = default;
+StressData::StressData() {
+    // Create default stress scenario
+    Stress defaultStress;
+    defaultStress.id = 0;
+    defaultStress.name = "Stress01";
+    defaultStress.active = true;
+    stresses_.push_back(defaultStress);
+}
 
-void StressData::setStressForWell(int wellId, const Stress& stress) {
+int StressData::addStress(const Stress& stress) {
     Stress newStress = stress;
-    newStress.setWellId(wellId);
-    stresses_[wellId] = newStress;
-}
-
-const Stress* StressData::getStressForWell(int wellId) const {
-    auto it = stresses_.find(wellId);
-    return (it != stresses_.end()) ? &it->second : nullptr;
-}
-
-Stress* StressData::getStressForWell(int wellId) {
-    auto it = stresses_.find(wellId);
-    return (it != stresses_.end()) ? &it->second : nullptr;
-}
-
-void StressData::removeStressForWell(int wellId) {
-    stresses_.erase(wellId);
-}
-
-std::vector<const Stress*> StressData::getAllActiveStresses() const {
-    std::vector<const Stress*> result;
-    for (const auto& [wellId, stress] : stresses_) {
-        if (stress.isActive()) {
-            result.push_back(&stress);
-        }
+    newStress.id = nextStressId_++;
+    
+    // Auto-generate name if empty
+    if (newStress.name.empty()) {
+        int num = static_cast<int>(stresses_.size()) + 1;
+        newStress.name = "Stress" + std::string(num < 10 ? "0" : "") + std::to_string(num);
     }
-    return result;
+    
+    stresses_.push_back(newStress);
+    return newStress.id;
 }
 
-std::vector<const Stress*> StressData::getPumpingStresses() const {
-    std::vector<const Stress*> result;
-    for (const auto& [wellId, stress] : stresses_) {
-        if (stress.isPumping()) {
-            result.push_back(&stress);
-        }
+void StressData::updateStress(int stressId, const Stress& stress) {
+    auto it = findStress(stressId);
+    if (it != stresses_.end()) {
+        Stress updated = stress;
+        updated.id = stressId;  // Preserve ID
+        *it = updated;
     }
-    return result;
 }
 
-std::vector<const Stress*> StressData::getMonitoringStresses() const {
-    std::vector<const Stress*> result;
-    for (const auto& [wellId, stress] : stresses_) {
-        if (stress.isMonitoring()) {
-            result.push_back(&stress);
-        }
-    }
-    return result;
-}
-
-int StressData::getActiveStressCount() const {
-    return static_cast<int>(
-        std::count_if(stresses_.begin(), stresses_.end(),
-                     [](const auto& p) { return p.second.isActive(); })
+void StressData::removeStress(int stressId) {
+    // Don't allow removing last stress
+    if (stresses_.size() == 1) return;
+    
+    stresses_.erase(
+        std::remove_if(stresses_.begin(), stresses_.end(),
+                      [stressId](const Stress& s) { return s.id == stressId; }),
+        stresses_.end()
     );
 }
 
-int StressData::getPumpingWellCount() const {
-    return static_cast<int>(
-        std::count_if(stresses_.begin(), stresses_.end(),
-                     [](const auto& p) { return p.second.isPumping(); })
-    );
+const Stress* StressData::getStress(int stressId) const {
+    auto it = findStress(stressId);
+    return (it != stresses_.end()) ? &(*it) : nullptr;
 }
 
-int StressData::getMonitoringWellCount() const {
-    return static_cast<int>(
-        std::count_if(stresses_.begin(), stresses_.end(),
-                     [](const auto& p) { return p.second.isMonitoring(); })
-    );
+Stress* StressData::getStress(int stressId) {
+    auto it = findStress(stressId);
+    return (it != stresses_.end()) ? &(*it) : nullptr;
+}
+
+void StressData::moveStress(int stressId, int newPosition) {
+    auto it = findStress(stressId);
+    if (it == stresses_.end()) return;
+    
+    newPosition = std::clamp(newPosition, 0, static_cast<int>(stresses_.size()) - 1);
+    
+    Stress stress = *it;
+    stresses_.erase(it);
+    stresses_.insert(stresses_.begin() + newPosition, stress);
 }
 
 bool StressData::isValid() const {
-    for (const auto& [wellId, stress] : stresses_) {
-        if (!stress.isValid()) {
-            return false;
-        }
+    for (const auto& stress : stresses_) {
+        if (!stress.isValid()) return false;
     }
     return true;
 }
 
 std::string StressData::validationMessage() const {
-    for (const auto& [wellId, stress] : stresses_) {
+    for (const auto& stress : stresses_) {
         if (!stress.isValid()) {
-            return "Stress for well ID " + std::to_string(wellId) + ": " + 
-                   stress.validationMessage();
+            return "Stress '" + stress.name + "': " + stress.validationMessage();
         }
     }
     return "Valid";
@@ -97,6 +85,25 @@ std::string StressData::validationMessage() const {
 
 void StressData::clearAll() {
     stresses_.clear();
+    
+    // Recreate default stress
+    Stress defaultStress;
+    defaultStress.id = 0;
+    defaultStress.name = "Stress01";
+    defaultStress.active = true;
+    stresses_.push_back(defaultStress);
+    
+    nextStressId_ = 1;
+}
+
+std::vector<Stress>::iterator StressData::findStress(int stressId) {
+    return std::find_if(stresses_.begin(), stresses_.end(),
+                       [stressId](const Stress& s) { return s.id == stressId; });
+}
+
+std::vector<Stress>::const_iterator StressData::findStress(int stressId) const {
+    return std::find_if(stresses_.begin(), stresses_.end(),
+                       [stressId](const Stress& s) { return s.id == stressId; });
 }
 
 } // namespace Model

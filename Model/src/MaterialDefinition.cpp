@@ -110,11 +110,11 @@ void MaterialDefinition::setProperty(const std::string& propertyName, double val
 
 std::map<std::string, std::string> MaterialDefinition::getPropertyDescriptions() {
     return {
-        {"Kx", "Hydraulic Conductivity X (m/day)"},
-        {"Ky", "Hydraulic Conductivity Y (m/day)"},
-        {"Kz", "Hydraulic Conductivity Z (m/day)"},
+        {"Kx", "Hydraulic Conductivity X"},
+        {"Ky", "Hydraulic Conductivity Y"},
+        {"Kz", "Hydraulic Conductivity Z"},
         {"porosity", "Effective Porosity"},
-        {"Ss", "Specific Storage (1/m)"},
+        {"Ss", "Specific Storage"},
         {"alphaX", "Alpha(x) in K-equation"},
         {"betaX", "Beta(x) in K-equation"},
         {"alphaY", "Alpha(y) in K-equation"},
@@ -125,10 +125,10 @@ std::map<std::string, std::string> MaterialDefinition::getPropertyDescriptions()
         {"betaM", "Beta in theta-equation"},
         {"saturatedContent", "Saturated Water Content"},
         {"residualContent", "Residual Water Content"},
-        {"longitudinalDispersivity", "Longitudinal Dispersivity (m)"},
-        {"transverseDispersivity", "Transverse Dispersivity (m)"},
-        {"molecularDiffusion", "Molecular Diffusion (m²/day)"},
-        {"bulkDensity", "Bulk Density (g/cm³)"}
+        {"longitudinalDispersivity", "Longitudinal Dispersivity"},
+        {"transverseDispersivity", "Transverse Dispersivity"},
+        {"molecularDiffusion", "Molecular Diffusion"},
+        {"bulkDensity", "Bulk Density)"}
     };
 }
 
