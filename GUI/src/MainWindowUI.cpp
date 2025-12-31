@@ -568,25 +568,33 @@ void MainWindow::createLayout() {
 
     // Initialize combos
     legendPanel_->setMaterials(materialDefs_);
+
+// Material combo - INCLUDE "Not Used" material (ID 0) for un-assignment
+materialCombo_->addItem("Not Used", 0);  // Add "Not Used" as first option
+materialCombo_->insertSeparator(1);       // Visual separator after "Not Used"
+
+for (const auto& mat : materialDefs_) {
+    materialCombo_->addItem(mat.name, static_cast<int>(mat.id));
+}
+
+// Update material combo when materials change
+connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
+    legendPanel_->setMaterials(materialDefs_);
+    vtkView_->onMaterialsModified();
+    
+    // Update material combo - INCLUDE "Not Used" for un-assignment
+    materialCombo_->clear();
+    materialCombo_->addItem("Not Used", 0);        // First option
+    materialCombo_->insertSeparator(1);             // Visual separator
+    
     for (const auto& mat : materialDefs_) {
         materialCombo_->addItem(mat.name, static_cast<int>(mat.id));
     }
-
-    // Update material combo when materials change
-    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
-        legendPanel_->setMaterials(materialDefs_);
-        vtkView_->onMaterialsModified();
-        
-        // Update material combo
-        materialCombo_->clear();
-        for (const auto& mat : materialDefs_) {
-            materialCombo_->addItem(mat.name, static_cast<int>(mat.id));
-        }
-        
-        auto& materialData = Module::ProjectManager::instance().materialData();
-        auto cellAssignments = materialData.getAllCellAssignments();
-        materialsPanel_->updateMaterialUsage(cellAssignments);
-    });
+    
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    auto cellAssignments = materialData.getAllCellAssignments();
+    materialsPanel_->updateMaterialUsage(cellAssignments);
+});
 
     // Grid panel connections
     connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {
@@ -630,11 +638,16 @@ void MainWindow::createLayout() {
                 auto& materialData = Module::ProjectManager::instance().materialData();
                 int materialId = materialData.getMaterialForCell(cellId);
                 
-                QString materialName = "Unknown";
-                for (const auto& mat : materialDefs_) {
-                    if (mat.id == materialId) {
-                        materialName = mat.name;
-                        break;
+                QString materialName;
+                if (materialId == 0) {
+                    materialName = "Not Used";  // Special case
+                } else {
+                    materialName = "Unknown";
+                    for (const auto& mat : materialDefs_) {
+                        if (mat.id == materialId) {
+                            materialName = mat.name;
+                            break;
+                        }
                     }
                 }
                 

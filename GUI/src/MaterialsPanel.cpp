@@ -98,22 +98,33 @@ void MaterialsPanel::updateMaterialsList() {
         tblMaterials_->insertRow(row);
         tblMaterials_->setRowHeight(row, 18);
         
-        // Name - EDITABLE (double-click to edit)
+        // Name - NOT editable for "Not Used" material
         auto* itemName = new QTableWidgetItem(mat.name);
-        itemName->setData(Qt::UserRole, mat.id);  // Store ID in user data
+        itemName->setData(Qt::UserRole, mat.id);
+        
+        if (mat.id == 0) {
+            // "Not Used" material - make name non-editable and italic
+            itemName->setFlags(itemName->flags() & ~Qt::ItemIsEditable);
+            QFont font = itemName->font();
+            font.setItalic(true);
+            itemName->setFont(font);
+        }
+        
         tblMaterials_->setItem(row, 0, itemName);
         
-        // K (average of Kx, Ky, Kz)
-        double avgK = (mat.Kx + mat.Ky + mat.Kz) / 3.0;
-        QString kStr = QString::number(avgK, 'e', 1);  // Scientific notation
+        // K (average of Kx, Ky, Kz) - show "N/A" for "Not Used"
+        QString kStr;
+        if (mat.id == 0) {
+            kStr = "N/A";
+        } else {
+            double avgK = (mat.Kx + mat.Ky + mat.Kz) / 3.0;
+            kStr = QString::number(avgK, 'e', 1);
+        }
         tblMaterials_->setItem(row, 1, new QTableWidgetItem(kStr));
         
-        // Assigned cells - FIXED METHOD NAME
+        // Assigned cells
         int cellCount = Module::ProjectManager::instance().materialData().getCellsWithMaterial(mat.id).size();
         tblMaterials_->setItem(row, 2, new QTableWidgetItem(QString::number(cellCount)));
-        
-        // Store material ID
-        tblMaterials_->item(row, 0)->setData(Qt::UserRole, mat.id);
         
         // Color code
         tblMaterials_->item(row, 0)->setBackground(mat.color);
@@ -208,14 +219,25 @@ void MaterialsPanel::onAddMaterial() {
         QString("Material %1").arg(materials_->size() + 1), &ok);
     
     if (ok && !name.trimmed().isEmpty()) {
+        // Find next available ID
+        // ID 0 is reserved for "Not Used" (not in this list)
+        // Start user materials from ID 1
+        int nextId = 1;
+        for (const auto& mat : *materials_) {
+            if (mat.id >= nextId) {
+                nextId = mat.id + 1;
+            }
+        }
+        
         MaterialDef newMat;
-        newMat.id = materials_->empty() ? 0 : (*materials_)[materials_->size()-1].id + 1;
+        newMat.id = nextId;
         newMat.name = name.trimmed();
-        newMat.color = QColor::fromHsv((newMat.id * 60) % 360, 200, 200);
+        newMat.color = QColor::fromHsv((nextId * 60) % 360, 200, 200);
         newMat.Kx = 1.0;
         newMat.Ky = 1.0;
         newMat.Kz = 0.1;
         newMat.Ss = 0.0001;
+        newMat.porosity = 0.3;
         
         materials_->push_back(newMat);
         updateMaterialsList();
@@ -229,13 +251,6 @@ void MaterialsPanel::onAddMaterial() {
 
 void MaterialsPanel::onRemoveMaterial() {
     if (selectedMaterialId_ < 0) return;
-    
-    // Don't allow removing default material
-    if (selectedMaterialId_ == 0) {
-        QMessageBox::warning(this, "Cannot Remove", 
-            "The default material cannot be removed.");
-        return;
-    }
     
     // Check if material is being used
     int row = tblMaterials_->currentRow();
@@ -277,6 +292,15 @@ void MaterialsPanel::onDefineMaterial() {
     
     // Get the material pointer
     int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
+    
+    // Don't allow editing "Not Used" material properties (can only change color)
+    if (materialId == 0) {
+        QMessageBox::information(this, "Special Material", 
+            "The 'Not Used' material is reserved for inactive regions.\n"
+            "Only the color can be changed (click on the color cell).");
+        return;
+    }
+    
     MaterialDef* mat = nullptr;
     for (auto& m : *materials_) {
         if (m.id == materialId) {

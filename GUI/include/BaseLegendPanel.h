@@ -39,6 +39,10 @@ protected:
     void updateLegendItem(int id, const QString& name, const QColor& color);
     void removeLegendItem(int id);
     
+    // Protected access to items for derived classes
+    LegendItemWidget* getItem(int id) const { return items_.value(id, nullptr); }
+    QList<int> getAllItemIds() const { return items_.keys(); }
+    
     QString title() const { return title_; }
 
 private slots:

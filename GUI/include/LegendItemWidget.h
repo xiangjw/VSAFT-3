@@ -11,11 +11,6 @@ class QHBoxLayout;
 
 /**
  * @brief Base class for legend items with checkbox, color button, and label
- * 
- * Each legend item displays:
- * - Checkbox for visibility toggle
- * - Color button for color selection
- * - Label with item name
  */
 class LegendItemWidget : public QWidget {
     Q_OBJECT
@@ -33,6 +28,12 @@ public:
     void setName(const QString& name);
     void setColor(const QColor& color);
     void setChecked(bool checked);
+    
+    /**
+     * @brief Update the count display
+     * @param count Number of cells using this material/BC
+     */
+    void updateCount(int count);
 
 signals:
     void colorChanged(int id, QColor color);
@@ -52,5 +53,6 @@ private:
     QCheckBox* checkBox_{nullptr};
     QPushButton* colorButton_{nullptr};
     QLabel* nameLabel_{nullptr};
+    QLabel* countLabel_{nullptr};  // NEW: For showing count
     QHBoxLayout* layout_{nullptr};
 };

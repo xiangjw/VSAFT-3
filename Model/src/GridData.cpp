@@ -1,4 +1,8 @@
 ﻿#include "GridData.h"
+#include <vtkCellData.h>
+#include <vtkIntArray.h>
+#include <vtkPoints.h>
+#include <vtkCellArray.h>
 #include <algorithm>
 #include <numeric>
 #include <cmath>
@@ -332,5 +336,7 @@ void GridData::initializeRefinement() {
     yRefinement_.assign(ny_, 0);
     zRefinement_.assign(nz_, 0);
 }
+
+
 
 } // namespace Model

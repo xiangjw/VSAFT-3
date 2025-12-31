@@ -27,19 +27,15 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     
     mainLayout->addWidget(splitter);
     
-    // Connect signals
-    connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,
-            this, &LegendPanel::signalMaterialColorChanged);
+    // Connect signals - only forward visibility changes
     connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged,
             this, &LegendPanel::signalMaterialVisibilityChanged);
     
-    connect(bcLegend_, &BoundaryLegendPanel::bcColorChanged,
-            this, &LegendPanel::signalBCColorChanged);
     connect(bcLegend_, &BoundaryLegendPanel::bcVisibilityChanged,
             this, &LegendPanel::signalBCVisibilityChanged);
     
     connect(wellLegend_, &WellLegendPanel::categoryVisibilityChanged,
-            this, &LegendPanel::signalWellCategoryVisibilityChanged);
+            this, &LegendPanel::signalWellTypeVisibilityChanged);
 }
 
 void LegendPanel::setMaterials(const std::vector<MaterialDef>& materials) {
@@ -50,6 +46,6 @@ void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditi
     bcLegend_->setBoundaryConditions(bcs);
 }
 
-void LegendPanel::updateWellCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both) {
-    wellLegend_->updateCounts(notUsed, pumpingOnly, monitoringOnly, both);
+void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring, int both) {
+    wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }

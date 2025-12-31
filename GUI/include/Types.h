@@ -2,8 +2,7 @@
 #include <QString>
 #include <QColor>
 
-enum class SelectionMode { None, Node, Cell };  // REMOVED: Face
-// REMOVED: enum class FaceGroup { Top, Bottom, XMin, XMax, YMin, YMax };
+enum class SelectionMode { None, Node, Cell };
 enum class Axis { X, Y, Z };
 
 // Add ViewDirection enum for camera positioning
@@ -21,4 +20,12 @@ struct MaterialDef {
     double Ss{1e-5};
     double porosity{0.3};
     QColor color{QColor(51, 153, 204)}; // Default blue color
+};
+
+struct BoundaryConditionDef {
+    int id{0};
+    QString name{"BC 1"};
+    QString type{"Specified Head"};  // "Specified Head", "Specified Flux", etc.
+    double value{0.0};
+    QColor color{QColor(255, 100, 100)}; // Default red color
 };

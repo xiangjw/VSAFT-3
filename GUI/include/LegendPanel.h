@@ -2,7 +2,7 @@
 
 #include <QWidget>
 #include "Types.h"
-#include "BoundaryConditionData.h"
+#include "BoundaryConditionData.h"  // ADDED: For Model::BoundaryConditionDefinition
 #include <vector>
 
 class MaterialLegendPanel;
@@ -20,28 +20,28 @@ public:
     explicit LegendPanel(QWidget* parent = nullptr);
     ~LegendPanel() override = default;
 
+    /**
+     * @brief Update material legend items
+     * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
+     */
     void setMaterials(const std::vector<MaterialDef>& materials);
-    void setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs);
     
     /**
-     * @brief Update well counts based on current stress assignments
-     * @param notUsed Wells defined but not assigned in current stress
-     * @param pumpingOnly Wells used only for pumping
-     * @param monitoringOnly Wells used only for monitoring  
-     * @param both Wells used for both pumping and monitoring
+     * @brief Update boundary condition legend items
+     * @param bcs Boundary condition definitions from Model namespace
      */
-    void updateWellCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both);
+    void setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs);
+    
+    void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
 
 signals:
-    void signalMaterialColorChanged(int materialId, QColor color);
     void signalMaterialVisibilityChanged(int materialId, bool visible);
-    
-    void signalBCColorChanged(int bcId, QColor color);
     void signalBCVisibilityChanged(int bcId, bool visible);
-    
-    void signalWellCategoryVisibilityChanged(int category, bool visible);
+    void signalWellTypeVisibilityChanged(int wellType, bool visible);
 
 private:
+    void setupUI();
+
     MaterialLegendPanel* materialLegend_{nullptr};
     BoundaryLegendPanel* bcLegend_{nullptr};
     WellLegendPanel* wellLegend_{nullptr};

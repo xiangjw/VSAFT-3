@@ -1,11 +1,11 @@
 ﻿#include "MainWindow.h"
-#include "ProjectManager.h"  // ADD THIS
-#include "StressPanel.h"     // ADD THIS
-#include "VTKView.h"         // ADD THIS
-#include "LegendPanel.h"     // ADD THIS
-#include "StressData.h"      // ADD THIS
-#include "WellData.h"        // ADD THIS
-#include "Stress.h"          // ADD THIS
+#include "ProjectManager.h"
+#include "StressPanel.h"
+#include "VTKView.h"
+#include "LegendPanel.h"
+#include "StressData.h"
+#include "WellData.h"
+#include "Stress.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -20,15 +20,27 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Set application info for QSettings
     setProgramInfo();
     
-    // Initialize with default material
-    materialDefs_.push_back(MaterialDef{});
+    // Initialize with default material ONLY
+    // Material ID 0 is reserved for "Not Used" but NOT in the materialDefs_ vector
+    // It's handled specially in the visualization code
+    
+    MaterialDef defaultMat;
+    defaultMat.id = 1;  // Start regular materials at ID 1
+    defaultMat.name = "Material 1";
+    defaultMat.color = QColor(51, 153, 204);  // Blue
+    defaultMat.Kx = 1e-5;
+    defaultMat.Ky = 1e-5;
+    defaultMat.Kz = 1e-6;
+    defaultMat.Ss = 1e-5;
+    defaultMat.porosity = 0.3;
+    materialDefs_.push_back(defaultMat);
     
     // Create UI (delegated to MainWindowUI.cpp)
     createMenus();
     createToolbar();
     createStatusBar();
     createLayout();
-    createConnections();  // ADD THIS CALL
+    createConnections();
     
     // Read settings and apply saved theme
     readSettings();
