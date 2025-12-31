@@ -101,15 +101,16 @@ private:
     void applyTheme(const QString& themeName);
     void loadStyleSheet(const QString& resourcePath);
 
-    // UI components - Made protected so UI file can access
-protected:
+    // UI components
     VTKView* vtkView_{nullptr};
     GridPanel* gridPanel_{nullptr};
-    SettingsPanel* settingsPanel_{nullptr};     // ADD THIS
+    SettingsPanel* settingsPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
     InitialConditionPanel* initialConditionPanel_{nullptr};
-    ViewPanel* viewPanel_{nullptr};              // ADD THIS
+    WellPanel* wellPanel_{nullptr};           // ADD THIS
+    StressPanel* stressPanel_{nullptr};       // ADD THIS (likely needed for Control tab)
+    ViewPanel* viewPanel_{nullptr};
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};

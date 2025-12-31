@@ -20,6 +20,8 @@ public:
     explicit ViewPanel(QWidget* parent = nullptr);
     ~ViewPanel() override = default;
 
+    void updateWellLegend(int notAssigned, int pumping, int monitoring, int both);
+
 signals:
     // Camera controls
     void signalDefaultView();
@@ -40,7 +42,7 @@ signals:
 
 private slots:
     void onSelectionModeChanged();
-    void onViewDirectionChanged(int index);  // ADD THIS
+    void onViewDirectionChanged(int index);
 
 private:
     void setupUI();
@@ -48,7 +50,7 @@ private:
     // Camera controls
     QGroupBox* cameraGroup_{nullptr};
     QPushButton* btnDefaultView_{nullptr};
-    QComboBox* cmbViewDirection_{nullptr};  // CHANGED: Use combobox instead of 3 buttons
+    QComboBox* cmbViewDirection_{nullptr};
     
     // Selection controls
     QGroupBox* selectionGroup_{nullptr};
@@ -65,4 +67,11 @@ private:
     QCheckBox* chkClipX_{nullptr};
     QCheckBox* chkClipY_{nullptr};
     QCheckBox* chkClipZ_{nullptr};
+
+    // Well legend
+    QGroupBox* wellLegendGroup_{nullptr};
+    QLabel* lblNotAssignedWells_{nullptr};
+    QLabel* lblPumpingWells_{nullptr};
+    QLabel* lblMonitoringWells_{nullptr};
+    QLabel* lblBothWells_{nullptr};
 };

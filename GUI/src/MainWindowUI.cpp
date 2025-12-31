@@ -16,6 +16,7 @@
 #include "ProjectManager.h"
 #include "AboutDialog.h"
 #include "version.h"
+#include "WellVisualizer.h"
 
 #include <QSplitter>
 #include <QTabWidget>
@@ -661,4 +662,18 @@ void MainWindow::createLayout() {
                 infoPanel_->clearInfo();
             }
         });
+
+    // Well panel connections
+    connect(wellPanel_, &WellPanel::signalWellsChanged, this, [this]() {
+        vtkView_->onWellsModified();
+        
+        // Update legend with all 4 well types
+        auto& wellVisualizer = vtkView_->getWellVisualizer();
+        viewPanel_->updateWellLegend(
+            wellVisualizer.getNotAssignedCount(),
+            wellVisualizer.getPumpingCount(),
+            wellVisualizer.getMonitoringCount(),
+            wellVisualizer.getBothCount()
+        );
+    });
 }

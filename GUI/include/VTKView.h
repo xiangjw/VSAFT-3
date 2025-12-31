@@ -22,39 +22,29 @@ class vtkDataSetSurfaceFilter;
 class vtkClipDataSet;
 class vtkPlane;
 class vtkObject;
+class WellVisualizer;  // ADD THIS
 
 class VTKView : public QWidget {
     Q_OBJECT
 public:
     explicit VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
+    ~VTKView() override;
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
     void setView(ViewDirection direction);
+    
+    // ADD THIS: Get well visualizer reference
+    WellVisualizer& getWellVisualizer() { return *wellVisualizer_; }
 
 signals:
-    // REMOVED: Face picking signals
-    // void signalFacePicked(long volumeCellId, long surfaceCellId);
-    // void signalFacePickedWithPos(long volumeCellId, long surfaceCellId, double x, double y, double z);
-    
     void signalNodePicked(long pointId);
     void signalNodePickedWithPos(long pointId, double x, double y, double z);
     void signalCellPicked(long cellId, double x, double y, double z);
     void signalCellHovered(long cellId, double x, double y, double z);
 
 public slots:
-    // Modes
     void enableNodePicking();
     void enableCellPicking();
-
-    // Panels
-    void onMaterialChanged(double Kx, double Ky, double Kz, double porosity);
-    void onShowScalar(const QString& name);
-    void onModelSettingsChanged(bool transient, double dt);
-    
-
-    // Materials
-    void onMaterialsModified();
-    void onAssignMaterialToSelection(int materialId);
     void onClearCellSelection();
     void onSelectCellLayers(Axis axis, bool fromMin, int layers);
     void onToggleCellBoundaries(bool on);
@@ -64,9 +54,16 @@ public slots:
     void onClipPosition(Axis axis, double normalized01);
     void onClipFromMin(Axis axis, bool fromMin);
 
-    // Boundary Conditions - UPDATED
+    // Boundary Conditions
     void onBCColorChanged(int bcId, const QColor& color);
     void onBoundaryConditionsModified();
+    
+    // Materials
+    void onMaterialsModified();
+    void onAssignMaterialToSelection(int materialId);
+    
+    // Wells - ADD THIS
+    void onWellsModified();
 
 public:
     /**
@@ -88,13 +85,14 @@ private:
     vtkSmartPointer<vtkCellPicker> cellPicker_;
     vtkSmartPointer<vtkPointPicker> pointPicker_;
     std::unique_ptr<SelectionManager> selection_;
+    std::unique_ptr<WellVisualizer> wellVisualizer_;  // ADD THIS
 
     SelectionMode mode_{SelectionMode::None};
     ModelSettings modelSettings_{};
 
     bool cellBoundariesVisible_{false};
 
-    std::vector<MaterialDef>* materialDefs_;  // Pointer to shared materials from MainWindow
+    std::vector<MaterialDef>* materialDefs_;
     std::map<int, QColor> materialColors_;
 
     int nx_{0}, ny_{0}, nz_{0};
@@ -108,8 +106,8 @@ private:
     vtkSmartPointer<vtkClipDataSet> clipX_, clipY_, clipZ_;
     vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
 
-    // BC colors - UPDATED: Store by BC ID instead of BCType enum
-    std::map<int, QColor> bcColors_;  // bcId -> color
+    // BC colors
+    std::map<int, QColor> bcColors_;
 
     void setupDefaultPipeline();
     void installInteractorStyle();
@@ -122,7 +120,8 @@ private:
     void applyMaterialLUTColors();
     void applyBCOverlayColors();
     void updateMaterialsLegend();
-    void updateBCColors();  // NEW: Update BC colors from model
+    void updateBCColors();
+    void updateWellsVisualization();  // ADD THIS
 
     void setMaterialColoring();
     void setHeadColoring();

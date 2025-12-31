@@ -1,6 +1,10 @@
 ﻿#include "VTKView.h"
 #include "SelectionManager.h"
 #include "GridBuilder.h"  
+#include "WellVisualizer.h"  // IMPORTANT: Include the full definition
+#include "ProjectManager.h"
+#include "Stress.h"
+
 #include <QVBoxLayout>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
@@ -29,7 +33,6 @@
 #include <vtkMapper.h>
 #include <vtkCamera.h>          // ADD THIS LINE
 #include <algorithm>
-#include "ProjectManager.h" // Add this at the top of the file, after other includes
 
 VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent) 
     : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -49,9 +52,14 @@ VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent)
     pointPicker_ = vtkSmartPointer<vtkPointPicker>::New();
     pointPicker_->SetTolerance(0.005);
 
+    wellVisualizer_ = std::make_unique<WellVisualizer>();
+
     setupDefaultPipeline();
     installInteractorStyle();
 }
+
+// CRITICAL: Define destructor in .cpp where WellVisualizer is fully defined
+VTKView::~VTKView() = default;
 
 void VTKView::setupDefaultPipeline() {
     renderer_->SetBackground(0.1, 0.1, 0.15);
@@ -172,6 +180,9 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
         volumeActor_->GetProperty()->SetEdgeVisibility(true);
         volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
     }
+    
+    // ADD THIS: Update wells after grid is created
+    updateWellsVisualization();
     
     resetCamera();
     vtkWidget_->renderWindow()->Render();
@@ -352,23 +363,6 @@ void VTKView::onAssignMaterialToSelection(int materialId) {
 }
 void VTKView::onClearCellSelection() { selection_->ClearCellSelection(); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->renderWindow()->Render(); }
 void VTKView::onSelectCellLayers(Axis axis, bool fromMin, int layers) { selection_->SelectCellLayers(axis, fromMin, layers); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->renderWindow()->Render(); }
-
-void VTKView::onMaterialChanged(double, double, double, double) { updateMaterialsLegend(); vtkWidget_->renderWindow()->Render(); }
-
-void VTKView::onShowScalar(const QString& name) {
-  if (name == "Head") {
-    setHeadColoring();
-  }
-  else {
-    // Any other selection → show materials
-    setMaterialColoring();
-  }
-  vtkWidget_->renderWindow()->Render();
-}
-
-void VTKView::onModelSettingsChanged(bool transient, double dt) { modelSettings_.transient = transient; modelSettings_.dt = dt; }
-
-
 
 void VTKView::onClipEnabled(Axis axis, bool enabled) {
     int idx = (axis==Axis::X?0:axis==Axis::Y?1:2);
@@ -778,4 +772,37 @@ void VTKView::setView(ViewDirection direction) {
     camera->OrthogonalizeViewUp();
     renderer_->ResetCameraClippingRange();
     vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::updateWellsVisualization() {
+    if (!grid_ || !wellVisualizer_) return;
+    
+    auto& wellData = Module::ProjectManager::instance().wellData();
+    const auto& wells = wellData.getAllWells();
+    
+    // Get well assignments from first stress (or empty map if no stress exists)
+    std::map<int, Model::WellStressAssignment> wellAssignments;
+    
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    const auto& allStresses = stressData.getAllStresses();
+    
+    // Use first stress if available
+    if (!allStresses.empty()) {
+        const Model::Stress& firstStress = allStresses[0];
+        
+        // Get all assigned wells from this stress
+        for (int wellId : firstStress.getAssignedWells()) {
+            const auto* assignment = firstStress.getWellAssignment(wellId);
+            if (assignment) {
+                wellAssignments[wellId] = *assignment;
+            }
+        }
+    }
+    
+    wellVisualizer_->updateWells(wells, wellAssignments, renderer_.GetPointer(), bounds_);
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::onWellsModified() {
+    updateWellsVisualization();
 }

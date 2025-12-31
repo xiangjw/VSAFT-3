@@ -21,8 +21,8 @@ void ViewPanel::setupUI() {
     auto* cameraLayout = new QVBoxLayout(cameraGroup_);
     cameraLayout->setSpacing(5);
     
-    // Reset Camera button with expand icon
-    btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);  // CHANGED: Use expand.png
+    // Reset Camera button with icon
+    btnDefaultView_ = new QPushButton(QIcon(":/icons/eexpand.png"), "", this);  // Icon only, no text
     btnDefaultView_->setToolTip("Reset camera to default view (Top)");
     btnDefaultView_->setIconSize(QSize(20, 20));
     cameraLayout->addWidget(btnDefaultView_);
@@ -111,6 +111,23 @@ void ViewPanel::setupUI() {
         emit signalClipEnabled(Axis::Z, enabled);
     });
 
+    // ========== Well Legend ==========
+    wellLegendGroup_ = new QGroupBox("Well Legend", this);
+    auto* wellLegendLayout = new QVBoxLayout(wellLegendGroup_);
+    wellLegendLayout->setSpacing(5);
+    
+    lblNotAssignedWells_ = new QLabel("Not Assigned: 0", this);
+    lblPumpingWells_ = new QLabel("Pumping: 0", this);
+    lblMonitoringWells_ = new QLabel("Monitoring: 0", this);
+    lblBothWells_ = new QLabel("Both: 0", this);
+    
+    wellLegendLayout->addWidget(lblNotAssignedWells_);
+    wellLegendLayout->addWidget(lblPumpingWells_);
+    wellLegendLayout->addWidget(lblMonitoringWells_);
+    wellLegendLayout->addWidget(lblBothWells_);
+    
+    mainLayout->addWidget(wellLegendGroup_);
+
     mainLayout->addStretch();
 }
 
@@ -136,5 +153,20 @@ void ViewPanel::onViewDirectionChanged(int index) {
     if (index >= 0) {
         ViewDirection direction = static_cast<ViewDirection>(cmbViewDirection_->itemData(index).toInt());
         emit signalSetView(direction);
+    }
+}
+
+void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, int both) {
+    if (lblNotAssignedWells_) {
+        lblNotAssignedWells_->setText(QString("Not Assigned: %1").arg(notAssigned));
+    }
+    if (lblPumpingWells_) {
+        lblPumpingWells_->setText(QString("Pumping: %1").arg(pumping));
+    }
+    if (lblMonitoringWells_) {
+        lblMonitoringWells_->setText(QString("Monitoring: %1").arg(monitoring));
+    }
+    if (lblBothWells_) {
+        lblBothWells_->setText(QString("Both: %1").arg(both));
     }
 }

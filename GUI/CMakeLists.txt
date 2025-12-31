@@ -9,6 +9,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/SelectionManager.cpp
+    src/WellVisualizer.cpp           # ADD THIS
     src/GridDialog.cpp
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
@@ -22,7 +23,7 @@ set(GUI_SOURCES
     src/InitialConditionTableDialog.cpp
     src/WellPanel.cpp
     src/StressPanel.cpp
-    src/WellAssignDialog.cpp         # ADD THIS LINE
+    src/WellAssignDialog.cpp
     src/HardDataPanel.cpp
     src/ControlPanel.cpp
     src/AboutDialog.cpp
@@ -35,6 +36,7 @@ set(GUI_HEADERS
     include/MainWindow.h
     include/VTKView.h
     include/SelectionManager.h
+    include/WellVisualizer.h         # ADD THIS
     include/GridDialog.h
     include/BCManagerPanel.h
     include/MaterialsPanel.h
@@ -48,7 +50,7 @@ set(GUI_HEADERS
     include/InitialConditionTableDialog.h
     include/WellPanel.h
     include/StressPanel.h
-    include/WellAssignDialog.h       # ADD THIS LINE
+    include/WellAssignDialog.h
     include/HardDataPanel.h
     include/ControlPanel.h
     include/AboutDialog.h
