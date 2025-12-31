@@ -1,4 +1,3 @@
-
 #pragma once
 #include <unordered_set>
 #include <vector>
@@ -42,12 +41,19 @@ public:
 
     // Materials application
     void ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int materialId);
-    void ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId, const std::vector<MaterialDef>& defs);
-
+    void ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId,
+                                        const std::vector<MaterialDef>& defs);
+    void ApplyMaterialPropertiesToCell(vtkUnstructuredGrid* grid, long cellId, int materialId,
+                                       const std::vector<MaterialDef>& defs);
+    void ApplyMaterialToCell(vtkUnstructuredGrid* grid, long cellId, int materialId);
     // Colors
     void SetFaceOverlayColor(const QColor& c);
     void SetNodeOverlayColor(const QColor& wellColor, const QColor& headColor);
 
+    bool IsNodeSelected(long nodeId) const;
+    bool IsCellSelected(long cellId) const;
+
+    const std::unordered_set<long>& GetPickedCells() const;
 private:
     vtkSmartPointer<vtkUnstructuredGrid> grid_;
     vtkSmartPointer<vtkActor> surfaceActor_;
@@ -67,7 +73,7 @@ private:
     double faceColor_[3]{1.0, 0.3, 0.3};
     double nodeWellColor_[3]{0.2, 1.0, 0.2};
     double nodeHeadColor_[3]{0.3, 0.6, 1.0};
-
+    std::unordered_set<long> selectedNodes_;
     void computeBounds();
     static vtkSmartPointer<vtkIdTypeArray> ToIdArray(const std::unordered_set<long>& ids);
 };

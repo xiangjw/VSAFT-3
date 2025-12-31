@@ -1,74 +1,74 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QString>
 #include "Types.h"
+#include <vector>
 
 // Forward declarations
 class QAction;
 class VTKView;
-class BCManagerPanel;
-class MaterialsPanel;
-class ResultsPanel;
-class InfoPanel;
-class LegendPanel;
 class GridPanel;
+class MaterialsPanel;
+class BCManagerPanel;
 class ViewPanel;
+class LegendPanel;
+class InfoPanel;
 class SettingsPanel;
 class InitialConditionPanel;
-class QComboBox;
 class WellPanel;
-class ControlPanel;
 class StressPanel;
 class HardDataPanel;
+class ControlPanel;
+class QComboBox;
 
-class MainWindow : public QMainWindow {
+class MainWindow : public QMainWindow
+{
     Q_OBJECT
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
-    ~MainWindow() override = default;
+    ~MainWindow() override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private slots:
-    // File menu
+    // File operations
     void onNewProject();
     void onOpenProject();
     void onSaveProject();
     void onSaveAsProject();
     
-    // Edit menu
+    // Edit operations
     void onEditBoundary();
-    void onEditMaterials();
     void onEditWell();
     void onEditPump();
     void onEditMonitoring();
     void onEditObservation();
     void onEditHardData();
     void onEditGroup();
+    void onEditMaterials(); // <-- Add this line
     
-    // View menu
+    // View operations
     void onResetView();
     void onToggleWireframe(bool enabled);
     void onToggleEdges(bool enabled);
     void onSetView(ViewDirection direction);
     
-    // Theme menu
+    // Theme
     void onThemeDefault();
     void onThemeDark();
     void onThemeBlue();
     
-    // Analysis menu
+    // Analysis
     void onRunSimulation();
     void onSimulationSettings();
     
-    // Result menu - Forward
+    // Results
     void onStatePlot();
     void onPropertyPlot();
     void onStateContourPlot();
-    
-    // Result menu - Inverse
     void onConductivityPlot();
     void onStoragePlot();
     void onMeanPlot();
@@ -78,51 +78,36 @@ private slots:
     void onScatterPlot();
     void onIterationPlot();
     
-    // Help menu
+    // Help
     void onTecplotDirectory();
     void onUserGuide();
-    
-    // Stress management
     void onCurrentStressChanged(int stressId);
 
 private:
-    // UI Creation methods (defined in MainWindowUI.cpp)
     void createMenus();
     void createToolbar();
     void createStatusBar();
     void createLayout();
-    void createConnections();  // ADD THIS
-    
-    // Settings persistence
+    void createConnections();
+    void setProgramInfo();
     void readSettings();
     void writeSettings();
-    void setProgramInfo();
-    
-    // Dialogs
-    void showNewGridDialog();
-    
-    // Theme management
     void applyTheme(const QString& themeName);
-    void loadStyleSheet(const QString& resourcePath);
-    
-    // Well legend management
-    void updateWellLegendCounts();  // ADD THIS
 
-    // UI components
+    // UI Components
     VTKView* vtkView_{nullptr};
     GridPanel* gridPanel_{nullptr};
-    SettingsPanel* settingsPanel_{nullptr};
     MaterialsPanel* materialsPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
+    ViewPanel* viewPanel_{nullptr};
+    LegendPanel* legendPanel_{nullptr};
+    InfoPanel* infoPanel_{nullptr};
+    SettingsPanel* settingsPanel_{nullptr};
     InitialConditionPanel* initialConditionPanel_{nullptr};
     WellPanel* wellPanel_{nullptr};
     StressPanel* stressPanel_{nullptr};
-    ViewPanel* viewPanel_{nullptr};
-    ResultsPanel* resultsPanel_{nullptr};
-    InfoPanel* infoPanel_{nullptr};
-    LegendPanel* legendPanel_{nullptr};
-    ControlPanel* controlPanel_{nullptr};
     HardDataPanel* hardDataPanel_{nullptr};
+    ControlPanel* controlPanel_{nullptr};
     
     // Quick assignment combos
     QComboBox* materialCombo_{nullptr};
@@ -132,8 +117,6 @@ private:
     QAction* actSave_{nullptr};
     QAction* actSaveAs_{nullptr};
     QAction* actRun_{nullptr};
-    
-    // Theme actions
     QAction* actThemeDefault_{nullptr};
     QAction* actThemeDark_{nullptr};
     QAction* actThemeBlue_{nullptr};
@@ -146,4 +129,9 @@ private:
     QString currentFile_;
     QString tecPlotDir_;
     bool isDirty_{false};
+    bool applyToAllLayers_ = false;
+
+    void showNewGridDialog();
+    void loadStyleSheet(const QString& resourcePath);
+    void updateWellLegendCounts();
 };

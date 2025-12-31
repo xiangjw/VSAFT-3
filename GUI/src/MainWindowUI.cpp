@@ -488,7 +488,20 @@ void MainWindow::createLayout() {
     btnAssignMat->setToolTip("Apply material to selected cells");
     connect(btnAssignMat, &QPushButton::clicked, this, [this]() {
         int materialId = materialCombo_->currentData().toInt();
-        vtkView_->onAssignMaterialToSelection(materialId);
+        
+        if (applyToAllLayers_) {
+            // Get min/max layers from ViewPanel
+            int minLayer = viewPanel_->getMinLayer();
+            int maxLayer = viewPanel_->getMaxLayer();
+            
+            vtkView_->onAssignMaterialToSelectionAllLayers(materialId, minLayer, maxLayer);
+            statusBar()->showMessage(
+                QString("Assigned material to layers %1-%2").arg(minLayer).arg(maxLayer), 
+                3000);
+        } else {
+            vtkView_->onAssignMaterialToSelection(materialId);
+            statusBar()->showMessage("Assigned material to selected cells", 2000);
+        }
     });
     materialAssignLayout->addWidget(btnAssignMat);
     
@@ -498,18 +511,26 @@ void MainWindow::createLayout() {
     auto bcAssignGroup = new QGroupBox("Assign BC", rightWidget);
     auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
     
-    auto bcLabel = new QLabel("Select BC then click faces:", rightWidget);
-    bcLabel->setStyleSheet("QLabel { font-size: 8pt; color: #666; }");
-    bcAssignLayout->addWidget(bcLabel);
-    
     bcCombo_ = new QComboBox(rightWidget);
-    bcCombo_->setToolTip("Choose boundary condition to assign");
+    bcCombo_->addItem("(Remove BC)", QVariant(-1));  // FIXED: Wrap in QVariant
+    bcCombo_->insertSeparator(1);
+    bcCombo_->setToolTip("Choose boundary condition to assign or remove");
     bcAssignLayout->addWidget(bcCombo_);
     
     auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
-    btnAssignBC->setToolTip("Apply BC to selected faces");
+    btnAssignBC->setToolTip("Apply BC to selected faces (or remove if '(Remove BC)' selected)");
     connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
-        statusBar()->showMessage("BC assignment coming soon", 2000);
+        int bcId = bcCombo_->currentData().toInt();
+        
+        if (bcId == -1) {
+            // Remove BC from selected faces
+            vtkView_->onRemoveBCFromSelection();
+            statusBar()->showMessage("Removed BC from selected faces", 2000);
+        } else {
+            // Assign BC to selected faces
+            vtkView_->onAssignBCToSelection(bcId);
+            statusBar()->showMessage("Assigned BC to selected faces", 2000);
+        }
     });
     bcAssignLayout->addWidget(btnAssignBC);
     
@@ -570,25 +591,28 @@ void MainWindow::createLayout() {
     legendPanel_->setMaterials(materialDefs_);
 
 // Material combo - INCLUDE "Not Used" material (ID 0) for un-assignment
-materialCombo_->addItem("Not Used", 0);  // Add "Not Used" as first option
-materialCombo_->insertSeparator(1);       // Visual separator after "Not Used"
+materialCombo_->addItem("Not Used", QVariant(0));  // FIXED: Wrap in QVariant
+materialCombo_->insertSeparator(1);
 
 for (const auto& mat : materialDefs_) {
-    materialCombo_->addItem(mat.name, static_cast<int>(mat.id));
+    materialCombo_->addItem(mat.name, QVariant(static_cast<int>(mat.id)));  // FIXED
 }
+
+// BC combo
+bcCombo_->addItem("(Remove BC)", QVariant(-1));  // FIXED: Wrap in QVariant
+bcCombo_->insertSeparator(1);
 
 // Update material combo when materials change
 connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
     legendPanel_->setMaterials(materialDefs_);
     vtkView_->onMaterialsModified();
     
-    // Update material combo - INCLUDE "Not Used" for un-assignment
     materialCombo_->clear();
-    materialCombo_->addItem("Not Used", 0);        // First option
-    materialCombo_->insertSeparator(1);             // Visual separator
+    materialCombo_->addItem("Not Used", QVariant(0));  // FIXED
+    materialCombo_->insertSeparator(1);
     
     for (const auto& mat : materialDefs_) {
-        materialCombo_->addItem(mat.name, static_cast<int>(mat.id));
+        materialCombo_->addItem(mat.name, QVariant(static_cast<int>(mat.id)));  // FIXED
     }
     
     auto& materialData = Module::ProjectManager::instance().materialData();
@@ -689,4 +713,14 @@ connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this](
             wellVisualizer.getBothCount()
         );
     });
+
+    // In createLayout(), connect the apply to all layers signal:
+    connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, 
+        [this](bool enabled) {
+            applyToAllLayers_ = enabled;
+            statusBar()->showMessage(
+                enabled ? "Material assignment will apply to all visible layers" 
+                        : "Material assignment only to selected cells", 
+                2000);
+        });
 }

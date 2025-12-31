@@ -97,24 +97,38 @@ void ViewPanel::setupUI() {
     selectionLayout->setSpacing(5);
     
     btnPickNode_ = new QPushButton("Node Picking", this);
-    btnPickNode_->setToolTip("Click to select nodes (Shift=add, Ctrl=remove)");
+    btnPickNode_->setToolTip("Click to select nodes");
     btnPickNode_->setCheckable(true);
     selectionLayout->addWidget(btnPickNode_);
     
     btnPickCell_ = new QPushButton("Cell Picking", this);
-    btnPickCell_->setToolTip("Click to select cells (Shift=add, Ctrl=remove)");
+    btnPickCell_->setToolTip("Click to select cells");
     btnPickCell_->setCheckable(true);
     selectionLayout->addWidget(btnPickCell_);
+    
+    // NEW: Polygon selection
+    btnPolygonSelect_ = new QPushButton("Polygon Selection", this);
+    btnPolygonSelect_->setToolTip("Draw polygon to select multiple cells/nodes");
+    btnPolygonSelect_->setCheckable(true);
+    selectionLayout->addWidget(btnPolygonSelect_);
     
     btnClearSelection_ = new QPushButton("Clear Selection", this);
     btnClearSelection_->setToolTip("Clear all selected entities");
     selectionLayout->addWidget(btnClearSelection_);
     
+    // NEW: Apply to all layers checkbox
+    chkApplyAllLayers_ = new QCheckBox("Apply to All Layers", this);
+    chkApplyAllLayers_->setToolTip("Apply material/BC assignment to all layers (Min-Max range)");
+    chkApplyAllLayers_->setChecked(false);
+    selectionLayout->addWidget(chkApplyAllLayers_);
+    
     mainLayout->addWidget(selectionGroup_);
     
     connect(btnPickNode_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
     connect(btnPickCell_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
+    connect(btnPolygonSelect_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
     connect(btnClearSelection_, &QPushButton::clicked, this, &ViewPanel::signalClearSelection);
+    connect(chkApplyAllLayers_, &QCheckBox::toggled, this, &ViewPanel::signalApplyToAllLayersChanged);
 
     // ========== Display Options ==========
     displayGroup_ = new QGroupBox("Display", this);
@@ -160,15 +174,24 @@ void ViewPanel::onSelectionModeChanged() {
     QPushButton* sender = qobject_cast<QPushButton*>(QObject::sender());
     if (!sender) return;
     
+    // Uncheck all other selection modes
     if (sender == btnPickNode_) {
         btnPickCell_->setChecked(false);
+        btnPolygonSelect_->setChecked(false);
         if (btnPickNode_->isChecked()) {
             emit signalEnableNodePicking();
         }
     } else if (sender == btnPickCell_) {
         btnPickNode_->setChecked(false);
+        btnPolygonSelect_->setChecked(false);
         if (btnPickCell_->isChecked()) {
             emit signalEnableCellPicking();
+        }
+    } else if (sender == btnPolygonSelect_) {
+        btnPickNode_->setChecked(false);
+        btnPickCell_->setChecked(false);
+        if (btnPolygonSelect_->isChecked()) {
+            emit signalEnablePolygonSelection();
         }
     }
 }

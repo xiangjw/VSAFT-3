@@ -74,9 +74,14 @@ public slots:
     // Materials
     void onMaterialsModified();
     void onAssignMaterialToSelection(int materialId);
+    void onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer);  // NEW
     
     // Wells
     void onWellsModified();
+    
+    // NEW: BC assignment methods
+    void onAssignBCToSelection(int bcId);
+    void onRemoveBCFromSelection();
 
 private:
     QVTKOpenGLNativeWidget* vtkWidget_{};

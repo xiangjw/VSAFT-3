@@ -173,13 +173,13 @@ void MainWindow::applyTheme(const QString& themeName) {
 
 void MainWindow::loadStyleSheet(const QString& resourcePath) {
     QFile file(resourcePath);
-    
+
     if (!file.exists()) {
         statusBar()->showMessage(QString("Theme file not found: %1 - Using default theme").arg(resourcePath), 3000);
         qApp->setStyleSheet("");
         return;
     }
-    
+
     if (!file.open(QFile::ReadOnly | QFile::Text)) {
         QMessageBox::warning(this, "Theme Error",
             QString("Could not load theme file: %1\n%2").arg(resourcePath, file.errorString()));
@@ -187,13 +187,13 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
         qApp->setStyleSheet("");
         return;
     }
-    
+
     QTextStream stream(&file);
     QString styleSheet = stream.readAll();
     file.close();
-    
+
     qApp->setStyleSheet(styleSheet);
-    
+
     if (qApp->style()) {
         qApp->style()->unpolish(qApp);
         qApp->style()->polish(qApp);
@@ -261,3 +261,5 @@ void MainWindow::updateWellLegendCounts() {
         legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
     }
 }
+
+MainWindow::~MainWindow() = default;

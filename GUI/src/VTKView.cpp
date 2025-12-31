@@ -83,23 +83,23 @@ void VTKView::installInteractorStyle() {
 
 void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
     int* pos = vtkWidget_->interactor()->GetEventPosition();
-    auto mods = QApplication::keyboardModifiers();
-    const bool append = mods.testFlag(Qt::ShiftModifier);
-    const bool remove = mods.testFlag(Qt::ControlModifier);
-
-    auto replaceIfNone = [&](auto clearFn) {
-        if (!append && !remove) clearFn();
-    };
-
+    
+    // Simplified: Just toggle selection, no modifiers needed
     if (mode_ == SelectionMode::Node) {
         if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
             auto pid = pointPicker_->GetPointId();
-            double p[3]; grid_->GetPoint(pid, p);
-            if (remove) selection_->RemovePickedNode(pid);
-            else { replaceIfNone([&]{ selection_->ClearPickedNodes(); }); selection_->AddPickedNode(pid); }
+            double p[3]; 
+            grid_->GetPoint(pid, p);
+            
+            // Toggle: if already selected, remove it; otherwise add it
+            if (selection_->IsNodeSelected(pid)) {
+                selection_->RemovePickedNode(pid);
+            } else {
+                selection_->AddPickedNode(pid);
+            }
+            
             emit signalNodePicked(pid);
             emit signalNodePickedWithPos(pid, p[0], p[1], p[2]);
-
             selection_->UpdateNodeOverlay(renderer_);
             vtkWidget_->renderWindow()->Render();
         }
@@ -109,9 +109,16 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
         cellPicker_->PickFromListOn();
         if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
             auto cid = cellPicker_->GetCellId();
-            double p[3]; cellPicker_->GetPickPosition(p);
-            if (remove) selection_->RemovePickedCell(cid);
-            else { replaceIfNone([&]{ selection_->ClearCellSelection(); }); selection_->AddPickedCell(cid); }
+            double p[3]; 
+            cellPicker_->GetPickPosition(p);
+            
+            // Toggle selection
+            if (selection_->IsCellSelected(cid)) {
+                selection_->RemovePickedCell(cid);
+            } else {
+                selection_->AddPickedCell(cid);
+            }
+            
             emit signalCellPicked(cid, p[0], p[1], p[2]);
             selection_->UpdateCellOverlay(renderer_, grid_);
             vtkWidget_->renderWindow()->Render();
@@ -807,3 +814,38 @@ void VTKView::ensureMaterialArrays() {
   
   setMaterialColoring();
 }
+
+void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer) {
+    if (!grid_ || !selection_) return;
+    
+    auto selectedCells = selection_->GetPickedCells();
+    auto& gridData = Module::ProjectManager::instance().gridData();
+    int nx = gridData.nx();
+    int ny = gridData.ny();
+    
+    for (long cellId : selectedCells) {
+        int k = cellId / (nx * ny);
+        int j = (cellId % (nx * ny)) / nx;
+        int i = cellId % nx;
+        
+        for (int layer = minLayer - 1; layer < maxLayer; ++layer) {
+            long targetCellId = i + j * nx + layer * nx * ny;
+            selection_->ApplyMaterialToCell(grid_, targetCellId, materialId);
+            selection_->ApplyMaterialPropertiesToCell(grid_, targetCellId, materialId, *materialDefs_);
+        }
+    }
+    
+    updateMaterialColors();
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::onAssignBCToSelection(int bcId) {
+    // TODO: Implement BC assignment to selected faces
+    // This will be similar to material assignment but for boundary faces
+}
+
+void VTKView::onRemoveBCFromSelection() {
+    // TODO: Implement BC removal from selected faces
+    // This assigns a special "no BC" value
+}
+
