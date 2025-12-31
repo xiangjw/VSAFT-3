@@ -22,7 +22,7 @@ class vtkDataSetSurfaceFilter;
 class vtkClipDataSet;
 class vtkPlane;
 class vtkObject;
-class WellVisualizer;  // ADD THIS
+class WellVisualizer;
 
 class VTKView : public QWidget {
     Q_OBJECT
@@ -33,8 +33,21 @@ public:
     void resetCamera();
     void setView(ViewDirection direction);
     
-    // ADD THIS: Get well visualizer reference
+    // Well visualizer access
     WellVisualizer& getWellVisualizer() { return *wellVisualizer_; }
+
+    /**
+     * @brief Update the grid visualization after grid structure changes (e.g., refinement).
+     *        This should refresh the VTK pipeline and redraw the grid.
+     */
+    void updateGrid();
+    
+    /**
+     * @brief Update wells visualization based on current stress assignments
+     */
+    void updateWellsVisualization();  // MOVED FROM PRIVATE TO PUBLIC
+    
+    void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
 
 signals:
     void signalNodePicked(long pointId);
@@ -62,16 +75,8 @@ public slots:
     void onMaterialsModified();
     void onAssignMaterialToSelection(int materialId);
     
-    // Wells - ADD THIS
+    // Wells
     void onWellsModified();
-
-public:
-    /**
-     * @brief Update the grid visualization after grid structure changes (e.g., refinement).
-     *        This should refresh the VTK pipeline and redraw the grid.
-     */
-    void updateGrid();
-    void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
 
 private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
@@ -85,7 +90,7 @@ private:
     vtkSmartPointer<vtkCellPicker> cellPicker_;
     vtkSmartPointer<vtkPointPicker> pointPicker_;
     std::unique_ptr<SelectionManager> selection_;
-    std::unique_ptr<WellVisualizer> wellVisualizer_;  // ADD THIS
+    std::unique_ptr<WellVisualizer> wellVisualizer_;
 
     SelectionMode mode_{SelectionMode::None};
     ModelSettings modelSettings_{};
@@ -121,7 +126,7 @@ private:
     void applyBCOverlayColors();
     void updateMaterialsLegend();
     void updateBCColors();
-    void updateWellsVisualization();  // ADD THIS
+    // updateWellsVisualization() MOVED TO PUBLIC
 
     void setMaterialColoring();
     void setHeadColoring();

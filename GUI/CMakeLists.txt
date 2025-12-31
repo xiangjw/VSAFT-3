@@ -29,6 +29,11 @@ set(GUI_SOURCES
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp
     src/BoundaryConditionDialog.cpp
+    src/LegendItemWidget.cpp
+    src/BaseLegendPanel.cpp
+    src/MaterialLegendPanel.cpp
+    src/BoundaryLegendPanel.cpp
+    src/WellLegendPanel.cpp
 )
 
 # GUI headers
@@ -57,6 +62,11 @@ set(GUI_HEADERS
     include/MaterialPropertiesDialog.h
     include/BoundaryConditionDialog.h
     include/Types.h
+    include/LegendItemWidget.h
+    include/BaseLegendPanel.h
+    include/MaterialLegendPanel.h
+    include/BoundaryLegendPanel.h
+    include/WellLegendPanel.h
 )
 
 # Resources

@@ -50,10 +50,17 @@ public:
     
     void clearAll();
 
+    // Current stress management
+    void setCurrentStress(int stressId);
+    int getCurrentStressId() const { return currentStressId_; }
+    const Stress* getCurrentStress() const;
+    Stress* getCurrentStress();
+
 private:
     std::vector<Stress> stresses_;
     int nextStressId_{1};
-    
+    int currentStressId_{-1};  // -1 means no stress selected
+
     // Helper: Find stress by ID
     std::vector<Stress>::iterator findStress(int stressId);
     std::vector<Stress>::const_iterator findStress(int stressId) const;

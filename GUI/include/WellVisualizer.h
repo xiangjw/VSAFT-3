@@ -95,14 +95,16 @@ private:
 
     /**
      * @brief Create a cylinder actor for a well
-     * @param well Well definition
-     * @param assignment Well assignment in current stress (or nullptr if not assigned)
+     * @param x X coordinate of well
+     * @param y Y coordinate of well
+     * @param bottomZ Bottom elevation of well
+     * @param wellType Type of well (determines color)
      * @param gridBounds Grid bounds for scaling
      * @return WellActor structure
      */
-    WellActor createWellActor(const Model::WellDefinition& well,
-                               const Model::WellStressAssignment* assignment,
-                               const double gridBounds[6]);
+    WellActor createWellActor(double x, double y, double bottomZ,
+                              WellType wellType,
+                              const double gridBounds[6]);
 
     /**
      * @brief Calculate appropriate cylinder dimensions
@@ -111,11 +113,9 @@ private:
                             double& radius, double& length);
     
     /**
-     * @brief Determine well type from well definition and stress assignment
-     * @param well Well definition
+     * @brief Determine well type from stress assignment
      * @param assignment Well assignment in current stress (or nullptr if not assigned)
      * @return WellType based on assignment flags
      */
-    WellType determineWellType(const Model::WellDefinition& well,
-                               const Model::WellStressAssignment* assignment);
+    static WellType determineWellType(const Model::WellStressAssignment* assignment);
 };

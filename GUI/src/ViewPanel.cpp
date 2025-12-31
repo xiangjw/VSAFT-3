@@ -21,16 +21,11 @@ void ViewPanel::setupUI() {
     auto* cameraLayout = new QVBoxLayout(cameraGroup_);
     cameraLayout->setSpacing(5);
     
-    // Reset Camera button with icon
-    btnDefaultView_ = new QPushButton(QIcon(":/icons/eexpand.png"), "", this);  // Icon only, no text
-    btnDefaultView_->setToolTip("Reset camera to default view (Top)");
-    btnDefaultView_->setIconSize(QSize(20, 20));
-    cameraLayout->addWidget(btnDefaultView_);
+    // Camera controls row: combobox on left, reset button on right
+    auto* cameraRowLayout = new QHBoxLayout();
+    cameraRowLayout->setSpacing(5);
     
     // View direction combobox
-    auto* viewLabel = new QLabel("View Direction:", this);
-    cameraLayout->addWidget(viewLabel);
-    
     cmbViewDirection_ = new QComboBox(this);
     cmbViewDirection_->addItem("Top", static_cast<int>(ViewDirection::Top));
     cmbViewDirection_->addItem("Bottom", static_cast<int>(ViewDirection::Bottom));
@@ -39,8 +34,29 @@ void ViewPanel::setupUI() {
     cmbViewDirection_->addItem("Left", static_cast<int>(ViewDirection::Left));
     cmbViewDirection_->addItem("Right", static_cast<int>(ViewDirection::Right));
     cmbViewDirection_->setCurrentIndex(0);  // Default to Top
-    cameraLayout->addWidget(cmbViewDirection_);
+    cmbViewDirection_->setToolTip("Select camera view direction");
+    cameraRowLayout->addWidget(cmbViewDirection_, 1);  // Stretch factor 1
     
+    // Reset Camera button with expand icon - width matches combobox dropdown width
+    btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);
+    btnDefaultView_->setToolTip("Reset camera to default view");
+    btnDefaultView_->setIconSize(QSize(20, 20));
+    
+    // Calculate button width to match combobox item width
+    QFontMetrics fm(cmbViewDirection_->font());
+    int maxTextWidth = 0;
+    for (int i = 0; i < cmbViewDirection_->count(); ++i) {
+        int textWidth = fm.horizontalAdvance(cmbViewDirection_->itemText(i));
+        maxTextWidth = qMax(maxTextWidth, textWidth);
+    }
+    // Add padding for combobox arrow and margins (approximately 40-50 pixels)
+    int comboboxWidth = maxTextWidth + 50;
+    btnDefaultView_->setFixedWidth(comboboxWidth);
+    btnDefaultView_->setFixedHeight(cmbViewDirection_->sizeHint().height());
+    
+    cameraRowLayout->addWidget(btnDefaultView_);
+    
+    cameraLayout->addLayout(cameraRowLayout);
     mainLayout->addWidget(cameraGroup_);
     
     connect(btnDefaultView_, &QPushButton::clicked, this, &ViewPanel::signalDefaultView);

@@ -1,13 +1,20 @@
-#include "MainWindow.h"
+﻿#include "MainWindow.h"
+#include "ProjectManager.h"  // ADD THIS
+#include "StressPanel.h"     // ADD THIS
+#include "VTKView.h"         // ADD THIS
+#include "LegendPanel.h"     // ADD THIS
+#include "StressData.h"      // ADD THIS
+#include "WellData.h"        // ADD THIS
+#include "Stress.h"          // ADD THIS
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QCoreApplication>
-#include <QFile>  // ADD THIS - for QFile in loadStyleSheet
-#include <QTextStream>  // ADD THIS - for QTextStream in loadStyleSheet
-#include <QApplication>  // ADD THIS - for qApp in loadStyleSheet
-#include <QStyle>  // ADD THIS - for style() in loadStyleSheet
-#include <QStatusBar>  // ADD THIS - for statusBar() access
+#include <QFile>
+#include <QTextStream>
+#include <QApplication>
+#include <QStyle>
+#include <QStatusBar>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Set application info for QSettings
@@ -21,6 +28,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     createToolbar();
     createStatusBar();
     createLayout();
+    createConnections();  // ADD THIS CALL
     
     // Read settings and apply saved theme
     readSettings();
@@ -177,5 +185,67 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
     if (qApp->style()) {
         qApp->style()->unpolish(qApp);
         qApp->style()->polish(qApp);
+    }
+}
+
+void MainWindow::createConnections() {
+    // Update well visualization when stress changes
+    if (stressPanel_) {
+        connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
+                this, &MainWindow::onCurrentStressChanged);
+    }
+}
+
+void MainWindow::onCurrentStressChanged(int stressId) {
+    Q_UNUSED(stressId);
+    
+    // Update well counts in legend
+    updateWellLegendCounts();
+    
+    // Update well visualization in VTK view
+    if (vtkView_) {
+        vtkView_->updateWellsVisualization();
+    }
+}
+
+void MainWindow::updateWellLegendCounts() {
+    auto& wellData = Module::ProjectManager::instance().wellData();
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    
+    const auto& allWells = wellData.getAllWells();
+    const Model::Stress* currentStress = stressData.getCurrentStress();
+    
+    int notUsed = 0;
+    int pumpingOnly = 0;
+    int monitoringOnly = 0;
+    int both = 0;
+    
+    if (!currentStress) {
+        // NO STRESS SELECTED - all wells are "not used"
+        notUsed = static_cast<int>(allWells.size());
+    } else {
+        // Has active stress - count based on assignments
+        for (const auto& well : allWells) {
+            const auto* assignment = currentStress->getWellAssignment(well.id);
+            
+            if (!assignment || !assignment->isActive()) {
+                notUsed++;
+            } else {
+                bool pumping = assignment->isPumping;
+                bool monitoring = assignment->isMonitoring;
+                
+                if (pumping && monitoring) {
+                    both++;
+                } else if (pumping) {
+                    pumpingOnly++;
+                } else if (monitoring) {
+                    monitoringOnly++;
+                }
+            }
+        }
+    }
+    
+    if (legendPanel_) {
+        legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
     }
 }

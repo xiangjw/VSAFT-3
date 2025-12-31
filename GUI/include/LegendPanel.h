@@ -1,32 +1,48 @@
 #pragma once
+
 #include <QWidget>
-#include <vector>
-#include <QColor>
 #include "Types.h"
+#include "BoundaryConditionData.h"
+#include <vector>
 
-namespace Model {
-    struct BoundaryConditionDefinition;
-}
+class MaterialLegendPanel;
+class BoundaryLegendPanel;
+class WellLegendPanel;
 
-class QTableWidget;
-
+/**
+ * @brief Main legend panel container
+ * Contains sub-panels for materials, boundary conditions, and wells
+ */
 class LegendPanel : public QWidget {
     Q_OBJECT
+
 public:
     explicit LegendPanel(QWidget* parent = nullptr);
-    void setMaterials(const std::vector<MaterialDef>& defs);
+    ~LegendPanel() override = default;
+
+    void setMaterials(const std::vector<MaterialDef>& materials);
     void setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs);
+    
+    /**
+     * @brief Update well counts based on current stress assignments
+     * @param notUsed Wells defined but not assigned in current stress
+     * @param pumpingOnly Wells used only for pumping
+     * @param monitoringOnly Wells used only for monitoring  
+     * @param both Wells used for both pumping and monitoring
+     */
+    void updateWellCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both);
 
 signals:
+    void signalMaterialColorChanged(int materialId, QColor color);
+    void signalMaterialVisibilityChanged(int materialId, bool visible);
+    
     void signalBCColorChanged(int bcId, QColor color);
-    void signalMaterialColorChanged(int materialId, QColor color);  // ADD THIS
+    void signalBCVisibilityChanged(int bcId, bool visible);
+    
+    void signalWellCategoryVisibilityChanged(int category, bool visible);
 
 private:
-    QTableWidget* bcTable_{};
-    QTableWidget* matTable_{};
-    std::vector<MaterialDef> defs_;
-    std::vector<Model::BoundaryConditionDefinition> bcs_;
-    
-    void rebuildBC();
-    void rebuildMaterials();
+    MaterialLegendPanel* materialLegend_{nullptr};
+    BoundaryLegendPanel* bcLegend_{nullptr};
+    WellLegendPanel* wellLegend_{nullptr};
 };

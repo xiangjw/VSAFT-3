@@ -18,6 +18,7 @@ public:
 
 signals:
     void signalStressesChanged();
+    void signalCurrentStressChanged(int stressId);
 
 private slots:
     void onAddStress();

@@ -44,6 +44,12 @@ void StressData::removeStress(int stressId) {
                       [stressId](const Stress& s) { return s.id == stressId; }),
         stresses_.end()
     );
+    
+    // If we deleted the current stress, clear selection
+    if (stressId == currentStressId_) {
+        currentStressId_ = -1;
+        // Trigger update to show all wells as gray
+    }
 }
 
 const Stress* StressData::getStress(int stressId) const {
@@ -94,6 +100,35 @@ void StressData::clearAll() {
     stresses_.push_back(defaultStress);
     
     nextStressId_ = 1;
+}
+
+void StressData::setCurrentStress(int stressId) {
+    // Validate that stress exists
+    for (const auto& stress : stresses_) {
+        if (stress.id == stressId) {
+            currentStressId_ = stressId;
+            return;
+        }
+    }
+    // If not found, set to -1
+    currentStressId_ = -1;
+}
+
+const Stress* StressData::getCurrentStress() const {
+    if (currentStressId_ == -1) return nullptr;
+    
+    for (const auto& stress : stresses_) {
+        if (stress.id == currentStressId_) {
+            return &stress;
+        }
+    }
+    return nullptr;
+}
+
+Stress* StressData::getCurrentStress() {
+    return const_cast<Stress*>(
+        static_cast<const StressData*>(this)->getCurrentStress()
+    );
 }
 
 std::vector<Stress>::iterator StressData::findStress(int stressId) {

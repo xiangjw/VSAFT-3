@@ -212,37 +212,24 @@ void StressPanel::onRemoveStress() {
     }
 }
 
-    void StressPanel::onStressSelectionChanged() {
-    auto items = tblStresses_->selectedItems();
-    bool has = !items.isEmpty();
+void StressPanel::onStressSelectionChanged() {
+    auto selectedItems = tblStresses_->selectionModel()->selectedRows();
     
-    btnEdit_->setEnabled(has);
-    btnDuplicate_->setEnabled(has);
-    btnRemove_->setEnabled(has);
-    
-    if (has) {
-        int row = items.first()->row();
-        // NO MORE MOVE BUTTON ENABLE/DISABLE
-        
-        int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
-        auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
-        
-        if (stress) {
-            QString info = QString("<b>%1</b><br>")
-                .arg(QString::fromStdString(stress->name));
-            
-            info += QString("Wells: %1 total (%2 pumping, %3 monitoring)<br>")
-                .arg(stress->assignedWellCount())
-                .arg(stress->pumpingWellCount())
-                .arg(stress->monitoringWellCount());
-            
-            info += QString("BCs: %1 nodes, %2 faces<br>")
-                .arg(stress->assignedNodeCount())
-                .arg(stress->assignedFaceCount());
-            
-            txtInfo_->setHtml(info);
-        }
-    } else {
-        txtInfo_->setHtml("<i>Select a stress to view details</i>");
+    if (selectedItems.isEmpty()) {
+        // No selection
+        auto& stressData = Module::ProjectManager::instance().stressData();
+        stressData.setCurrentStress(-1);
+        emit signalCurrentStressChanged(-1);
+        return;
     }
+    
+    int row = selectedItems.first().row();
+    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+    
+    // Set as current stress in ProjectManager
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    stressData.setCurrentStress(stressId);
+    
+    // Emit signal for visualization update
+    emit signalCurrentStressChanged(stressId);
 }

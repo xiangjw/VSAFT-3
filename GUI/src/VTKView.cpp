@@ -780,24 +780,23 @@ void VTKView::updateWellsVisualization() {
     auto& wellData = Module::ProjectManager::instance().wellData();
     const auto& wells = wellData.getAllWells();
     
-    // Get well assignments from first stress (or empty map if no stress exists)
+    // Get well assignments from current stress (or empty if no stress)
     std::map<int, Model::WellStressAssignment> wellAssignments;
     
     auto& stressData = Module::ProjectManager::instance().stressData();
-    const auto& allStresses = stressData.getAllStresses();
+    const Model::Stress* currentStress = stressData.getCurrentStress();
     
-    // Use first stress if available
-    if (!allStresses.empty()) {
-        const Model::Stress& firstStress = allStresses[0];
-        
-        // Get all assigned wells from this stress
-        for (int wellId : firstStress.getAssignedWells()) {
-            const auto* assignment = firstStress.getWellAssignment(wellId);
+    if (currentStress) {
+        // Has active stress - get assignments
+        for (int wellId : currentStress->getAssignedWells()) {
+            const auto* assignment = currentStress->getWellAssignment(wellId);
             if (assignment) {
                 wellAssignments[wellId] = *assignment;
             }
         }
     }
+    // else: No stress selected - wellAssignments remains empty
+    //       All wells will be rendered as "not assigned" (gray)
     
     wellVisualizer_->updateWells(wells, wellAssignments, renderer_.GetPointer(), bounds_);
     vtkWidget_->renderWindow()->Render();

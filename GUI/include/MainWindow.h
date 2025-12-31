@@ -81,6 +81,9 @@ private slots:
     // Help menu
     void onTecplotDirectory();
     void onUserGuide();
+    
+    // Stress management
+    void onCurrentStressChanged(int stressId);
 
 private:
     // UI Creation methods (defined in MainWindowUI.cpp)
@@ -88,6 +91,7 @@ private:
     void createToolbar();
     void createStatusBar();
     void createLayout();
+    void createConnections();  // ADD THIS
     
     // Settings persistence
     void readSettings();
@@ -100,6 +104,9 @@ private:
     // Theme management
     void applyTheme(const QString& themeName);
     void loadStyleSheet(const QString& resourcePath);
+    
+    // Well legend management
+    void updateWellLegendCounts();  // ADD THIS
 
     // UI components
     VTKView* vtkView_{nullptr};
@@ -108,8 +115,8 @@ private:
     MaterialsPanel* materialsPanel_{nullptr};
     BCManagerPanel* bcPanel_{nullptr};
     InitialConditionPanel* initialConditionPanel_{nullptr};
-    WellPanel* wellPanel_{nullptr};           // ADD THIS
-    StressPanel* stressPanel_{nullptr};       // ADD THIS (likely needed for Control tab)
+    WellPanel* wellPanel_{nullptr};
+    StressPanel* stressPanel_{nullptr};
     ViewPanel* viewPanel_{nullptr};
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
