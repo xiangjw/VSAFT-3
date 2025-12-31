@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
+#include <QSpinBox>
 
 ViewPanel::ViewPanel(QWidget* parent) : QWidget(parent) {
     setupUI();
@@ -37,7 +38,7 @@ void ViewPanel::setupUI() {
     cmbViewDirection_->setToolTip("Select camera view direction");
     cameraRowLayout->addWidget(cmbViewDirection_, 1);  // Stretch factor 1
     
-    // Reset Camera button with expand icon - width matches combobox dropdown width
+    // Reset Camera button with expand icon
     btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);
     btnDefaultView_->setToolTip("Reset camera to default view");
     btnDefaultView_->setIconSize(QSize(20, 20));
@@ -49,19 +50,46 @@ void ViewPanel::setupUI() {
         int textWidth = fm.horizontalAdvance(cmbViewDirection_->itemText(i));
         maxTextWidth = qMax(maxTextWidth, textWidth);
     }
-    // Add padding for combobox arrow and margins (approximately 40-50 pixels)
     int comboboxWidth = maxTextWidth + 50;
     btnDefaultView_->setFixedWidth(comboboxWidth);
     btnDefaultView_->setFixedHeight(cmbViewDirection_->sizeHint().height());
     
     cameraRowLayout->addWidget(btnDefaultView_);
-    
     cameraLayout->addLayout(cameraRowLayout);
+    
+    // Layer visibility controls (Minimum and Maximum on one line)
+    auto* layerRowLayout = new QHBoxLayout();
+    layerRowLayout->setSpacing(5);
+    
+    lblMinLayer_ = new QLabel("Min:", this);
+    spinMinLayer_ = new QSpinBox(this);
+    spinMinLayer_->setMinimum(1);
+    spinMinLayer_->setMaximum(1);
+    spinMinLayer_->setValue(1);
+    spinMinLayer_->setToolTip("First visible layer");
+    
+    lblMaxLayer_ = new QLabel("Max:", this);
+    spinMaxLayer_ = new QSpinBox(this);
+    spinMaxLayer_->setMinimum(1);
+    spinMaxLayer_->setMaximum(1);
+    spinMaxLayer_->setValue(1);
+    spinMaxLayer_->setToolTip("Last visible layer");
+    
+    layerRowLayout->addWidget(lblMinLayer_);
+    layerRowLayout->addWidget(spinMinLayer_, 1);
+    layerRowLayout->addWidget(lblMaxLayer_);
+    layerRowLayout->addWidget(spinMaxLayer_, 1);
+    
+    cameraLayout->addLayout(layerRowLayout);
     mainLayout->addWidget(cameraGroup_);
     
     connect(btnDefaultView_, &QPushButton::clicked, this, &ViewPanel::signalDefaultView);
     connect(cmbViewDirection_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ViewPanel::onViewDirectionChanged);
+    connect(spinMinLayer_, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, &ViewPanel::onMinLayerChanged);
+    connect(spinMaxLayer_, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, &ViewPanel::onMaxLayerChanged);
 
     // ========== Selection Controls ==========
     selectionGroup_ = new QGroupBox("Selection", this);
@@ -98,37 +126,18 @@ void ViewPanel::setupUI() {
     chkShowBoundaries_->setToolTip("Toggle visibility of cell edges");
     displayLayout->addWidget(chkShowBoundaries_);
     
+    chkShowGridLines_ = new QCheckBox("Show Grid Lines", this);
+    chkShowGridLines_->setChecked(true);
+    chkShowGridLines_->setToolTip("Toggle visibility of grid lines");
+    displayLayout->addWidget(chkShowGridLines_);
+    
     mainLayout->addWidget(displayGroup_);
     
     connect(chkShowBoundaries_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
-
-    // ========== Clipping Controls ==========
-    clippingGroup_ = new QGroupBox("Clipping Planes", this);
-    auto* clippingLayout = new QVBoxLayout(clippingGroup_);
-    clippingLayout->setSpacing(5);
-    
-    chkClipX_ = new QCheckBox("Clip X", this);
-    chkClipY_ = new QCheckBox("Clip Y", this);
-    chkClipZ_ = new QCheckBox("Clip Z", this);
-    
-    clippingLayout->addWidget(chkClipX_);
-    clippingLayout->addWidget(chkClipY_);
-    clippingLayout->addWidget(chkClipZ_);
-    
-    mainLayout->addWidget(clippingGroup_);
-    
-    connect(chkClipX_, &QCheckBox::toggled, this, [this](bool enabled) {
-        emit signalClipEnabled(Axis::X, enabled);
-    });
-    connect(chkClipY_, &QCheckBox::toggled, this, [this](bool enabled) {
-        emit signalClipEnabled(Axis::Y, enabled);
-    });
-    connect(chkClipZ_, &QCheckBox::toggled, this, [this](bool enabled) {
-        emit signalClipEnabled(Axis::Z, enabled);
-    });
+    connect(chkShowGridLines_, &QCheckBox::toggled, this, &ViewPanel::signalToggleGridLines);
 
     // ========== Well Legend ==========
-    wellLegendGroup_ = new QGroupBox("Well Legend", this);
+    wellLegendGroup_ = new QGroupBox("Well Status", this);
     auto* wellLegendLayout = new QVBoxLayout(wellLegendGroup_);
     wellLegendLayout->setSpacing(5);
     
@@ -148,7 +157,6 @@ void ViewPanel::setupUI() {
 }
 
 void ViewPanel::onSelectionModeChanged() {
-    // Ensure only one selection mode is active at a time
     QPushButton* sender = qobject_cast<QPushButton*>(QObject::sender());
     if (!sender) return;
     
@@ -170,6 +178,43 @@ void ViewPanel::onViewDirectionChanged(int index) {
         ViewDirection direction = static_cast<ViewDirection>(cmbViewDirection_->itemData(index).toInt());
         emit signalSetView(direction);
     }
+}
+
+void ViewPanel::onMinLayerChanged(int value) {
+    // Ensure min doesn't exceed max
+    if (value > spinMaxLayer_->value()) {
+        spinMaxLayer_->setValue(value);
+    }
+    emit signalLayerRangeChanged(spinMinLayer_->value(), spinMaxLayer_->value());
+}
+
+void ViewPanel::onMaxLayerChanged(int value) {
+    // Ensure max doesn't go below min
+    if (value < spinMinLayer_->value()) {
+        spinMinLayer_->setValue(value);
+    }
+    emit signalLayerRangeChanged(spinMinLayer_->value(), spinMaxLayer_->value());
+}
+
+void ViewPanel::updateLayerRange(int maxLayers) {
+    // Block signals to prevent cascading updates
+    spinMinLayer_->blockSignals(true);
+    spinMaxLayer_->blockSignals(true);
+    
+    // Update ranges
+    spinMinLayer_->setMaximum(maxLayers);
+    spinMaxLayer_->setMaximum(maxLayers);
+    
+    // Set to show all layers by default
+    spinMinLayer_->setValue(1);
+    spinMaxLayer_->setValue(maxLayers);
+    
+    // Restore signals
+    spinMinLayer_->blockSignals(false);
+    spinMaxLayer_->blockSignals(false);
+    
+    // Emit once
+    emit signalLayerRangeChanged(1, maxLayers);
 }
 
 void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, int both) {

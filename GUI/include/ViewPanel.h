@@ -8,10 +8,11 @@ class QPushButton;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QSpinBox;
 
 /**
  * @brief View control panel for 3D visualization
- * Contains camera controls, selection modes, clipping planes, and display options
+ * Contains camera controls, selection modes, layer controls, and display options
  */
 class ViewPanel : public QWidget {
     Q_OBJECT
@@ -21,6 +22,12 @@ public:
     ~ViewPanel() override = default;
 
     void updateWellLegend(int notAssigned, int pumping, int monitoring, int both);
+    
+    /**
+     * @brief Update layer range when grid changes
+     * @param maxLayers Maximum number of layers in current view direction
+     */
+    void updateLayerRange(int maxLayers);
 
 signals:
     // Camera controls
@@ -34,15 +41,16 @@ signals:
     
     // Display options
     void signalToggleCellBoundaries(bool enabled);
+    void signalToggleGridLines(bool enabled);
     
-    // Clipping
-    void signalClipEnabled(Axis axis, bool enabled);
-    void signalClipPosition(Axis axis, double normalized);
-    void signalClipFromMin(Axis axis, bool fromMin);
+    // Layer visibility
+    void signalLayerRangeChanged(int minLayer, int maxLayer);
 
 private slots:
     void onSelectionModeChanged();
     void onViewDirectionChanged(int index);
+    void onMinLayerChanged(int value);
+    void onMaxLayerChanged(int value);
 
 private:
     void setupUI();
@@ -61,12 +69,14 @@ private:
     // Display options
     QGroupBox* displayGroup_{nullptr};
     QCheckBox* chkShowBoundaries_{nullptr};
+    QCheckBox* chkShowGridLines_{nullptr};
     
-    // Clipping controls
-    QGroupBox* clippingGroup_{nullptr};
-    QCheckBox* chkClipX_{nullptr};
-    QCheckBox* chkClipY_{nullptr};
-    QCheckBox* chkClipZ_{nullptr};
+    // Layer visibility controls
+    QGroupBox* layerGroup_{nullptr};
+    QLabel* lblMinLayer_{nullptr};
+    QSpinBox* spinMinLayer_{nullptr};
+    QLabel* lblMaxLayer_{nullptr};
+    QSpinBox* spinMaxLayer_{nullptr};
 
     // Well legend
     QGroupBox* wellLegendGroup_{nullptr};

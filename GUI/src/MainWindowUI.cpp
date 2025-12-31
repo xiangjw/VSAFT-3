@@ -564,7 +564,7 @@ void MainWindow::createLayout() {
     connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
     connect(viewPanel_, &ViewPanel::signalClearSelection, vtkView_, &VTKView::onClearCellSelection);
     connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
-    connect(viewPanel_, &ViewPanel::signalClipEnabled, vtkView_, &VTKView::onClipEnabled);
+    
 
     // Initialize combos
     legendPanel_->setMaterials(materialDefs_);
