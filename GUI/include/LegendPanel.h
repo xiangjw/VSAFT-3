@@ -19,6 +19,7 @@ public:
 
 signals:
     void signalBCColorChanged(int bcId, QColor color);
+    void signalMaterialColorChanged(int materialId, QColor color);  // ADD THIS
 
 private:
     QTableWidget* bcTable_{};

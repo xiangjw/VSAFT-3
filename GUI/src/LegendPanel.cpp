@@ -10,17 +10,27 @@
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     auto layout = new QVBoxLayout(this);
     
+    // BC Table - 2 columns (Name, Color)
     bcTable_ = new QTableWidget(0, 2);
     bcTable_->setHorizontalHeaderLabels({"BC Name", "Color"});
     bcTable_->verticalHeader()->setVisible(false);
-    bcTable_->horizontalHeader()->setStretchLastSection(true);
+    bcTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);  // Name stretches
+    bcTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);    // Color fixed
+    bcTable_->setColumnWidth(1, 60);  // Color column fixed width
     bcTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    bcTable_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    bcTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-    matTable_ = new QTableWidget(0, 3);
-    matTable_->setHorizontalHeaderLabels({"ID", "Name", "Color"});
+    // Material Table - 2 columns (Name, Color) - REMOVED ID column
+    matTable_ = new QTableWidget(0, 2);
+    matTable_->setHorizontalHeaderLabels({"Name", "Color"});
     matTable_->verticalHeader()->setVisible(false);
-    matTable_->horizontalHeader()->setStretchLastSection(true);
+    matTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);  // Name stretches
+    matTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);    // Color fixed
+    matTable_->setColumnWidth(1, 60);  // Color column fixed width
     matTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    matTable_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    matTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
     layout->addWidget(new QLabel("<b>BC Legend</b>"));
     layout->addWidget(bcTable_);
@@ -30,7 +40,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
     // BC color changing
     connect(bcTable_, &QTableWidget::cellClicked, this, [this](int row, int col) {
-        if (col != 1) return;
+        if (col != 1) return;  // Only color column
         QColor currentColor = bcTable_->item(row, 1)->background().color();
         QColor c = QColorDialog::getColor(currentColor, this, "Pick BC Color");
         if (!c.isValid()) return;
@@ -38,6 +48,18 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
         int bcId = bcTable_->item(row, 0)->data(Qt::UserRole).toInt();
         emit signalBCColorChanged(bcId, c);
         bcTable_->item(row, 1)->setBackground(c);
+    });
+    
+    // Material color changing
+    connect(matTable_, &QTableWidget::cellClicked, this, [this](int row, int col) {
+        if (col != 1) return;  // Only color column
+        QColor currentColor = matTable_->item(row, 1)->background().color();
+        QColor c = QColorDialog::getColor(currentColor, this, "Pick Material Color");
+        if (!c.isValid()) return;
+        
+        int matId = matTable_->item(row, 0)->data(Qt::UserRole).toInt();
+        emit signalMaterialColorChanged(matId, c);
+        matTable_->item(row, 1)->setBackground(c);
     });
 }
 
@@ -57,7 +79,7 @@ void LegendPanel::rebuildBC() {
         QString displayName = QString::fromStdString(bc.name) + typeStr;
         
         auto* name = new QTableWidgetItem(displayName);
-        name->setData(Qt::UserRole, bc.id);
+        name->setData(Qt::UserRole, bc.id);  // Store ID in UserRole
         name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         
         auto* col = new QTableWidgetItem("");
@@ -81,22 +103,20 @@ void LegendPanel::rebuildMaterials() {
     for (int r = 0; r < static_cast<int>(defs_.size()); ++r) {
         const auto& m = defs_[r];
         
-        auto* id   = new QTableWidgetItem(QString::number(m.id));
-        id->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-        id->setTextAlignment(Qt::AlignCenter);
+        // REMOVED: ID column
+        // Now only 2 columns: Name (column 0) and Color (column 1)
         
         auto* name = new QTableWidgetItem(m.name);
+        name->setData(Qt::UserRole, m.id);  // Store ID in UserRole instead
         name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
         name->setToolTip("Edit name in Materials panel");
         
-        auto* color = new QTableWidgetItem(m.color.name());
+        auto* color = new QTableWidgetItem("");  // No text, just color
         color->setBackground(m.color);
         color->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-        color->setTextAlignment(Qt::AlignCenter);
         color->setToolTip("Click to change color");
         
-        matTable_->setItem(r, 0, id);
-        matTable_->setItem(r, 1, name);
-        matTable_->setItem(r, 2, color);
+        matTable_->setItem(r, 0, name);   // Column 0: Name
+        matTable_->setItem(r, 1, color);  // Column 1: Color
     }
 }
