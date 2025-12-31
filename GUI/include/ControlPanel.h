@@ -1,18 +1,25 @@
 #pragma once
 
 #include <QWidget>
+#include <QList>
 
 class QGroupBox;
 class QComboBox;
 class QSpinBox;
+class QDoubleSpinBox;
 class QCheckBox;
+class QRadioButton;
 class QPushButton;
+class QListWidget;
+class QDialogButtonBox;
+class QLabel;
 class WellPanel;
 class StressPanel;
 
 /**
  * @brief Control panel for Control tab
  * Contains: Wells, Stresses, Output Control, SLE Control, Advanced Options
+ * Based on old VSAFTGUI ControlPage design
  */
 class ControlPanel : public QWidget {
     Q_OBJECT
@@ -22,39 +29,52 @@ public:
     ~ControlPanel() override = default;
 
 private slots:
+    // Output Control
+    void onOutputOptionChanged();
+    void onAddOutputTime();
+    void onRemoveOutputTime();
+    void onImportOutputTimes();
+    
+    // Advanced Options
     void onAdvancedToggled(bool checked);
-    void onOutputCheckChanged(int state);
 
 private:
     void setupUI();
     void loadSettings();
     void saveSettings();
-    void connectAutoSave();
-
-    // ADD: Well and Stress panels
+    
+    // Wells and Stresses panels (always visible)
     WellPanel* wellPanel_{nullptr};
     StressPanel* stressPanel_{nullptr};
-
-    // Output Control
+    
+    // ========== Output Control ==========
     QGroupBox* outputGroup_{nullptr};
-    QCheckBox* chkOutput_{nullptr};
-    QComboBox* cmbOutputType_{nullptr};
-    QSpinBox* spnOutputSteps_{nullptr};
+    QCheckBox* chkCreateLog_{nullptr};
+    QLabel* lblOutputOption_{nullptr};
+    QComboBox* cmbOutputOption_{nullptr};  // Every Time Step | At intervals | User Specified
+    QLabel* lblTimeInterval_{nullptr};
+    QDoubleSpinBox* spnTimeInterval_{nullptr};
+    QLabel* lblOutputTimes_{nullptr};
+    QListWidget* lstOutputTimes_{nullptr};
+    QPushButton* btnAddTime_{nullptr};
+    QPushButton* btnRemoveTime_{nullptr};
+    QPushButton* btnImportTimes_{nullptr};
+    QDialogButtonBox* timeButtonBox_{nullptr};
     
-    // SLE (Solver) Control
+    // ========== SLE Control ==========
     QGroupBox* sleGroup_{nullptr};
+    QRadioButton* rdoSimultaneous_{nullptr};
+    QRadioButton* rdoSequential_{nullptr};
+    QSpinBox* spnMaxIterations_{nullptr};
+    QSpinBox* spnMaxLoops_{nullptr};
+    QDoubleSpinBox* spnConductivityStabilizer_{nullptr};
+    QDoubleSpinBox* spnHeadStabilizer_{nullptr};
+    QDoubleSpinBox* spnDynamicStabilizer_{nullptr};
+    QDoubleSpinBox* spnVarianceTolerance_{nullptr};
+    QDoubleSpinBox* spnHeadTolerance_{nullptr};
     QComboBox* cmbSolver_{nullptr};
-    QCheckBox* chkSLEMethod_{nullptr};
     
-    // Inverse Control (for inverse problems)
-    QGroupBox* inverseGroup_{nullptr};
-    QSpinBox* spnConductivityStabilizer_{nullptr};
-    QSpinBox* spnHeadStabilizer_{nullptr};
-    QSpinBox* spnDynamicStabilizer_{nullptr};
-    QSpinBox* spnVarianceTolerance_{nullptr};
-    QSpinBox* spnHeadToleranceInverse_{nullptr};
-    
-    // Advanced Options
+    // ========== Advanced Options ==========
     QPushButton* btnAdvanced_{nullptr};
     QGroupBox* advancedGroup_{nullptr};
     QCheckBox* chkPerturbations_{nullptr};
@@ -68,4 +88,8 @@ private:
     QCheckBox* chkHeadCovariance_{nullptr};
     QCheckBox* chkWaterContentCovariance_{nullptr};
     QCheckBox* chkUnsaturatedCovariance_{nullptr};
+    
+    // Constants
+    static const QStringList OutputOptions;
+    static const QStringList SolverOptions;
 };

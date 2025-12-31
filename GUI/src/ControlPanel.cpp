@@ -1,6 +1,6 @@
 #include "ControlPanel.h"
-#include "WellPanel.h"      // ADD THIS
-#include "StressPanel.h"    // ADD THIS
+#include "WellPanel.h"
+#include "StressPanel.h"
 #include "ProjectManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -8,9 +8,30 @@
 #include <QGroupBox>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QCheckBox>
+#include <QRadioButton>
 #include <QPushButton>
 #include <QLabel>
+#include <QListWidget>
+#include <QDialogButtonBox>
+#include <QInputDialog>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QTextStream>
+
+const QStringList ControlPanel::OutputOptions = {
+    "Every Time Step",
+    "At 1t, 2t, 3t...",
+    "User Specified"
+};
+
+const QStringList ControlPanel::SolverOptions = {
+    "LINPACK DGEFS",
+    "Numerical Receipt dsvdcmp",
+    "Orthomin",
+    "Intel Math Kernel Library"
+};
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
     setupUI();
@@ -19,98 +40,148 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
 
 void ControlPanel::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(10);
+    mainLayout->setSpacing(5);
     mainLayout->setContentsMargins(5, 5, 5, 5);
 
-    // ========== ADD: Well Panel ==========
+    // ========== Wells Panel (always visible) ==========
     wellPanel_ = new WellPanel(this);
     mainLayout->addWidget(wellPanel_);
 
-    // ========== ADD: Stress Panel ==========
+    // ========== Stresses Panel (always visible) ==========
     stressPanel_ = new StressPanel(this);
     mainLayout->addWidget(stressPanel_);
 
     // ========== Output Control ==========
     outputGroup_ = new QGroupBox("Output Control", this);
-    auto* outputLayout = new QFormLayout(outputGroup_);
+    auto* outputLayout = new QVBoxLayout(outputGroup_);
+    outputLayout->setSpacing(5);
     
-    chkOutput_ = new QCheckBox("Enable Output", this);
-    chkOutput_->setChecked(true);
-    outputLayout->addRow(chkOutput_);
+    chkCreateLog_ = new QCheckBox("Create LOG File", this);
+    chkCreateLog_->setChecked(true);
+    outputLayout->addWidget(chkCreateLog_);
     
-    cmbOutputType_ = new QComboBox(this);
-    cmbOutputType_->addItem("Head");
-    cmbOutputType_->addItem("Velocity");
-    cmbOutputType_->addItem("Both");
-    outputLayout->addRow("Output Type:", cmbOutputType_);
+    lblOutputOption_ = new QLabel("Result Output Option:", this);
+    outputLayout->addWidget(lblOutputOption_);
     
-    spnOutputSteps_ = new QSpinBox(this);
-    spnOutputSteps_->setRange(1, 10000);
-    spnOutputSteps_->setValue(10);
-    spnOutputSteps_->setSuffix(" steps");
-    outputLayout->addRow("Output Every:", spnOutputSteps_);
+    cmbOutputOption_ = new QComboBox(this);
+    cmbOutputOption_->addItems(OutputOptions);
+    outputLayout->addWidget(cmbOutputOption_);
+    
+    lblTimeInterval_ = new QLabel("Time Interval:", this);
+    outputLayout->addWidget(lblTimeInterval_);
+    
+    spnTimeInterval_ = new QDoubleSpinBox(this);
+    spnTimeInterval_->setRange(1e-10, 2147483647.0);
+    spnTimeInterval_->setDecimals(6);
+    spnTimeInterval_->setValue(0.004);
+    spnTimeInterval_->setEnabled(false);
+    outputLayout->addWidget(spnTimeInterval_);
+    
+    lblOutputTimes_ = new QLabel("Output Time:", this);
+    outputLayout->addWidget(lblOutputTimes_);
+    
+    lstOutputTimes_ = new QListWidget(this);
+    lstOutputTimes_->setSortingEnabled(true);
+    lstOutputTimes_->setMaximumHeight(100);
+    lstOutputTimes_->setEnabled(false);
+    outputLayout->addWidget(lstOutputTimes_);
+    
+    timeButtonBox_ = new QDialogButtonBox(Qt::Horizontal, this);
+    btnAddTime_ = new QPushButton(QIcon(":/icons/plus.png"), "Add", this);
+    btnRemoveTime_ = new QPushButton(QIcon(":/icons/minus.png"), "Delete", this);
+    btnImportTimes_ = new QPushButton(QIcon(":/icons/Import.png"), "Import", this);
+    timeButtonBox_->addButton(btnImportTimes_, QDialogButtonBox::ActionRole);
+    timeButtonBox_->addButton(btnAddTime_, QDialogButtonBox::ActionRole);
+    timeButtonBox_->addButton(btnRemoveTime_, QDialogButtonBox::ActionRole);
+    timeButtonBox_->setCenterButtons(true);
+    timeButtonBox_->setEnabled(false);
+    outputLayout->addWidget(timeButtonBox_);
     
     mainLayout->addWidget(outputGroup_);
+    
+    connect(cmbOutputOption_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ControlPanel::onOutputOptionChanged);
+    connect(btnAddTime_, &QPushButton::clicked, this, &ControlPanel::onAddOutputTime);
+    connect(btnRemoveTime_, &QPushButton::clicked, this, &ControlPanel::onRemoveOutputTime);
+    connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
 
     // ========== SLE Control ==========
-    sleGroup_ = new QGroupBox("Linear Equation Solver (SLE) Control", this);
+    sleGroup_ = new QGroupBox("SLE (Simultaneous Linear Equations) Control", this);
     auto* sleLayout = new QFormLayout(sleGroup_);
+    sleLayout->setSpacing(5);
+    
+    // SLE Method
+    auto* sleMethodGroup = new QGroupBox(this);
+    auto* sleMethodLayout = new QHBoxLayout(sleMethodGroup);
+    rdoSimultaneous_ = new QRadioButton("Simultaneous", this);
+    rdoSequential_ = new QRadioButton("Sequential", this);
+    rdoSimultaneous_->setChecked(true);
+    sleMethodLayout->addWidget(rdoSimultaneous_);
+    sleMethodLayout->addStretch();
+    sleMethodLayout->addWidget(rdoSequential_);
+    sleLayout->addRow("SLE Method:", sleMethodGroup);
+    
+    spnMaxIterations_ = new QSpinBox(this);
+    spnMaxIterations_->setMinimum(1);
+    spnMaxIterations_->setMaximum(10000);
+    spnMaxIterations_->setValue(50);
+    sleLayout->addRow("Maximum Number of Iterations:", spnMaxIterations_);
+    
+    spnMaxLoops_ = new QSpinBox(this);
+    spnMaxLoops_->setMinimum(1);
+    spnMaxLoops_->setMaximum(10000);
+    spnMaxLoops_->setValue(10);
+    sleLayout->addRow("Maximum Number of Loops:", spnMaxLoops_);
+    
+    spnConductivityStabilizer_ = new QDoubleSpinBox(this);
+    spnConductivityStabilizer_->setRange(0.01, 1000.0);
+    spnConductivityStabilizer_->setDecimals(4);
+    spnConductivityStabilizer_->setValue(1.0);
+    sleLayout->addRow("Conductivity Stabilizer:", spnConductivityStabilizer_);
+    
+    spnHeadStabilizer_ = new QDoubleSpinBox(this);
+    spnHeadStabilizer_->setRange(0.01, 1000.0);
+    spnHeadStabilizer_->setDecimals(4);
+    spnHeadStabilizer_->setValue(1.0);
+    sleLayout->addRow("Head Stabilizer:", spnHeadStabilizer_);
+    
+    spnDynamicStabilizer_ = new QDoubleSpinBox(this);
+    spnDynamicStabilizer_->setRange(0.01, 1000.0);
+    spnDynamicStabilizer_->setDecimals(4);
+    spnDynamicStabilizer_->setValue(1.0);
+    sleLayout->addRow("Dynamic Stabilizer:", spnDynamicStabilizer_);
+    
+    spnVarianceTolerance_ = new QDoubleSpinBox(this);
+    spnVarianceTolerance_->setRange(1e-10, 1.0);
+    spnVarianceTolerance_->setDecimals(10);
+    spnVarianceTolerance_->setValue(1e-6);
+    sleLayout->addRow("Variance Tolerance:", spnVarianceTolerance_);
+    
+    spnHeadTolerance_ = new QDoubleSpinBox(this);
+    spnHeadTolerance_->setRange(1e-10, 1.0);
+    spnHeadTolerance_->setDecimals(10);
+    spnHeadTolerance_->setValue(0.0001);
+    sleLayout->addRow("Head Tolerance:", spnHeadTolerance_);
     
     cmbSolver_ = new QComboBox(this);
-    cmbSolver_->addItem("Direct Solver");
-    cmbSolver_->addItem("Iterative Solver (PCG)");
-    cmbSolver_->addItem("Iterative Solver (GMRES)");
+    cmbSolver_->addItems(SolverOptions);
     sleLayout->addRow("Solver:", cmbSolver_);
     
-    chkSLEMethod_ = new QCheckBox("Use Alternative SLE Method", this);
-    sleLayout->addRow(chkSLEMethod_);
-    
     mainLayout->addWidget(sleGroup_);
-
-    // ========== Inverse Control (shown only for inverse problems) ==========
-    inverseGroup_ = new QGroupBox("Inverse Problem Control", this);
-    auto* inverseLayout = new QFormLayout(inverseGroup_);
-    
-    spnConductivityStabilizer_ = new QSpinBox(this);
-    spnConductivityStabilizer_->setRange(0, 100);
-    spnConductivityStabilizer_->setValue(0);
-    inverseLayout->addRow("Conductivity Stabilizer:", spnConductivityStabilizer_);
-    
-    spnHeadStabilizer_ = new QSpinBox(this);
-    spnHeadStabilizer_->setRange(0, 100);
-    spnHeadStabilizer_->setValue(0);
-    inverseLayout->addRow("Head Stabilizer:", spnHeadStabilizer_);
-    
-    spnDynamicStabilizer_ = new QSpinBox(this);
-    spnDynamicStabilizer_->setRange(0, 100);
-    spnDynamicStabilizer_->setValue(0);
-    inverseLayout->addRow("Dynamic Stabilizer:", spnDynamicStabilizer_);
-    
-    spnVarianceTolerance_ = new QSpinBox(this);
-    spnVarianceTolerance_->setRange(0, 100);
-    spnVarianceTolerance_->setValue(0);
-    inverseLayout->addRow("Variance Tolerance:", spnVarianceTolerance_);
-    
-    spnHeadToleranceInverse_ = new QSpinBox(this);
-    spnHeadToleranceInverse_->setRange(0, 100);
-    spnHeadToleranceInverse_->setValue(0);
-    inverseLayout->addRow("Head Tolerance:", spnHeadToleranceInverse_);
-    
-    inverseGroup_->setVisible(false);  // Hidden by default
-    mainLayout->addWidget(inverseGroup_);
 
     // ========== Advanced Options ==========
     btnAdvanced_ = new QPushButton("Advanced Options", this);
     btnAdvanced_->setCheckable(true);
     btnAdvanced_->setChecked(false);
-    QIcon icon;
-    icon.addPixmap(QPixmap(":/icons/down.png"), QIcon::Normal, QIcon::Off);
-    icon.addPixmap(QPixmap(":/icons/up.png"), QIcon::Normal, QIcon::On);
-    btnAdvanced_->setIcon(icon);
+    QIcon advIcon;
+    advIcon.addPixmap(QPixmap(":/icons/down.png"), QIcon::Normal, QIcon::Off);
+    advIcon.addPixmap(QPixmap(":/icons/up.png"), QIcon::Normal, QIcon::On);
+    btnAdvanced_->setIcon(advIcon);
     mainLayout->addWidget(btnAdvanced_);
     
     advancedGroup_ = new QGroupBox("Advanced Options", this);
     auto* advancedLayout = new QVBoxLayout(advancedGroup_);
+    advancedLayout->setSpacing(5);
     
     chkPerturbations_ = new QCheckBox("Calculate Linearized Perturbations", this);
     advancedLayout->addWidget(chkPerturbations_);
@@ -124,7 +195,7 @@ void ControlPanel::setupUI() {
     chkCokriging_ = new QCheckBox("Stop After Cokriging Calculation", this);
     advancedLayout->addWidget(chkCokriging_);
     
-    chkPrintout_ = new QCheckBox("Printout mat.out, rdata_f.out, rdata_a.out", this);
+    chkPrintout_ = new QCheckBox("Printout mat.out, rdata_f.out, rdata_a.out, rdata_n.data", this);
     advancedLayout->addWidget(chkPrintout_);
     
     // Advanced Output Data
@@ -148,38 +219,108 @@ void ControlPanel::setupUI() {
 
     // Connect signals
     connect(btnAdvanced_, &QPushButton::toggled, this, &ControlPanel::onAdvancedToggled);
-    connect(chkOutput_, &QCheckBox::checkStateChanged, this, &ControlPanel::onOutputCheckChanged);
+}
+
+void ControlPanel::onOutputOptionChanged() {
+    int index = cmbOutputOption_->currentIndex();
     
-    connectAutoSave();
+    switch (index) {
+    case 0: // Every Time Step
+        spnTimeInterval_->setEnabled(false);
+        lstOutputTimes_->setEnabled(false);
+        timeButtonBox_->setEnabled(false);
+        break;
+    case 1: // At intervals
+        spnTimeInterval_->setEnabled(true);
+        lstOutputTimes_->setEnabled(false);
+        timeButtonBox_->setEnabled(false);
+        break;
+    case 2: // User Specified
+        spnTimeInterval_->setEnabled(true);
+        lstOutputTimes_->setEnabled(true);
+        timeButtonBox_->setEnabled(true);
+        break;
+    }
+    
+    saveSettings();
 }
 
-void ControlPanel::connectAutoSave() {
-    // Auto-save when values change
-    connect(chkOutput_, &QCheckBox::toggled, this, &ControlPanel::saveSettings);
-    connect(cmbOutputType_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ControlPanel::saveSettings);
-    connect(spnOutputSteps_, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, &ControlPanel::saveSettings);
-    connect(cmbSolver_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ControlPanel::saveSettings);
-    connect(chkSLEMethod_, &QCheckBox::toggled, this, &ControlPanel::saveSettings);
+void ControlPanel::onAddOutputTime() {
+    bool ok;
+    double val = QInputDialog::getDouble(this, "New Time", "Enter Time:", 
+                                         0.004, 1e-10, 2147483647.0, 6, &ok);
+    
+    if (ok) {
+        lstOutputTimes_->addItem(QString::number(val));
+        saveSettings();
+    }
 }
 
-void ControlPanel::loadSettings() {
-    // TODO: Load from ProjectManager
-    // For now, use defaults
+void ControlPanel::onRemoveOutputTime() {
+    int row = lstOutputTimes_->currentRow();
+    if (row != -1) {
+        delete lstOutputTimes_->takeItem(row);
+        saveSettings();
+    }
 }
 
-void ControlPanel::saveSettings() {
-    // TODO: Save to ProjectManager
+void ControlPanel::onImportOutputTimes() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this, "Import Time Items", QString(), 
+        "Dat Files (*.dat);;Text Files (*.txt);;All files (*.*)");
+    
+    if (fileName.isEmpty()) return;
+    
+    QFile file(fileName);
+    if (!file.open(QFile::ReadOnly | QFile::Text)) {
+        QMessageBox::warning(this, "Error", "Failed to open the file.");
+        return;
+    }
+    
+    QTextStream in(&file);
+    
+    // Read the first line to get the number of items
+    QString firstLine = in.readLine().trimmed();
+    bool ok;
+    int numItems = firstLine.toInt(&ok);
+    if (!ok || numItems < 0) {
+        QMessageBox::warning(this, "Error", "Invalid number of times.");
+        return;
+    }
+    
+    // Clear the current list
+    lstOutputTimes_->clear();
+    
+    // Read each item and add it to the list
+    for (int i = 0; i < numItems; ++i) {
+        QString line = in.readLine().trimmed();
+        if (line.isEmpty()) {
+            QMessageBox::warning(this, "Error", QString("Missing data for item %1.").arg(i + 1));
+            return;
+        }
+        
+        double value = line.toDouble(&ok);
+        if (!ok) {
+            QMessageBox::warning(this, "Error", QString("Invalid float value for item %1.").arg(i + 1));
+            return;
+        }
+        
+        lstOutputTimes_->addItem(QString::number(value));
+    }
+    
+    file.close();
+    QMessageBox::information(this, "Import Successful", "Time items imported successfully.");
+    saveSettings();
 }
 
 void ControlPanel::onAdvancedToggled(bool checked) {
     advancedGroup_->setVisible(checked);
 }
 
-void ControlPanel::onOutputCheckChanged(int state) {
-    bool enabled = (state == Qt::Checked);
-    cmbOutputType_->setEnabled(enabled);
-    spnOutputSteps_->setEnabled(enabled);
+void ControlPanel::loadSettings() {
+    // TODO: Load from ProjectManager
+}
+
+void ControlPanel::saveSettings() {
+    // TODO: Save to ProjectManager
 }
