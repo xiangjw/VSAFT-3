@@ -13,161 +13,128 @@ ViewPanel::ViewPanel(QWidget* parent) : QWidget(parent) {
 
 void ViewPanel::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(5);
+    mainLayout->setSpacing(10);
     mainLayout->setContentsMargins(5, 5, 5, 5);
 
     // ========== Camera Controls ==========
     cameraGroup_ = new QGroupBox("Camera", this);
     auto* cameraLayout = new QVBoxLayout(cameraGroup_);
+    cameraLayout->setSpacing(5);
     
-    // REMOVED: Reset Camera button
-    // REMOVED: Default View button (moved to Display Options)
+    // Reset Camera button with expand icon
+    btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);  // CHANGED: Use expand.png
+    btnDefaultView_->setToolTip("Reset camera to default view (Top)");
+    btnDefaultView_->setIconSize(QSize(20, 20));
+    cameraLayout->addWidget(btnDefaultView_);
     
-    auto* viewButtonsLayout = new QHBoxLayout();
-    btnViewTop_ = new QPushButton("Top", this);
-    btnViewFront_ = new QPushButton("Front", this);
-    btnViewRight_ = new QPushButton("Right", this);
+    // View direction combobox
+    auto* viewLabel = new QLabel("View Direction:", this);
+    cameraLayout->addWidget(viewLabel);
     
-    btnViewTop_->setToolTip("View from top");
-    btnViewFront_->setToolTip("View from front");
-    btnViewRight_->setToolTip("View from right");
-    
-    viewButtonsLayout->addWidget(btnViewTop_);
-    viewButtonsLayout->addWidget(btnViewFront_);
-    viewButtonsLayout->addWidget(btnViewRight_);
-    cameraLayout->addLayout(viewButtonsLayout);
+    cmbViewDirection_ = new QComboBox(this);
+    cmbViewDirection_->addItem("Top", static_cast<int>(ViewDirection::Top));
+    cmbViewDirection_->addItem("Bottom", static_cast<int>(ViewDirection::Bottom));
+    cmbViewDirection_->addItem("Front", static_cast<int>(ViewDirection::Front));
+    cmbViewDirection_->addItem("Back", static_cast<int>(ViewDirection::Back));
+    cmbViewDirection_->addItem("Left", static_cast<int>(ViewDirection::Left));
+    cmbViewDirection_->addItem("Right", static_cast<int>(ViewDirection::Right));
+    cmbViewDirection_->setCurrentIndex(0);  // Default to Top
+    cameraLayout->addWidget(cmbViewDirection_);
     
     mainLayout->addWidget(cameraGroup_);
+    
+    connect(btnDefaultView_, &QPushButton::clicked, this, &ViewPanel::signalDefaultView);
+    connect(cmbViewDirection_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ViewPanel::onViewDirectionChanged);
 
     // ========== Selection Controls ==========
-    selectionGroup_ = new QGroupBox("Selection Mode", this);
+    selectionGroup_ = new QGroupBox("Selection", this);
     auto* selectionLayout = new QVBoxLayout(selectionGroup_);
+    selectionLayout->setSpacing(5);
     
-    auto* pickLayout = new QHBoxLayout();
-    btnPickFace_ = new QPushButton("Face", this);
-    btnPickNode_ = new QPushButton("Node", this);
-    btnPickCell_ = new QPushButton("Cell", this);
-    
-    btnPickFace_->setCheckable(true);
+    btnPickNode_ = new QPushButton("Node Picking", this);
+    btnPickNode_->setToolTip("Click to select nodes (Shift=add, Ctrl=remove)");
     btnPickNode_->setCheckable(true);
+    selectionLayout->addWidget(btnPickNode_);
+    
+    btnPickCell_ = new QPushButton("Cell Picking", this);
+    btnPickCell_->setToolTip("Click to select cells (Shift=add, Ctrl=remove)");
     btnPickCell_->setCheckable(true);
-    btnPickCell_->setChecked(true);
-    
-    btnPickFace_->setToolTip("Pick individual faces");
-    btnPickNode_->setToolTip("Pick individual nodes");
-    btnPickCell_->setToolTip("Pick cells (Shift=add, Ctrl=remove)");
-    
-    pickLayout->addWidget(btnPickFace_);
-    pickLayout->addWidget(btnPickNode_);
-    pickLayout->addWidget(btnPickCell_);
-    selectionLayout->addLayout(pickLayout);
-    
-    auto* faceGroupLayout = new QHBoxLayout();
-    faceGroupLayout->addWidget(new QLabel("Face Group:", this));
-    cmbFaceGroups_ = new QComboBox(this);
-    cmbFaceGroups_->addItem("Top");
-    cmbFaceGroups_->addItem("Bottom");
-    cmbFaceGroups_->addItem("X Min");
-    cmbFaceGroups_->addItem("X Max");
-    cmbFaceGroups_->addItem("Y Min");
-    cmbFaceGroups_->addItem("Y Max");
-    cmbFaceGroups_->setToolTip("Select all faces in a group");
-    faceGroupLayout->addWidget(cmbFaceGroups_);
-    selectionLayout->addLayout(faceGroupLayout);
+    selectionLayout->addWidget(btnPickCell_);
     
     btnClearSelection_ = new QPushButton("Clear Selection", this);
-    btnClearSelection_->setToolTip("Clear all selected cells/faces/nodes");
+    btnClearSelection_->setToolTip("Clear all selected entities");
     selectionLayout->addWidget(btnClearSelection_);
     
     mainLayout->addWidget(selectionGroup_);
+    
+    connect(btnPickNode_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
+    connect(btnPickCell_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
+    connect(btnClearSelection_, &QPushButton::clicked, this, &ViewPanel::signalClearSelection);
 
     // ========== Display Options ==========
-    displayGroup_ = new QGroupBox("Display Options", this);
+    displayGroup_ = new QGroupBox("Display", this);
     auto* displayLayout = new QVBoxLayout(displayGroup_);
-    
-    // Default View button - MOVED HERE, icon only
-    btnDefaultView_ = new QPushButton(this);
-    btnDefaultView_->setIcon(QIcon(":/icons/expand.png"));
-    btnDefaultView_->setToolTip("Reset to default view: zoom extent, show all cells, view from top");
-    btnDefaultView_->setIconSize(QSize(24, 24));
-    btnDefaultView_->setFixedSize(32, 32);
-    btnDefaultView_->setFlat(false);
-    displayLayout->addWidget(btnDefaultView_);
+    displayLayout->setSpacing(5);
     
     chkShowBoundaries_ = new QCheckBox("Show Cell Boundaries", this);
     chkShowBoundaries_->setChecked(true);
-    chkShowBoundaries_->setToolTip("Show/hide cell edges");
+    chkShowBoundaries_->setToolTip("Toggle visibility of cell edges");
     displayLayout->addWidget(chkShowBoundaries_);
     
     mainLayout->addWidget(displayGroup_);
+    
+    connect(chkShowBoundaries_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
 
-    // ========== Clipping Planes ==========
-    clippingGroup_ = new QGroupBox("Section Planes", this);
+    // ========== Clipping Controls ==========
+    clippingGroup_ = new QGroupBox("Clipping Planes", this);
     auto* clippingLayout = new QVBoxLayout(clippingGroup_);
+    clippingLayout->setSpacing(5);
     
     chkClipX_ = new QCheckBox("Clip X", this);
     chkClipY_ = new QCheckBox("Clip Y", this);
     chkClipZ_ = new QCheckBox("Clip Z", this);
-    
-    chkClipX_->setToolTip("Enable/disable X-axis clipping");
-    chkClipY_->setToolTip("Enable/disable Y-axis clipping");
-    chkClipZ_->setToolTip("Enable/disable Z-axis clipping");
     
     clippingLayout->addWidget(chkClipX_);
     clippingLayout->addWidget(chkClipY_);
     clippingLayout->addWidget(chkClipZ_);
     
     mainLayout->addWidget(clippingGroup_);
+    
+    connect(chkClipX_, &QCheckBox::toggled, this, [this](bool enabled) {
+        emit signalClipEnabled(Axis::X, enabled);
+    });
+    connect(chkClipY_, &QCheckBox::toggled, this, [this](bool enabled) {
+        emit signalClipEnabled(Axis::Y, enabled);
+    });
+    connect(chkClipZ_, &QCheckBox::toggled, this, [this](bool enabled) {
+        emit signalClipEnabled(Axis::Z, enabled);
+    });
 
     mainLayout->addStretch();
-
-    // Connect signals
-    connect(btnDefaultView_, &QPushButton::clicked, this, &ViewPanel::signalDefaultView);
-    // REMOVED: btnResetCamera_ connection
-    connect(btnViewTop_, &QPushButton::clicked, this, [this]() { emit signalSetView(ViewDirection::Top); });
-    connect(btnViewFront_, &QPushButton::clicked, this, [this]() { emit signalSetView(ViewDirection::Front); });
-    connect(btnViewRight_, &QPushButton::clicked, this, [this]() { emit signalSetView(ViewDirection::Right); });
-    
-    connect(btnPickFace_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
-    connect(btnPickNode_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
-    connect(btnPickCell_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
-    connect(btnClearSelection_, &QPushButton::clicked, this, &ViewPanel::signalClearSelection);
-    
-    connect(cmbFaceGroups_, QOverload<int>::of(&QComboBox::currentIndexChanged), 
-            this, &ViewPanel::onFaceGroupSelected);
-    
-    connect(chkShowBoundaries_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
-    
-    connect(chkClipX_, &QCheckBox::toggled, this, [this](bool checked) {
-        emit signalClipEnabled(Axis::X, checked);
-    });
-    connect(chkClipY_, &QCheckBox::toggled, this, [this](bool checked) {
-        emit signalClipEnabled(Axis::Y, checked);
-    });
-    connect(chkClipZ_, &QCheckBox::toggled, this, [this](bool checked) {
-        emit signalClipEnabled(Axis::Z, checked);
-    });
 }
 
 void ViewPanel::onSelectionModeChanged() {
-    // Make selection buttons mutually exclusive
-    if (sender() == btnPickFace_) {
-        btnPickNode_->setChecked(false);
+    // Ensure only one selection mode is active at a time
+    QPushButton* sender = qobject_cast<QPushButton*>(QObject::sender());
+    if (!sender) return;
+    
+    if (sender == btnPickNode_) {
         btnPickCell_->setChecked(false);
-        emit signalEnableFacePicking();
-    } else if (sender() == btnPickNode_) {
-        btnPickFace_->setChecked(false);
-        btnPickCell_->setChecked(false);
-        emit signalEnableNodePicking();
-    } else if (sender() == btnPickCell_) {
-        btnPickFace_->setChecked(false);
+        if (btnPickNode_->isChecked()) {
+            emit signalEnableNodePicking();
+        }
+    } else if (sender == btnPickCell_) {
         btnPickNode_->setChecked(false);
-        emit signalEnableCellPicking();
+        if (btnPickCell_->isChecked()) {
+            emit signalEnableCellPicking();
+        }
     }
 }
 
-void ViewPanel::onFaceGroupSelected() {
-    int index = cmbFaceGroups_->currentIndex();
-    FaceGroup group = static_cast<FaceGroup>(index);
-    emit signalSelectFaceGroup(group);
+void ViewPanel::onViewDirectionChanged(int index) {
+    if (index >= 0) {
+        ViewDirection direction = static_cast<ViewDirection>(cmbViewDirection_->itemData(index).toInt());
+        emit signalSetView(direction);
+    }
 }

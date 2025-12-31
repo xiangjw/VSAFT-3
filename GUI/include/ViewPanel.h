@@ -26,10 +26,8 @@ signals:
     void signalSetView(ViewDirection direction);
     
     // Selection modes
-    void signalEnableFacePicking();
     void signalEnableNodePicking();
     void signalEnableCellPicking();
-    void signalSelectFaceGroup(FaceGroup group);
     void signalClearSelection();
     
     // Display options
@@ -41,26 +39,22 @@ signals:
     void signalClipFromMin(Axis axis, bool fromMin);
 
 private slots:
-    void onSelectionModeChanged();  // ADD THIS
-    void onFaceGroupSelected();     // ADD THIS
+    void onSelectionModeChanged();
+    void onViewDirectionChanged(int index);  // ADD THIS
 
 private:
-    void setupUI();  // ADD THIS
+    void setupUI();
     
     // Camera controls
     QGroupBox* cameraGroup_{nullptr};
-    QPushButton* btnDefaultView_{nullptr};  // Now in Display Options
-    QPushButton* btnViewTop_{nullptr};
-    QPushButton* btnViewFront_{nullptr};
-    QPushButton* btnViewRight_{nullptr};
+    QPushButton* btnDefaultView_{nullptr};
+    QComboBox* cmbViewDirection_{nullptr};  // CHANGED: Use combobox instead of 3 buttons
     
     // Selection controls
     QGroupBox* selectionGroup_{nullptr};
-    QPushButton* btnPickFace_{nullptr};
     QPushButton* btnPickNode_{nullptr};
     QPushButton* btnPickCell_{nullptr};
     QPushButton* btnClearSelection_{nullptr};
-    QComboBox* cmbFaceGroups_{nullptr};
     
     // Display options
     QGroupBox* displayGroup_{nullptr};

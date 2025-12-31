@@ -81,22 +81,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
         if (!append && !remove) clearFn();
     };
 
-    if (mode_ == SelectionMode::Face) {
-        cellPicker_->InitializePickList();
-        cellPicker_->AddPickList(surfaceActor_);
-        cellPicker_->PickFromListOn();
-        if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
-            auto surfCellId = cellPicker_->GetCellId();
-            auto volCellId  = selection_->MapSurfaceCellToVolumeCell(surfCellId);
-            double p[3]; cellPicker_->GetPickPosition(p);
-            if (remove) selection_->RemovePickedFace(volCellId, surfCellId);
-            else { replaceIfNone([&]{ selection_->ClearPickedFaces(); }); selection_->AddPickedFace(volCellId, surfCellId); }
-            emit signalFacePicked(volCellId, surfCellId);
-            emit signalFacePickedWithPos(volCellId, surfCellId, p[0], p[1], p[2]);
-            selection_->UpdateFaceOverlay(renderer_);
-            vtkWidget_->renderWindow()->Render();
-        }
-    } else if (mode_ == SelectionMode::Node) {
+    if (mode_ == SelectionMode::Node) {
         if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
             auto pid = pointPicker_->GetPointId();
             double p[3]; grid_->GetPoint(pid, p);
@@ -280,7 +265,7 @@ void VTKView::resetCamera() {
     vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::enableFacePicking() { mode_ = SelectionMode::Face; }
+
 void VTKView::enableNodePicking() { mode_ = SelectionMode::Node; }
 void VTKView::enableCellPicking() { mode_ = SelectionMode::Cell; }
 
@@ -383,12 +368,7 @@ void VTKView::onShowScalar(const QString& name) {
 
 void VTKView::onModelSettingsChanged(bool transient, double dt) { modelSettings_.transient = transient; modelSettings_.dt = dt; }
 
-void VTKView::onSelectFaceGroup(FaceGroup group) {
-    auto picks = selection_->SelectFaceGroup(group);
-    for (const auto& p : picks) emit signalFacePicked(p.volCellId, p.surfCellId);
-    selection_->UpdateFaceOverlay(renderer_);
-    vtkWidget_->renderWindow()->Render();
-}
+
 
 void VTKView::onClipEnabled(Axis axis, bool enabled) {
     int idx = (axis==Axis::X?0:axis==Axis::Y?1:2);

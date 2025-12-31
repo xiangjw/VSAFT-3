@@ -32,16 +32,17 @@ public:
     void setView(ViewDirection direction);
 
 signals:
-    void signalFacePicked(long volumeCellId, long surfaceCellId);
+    // REMOVED: Face picking signals
+    // void signalFacePicked(long volumeCellId, long surfaceCellId);
+    // void signalFacePickedWithPos(long volumeCellId, long surfaceCellId, double x, double y, double z);
+    
     void signalNodePicked(long pointId);
-    void signalFacePickedWithPos(long volumeCellId, long surfaceCellId, double x, double y, double z);
     void signalNodePickedWithPos(long pointId, double x, double y, double z);
     void signalCellPicked(long cellId, double x, double y, double z);
     void signalCellHovered(long cellId, double x, double y, double z);
 
 public slots:
     // Modes
-    void enableFacePicking();
     void enableNodePicking();
     void enableCellPicking();
 
@@ -49,7 +50,7 @@ public slots:
     void onMaterialChanged(double Kx, double Ky, double Kz, double porosity);
     void onShowScalar(const QString& name);
     void onModelSettingsChanged(bool transient, double dt);
-    void onSelectFaceGroup(FaceGroup group);
+    
 
     // Materials
     void onMaterialsModified();

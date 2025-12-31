@@ -191,13 +191,6 @@ void MainWindow::createMenus() {
     // --- Tools Menu ---
     auto toolsMenu = menuBar()->addMenu("&Tools");
 
-    auto actFacePick = toolsMenu->addAction(QIcon(":/icons/face.png"), "&Face Picking");
-    actFacePick->setStatusTip("Enable face picking mode");
-    connect(actFacePick, &QAction::triggered, this, [this] {
-        vtkView_->enableFacePicking();
-        statusBar()->showMessage("Face picking (Shift=add, Ctrl=remove)");
-    });
-
     auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
     actNodePick->setStatusTip("Enable node picking mode");
     connect(actNodePick, &QAction::triggered, this, [this] {
@@ -211,16 +204,6 @@ void MainWindow::createMenus() {
         vtkView_->enableCellPicking();
         statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)");
     });
-
-    toolsMenu->addSeparator();
-
-    auto faceGroupMenu = toolsMenu->addMenu("Select Face &Groups");
-    faceGroupMenu->addAction("Select &Top Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::Top); });
-    faceGroupMenu->addAction("Select &Bottom Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::Bottom); });
-    faceGroupMenu->addAction("Select &Xmin Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::XMin); });
-    faceGroupMenu->addAction("Select X&max Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::XMax); });
-    faceGroupMenu->addAction("Select &Ymin Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::YMin); });
-    faceGroupMenu->addAction("Select Y&max Faces", this, [this] { vtkView_->onSelectFaceGroup(FaceGroup::YMax); });
 
     // --- Analysis Menu ---
     auto analysisMenu = menuBar()->addMenu("&Analysis");
@@ -576,10 +559,8 @@ void MainWindow::createLayout() {
         statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
     });
     
-    connect(viewPanel_, &ViewPanel::signalEnableFacePicking, vtkView_, &VTKView::enableFacePicking);
     connect(viewPanel_, &ViewPanel::signalEnableNodePicking, vtkView_, &VTKView::enableNodePicking);
     connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
-    connect(viewPanel_, &ViewPanel::signalSelectFaceGroup, vtkView_, &VTKView::onSelectFaceGroup);
     connect(viewPanel_, &ViewPanel::signalClearSelection, vtkView_, &VTKView::onClearCellSelection);
     connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
     connect(viewPanel_, &ViewPanel::signalClipEnabled, vtkView_, &VTKView::onClipEnabled);

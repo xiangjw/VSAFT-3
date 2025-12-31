@@ -36,8 +36,6 @@ public:
     void UpdateNodeOverlay(vtkRenderer* renderer);
     void UpdateCellOverlay(vtkRenderer* renderer, vtkUnstructuredGrid* grid);
 
-    // Face group selection
-    std::vector<FacePick> SelectFaceGroup(FaceGroup group);
 
     // Layer selection
     void SelectCellLayers(Axis axis, bool fromMin, int layers);

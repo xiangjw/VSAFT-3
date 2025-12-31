@@ -158,48 +158,6 @@ void SelectionManager::UpdateCellOverlay(vtkRenderer* renderer, vtkUnstructuredG
     renderer->AddActor(cellOverlayActor_);
 }
 
-std::vector<FacePick> SelectionManager::SelectFaceGroup(FaceGroup group) {
-    std::vector<FacePick> picks;
-    if (!surfaceData_) return picks;
-    const double xmin = bounds_[0], xmax = bounds_[1];
-    const double ymin = bounds_[2], ymax = bounds_[3];
-    const double zmin = bounds_[4], zmax = bounds_[5];
-    const double eps = 1e-9;
-
-    auto origPtIds = surfaceData_->GetPointData()->GetArray(kOrigPointIdsName);
-    if (!origPtIds) return picks;
-
-    const vtkIdType nCells = surfaceData_->GetNumberOfCells();
-    for (vtkIdType cid = 0; cid < nCells; ++cid) {
-        auto cell = surfaceData_->GetCell(cid);
-        bool allOnPlane = true;
-        double planeCoord = 0.0;
-        switch (group) {
-            case FaceGroup::Top:    planeCoord = zmax; break;
-            case FaceGroup::Bottom: planeCoord = zmin; break;
-            case FaceGroup::XMin:   planeCoord = xmin; break;
-            case FaceGroup::XMax:   planeCoord = xmax; break;
-            case FaceGroup::YMin:   planeCoord = ymin; break;
-            case FaceGroup::YMax:   planeCoord = ymax; break;
-        }
-        for (vtkIdType pi = 0; pi < cell->GetNumberOfPoints(); ++pi) {
-            auto surfPid = cell->GetPointId(pi);
-            auto volPid = static_cast<vtkIdType>(origPtIds->GetComponent(surfPid, 0));
-            double p[3]; grid_->GetPoint(volPid, p);
-            bool onPlane = false;
-            if (group == FaceGroup::Top || group == FaceGroup::Bottom) onPlane = (std::abs(p[2] - planeCoord) < eps);
-            else if (group == FaceGroup::XMin || group == FaceGroup::XMax) onPlane = (std::abs(p[0] - planeCoord) < eps);
-            else if (group == FaceGroup::YMin || group == FaceGroup::YMax) onPlane = (std::abs(p[1] - planeCoord) < eps);
-            if (!onPlane) { allOnPlane = false; break; }
-        }
-        if (allOnPlane) {
-            auto volCellId = MapSurfaceCellToVolumeCell(static_cast<long>(cid));
-            picks.push_back({volCellId, static_cast<long>(cid)});
-            pickedFaces_.push_back({volCellId, static_cast<long>(cid)});
-        }
-    }
-    return picks;
-}
 
 void SelectionManager::SelectCellLayers(Axis axis, bool fromMin, int layers) {
     for (int k = 0; k < nz_; ++k)

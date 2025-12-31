@@ -2,8 +2,8 @@
 #include <QString>
 #include <QColor>
 
-enum class SelectionMode { None, Face, Node, Cell };
-enum class FaceGroup { Top, Bottom, XMin, XMax, YMin, YMax };
+enum class SelectionMode { None, Node, Cell };  // REMOVED: Face
+// REMOVED: enum class FaceGroup { Top, Bottom, XMin, XMax, YMin, YMax };
 enum class Axis { X, Y, Z };
 
 // Add ViewDirection enum for camera positioning
