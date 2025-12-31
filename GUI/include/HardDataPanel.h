@@ -26,19 +26,17 @@ private slots:
     void onRemovePoint();
     void onImportCSV();
     void onExportCSV();
-    void onShowStatistics();
     void onSelectionChanged();
 
 private:
     void setupUI();
     void refreshTable();
     
-    QTableWidget* tblData_{nullptr};
+    QTableWidget* tblHardData_{nullptr};
     QPushButton* btnAdd_{nullptr};
     QPushButton* btnEdit_{nullptr};
     QPushButton* btnRemove_{nullptr};
     QPushButton* btnImport_{nullptr};
     QPushButton* btnExport_{nullptr};
-    QPushButton* btnStats_{nullptr};
     QTextEdit* txtInfo_{nullptr};
 };

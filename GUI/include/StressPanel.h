@@ -24,8 +24,6 @@ private slots:
     void onEditStress();        // Combined edit & configure wells
     void onDuplicateStress();
     void onRemoveStress();
-    void onMoveUp();
-    void onMoveDown();
     void onStressSelectionChanged();
 
 private:
@@ -38,7 +36,5 @@ private:
     QPushButton* btnEdit_{nullptr};       // Combined button
     QPushButton* btnDuplicate_{nullptr};
     QPushButton* btnRemove_{nullptr};
-    QPushButton* btnMoveUp_{nullptr};
-    QPushButton* btnMoveDown_{nullptr};
     QTextEdit* txtInfo_{nullptr};
 };

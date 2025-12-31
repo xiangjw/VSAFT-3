@@ -33,22 +33,23 @@ void WellPanel::setupUI() {
     auto* wellLayout = new QVBoxLayout(wellGroup_);
     wellLayout->setSpacing(5);
 
-    // Well Table
+    // Well Table - MORE COMPACT
     tblWells_ = new QTableWidget(this);
-    tblWells_->setColumnCount(4);
-    tblWells_->setHorizontalHeaderLabels({"Name", "Type", "Location", "Elevation"});
+    tblWells_->setColumnCount(3);  // Reduce from 4 to 3 columns
+    tblWells_->setHorizontalHeaderLabels({"Name", "Type", "Location"});  // Remove Elevation
     tblWells_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblWells_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblWells_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tblWells_->verticalHeader()->setVisible(false);
     tblWells_->verticalHeader()->setDefaultSectionSize(18);
-    tblWells_->setColumnWidth(0, 70);   // Name
-    tblWells_->setColumnWidth(1, 65);   // Type
-    tblWells_->setColumnWidth(2, 85);   // Location (X, Y)
-    tblWells_->setColumnWidth(3, 50);   // Elevation
+    tblWells_->setColumnWidth(0, 60);   // Name - narrower
+    tblWells_->setColumnWidth(1, 50);   // Type - narrower
+    tblWells_->setColumnWidth(2, 80);   // Location - narrower
     tblWells_->horizontalHeader()->setStretchLastSection(false);
     tblWells_->setAlternatingRowColors(true);
     tblWells_->setMaximumHeight(150);
+    tblWells_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    tblWells_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);  // ADD THIS
     tblWells_->setStyleSheet("QTableWidget { font-size: 8pt; }");
     wellLayout->addWidget(tblWells_);
 
@@ -107,17 +108,17 @@ void WellPanel::refreshWellTable() {
         // Name
         tblWells_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(well.name)));
         
-        // Type
-        QString typeStr = QString::fromStdString(Model::wellTypeToString(well.type));
+        // Type - abbreviated
+        QString typeStr;
+        switch (well.type) {
+            case Model::WellType::Pumping: typeStr = "Pump"; break;
+            case Model::WellType::Monitoring: typeStr = "Mon"; break;
+        }
         tblWells_->setItem(row, 1, new QTableWidgetItem(typeStr));
         
-        // Location (shortened format)
-        QString locStr = QString("(%1,%2)").arg(well.x, 0, 'f', 1).arg(well.y, 0, 'f', 1);
+        // Location (more compact format)
+        QString locStr = QString("(%1,%2)").arg(well.x, 0, 'f', 0).arg(well.y, 0, 'f', 0);  // No decimals
         tblWells_->setItem(row, 2, new QTableWidgetItem(locStr));
-        
-        // Elevation (bottom elevation only)
-        QString elevStr = QString::number(well.bottomZ, 'f', 1);
-        tblWells_->setItem(row, 3, new QTableWidgetItem(elevStr));
         
         // Store well ID in first item
         tblWells_->item(row, 0)->setData(Qt::UserRole, well.id);

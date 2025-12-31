@@ -29,7 +29,7 @@ private:
     void setupUI();
     void refreshBCList();
 
-    QTableWidget* bcTable_{nullptr};
+    QTableWidget* tblBCs_{nullptr};
     QPushButton* btnAdd_{nullptr};
     QPushButton* btnRemove_{nullptr};
     QPushButton* btnEdit_{nullptr};

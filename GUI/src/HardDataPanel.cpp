@@ -25,112 +25,110 @@ HardDataPanel::HardDataPanel(QWidget* parent) : QWidget(parent) {
 
 void HardDataPanel::setupUI() {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setContentsMargins(5, 5, 5, 5);
     
     auto* infoLabel = new QLabel(
-        "<b>Hard Data (Field Measurements)</b><br>"
-        "<i>Measured hydrogeological properties at specific locations</i>",
+        "<b>Hard Data Points</b><br>"
+        "<i>Known measurement points for calibration.</i>",
         this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);
     
-    // Table
-    tblData_ = new QTableWidget(this);
-    tblData_->setColumnCount(6);
-    tblData_->setHorizontalHeaderLabels({"Location (X, Y, Z)", "K", "n", "Ss", "T", "Head"});
-    tblData_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    tblData_->setSelectionMode(QAbstractItemView::SingleSelection);
-    tblData_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tblData_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tblData_->setAlternatingRowColors(true);
-    layout->addWidget(tblData_);
+    // Table - COMPACT, DYNAMIC SIZE
+    tblHardData_ = new QTableWidget(this);
+    tblHardData_->setColumnCount(3);
+    tblHardData_->setHorizontalHeaderLabels({"Name", "Loc", "Props"});
+    tblHardData_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tblHardData_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tblHardData_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tblHardData_->horizontalHeader()->setStretchLastSection(true);
+    tblHardData_->setAlternatingRowColors(true);
+    tblHardData_->verticalHeader()->setVisible(false);
+    tblHardData_->setColumnWidth(0, 45);
+    tblHardData_->setColumnWidth(1, 60);
+    // REMOVE setMaximumWidth - let it grow with container
+    tblHardData_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    tblHardData_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    layout->addWidget(tblHardData_);
     
-    // Buttons
-    auto* btnLayout = new QHBoxLayout();
+    // Buttons - TWO LINES, REMOVE btnStats_
+    // Line 1: Add, Edit, Remove
+    auto* btnLayout1 = new QHBoxLayout();
     
-    btnAdd_ = new QPushButton("Add Point", this);
+    btnAdd_ = new QPushButton("Add", this);
     btnEdit_ = new QPushButton("Edit", this);
     btnRemove_ = new QPushButton("Remove", this);
-    btnImport_ = new QPushButton("Import CSV...", this);
-    btnExport_ = new QPushButton("Export CSV...", this);
-    btnStats_ = new QPushButton("Statistics", this);
     
     btnEdit_->setEnabled(false);
     btnRemove_->setEnabled(false);
     
-    btnLayout->addWidget(btnAdd_);
-    btnLayout->addWidget(btnEdit_);
-    btnLayout->addWidget(btnRemove_);
-    btnLayout->addStretch();
-    btnLayout->addWidget(btnImport_);
-    btnLayout->addWidget(btnExport_);
-    btnLayout->addWidget(btnStats_);
+    btnLayout1->addWidget(btnAdd_);
+    btnLayout1->addWidget(btnEdit_);
+    btnLayout1->addWidget(btnRemove_);
+    btnLayout1->addStretch();
     
-    layout->addLayout(btnLayout);
+    layout->addLayout(btnLayout1);
     
-    // Info
+    // Line 2: Import, Export
+    auto* btnLayout2 = new QHBoxLayout();
+    
+    btnImport_ = new QPushButton("Import", this);
+    btnExport_ = new QPushButton("Export", this);
+    
+    btnLayout2->addWidget(btnImport_);
+    btnLayout2->addWidget(btnExport_);
+    btnLayout2->addStretch();
+    
+    layout->addLayout(btnLayout2);
+    
+    // Info - DYNAMIC WIDTH
     txtInfo_ = new QTextEdit(this);
     txtInfo_->setReadOnly(true);
-    txtInfo_->setMaximumHeight(80);
+    txtInfo_->setMaximumHeight(70);
+    txtInfo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     txtInfo_->setHtml("<i>Select a data point to view details</i>");
     layout->addWidget(txtInfo_);
     
-    // Connect
+    layout->addStretch();
+    
+    // Connect signals - REMOVE btnStats_ connection
     connect(btnAdd_, &QPushButton::clicked, this, &HardDataPanel::onAddPoint);
     connect(btnEdit_, &QPushButton::clicked, this, &HardDataPanel::onEditPoint);
     connect(btnRemove_, &QPushButton::clicked, this, &HardDataPanel::onRemovePoint);
     connect(btnImport_, &QPushButton::clicked, this, &HardDataPanel::onImportCSV);
     connect(btnExport_, &QPushButton::clicked, this, &HardDataPanel::onExportCSV);
-    connect(btnStats_, &QPushButton::clicked, this, &HardDataPanel::onShowStatistics);
-    connect(tblData_, &QTableWidget::itemSelectionChanged, this, &HardDataPanel::onSelectionChanged);
-    connect(tblData_, &QTableWidget::cellDoubleClicked, this, &HardDataPanel::onEditPoint);
+    connect(tblHardData_, &QTableWidget::itemSelectionChanged, this, &HardDataPanel::onSelectionChanged);
+    connect(tblHardData_, &QTableWidget::cellDoubleClicked, this, &HardDataPanel::onEditPoint);
 }
 
 void HardDataPanel::refreshTable() {
-    tblData_->setRowCount(0);
+    tblHardData_->setRowCount(0);
     
     auto& hardData = Module::ProjectManager::instance().hardData();
-    const auto& points = hardData.allDataPoints();
+    const auto& points = hardData.getAllDataPoints();
     
     for (size_t i = 0; i < points.size(); ++i) {
         const auto& point = points[i];
-        int row = tblData_->rowCount();
-        tblData_->insertRow(row);
+        int row = tblHardData_->rowCount();
+        tblHardData_->insertRow(row);
         
-        // Location
-        QString locStr = QString("(%1, %2, %3)")
-            .arg(point.x, 0, 'f', 2)
-            .arg(point.y, 0, 'f', 2)
-            .arg(point.z, 0, 'f', 2);
-        tblData_->setItem(row, 0, new QTableWidgetItem(locStr));
+        // Name (or default if empty)
+        QString name = point.name.empty() ? QString("Point %1").arg(i + 1) : QString::fromStdString(point.name);
+        tblHardData_->setItem(row, 0, new QTableWidgetItem(name));
         
-        // K
-        QString kStr = point.hydraulicConductivity.has_value() ? 
-            QString::number(*point.hydraulicConductivity, 'e', 2) : "-";
-        tblData_->setItem(row, 1, new QTableWidgetItem(kStr));
+        // Location (compact - 2D only for space)
+        QString locStr = QString("(%1,%2)")
+            .arg(point.x, 0, 'f', 0)
+            .arg(point.y, 0, 'f', 0);
+        tblHardData_->setItem(row, 1, new QTableWidgetItem(locStr));
         
-        // n
-        QString nStr = point.porosity.has_value() ? 
-            QString::number(*point.porosity, 'f', 3) : "-";
-        tblData_->setItem(row, 2, new QTableWidgetItem(nStr));
-        
-        // Ss
-        QString ssStr = point.specificStorage.has_value() ? 
-            QString::number(*point.specificStorage, 'e', 2) : "-";
-        tblData_->setItem(row, 3, new QTableWidgetItem(ssStr));
-        
-        // T
-        QString tStr = point.transmissivity.has_value() ? 
-            QString::number(*point.transmissivity, 'e', 2) : "-";
-        tblData_->setItem(row, 4, new QTableWidgetItem(tStr));
-        
-        // Head
-        QString hStr = point.hydraulicHead.has_value() ? 
-            QString::number(*point.hydraulicHead, 'f', 2) : "-";
-        tblData_->setItem(row, 5, new QTableWidgetItem(hStr));
+        // Properties (count of measured properties)
+        QString propsStr = QString("%1").arg(point.measurementCount());
+        tblHardData_->setItem(row, 2, new QTableWidgetItem(propsStr));
         
         // Store index
-        tblData_->item(row, 0)->setData(Qt::UserRole, static_cast<int>(i));
+        tblHardData_->item(row, 0)->setData(Qt::UserRole, static_cast<int>(i));
     }
 }
 
@@ -140,6 +138,10 @@ void HardDataPanel::onAddPoint() {
     dialog.resize(400, 450);
     
     auto* layout = new QFormLayout(&dialog);
+    
+    // Name
+    auto* txtName = new QLineEdit(&dialog);
+    layout->addRow("Name:", txtName);
     
     // Location
     auto* spnX = new QDoubleSpinBox(&dialog);
@@ -224,10 +226,7 @@ void HardDataPanel::onAddPoint() {
     hLayout->addWidget(spnH);
     layout->addRow("Hydraulic Head:", hLayout);
     
-    // Name and description
-    auto* txtName = new QLineEdit(&dialog);
-    layout->addRow("Name:", txtName);
-    
+    // Source
     auto* txtSource = new QLineEdit(&dialog);
     txtSource->setPlaceholderText("e.g., Pumping test, Lab analysis");
     layout->addRow("Source:", txtSource);
@@ -245,6 +244,7 @@ void HardDataPanel::onAddPoint() {
         point.name = txtName->text().toStdString();
         point.source = txtSource->text().toStdString();
         
+        // Set optional measurements
         if (chkK->isChecked()) point.hydraulicConductivity = spnK->value();
         if (chkN->isChecked()) point.porosity = spnN->value();
         if (chkSs->isChecked()) point.specificStorage = spnSs->value();
@@ -264,19 +264,24 @@ void HardDataPanel::onAddPoint() {
 }
 
 void HardDataPanel::onEditPoint() {
-    auto items = tblData_->selectedItems();
+    auto items = tblHardData_->selectedItems();
     if (items.isEmpty()) return;
     
-    //int index = tblData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
-    // TODO: Implement edit dialog (similar to add but pre-filled)
-    QMessageBox::information(this, "Edit Point", "Edit functionality coming soon!");
+    int index = tblHardData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    auto* point = Module::ProjectManager::instance().hardData().getDataPoint(index);
+    if (!point) return;
+    
+    // TODO: Create edit dialog similar to add dialog but pre-filled with existing values
+    QMessageBox::information(this, "Edit Point", 
+        "Edit functionality will be implemented.\n"
+        "For now, you can remove and re-add the point.");
 }
 
 void HardDataPanel::onRemovePoint() {
-    auto items = tblData_->selectedItems();
+    auto items = tblHardData_->selectedItems();
     if (items.isEmpty()) return;
     
-    int index = tblData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    int index = tblHardData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
     
     auto reply = QMessageBox::question(this, "Remove Point",
         "Remove this hard data point?",
@@ -302,7 +307,7 @@ void HardDataPanel::onImportCSV() {
         refreshTable();
         emit signalHardDataChanged();
         QMessageBox::information(this, "Import Successful",
-            QString("Imported %1 data points").arg(tblData_->rowCount()));
+            QString("Imported %1 data points").arg(tblHardData_->rowCount()));
     } else {
         QMessageBox::warning(this, "Import Failed",
             QString::fromStdString(errorMsg));
@@ -327,42 +332,15 @@ void HardDataPanel::onExportCSV() {
     }
 }
 
-void HardDataPanel::onShowStatistics() {
-    auto& hardData = Module::ProjectManager::instance().hardData();
-    
-    QString stats = "<b>Hard Data Statistics</b><br><br>";
-    stats += QString("Total points: %1<br><br>").arg(hardData.count());
-    
-    // Hydraulic Conductivity
-    if (auto kStats = hardData.getStatistics(&Model::HardDataPoint::hydraulicConductivity)) {
-        stats += QString("<b>Hydraulic Conductivity (%1 measurements):</b><br>").arg(kStats->count);
-        stats += QString("Min: %1<br>").arg(kStats->min, 0, 'e', 2);
-        stats += QString("Max: %1<br>").arg(kStats->max, 0, 'e', 2);
-        stats += QString("Mean: %1<br>").arg(kStats->mean, 0, 'e', 2);
-        stats += QString("Std Dev: %1<br><br>").arg(kStats->stdDev, 0, 'e', 2);
-    }
-    
-    // Porosity
-    if (auto nStats = hardData.getStatistics(&Model::HardDataPoint::porosity)) {
-        stats += QString("<b>Porosity (%1 measurements):</b><br>").arg(nStats->count);
-        stats += QString("Min: %1<br>").arg(nStats->min, 0, 'f', 3);
-        stats += QString("Max: %1<br>").arg(nStats->max, 0, 'f', 3);
-        stats += QString("Mean: %1<br>").arg(nStats->mean, 0, 'f', 3);
-        stats += QString("Std Dev: %1<br><br>").arg(nStats->stdDev, 0, 'f', 3);
-    }
-    
-    QMessageBox::information(this, "Statistics", stats);
-}
-
 void HardDataPanel::onSelectionChanged() {
-    auto items = tblData_->selectedItems();
+    auto items = tblHardData_->selectedItems();
     bool has = !items.isEmpty();
     
     btnEdit_->setEnabled(has);
     btnRemove_->setEnabled(has);
     
     if (has) {
-        int index = tblData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+        int index = tblHardData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
         auto* point = Module::ProjectManager::instance().hardData().getDataPoint(index);
         
         if (point) {
@@ -372,6 +350,18 @@ void HardDataPanel::onSelectionChanged() {
                 .arg(point->z, 0, 'f', 2);
             
             info += QString("<b>Measurements:</b> %1<br>").arg(point->measurementCount());
+            
+            // Show which properties are measured
+            QStringList measured;
+            if (point->hydraulicConductivity) measured << "K";
+            if (point->porosity) measured << "n";
+            if (point->specificStorage) measured << "Ss";
+            if (point->transmissivity) measured << "T";
+            if (point->hydraulicHead) measured << "h";
+            
+            if (!measured.isEmpty()) {
+                info += QString("<b>Properties:</b> %1<br>").arg(measured.join(", "));
+            }
             
             if (!point->name.empty())
                 info += QString("<br><b>Name:</b> %1").arg(QString::fromStdString(point->name));
@@ -384,3 +374,4 @@ void HardDataPanel::onSelectionChanged() {
         txtInfo_->setHtml("<i>Select a data point to view details</i>");
     }
 }
+

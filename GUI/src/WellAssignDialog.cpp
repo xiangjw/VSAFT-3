@@ -69,15 +69,17 @@ void WellAssignDialog::setupUI() {
     // Horizontal layout: well list on left, config on right
     auto* hLayout = new QHBoxLayout();
     
-    // Well list (left side)
+    // Well list (left side) - MORE COMPACT
     tblWells_ = new QTableWidget(this);
     tblWells_->setColumnCount(2);
-    tblWells_->setHorizontalHeaderLabels({"Well Name", "Status"});
+    tblWells_->setHorizontalHeaderLabels({"Well", "Status"});  // Shorter header
     tblWells_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblWells_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblWells_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tblWells_->horizontalHeader()->setStretchLastSection(true);
-    tblWells_->setMaximumWidth(250);
+    tblWells_->setColumnWidth(0, 60);      // Well name - narrower
+    tblWells_->setMaximumWidth(180);       // Reduce from 250
+    tblWells_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     hLayout->addWidget(tblWells_);
     
     // Configuration panel (right side)

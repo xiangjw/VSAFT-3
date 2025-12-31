@@ -22,153 +22,99 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent) : QWidget(parent) 
 }
 
 void InitialConditionPanel::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(5);
-    mainLayout->setContentsMargins(5, 5, 5, 5);
-
-    // ========== Initial Conditions (All in One Group) ==========
-    initialConditionGroup_ = new QGroupBox("Initial Conditions", this);
-    auto* groupLayout = new QVBoxLayout(initialConditionGroup_);
-    groupLayout->setSpacing(6);
-
-    // Row 1: Head and Flux - using HBoxLayout
-    auto* row1Layout = new QHBoxLayout();
-    row1Layout->setSpacing(3);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 5, 5, 5);
     
-    auto* lblHead = new QLabel("Head:", this);
-    lblHead->setMinimumWidth(35);
-    lblHead->setMaximumWidth(35);
-    row1Layout->addWidget(lblHead);
+    auto* infoLabel = new QLabel(
+        "<b>Initial Conditions</b><br>"
+        "<i>Set uniform initial values for all nodes.</i>",
+        this);
+    infoLabel->setWordWrap(true);
+    layout->addWidget(infoLabel);
     
-    spnUniformHead_ = new QDoubleSpinBox(this);
-    spnUniformHead_->setRange(-10000.0, 10000.0);
-    spnUniformHead_->setValue(100.0);
-    spnUniformHead_->setDecimals(3);
-    spnUniformHead_->setFixedWidth(85);
-    spnUniformHead_->setToolTip("Default initial head for all nodes (m)");
-    row1Layout->addWidget(spnUniformHead_);
+    // Single group for all initial conditions
+    initialConditionGroup_ = new QGroupBox("Uniform Values", this);
+    auto* gridLayout = new QGridLayout(initialConditionGroup_);
+    gridLayout->setSpacing(3);
+    gridLayout->setColumnStretch(1, 1);
+    gridLayout->setColumnStretch(3, 1);
     
-    row1Layout->addSpacing(10);
+    // Row 0: Head and Flux
+    auto* lblHead = new QLabel("Head (m):", this);
+    gridLayout->addWidget(lblHead, 0, 0);
+    spnConstantHead_ = new QDoubleSpinBox(this);
+    spnConstantHead_->setRange(-1000, 10000);
+    spnConstantHead_->setDecimals(2);
+    spnConstantHead_->setValue(100.0);
+    // REMOVE suffix
+    gridLayout->addWidget(spnConstantHead_, 0, 1);
     
-    auto* lblFlux = new QLabel("Flux:", this);
-    lblFlux->setMinimumWidth(35);
-    lblFlux->setMaximumWidth(35);
-    row1Layout->addWidget(lblFlux);
-    
+    auto* lblFlux = new QLabel("Flux (m/s):", this);
+    gridLayout->addWidget(lblFlux, 0, 2);
     spnUniformFlux_ = new QDoubleSpinBox(this);
-    spnUniformFlux_->setRange(-10000.0, 10000.0);
-    spnUniformFlux_->setValue(0.0);
+    spnUniformFlux_->setRange(-1.0, 1.0);
     spnUniformFlux_->setDecimals(6);
-    spnUniformFlux_->setFixedWidth(85);
-    spnUniformFlux_->setToolTip("Default initial flux for all nodes (m/s)");
-    row1Layout->addWidget(spnUniformFlux_);
+    spnUniformFlux_->setValue(0.0);
+    // REMOVE suffix
+    gridLayout->addWidget(spnUniformFlux_, 0, 3);
     
-    row1Layout->addStretch();
-    groupLayout->addLayout(row1Layout);
+    // Row 1: Concentration and Solute Flux
+    auto* lblConc = new QLabel("Conc (mg/L):", this);
+    gridLayout->addWidget(lblConc, 1, 0);
+    spnConstantConc_ = new QDoubleSpinBox(this);
+    spnConstantConc_->setRange(0, 100000);
+    spnConstantConc_->setDecimals(2);
+    spnConstantConc_->setValue(0.0);
+    // REMOVE suffix
+    gridLayout->addWidget(spnConstantConc_, 1, 1);
     
-    // Row 2: Concentration and Solute Flux - using HBoxLayout
-    auto* row2Layout = new QHBoxLayout();
-    row2Layout->setSpacing(3);
-    
-    auto* lblConc = new QLabel("Conc:", this);
-    lblConc->setMinimumWidth(35);
-    lblConc->setMaximumWidth(35);
-    row2Layout->addWidget(lblConc);
-    
-    spnUniformConcentration_ = new QDoubleSpinBox(this);
-    spnUniformConcentration_->setRange(0.0, 100000.0);
-    spnUniformConcentration_->setValue(0.0);
-    spnUniformConcentration_->setDecimals(6);
-    spnUniformConcentration_->setFixedWidth(85);
-    spnUniformConcentration_->setToolTip("Default initial concentration for all nodes (mg/L)");
-    row2Layout->addWidget(spnUniformConcentration_);
-    
-    row2Layout->addSpacing(10);
-    
-    auto* lblSFlux = new QLabel("S.Flx:", this);
-    lblSFlux->setMinimumWidth(35);
-    lblSFlux->setMaximumWidth(35);
-    row2Layout->addWidget(lblSFlux);
-    
+    auto* lblSoluteFlux = new QLabel("S.Flux (mg/L/s):", this);
+    gridLayout->addWidget(lblSoluteFlux, 1, 2);
     spnUniformSoluteFlux_ = new QDoubleSpinBox(this);
-    spnUniformSoluteFlux_->setRange(-10000.0, 10000.0);
-    spnUniformSoluteFlux_->setValue(0.0);
+    spnUniformSoluteFlux_->setRange(-1000.0, 1000.0);
     spnUniformSoluteFlux_->setDecimals(6);
-    spnUniformSoluteFlux_->setFixedWidth(85);
-    spnUniformSoluteFlux_->setToolTip("Default initial solute flux for all nodes (mg/L/s)");
-    row2Layout->addWidget(spnUniformSoluteFlux_);
+    spnUniformSoluteFlux_->setValue(0.0);
+    // REMOVE suffix
+    gridLayout->addWidget(spnUniformSoluteFlux_, 1, 3);
     
-    row2Layout->addStretch();
-    groupLayout->addLayout(row2Layout);
-
-    // Apply button layout
-    auto* applyLayout = new QHBoxLayout();
-    btnApplyUniform_ = new QPushButton("Apply to All", this);
-    btnApplyUniform_->setToolTip("Apply uniform initial conditions to all nodes");
-    btnApplyUniform_->setMinimumWidth(90);
-    btnApplyUniform_->setMinimumHeight(28);
-    applyLayout->addWidget(btnApplyUniform_);
-    applyLayout->addStretch();
-    groupLayout->addLayout(applyLayout);
-
-    // Separator line
-    auto* separator = new QFrame(this);
-    separator->setFrameShape(QFrame::HLine);
-    separator->setFrameShadow(QFrame::Sunken);
-    groupLayout->addWidget(separator);
-
-    // Node count label
+    // Row 2: Node count label (spans all columns)
+    gridLayout->addWidget(new QLabel("Grid:", this), 2, 0);
     lblNodeCount_ = new QLabel("No grid", this);
     lblNodeCount_->setStyleSheet("QLabel { color: #666; font-style: italic; }");
-    lblNodeCount_->setAlignment(Qt::AlignCenter);
-    QFont smallFont = lblNodeCount_->font();
-    smallFont.setPointSize(8);
-    lblNodeCount_->setFont(smallFont);
-    groupLayout->addWidget(lblNodeCount_);
-
-    // Edit table button
-    auto* tableLayout = new QHBoxLayout();
-    btnEditTable_ = new QPushButton("Edit Table...", this);
-    btnEditTable_->setToolTip("Open dialog to view and edit initial conditions for all nodes");
-    btnEditTable_->setMinimumWidth(90);
-    btnEditTable_->setMinimumHeight(28);
-    btnEditTable_->setEnabled(false);
-    tableLayout->addWidget(btnEditTable_);
-    tableLayout->addStretch();
-    groupLayout->addLayout(tableLayout);
-
-    // Import/Export buttons
-    auto* importExportLayout = new QHBoxLayout();
+    gridLayout->addWidget(lblNodeCount_, 2, 1, 1, 3);
     
+    layout->addWidget(initialConditionGroup_);
+    
+    // Buttons - ALL IN ONE LINE (compact)
+    auto* buttonLayout = new QHBoxLayout();
+    
+    btnApplyUniform_ = new QPushButton("Apply", this);
+    btnEditHead_ = new QPushButton("Edit", this);
+    btnEditHead_->setEnabled(false);
     btnImport_ = new QPushButton("Import", this);
-    btnImport_->setToolTip("Import initial conditions from file");
-    btnImport_->setMinimumWidth(60);
-    btnImport_->setMinimumHeight(26);
-    importExportLayout->addWidget(btnImport_);
-
     btnExport_ = new QPushButton("Export", this);
-    btnExport_->setToolTip("Export initial conditions to file");
-    btnExport_->setMinimumWidth(60);
-    btnExport_->setMinimumHeight(26);
-    importExportLayout->addWidget(btnExport_);
     
-    importExportLayout->addStretch();
-    groupLayout->addLayout(importExportLayout);
-
-    mainLayout->addWidget(initialConditionGroup_);
-    mainLayout->addStretch();
-
-    // Connect signals
-    connect(spnUniformHead_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+    buttonLayout->addWidget(btnApplyUniform_);
+    buttonLayout->addWidget(btnEditHead_);
+    buttonLayout->addWidget(btnImport_);
+    buttonLayout->addWidget(btnExport_);
+    buttonLayout->addStretch();
+    
+    layout->addLayout(buttonLayout);
+    layout->addStretch();
+    
+    // Connect signals (same as before)
+    connect(spnConstantHead_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &InitialConditionPanel::onUniformValueChanged);
     connect(spnUniformFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &InitialConditionPanel::onUniformValueChanged);
-    connect(spnUniformConcentration_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+    connect(spnConstantConc_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &InitialConditionPanel::onUniformValueChanged);
     connect(spnUniformSoluteFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &InitialConditionPanel::onUniformValueChanged);
+    
     connect(btnApplyUniform_, &QPushButton::clicked, this, &InitialConditionPanel::onApplyUniform);
-    connect(btnEditTable_, &QPushButton::clicked, this, &InitialConditionPanel::onEditTable);
+    connect(btnEditHead_, &QPushButton::clicked, this, &InitialConditionPanel::onEditTable);
     connect(btnImport_, &QPushButton::clicked, this, &InitialConditionPanel::onImport);
     connect(btnExport_, &QPushButton::clicked, this, &InitialConditionPanel::onExport);
 }
@@ -180,10 +126,8 @@ void InitialConditionPanel::loadInitialConditions() {
     isLoading_ = true;
 
     // Load uniform values
-    spnUniformHead_->setValue(icData.uniformHead());
-    spnUniformConcentration_->setValue(icData.uniformConcentration());
-
-    // Set flux values to 0 for now
+    spnConstantHead_->setValue(icData.uniformHead());
+    spnConstantConc_->setValue(icData.uniformConcentration());
     spnUniformFlux_->setValue(0.0);
     spnUniformSoluteFlux_->setValue(0.0);
 
@@ -192,11 +136,11 @@ void InitialConditionPanel::loadInitialConditions() {
         int totalNodes = gridData.totalNodes();
         lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
         lblNodeCount_->setStyleSheet("QLabel { color: #2a7fff; font-weight: bold; }");
-        btnEditTable_->setEnabled(true);
+        btnEditHead_->setEnabled(true);
     } else {
         lblNodeCount_->setText("No grid");
         lblNodeCount_->setStyleSheet("QLabel { color: #666; font-style: italic; }");
-        btnEditTable_->setEnabled(false);
+        btnEditHead_->setEnabled(false);
     }
 
     isLoading_ = false;
@@ -207,8 +151,8 @@ void InitialConditionPanel::saveInitialConditions() {
 
     auto& icData = Module::ProjectManager::instance().initialConditionData();
 
-    icData.setUniformHead(spnUniformHead_->value());
-    icData.setUniformConcentration(spnUniformConcentration_->value());
+    icData.setUniformHead(spnConstantHead_->value());
+    icData.setUniformConcentration(spnConstantConc_->value());
 
     emit signalInitialConditionsChanged();
 }
@@ -230,15 +174,15 @@ void InitialConditionPanel::onApplyUniform() {
         this,
         "Apply Uniform Values",
         QString("Apply uniform values to all %1 nodes?\n\n"
-                "Head: %2\n"
-                "Flux: %3\n"
-                "Concentration: %4\n"
-                "Solute Flux: %5\n\n"
+                "Head: %2 m\n"
+                "Flux: %3 m/s\n"
+                "Concentration: %4 mg/L\n"
+                "Solute Flux: %5 mg/L/s\n\n"
                 "This will overwrite all node-specific values.")
             .arg(gridData.totalNodes())
-            .arg(spnUniformHead_->value(), 0, 'f', 3)
+            .arg(spnConstantHead_->value(), 0, 'f', 2)
             .arg(spnUniformFlux_->value(), 0, 'e', 6)
-            .arg(spnUniformConcentration_->value(), 0, 'f', 6)
+            .arg(spnConstantConc_->value(), 0, 'f', 2)
             .arg(spnUniformSoluteFlux_->value(), 0, 'e', 6),
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No
@@ -252,14 +196,14 @@ void InitialConditionPanel::onApplyUniform() {
     icData.clearAllOverrides();
 
     // Update uniform values
-    icData.setUniformHead(spnUniformHead_->value());
-    icData.setUniformConcentration(spnUniformConcentration_->value());
+    icData.setUniformHead(spnConstantHead_->value());
+    icData.setUniformConcentration(spnConstantConc_->value());
 
     // Create uniform state with all values
     Model::State uniformState;
-    uniformState.setHead(spnUniformHead_->value());
+    uniformState.setHead(spnConstantHead_->value());
     uniformState.setFlux(spnUniformFlux_->value());
-    uniformState.setConcentration(spnUniformConcentration_->value());
+    uniformState.setConcentration(spnConstantConc_->value());
     uniformState.setSoluteFlux(spnUniformSoluteFlux_->value());
     uniformState.setStatus(Model::State::Status::Initial);
 
@@ -289,8 +233,6 @@ void InitialConditionPanel::onEditTable() {
     InitialConditionTableDialog dialog(this);
 
     if (dialog.exec() == QDialog::Accepted) {
-        // Save table data
-        dialog.saveTable();
         emit signalInitialConditionsChanged();
     }
 }

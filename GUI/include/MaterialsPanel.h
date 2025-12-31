@@ -45,8 +45,9 @@ private:
     int selectedMaterialId_{-1};
     
     QGroupBox* materialsGroup_{nullptr};
-    QTableWidget* materialsTable_{nullptr};
-    QPushButton* btnAdd_{nullptr};
+    QTableWidget* tblMaterials_{nullptr};
     QPushButton* btnRemove_{nullptr};
     QPushButton* btnDefine_{nullptr};
+    QPushButton* btnAdd_{nullptr};
+    
 };

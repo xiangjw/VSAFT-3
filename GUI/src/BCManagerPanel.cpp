@@ -17,31 +17,33 @@ BCManagerPanel::BCManagerPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void BCManagerPanel::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(5);
-    mainLayout->setContentsMargins(5, 5, 5, 5);
-
-    auto* group = new QGroupBox("Boundary Conditions", this);
-    auto* groupLayout = new QVBoxLayout(group);
-    groupLayout->setSpacing(5);
-
-    // BC table - shows Name and Type
-    bcTable_ = new QTableWidget(0, 2, this);
-    bcTable_->setHorizontalHeaderLabels({"Name", "Type"});
-    bcTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    bcTable_->setSelectionMode(QAbstractItemView::SingleSelection);
-    bcTable_->verticalHeader()->setVisible(false);
-    bcTable_->verticalHeader()->setDefaultSectionSize(18);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 5, 5, 5);
     
-    bcTable_->setColumnWidth(0, 130);  // Name
-    bcTable_->setColumnWidth(1, 80);   // Type
+    auto* infoLabel = new QLabel(
+        "<b>Boundary Conditions</b><br>"
+        "<i>Define and assign boundary conditions.</i>",
+        this);
+    infoLabel->setWordWrap(true);
+    layout->addWidget(infoLabel);
     
-    bcTable_->horizontalHeader()->setStretchLastSection(false);
-    bcTable_->setMaximumHeight(120);
-    bcTable_->setStyleSheet("QTableWidget { font-size: 8pt; }");
+    // Table - DYNAMIC SIZE
+    tblBCs_ = new QTableWidget(this);
+    tblBCs_->setColumnCount(3);
+    tblBCs_->setHorizontalHeaderLabels({"Name", "Type", "Faces/Nodes"});
+    tblBCs_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tblBCs_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tblBCs_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tblBCs_->horizontalHeader()->setStretchLastSection(true);
+    tblBCs_->setAlternatingRowColors(true);
+    tblBCs_->verticalHeader()->setVisible(false);
+    tblBCs_->setColumnWidth(0, 70);
+    tblBCs_->setColumnWidth(1, 50);
+    // REMOVE setMaximumWidth
+    tblBCs_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    tblBCs_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    layout->addWidget(tblBCs_);
     
-    groupLayout->addWidget(bcTable_);
-
     // Button row
     auto* buttonLayout = new QHBoxLayout();
     
@@ -64,16 +66,15 @@ void BCManagerPanel::setupUI() {
     buttonLayout->addWidget(btnEdit_);
     buttonLayout->addStretch();
     
-    groupLayout->addLayout(buttonLayout);
-    mainLayout->addWidget(group);
-    mainLayout->addStretch();
+    layout->addLayout(buttonLayout);
+    layout->addStretch();
 
     // Connect signals
-    connect(bcTable_, &QTableWidget::itemSelectionChanged, 
+    connect(tblBCs_, &QTableWidget::itemSelectionChanged, 
             this, &BCManagerPanel::onBCSelectionChanged);
-    connect(bcTable_, &QTableWidget::itemChanged,
+    connect(tblBCs_, &QTableWidget::itemChanged,
             this, &BCManagerPanel::onBCItemChanged);
-    connect(bcTable_, &QTableWidget::cellDoubleClicked,
+    connect(tblBCs_, &QTableWidget::cellDoubleClicked,
             this, &BCManagerPanel::onBCCellDoubleClicked);
     connect(btnAdd_, &QPushButton::clicked, this, &BCManagerPanel::onAddBC);
     connect(btnRemove_, &QPushButton::clicked, this, &BCManagerPanel::onRemoveBC);
@@ -81,35 +82,47 @@ void BCManagerPanel::setupUI() {
 }
 
 void BCManagerPanel::refreshBCList() {
-    bcTable_->blockSignals(true);
-    bcTable_->setRowCount(0);
+    tblBCs_->setRowCount(0);
     
     auto& bcData = Module::ProjectManager::instance().bcData();
-    const auto& allBCs = bcData.getAllBCDefinitions();
+    const auto& bcDefs = bcData.getAllBCDefinitions();
     
-    for (const auto& bc : allBCs) {
-        int row = bcTable_->rowCount();
-        bcTable_->insertRow(row);
-        bcTable_->setRowHeight(row, 18);
+    for (const auto& bcDef : bcDefs) {
+        int row = tblBCs_->rowCount();
+        tblBCs_->insertRow(row);
         
-        // Name - EDITABLE
-        auto* itemName = new QTableWidgetItem(QString::fromStdString(bc.name));
-        itemName->setData(Qt::UserRole, bc.id);
-        bcTable_->setItem(row, 0, itemName);
+        // Name
+        tblBCs_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(bcDef.name)));
         
-        // Type - NOT editable
-        QString typeStr = bc.isFlux ? "Flux" : "Head";
-        auto* itemType = new QTableWidgetItem(typeStr);
-        itemType->setFlags(itemType->flags() & ~Qt::ItemIsEditable);
-        itemType->setTextAlignment(Qt::AlignCenter);
-        bcTable_->setItem(row, 1, itemType);
+        // Type - based on isFlux flag
+        QString typeStr = bcDef.isFlux ? "Flux" : "Head";
+        tblBCs_->setItem(row, 1, new QTableWidgetItem(typeStr));
+        
+        // Assignments (compact format)
+        int faceCount = bcData.getFacesWithBC(bcDef.id).size();
+        int nodeCount = bcData.getNodesWithBC(bcDef.id).size();
+        QString assignStr;
+        if (faceCount > 0 && nodeCount > 0) {
+            assignStr = QString("%1F/%2N").arg(faceCount).arg(nodeCount);
+        } else if (faceCount > 0) {
+            assignStr = QString("%1F").arg(faceCount);
+        } else if (nodeCount > 0) {
+            assignStr = QString("%1N").arg(nodeCount);
+        } else {
+            assignStr = "0";
+        }
+        tblBCs_->setItem(row, 2, new QTableWidgetItem(assignStr));
+        
+        // Store BC ID
+        tblBCs_->item(row, 0)->setData(Qt::UserRole, bcDef.id);
+        
+        // Color code
+        tblBCs_->item(row, 0)->setBackground(bcDef.color);
     }
-    
-    bcTable_->blockSignals(false);
 }
 
 void BCManagerPanel::onBCSelectionChanged() {
-    bool hasSelection = !bcTable_->selectedItems().isEmpty();
+    bool hasSelection = !tblBCs_->selectedItems().isEmpty();
     btnRemove_->setEnabled(hasSelection);
     btnEdit_->setEnabled(hasSelection);
 }
@@ -145,7 +158,7 @@ void BCManagerPanel::onBCCellDoubleClicked(int /*row*/, int /*column*/) {
 
 void BCManagerPanel::onAddBC() {
     // Default name is "BC 1", "BC 2", etc.
-    QString defaultName = QString("BC %1").arg(bcTable_->rowCount() + 1);
+    QString defaultName = QString("BC %1").arg(tblBCs_->rowCount() + 1);
     
     bool ok;
     QString name = QInputDialog::getText(this, "Add Boundary Condition",
@@ -165,9 +178,9 @@ void BCManagerPanel::onAddBC() {
             refreshBCList();
             
             // Select the newly added BC
-            for (int i = 0; i < bcTable_->rowCount(); ++i) {
-                if (bcTable_->item(i, 0)->data(Qt::UserRole).toInt() == newId) {
-                    bcTable_->selectRow(i);
+            for (int i = 0; i < tblBCs_->rowCount(); ++i) {
+                if (tblBCs_->item(i, 0)->data(Qt::UserRole).toInt() == newId) {
+                    tblBCs_->selectRow(i);
                     break;
                 }
             }
@@ -178,11 +191,11 @@ void BCManagerPanel::onAddBC() {
 }
 
 void BCManagerPanel::onRemoveBC() {
-    int row = bcTable_->currentRow();
+    int row = tblBCs_->currentRow();
     if (row < 0) return;
     
-    int bcId = bcTable_->item(row, 0)->data(Qt::UserRole).toInt();
-    QString bcName = bcTable_->item(row, 0)->text();
+    int bcId = tblBCs_->item(row, 0)->data(Qt::UserRole).toInt();
+    QString bcName = tblBCs_->item(row, 0)->text();
     
     QMessageBox::StandardButton reply = QMessageBox::question(this, 
         "Remove Boundary Condition",
@@ -198,14 +211,14 @@ void BCManagerPanel::onRemoveBC() {
 }
 
 void BCManagerPanel::onEditBC() {
-    int row = bcTable_->currentRow();
+    int row = tblBCs_->currentRow();
     if (row < 0) {
         QMessageBox::information(this, "No Selection", 
             "Please select a boundary condition first.");
         return;
     }
     
-    int bcId = bcTable_->item(row, 0)->data(Qt::UserRole).toInt();
+    int bcId = tblBCs_->item(row, 0)->data(Qt::UserRole).toInt();
     
     auto& bcData = Module::ProjectManager::instance().bcData();
     auto* bc = bcData.getBCDefinition(bcId);
@@ -218,9 +231,9 @@ void BCManagerPanel::onEditBC() {
         refreshBCList();
         
         // Re-select the BC
-        for (int i = 0; i < bcTable_->rowCount(); ++i) {
-            if (bcTable_->item(i, 0)->data(Qt::UserRole).toInt() == bcId) {
-                bcTable_->selectRow(i);
+        for (int i = 0; i < tblBCs_->rowCount(); ++i) {
+            if (tblBCs_->item(i, 0)->data(Qt::UserRole).toInt() == bcId) {
+                tblBCs_->selectRow(i);
                 break;
             }
         }

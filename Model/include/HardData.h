@@ -64,8 +64,8 @@ public:
     const HardDataPoint* getDataPoint(int index) const;
     HardDataPoint* getDataPoint(int index);
     
-    // Get all data points
-    const std::vector<HardDataPoint>& allDataPoints() const { return dataPoints_; }
+    // Get all data points - RENAMED for consistency
+    const std::vector<HardDataPoint>& getAllDataPoints() const { return dataPoints_; }
     
     // ========== Spatial Queries ==========
     

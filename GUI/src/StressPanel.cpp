@@ -26,70 +26,67 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
 
 void StressPanel::setupUI() {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setContentsMargins(5, 5, 5, 5);
     
     auto* infoLabel = new QLabel(
         "<b>Stress Scenarios</b><br>"
-        "<i>Each stress represents a complete pumping test setup with specific BC and well assignments.</i>",
+        "<i>Pumping test setups with BC and well assignments.</i>",
         this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);
     
-    // Table
+    // Table - DYNAMIC SIZE
     tblStresses_ = new QTableWidget(this);
-    tblStresses_->setColumnCount(5);
-    tblStresses_->setHorizontalHeaderLabels({"#", "Name", "Wells", "BCs", "Status"});
+    tblStresses_->setColumnCount(3);
+    tblStresses_->setHorizontalHeaderLabels({"#", "Name", "Wells"});
     tblStresses_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblStresses_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblStresses_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tblStresses_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     tblStresses_->setAlternatingRowColors(true);
-    tblStresses_->setColumnWidth(0, 40);
+    tblStresses_->setColumnWidth(0, 20);
+    tblStresses_->setColumnWidth(2, 40);
+    // REMOVE setMaximumWidth
+    tblStresses_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    tblStresses_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     layout->addWidget(tblStresses_);
     
-    // Buttons
+    // Buttons - NO MOVE BUTTONS, FULL WORDS
     auto* btnLayout = new QHBoxLayout();
     
-    btnAdd_ = new QPushButton("Add", this);
-    btnEdit_ = new QPushButton("Edit...", this);  // Combined button
-    btnDuplicate_ = new QPushButton("Duplicate", this);
-    btnRemove_ = new QPushButton("Remove", this);
-    btnMoveUp_ = new QPushButton("↑", this);
-    btnMoveDown_ = new QPushButton("↓", this);
+    btnAdd_ = new QPushButton("Add", this);      // Full word
+    btnEdit_ = new QPushButton("Edit", this);    // Full word
+    btnDuplicate_ = new QPushButton("Duplicate", this);  // Full word
+    btnRemove_ = new QPushButton("Remove", this);  // Full word
     
     btnEdit_->setEnabled(false);
     btnDuplicate_->setEnabled(false);
     btnRemove_->setEnabled(false);
-    btnMoveUp_->setEnabled(false);
-    btnMoveDown_->setEnabled(false);
-    
-    btnMoveUp_->setMaximumWidth(40);
-    btnMoveDown_->setMaximumWidth(40);
     
     btnLayout->addWidget(btnAdd_);
     btnLayout->addWidget(btnEdit_);
     btnLayout->addWidget(btnDuplicate_);
     btnLayout->addWidget(btnRemove_);
     btnLayout->addStretch();
-    btnLayout->addWidget(btnMoveUp_);
-    btnLayout->addWidget(btnMoveDown_);
     
     layout->addLayout(btnLayout);
     
-    // Info
+    // Info - DYNAMIC WIDTH
     txtInfo_ = new QTextEdit(this);
     txtInfo_->setReadOnly(true);
-    txtInfo_->setMaximumHeight(100);
+    txtInfo_->setMaximumHeight(80);
+    txtInfo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     txtInfo_->setHtml("<i>Select a stress to view details</i>");
     layout->addWidget(txtInfo_);
     
-    // Connect
+    layout->addStretch();
+    
+    // Connect signals - REMOVE MOVE BUTTON CONNECTIONS
     connect(btnAdd_, &QPushButton::clicked, this, &StressPanel::onAddStress);
     connect(btnEdit_, &QPushButton::clicked, this, &StressPanel::onEditStress);
     connect(btnDuplicate_, &QPushButton::clicked, this, &StressPanel::onDuplicateStress);
     connect(btnRemove_, &QPushButton::clicked, this, &StressPanel::onRemoveStress);
-    connect(btnMoveUp_, &QPushButton::clicked, this, &StressPanel::onMoveUp);
-    connect(btnMoveDown_, &QPushButton::clicked, this, &StressPanel::onMoveDown);
     connect(tblStresses_, &QTableWidget::itemSelectionChanged, this, &StressPanel::onStressSelectionChanged);
     connect(tblStresses_, &QTableWidget::cellDoubleClicked, this, &StressPanel::onEditStress);
 }
@@ -105,24 +102,20 @@ void StressPanel::refreshTable() {
         int row = tblStresses_->rowCount();
         tblStresses_->insertRow(row);
         
+        // # column
         tblStresses_->setItem(row, 0, new QTableWidgetItem(QString::number(pos++)));
-        tblStresses_->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(stress.name)));
         
-        QString wellInfo = QString("%1 total (%2 pumping, %3 monitoring)")
-            .arg(stress.assignedWellCount())
-            .arg(stress.pumpingWellCount())
-            .arg(stress.monitoringWellCount());
+        // Name column - show active status as color
+        auto* nameItem = new QTableWidgetItem(QString::fromStdString(stress.name));
+        tblStresses_->setItem(row, 1, nameItem);
+        
+        // Wells column - just count
+        QString wellInfo = QString::number(stress.assignedWellCount());
         tblStresses_->setItem(row, 2, new QTableWidgetItem(wellInfo));
-        
-        QString bcInfo = QString("%1 nodes, %2 faces")
-            .arg(stress.assignedNodeCount())
-            .arg(stress.assignedFaceCount());
-        tblStresses_->setItem(row, 3, new QTableWidgetItem(bcInfo));
-        
-        tblStresses_->setItem(row, 4, new QTableWidgetItem(stress.active ? "Active" : "Inactive"));
         
         tblStresses_->item(row, 0)->setData(Qt::UserRole, stress.id);
         
+        // Color code by active status
         QColor color = stress.active ? QColor(240, 255, 240) : QColor(255, 240, 240);
         for (int col = 0; col < tblStresses_->columnCount(); ++col) {
             tblStresses_->item(row, col)->setBackground(color);
@@ -219,35 +212,7 @@ void StressPanel::onRemoveStress() {
     }
 }
 
-void StressPanel::onMoveUp() {
-    auto items = tblStresses_->selectedItems();
-    if (items.isEmpty()) return;
-    
-    int row = items.first()->row();
-    if (row == 0) return;
-    
-    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
-    Module::ProjectManager::instance().moveStress(stressId, row - 1);
-    
-    refreshTable();
-    tblStresses_->selectRow(row - 1);
-}
-
-void StressPanel::onMoveDown() {
-    auto items = tblStresses_->selectedItems();
-    if (items.isEmpty()) return;
-    
-    int row = items.first()->row();
-    if (row == tblStresses_->rowCount() - 1) return;
-    
-    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
-    Module::ProjectManager::instance().moveStress(stressId, row + 1);
-    
-    refreshTable();
-    tblStresses_->selectRow(row + 1);
-}
-
-void StressPanel::onStressSelectionChanged() {
+    void StressPanel::onStressSelectionChanged() {
     auto items = tblStresses_->selectedItems();
     bool has = !items.isEmpty();
     
@@ -257,8 +222,7 @@ void StressPanel::onStressSelectionChanged() {
     
     if (has) {
         int row = items.first()->row();
-        btnMoveUp_->setEnabled(row > 0);
-        btnMoveDown_->setEnabled(row < tblStresses_->rowCount() - 1);
+        // NO MORE MOVE BUTTON ENABLE/DISABLE
         
         int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
         auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
@@ -279,8 +243,6 @@ void StressPanel::onStressSelectionChanged() {
             txtInfo_->setHtml(info);
         }
     } else {
-        btnMoveUp_->setEnabled(false);
-        btnMoveDown_->setEnabled(false);
         txtInfo_->setHtml("<i>Select a stress to view details</i>");
     }
 }

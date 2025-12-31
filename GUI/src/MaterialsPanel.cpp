@@ -11,6 +11,7 @@
 #include <QColorDialog>
 #include <QInputDialog>
 #include <QMessageBox>
+#include "ProjectManager.h"
 
 MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* materials, QWidget* parent)
     : QWidget(parent), materials_(materials) {
@@ -19,33 +20,33 @@ MaterialsPanel::MaterialsPanel(std::vector<MaterialDef>* materials, QWidget* par
 }
 
 void MaterialsPanel::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(5);
-    mainLayout->setContentsMargins(5, 5, 5, 5);
-
-    // ========== Materials List Section ==========
-    materialsGroup_ = new QGroupBox("Materials", this);
-    auto* materialsLayout = new QVBoxLayout(materialsGroup_);
-
-    // Materials table - shows Name, Color, Usage Count
-    materialsTable_ = new QTableWidget(0, 3, this);
-    materialsTable_->setHorizontalHeaderLabels({"Name", "Color", "Usage"});
-    materialsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    materialsTable_->setSelectionMode(QAbstractItemView::SingleSelection);
-    materialsTable_->verticalHeader()->setVisible(false);
-    materialsTable_->verticalHeader()->setDefaultSectionSize(18);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 5, 5, 5);
     
-    // Column widths
-    materialsTable_->setColumnWidth(0, 110);  // Name - editable
-    materialsTable_->setColumnWidth(1, 50);   // Color - clickable
-    materialsTable_->setColumnWidth(2, 50);   // Usage count
+    auto* infoLabel = new QLabel(
+        "<b>Material Library</b><br>"
+        "<i>Define geological materials with hydraulic properties.</i>",
+        this);
+    infoLabel->setWordWrap(true);
+    layout->addWidget(infoLabel);
     
-    materialsTable_->horizontalHeader()->setStretchLastSection(false);
-    materialsTable_->setMaximumHeight(120);  // More compact
-    materialsTable_->setStyleSheet("QTableWidget { font-size: 8pt; }");
+    // Table - DYNAMIC SIZE
+    tblMaterials_ = new QTableWidget(this);
+    tblMaterials_->setColumnCount(3);
+    tblMaterials_->setHorizontalHeaderLabels({"Name", "K (m/d)", "Cells"});
+    tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tblMaterials_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tblMaterials_->horizontalHeader()->setStretchLastSection(true);
+    tblMaterials_->setAlternatingRowColors(true);
+    tblMaterials_->verticalHeader()->setVisible(false);
+    tblMaterials_->setColumnWidth(0, 80);
+    tblMaterials_->setColumnWidth(1, 60);
+    // REMOVE setMaximumWidth
+    tblMaterials_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    tblMaterials_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    layout->addWidget(tblMaterials_);
     
-    materialsLayout->addWidget(materialsTable_);
-
     // Button row - Added Define button
     auto* buttonLayout = new QHBoxLayout();
     
@@ -68,19 +69,17 @@ void MaterialsPanel::setupUI() {
     buttonLayout->addWidget(btnDefine_);
     buttonLayout->addStretch();
     
-    materialsLayout->addLayout(buttonLayout);
-    mainLayout->addWidget(materialsGroup_);
-
-    mainLayout->addStretch();
+    layout->addLayout(buttonLayout);
+    setLayout(layout);
 
     // Connect signals
-    connect(materialsTable_, &QTableWidget::itemSelectionChanged, 
+    connect(tblMaterials_, &QTableWidget::itemSelectionChanged, 
             this, &MaterialsPanel::onMaterialSelectionChanged);
-    connect(materialsTable_, &QTableWidget::itemChanged,
+    connect(tblMaterials_, &QTableWidget::itemChanged,
             this, &MaterialsPanel::onMaterialItemChanged);
-    connect(materialsTable_, &QTableWidget::cellClicked,
+    connect(tblMaterials_, &QTableWidget::cellClicked,
             this, &MaterialsPanel::onMaterialCellClicked);
-    connect(materialsTable_, &QTableWidget::cellDoubleClicked,
+    connect(tblMaterials_, &QTableWidget::cellDoubleClicked,
             this, &MaterialsPanel::onMaterialCellDoubleClicked);
     connect(btnAdd_, &QPushButton::clicked, this, &MaterialsPanel::onAddMaterial);
     connect(btnRemove_, &QPushButton::clicked, this, &MaterialsPanel::onRemoveMaterial);
@@ -89,43 +88,44 @@ void MaterialsPanel::setupUI() {
 
 void MaterialsPanel::updateMaterialsList() {
     // Block signals while updating to avoid triggering itemChanged
-    materialsTable_->blockSignals(true);
-    materialsTable_->setRowCount(0);
+    tblMaterials_->blockSignals(true);
+    tblMaterials_->setRowCount(0);
     
     for (size_t i = 0; i < materials_->size(); ++i) {
         const auto& mat = (*materials_)[i];
         
-        int row = materialsTable_->rowCount();
-        materialsTable_->insertRow(row);
-        materialsTable_->setRowHeight(row, 18);
+        int row = tblMaterials_->rowCount();
+        tblMaterials_->insertRow(row);
+        tblMaterials_->setRowHeight(row, 18);
         
         // Name - EDITABLE (double-click to edit)
         auto* itemName = new QTableWidgetItem(mat.name);
         itemName->setData(Qt::UserRole, mat.id);  // Store ID in user data
-        materialsTable_->setItem(row, 0, itemName);
+        tblMaterials_->setItem(row, 0, itemName);
         
-        // Color - Show as colored cell (NOT editable, but clickable)
-        auto* itemColor = new QTableWidgetItem();
-        itemColor->setBackground(mat.color);
-        itemColor->setFlags(itemColor->flags() & ~Qt::ItemIsEditable);
-        itemColor->setToolTip("Click to change color");
-        materialsTable_->setItem(row, 1, itemColor);
+        // K (average of Kx, Ky, Kz)
+        double avgK = (mat.Kx + mat.Ky + mat.Kz) / 3.0;
+        QString kStr = QString::number(avgK, 'e', 1);  // Scientific notation
+        tblMaterials_->setItem(row, 1, new QTableWidgetItem(kStr));
         
-        // Usage count - NOT editable
-        auto* itemCells = new QTableWidgetItem("0");
-        itemCells->setTextAlignment(Qt::AlignCenter);
-        itemCells->setFlags(itemCells->flags() & ~Qt::ItemIsEditable);
-        itemCells->setToolTip("Number of cells using this material");
-        materialsTable_->setItem(row, 2, itemCells);
+        // Assigned cells - FIXED METHOD NAME
+        int cellCount = Module::ProjectManager::instance().materialData().getCellsWithMaterial(mat.id).size();
+        tblMaterials_->setItem(row, 2, new QTableWidgetItem(QString::number(cellCount)));
+        
+        // Store material ID
+        tblMaterials_->item(row, 0)->setData(Qt::UserRole, mat.id);
+        
+        // Color code
+        tblMaterials_->item(row, 0)->setBackground(mat.color);
     }
     
-    materialsTable_->blockSignals(false);
+    tblMaterials_->blockSignals(false);
 }
 
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {
     if (col == 1) {  // Color column clicked
         // Get current material
-        int materialId = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
+        int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
         MaterialDef* mat = nullptr;
         for (auto& m : *materials_) {
             if (m.id == materialId) {
@@ -142,7 +142,7 @@ void MaterialsPanel::onMaterialCellClicked(int row, int col) {
         
         if (newColor.isValid()) {
             mat->color = newColor;
-            materialsTable_->item(row, 1)->setBackground(newColor);
+            tblMaterials_->item(row, 1)->setBackground(newColor);
             emit signalMaterialsModified();
         }
     }
@@ -181,13 +181,13 @@ void MaterialsPanel::onMaterialItemChanged(QTableWidgetItem* item) {
 }
 
 void MaterialsPanel::onMaterialSelectionChanged() {
-    bool hasSelection = !materialsTable_->selectedItems().isEmpty();
+    bool hasSelection = !tblMaterials_->selectedItems().isEmpty();
     btnRemove_->setEnabled(hasSelection);
     btnDefine_->setEnabled(hasSelection);
     
     if (hasSelection) {
-        int row = materialsTable_->currentRow();
-        selectedMaterialId_ = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
+        int row = tblMaterials_->currentRow();
+        selectedMaterialId_ = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
         
         // Emit signal with material properties
         for (const auto& mat : *materials_) {
@@ -221,7 +221,7 @@ void MaterialsPanel::onAddMaterial() {
         updateMaterialsList();
         
         // Select the newly added material
-        materialsTable_->selectRow(materials_->size() - 1);
+        tblMaterials_->selectRow(materials_->size() - 1);
         
         emit signalMaterialsModified();
     }
@@ -238,8 +238,8 @@ void MaterialsPanel::onRemoveMaterial() {
     }
     
     // Check if material is being used
-    int row = materialsTable_->currentRow();
-    int usageCount = materialsTable_->item(row, 2)->text().toInt();
+    int row = tblMaterials_->currentRow();
+    int usageCount = tblMaterials_->item(row, 2)->text().toInt();
     
     if (usageCount > 0) {
         QMessageBox::warning(this, "Cannot Remove",
@@ -251,7 +251,7 @@ void MaterialsPanel::onRemoveMaterial() {
     QMessageBox::StandardButton reply = QMessageBox::question(this, 
         "Remove Material",
         QString("Are you sure you want to remove material '%1'?")
-            .arg(materialsTable_->item(row, 0)->text()),
+            .arg(tblMaterials_->item(row, 0)->text()),
         QMessageBox::Yes | QMessageBox::No);
     
     if (reply == QMessageBox::Yes) {
@@ -268,7 +268,7 @@ void MaterialsPanel::onRemoveMaterial() {
 }
 
 void MaterialsPanel::onDefineMaterial() {
-    int row = materialsTable_->currentRow();
+    int row = tblMaterials_->currentRow();
     if (row < 0 || row >= static_cast<int>(materials_->size())) {
         QMessageBox::information(this, "No Selection", 
             "Please select a material first.");
@@ -276,7 +276,7 @@ void MaterialsPanel::onDefineMaterial() {
     }
     
     // Get the material pointer
-    int materialId = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
+    int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
     MaterialDef* mat = nullptr;
     for (auto& m : *materials_) {
         if (m.id == materialId) {
@@ -294,9 +294,9 @@ void MaterialsPanel::onDefineMaterial() {
         updateMaterialsList();
         
         // Re-select the material
-        for (int i = 0; i < materialsTable_->rowCount(); ++i) {
-            if (materialsTable_->item(i, 0)->data(Qt::UserRole).toInt() == materialId) {
-                materialsTable_->selectRow(i);
+        for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
+            if (tblMaterials_->item(i, 0)->data(Qt::UserRole).toInt() == materialId) {
+                tblMaterials_->selectRow(i);
                 break;
             }
         }
@@ -313,20 +313,20 @@ void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& ce
     }
     
     // Update the table
-    for (int row = 0; row < materialsTable_->rowCount(); ++row) {
-        int materialId = materialsTable_->item(row, 0)->data(Qt::UserRole).toInt();
+    for (int row = 0; row < tblMaterials_->rowCount(); ++row) {
+        int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
         int cellCount = materialCellCount[materialId];
         
-        materialsTable_->item(row, 2)->setText(QString::number(cellCount));
+        tblMaterials_->item(row, 2)->setText(QString::number(cellCount));
         
         // Highlight unused materials (gray them out)
         if (cellCount == 0) {
             for (int col = 0; col < 3; ++col) {
-                materialsTable_->item(row, col)->setForeground(QColor(150, 150, 150));
+                tblMaterials_->item(row, col)->setForeground(QColor(150, 150, 150));
             }
         } else {
             for (int col = 0; col < 3; ++col) {
-                materialsTable_->item(row, col)->setForeground(Qt::black);
+                tblMaterials_->item(row, col)->setForeground(Qt::black);
             }
         }
     }

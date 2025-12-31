@@ -36,13 +36,13 @@ class InitialConditionPanel : public QWidget {
 
   // Single group box for all initial conditions
   QGroupBox* initialConditionGroup_{nullptr};
-  QDoubleSpinBox* spnUniformHead_{nullptr};
+  QDoubleSpinBox* spnConstantHead_{nullptr};
   QDoubleSpinBox* spnUniformFlux_{nullptr};
-  QDoubleSpinBox* spnUniformConcentration_{nullptr};
+  QDoubleSpinBox* spnConstantConc_{nullptr};
   QDoubleSpinBox* spnUniformSoluteFlux_{nullptr};
   QPushButton* btnApplyUniform_{nullptr};
   QLabel* lblNodeCount_{nullptr};
-  QPushButton* btnEditTable_{nullptr};
+  QPushButton* btnEditHead_{nullptr};
   QPushButton* btnImport_{nullptr};
   QPushButton* btnExport_{nullptr};
 
