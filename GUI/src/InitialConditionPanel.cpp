@@ -40,7 +40,7 @@ void InitialConditionPanel::setupUI() {
     gridLayout->setColumnStretch(3, 1);
     
     // Row 0: Head and Flux
-    auto* lblHead = new QLabel("Head (m):", this);
+    auto* lblHead = new QLabel("Head:", this);
     gridLayout->addWidget(lblHead, 0, 0);
     spnConstantHead_ = new QDoubleSpinBox(this);
     spnConstantHead_->setRange(-1000, 10000);
@@ -49,7 +49,7 @@ void InitialConditionPanel::setupUI() {
     // REMOVE suffix
     gridLayout->addWidget(spnConstantHead_, 0, 1);
     
-    auto* lblFlux = new QLabel("Flux (m/s):", this);
+    auto* lblFlux = new QLabel("Flux:", this);
     gridLayout->addWidget(lblFlux, 0, 2);
     spnUniformFlux_ = new QDoubleSpinBox(this);
     spnUniformFlux_->setRange(-1.0, 1.0);
@@ -59,7 +59,7 @@ void InitialConditionPanel::setupUI() {
     gridLayout->addWidget(spnUniformFlux_, 0, 3);
     
     // Row 1: Concentration and Solute Flux
-    auto* lblConc = new QLabel("Conc (mg/L):", this);
+    auto* lblConc = new QLabel("Conc:", this);
     gridLayout->addWidget(lblConc, 1, 0);
     spnConstantConc_ = new QDoubleSpinBox(this);
     spnConstantConc_->setRange(0, 100000);
@@ -68,7 +68,7 @@ void InitialConditionPanel::setupUI() {
     // REMOVE suffix
     gridLayout->addWidget(spnConstantConc_, 1, 1);
     
-    auto* lblSoluteFlux = new QLabel("S.Flux (mg/L/s):", this);
+    auto* lblSoluteFlux = new QLabel("S.Flux:", this);
     gridLayout->addWidget(lblSoluteFlux, 1, 2);
     spnUniformSoluteFlux_ = new QDoubleSpinBox(this);
     spnUniformSoluteFlux_->setRange(-1000.0, 1000.0);

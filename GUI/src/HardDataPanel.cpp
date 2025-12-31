@@ -28,8 +28,8 @@ void HardDataPanel::setupUI() {
     layout->setContentsMargins(5, 5, 5, 5);
     
     auto* infoLabel = new QLabel(
-        "<b>Hard Data Points</b><br>"
-        "<i>Known measurement points for calibration.</i>",
+        "<b>Hard Data</b><br>"
+        "<i>Known hydraulic properties measurement.</i>",
         this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);

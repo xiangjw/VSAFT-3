@@ -7,10 +7,12 @@ class QComboBox;
 class QSpinBox;
 class QCheckBox;
 class QPushButton;
+class WellPanel;
+class StressPanel;
 
 /**
  * @brief Control panel for Control tab
- * Contains: Output Control, SLE (Linear Equation Solver) Control, Advanced Options
+ * Contains: Wells, Stresses, Output Control, SLE Control, Advanced Options
  */
 class ControlPanel : public QWidget {
     Q_OBJECT
@@ -28,6 +30,10 @@ private:
     void loadSettings();
     void saveSettings();
     void connectAutoSave();
+
+    // ADD: Well and Stress panels
+    WellPanel* wellPanel_{nullptr};
+    StressPanel* stressPanel_{nullptr};
 
     // Output Control
     QGroupBox* outputGroup_{nullptr};

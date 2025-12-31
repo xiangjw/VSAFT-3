@@ -41,12 +41,12 @@ private slots:
     // Edit menu
     void onEditBoundary();
     void onEditMaterials();
-    void onEditWell();           // NEW
-    void onEditPump();           // NEW
-    void onEditMonitoring();     // NEW
-    void onEditObservation();    // NEW
-    void onEditHardData();       // NEW
-    void onEditGroup();          // NEW
+    void onEditWell();
+    void onEditPump();
+    void onEditMonitoring();
+    void onEditObservation();
+    void onEditHardData();
+    void onEditGroup();
     
     // View menu
     void onResetView();
@@ -64,22 +64,22 @@ private slots:
     void onSimulationSettings();
     
     // Result menu - Forward
-    void onStatePlot();          // NEW
-    void onPropertyPlot();       // NEW
-    void onStateContourPlot();   // NEW
+    void onStatePlot();
+    void onPropertyPlot();
+    void onStateContourPlot();
     
     // Result menu - Inverse
-    void onConductivityPlot();   // NEW
-    void onStoragePlot();        // NEW
-    void onMeanPlot();           // NEW
-    void onOtherPlot();          // NEW
-    void onHeadPlot();           // NEW
-    void onDrawdownPlot();       // NEW
-    void onScatterPlot();        // NEW
-    void onIterationPlot();      // NEW
+    void onConductivityPlot();
+    void onStoragePlot();
+    void onMeanPlot();
+    void onOtherPlot();
+    void onHeadPlot();
+    void onDrawdownPlot();
+    void onScatterPlot();
+    void onIterationPlot();
     
     // Help menu
-    void onTecplotDirectory();   // NEW
+    void onTecplotDirectory();
     void onUserGuide();
 
 private:
@@ -105,17 +105,15 @@ private:
 protected:
     VTKView* vtkView_{nullptr};
     GridPanel* gridPanel_{nullptr};
-    BCManagerPanel* bcPanel_{nullptr};
+    SettingsPanel* settingsPanel_{nullptr};     // ADD THIS
     MaterialsPanel* materialsPanel_{nullptr};
-    ViewPanel* viewPanel_{nullptr};
-    SettingsPanel* settingsPanel_{nullptr};
+    BCManagerPanel* bcPanel_{nullptr};
     InitialConditionPanel* initialConditionPanel_{nullptr};
+    ViewPanel* viewPanel_{nullptr};              // ADD THIS
     ResultsPanel* resultsPanel_{nullptr};
     InfoPanel* infoPanel_{nullptr};
     LegendPanel* legendPanel_{nullptr};
-    WellPanel* wellPanel_{nullptr};
     ControlPanel* controlPanel_{nullptr};
-    StressPanel* stressPanel_{nullptr};
     HardDataPanel* hardDataPanel_{nullptr};
     
     // Quick assignment combos

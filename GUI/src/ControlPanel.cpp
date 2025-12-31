@@ -1,4 +1,6 @@
 #include "ControlPanel.h"
+#include "WellPanel.h"      // ADD THIS
+#include "StressPanel.h"    // ADD THIS
 #include "ProjectManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -19,6 +21,14 @@ void ControlPanel::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setSpacing(10);
     mainLayout->setContentsMargins(5, 5, 5, 5);
+
+    // ========== ADD: Well Panel ==========
+    wellPanel_ = new WellPanel(this);
+    mainLayout->addWidget(wellPanel_);
+
+    // ========== ADD: Stress Panel ==========
+    stressPanel_ = new StressPanel(this);
+    mainLayout->addWidget(stressPanel_);
 
     // ========== Output Control ==========
     outputGroup_ = new QGroupBox("Output Control", this);

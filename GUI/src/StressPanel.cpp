@@ -30,7 +30,7 @@ void StressPanel::setupUI() {
     
     auto* infoLabel = new QLabel(
         "<b>Stress Scenarios</b><br>"
-        "<i>Pumping test setups with BC and well assignments.</i>",
+        "<i>with BC and well assignments.</i>",
         this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);

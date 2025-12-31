@@ -450,14 +450,6 @@ void MainWindow::createLayout() {
     initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(initialConditionPanel_);
     
-    wellPanel_ = new WellPanel(settingContentWidget);
-    wellPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
-    settingContentLayout->addWidget(wellPanel_);
-    
-    stressPanel_ = new StressPanel(settingContentWidget);
-    stressPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
-    settingContentLayout->addWidget(stressPanel_);
-    
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
     hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
     settingContentLayout->addWidget(hardDataPanel_);
