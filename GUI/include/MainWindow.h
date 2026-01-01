@@ -63,7 +63,7 @@ private slots:
     
     // Analysis
     void onRunSimulation();
-    void onSimulationSettings();
+    
     
     // Results
     void onStatePlot();

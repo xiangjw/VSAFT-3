@@ -6,6 +6,7 @@
 #include "StressData.h"
 #include "WellData.h"
 #include "Stress.h"
+#include "SimulationRunner.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
