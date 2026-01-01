@@ -34,6 +34,7 @@ set(GUI_SOURCES
     src/MaterialLegendPanel.cpp
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
+    src/SimulationRunner.cpp
 )
 
 # GUI headers
@@ -67,6 +68,7 @@ set(GUI_HEADERS
     include/MaterialLegendPanel.h
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
+    include/SimulationRunner.h
 )
 
 # Resources

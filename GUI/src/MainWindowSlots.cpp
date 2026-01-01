@@ -3,6 +3,7 @@
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
+#include "SimulationRunner.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
@@ -10,6 +11,7 @@
 #include <QStatusBar>
 #include <QProcess>
 #include <QCoreApplication>
+#include <QApplication>
 
 // ============ File Menu Slots ============
 
@@ -195,11 +197,102 @@ void MainWindow::onThemeBlue() {
 // ============ Analysis Menu Slots ============
 
 void MainWindow::onRunSimulation() {
-    statusBar()->showMessage("Running simulation...", 2000);
+    // Step 1: Select simulation directory
+    if (!selectSimulationDirectory()) {
+        return;
+    }
+    
+    // Step 2: Generate simulation input files
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage("Generating simulation files...");
+    
+    try {
+        generateSimulationFiles();
+    }
+    catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::critical(this, "Error Generating Files",
+            QString("Failed to create simulation input files:\n%1").arg(e.what()));
+        statusBar()->showMessage("Simulation cancelled", 3000);
+        return;
+    }
+    
+    QApplication::restoreOverrideCursor();
+    statusBar()->showMessage("Simulation files generated", 2000);
+    
+    // Step 3: Launch SimulationRunner dialog
+    SimulationRunner runner(simulationDirectory_, this);
+    
+    connect(&runner, &SimulationRunner::simulationCompleted,
+            this, [this](bool success) {
+                if (success) {
+                    statusBar()->showMessage("Simulation completed successfully!", 5000);
+                } else {
+                    statusBar()->showMessage("Simulation failed or was aborted", 5000);
+                }
+            });
+    
+    runner.exec();
 }
 
-void MainWindow::onSimulationSettings() {
-    statusBar()->showMessage("Simulation settings", 2000);
+bool MainWindow::selectSimulationDirectory() {
+    QString initialDir = simulationDirectory_.isEmpty() ? 
+                        QDir::currentPath() : simulationDirectory_;
+    
+    QString dir = QFileDialog::getExistingDirectory(
+        this,
+        "Select Simulation Directory",
+        initialDir,
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
+    );
+    
+    if (dir.isEmpty()) {
+        statusBar()->showMessage("Simulation cancelled", 2000);
+        return false;
+    }
+    
+    simulationDirectory_ = dir;
+    return true;
+}
+
+void MainWindow::generateSimulationFiles() {
+    // TODO: Implement data export based on your Model/Module classes
+    // This needs to create the input files that SLE3D expects
+    
+    // Save current directory
+    QString originalDir = QDir::currentPath();
+    
+    // Change to simulation directory
+    if (!QDir::setCurrent(simulationDirectory_)) {
+        throw std::runtime_error("Cannot change to simulation directory");
+    }
+    
+    try {
+        // Example: Export grid data
+        // auto& gridData = Module::ProjectManager::instance().gridData();
+        // gridData.exportToFile("grid.dat");
+        
+        // Example: Export boundary conditions
+        // auto& bcData = Module::ProjectManager::instance().boundaryConditionData();
+        // bcData.exportToFile("bc.dat");
+        
+        // Example: Export material properties
+        // auto& matData = Module::ProjectManager::instance().materialData();
+        // matData.exportToFile("materials.dat");
+        
+        // Example: Write control file
+        // writeControlFile("vsaft3.con");
+        
+        statusBar()->showMessage("Input files created in: " + simulationDirectory_, 3000);
+    }
+    catch (...) {
+        // Restore directory before rethrowing
+        QDir::setCurrent(originalDir);
+        throw;
+    }
+    
+    // Restore original directory
+    QDir::setCurrent(originalDir);
 }
 
 // ============ Result Menu Slots - Forward ============

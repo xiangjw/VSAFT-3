@@ -346,9 +346,10 @@ void MainWindow::createToolbar() {
     toolbar->addSeparator();
 
     // Run action
-    auto actRun = toolbar->addAction(QIcon(":/icons/Run.png"), "Run");
-    actRun->setToolTip("Run groundwater flow simulation");
-    connect(actRun, &QAction::triggered, this, &MainWindow::onRunSimulation);
+    actRun_ = toolbar->addAction(QIcon(":/icons/run.png"), "Run Simulation");
+    actRun_->setStatusTip("Run SLE3D simulation");
+    actRun_->setEnabled(false);  // Enable when project is loaded
+    connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
     toolbar->addSeparator();
 

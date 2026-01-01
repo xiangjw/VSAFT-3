@@ -131,7 +131,13 @@ private:
     bool isDirty_{false};
     bool applyToAllLayers_ = false;
 
+    QString simulationDirectory_;  // Store last used simulation directory
+
     void showNewGridDialog();
     void loadStyleSheet(const QString& resourcePath);
     void updateWellLegendCounts();
+
+    // Helper method
+    bool selectSimulationDirectory();
+    void generateSimulationFiles();
 };

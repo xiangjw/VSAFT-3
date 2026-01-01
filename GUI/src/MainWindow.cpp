@@ -16,6 +16,8 @@
 #include <QStyle>
 #include <QStatusBar>
 
+MainWindow::~MainWindow() = default;
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Set application info for QSettings
     setProgramInfo();
@@ -262,4 +264,60 @@ void MainWindow::updateWellLegendCounts() {
     }
 }
 
-MainWindow::~MainWindow() = default;
+void MainWindow::onOpenProject() {
+    // ... existing code for opening project ...
+    
+    // After successful project load:
+    if (actRun_) {
+        actRun_->setEnabled(true);  // Enable run button
+    }
+}
+
+void MainWindow::onNewProject() {
+    // ... existing code for new project ...
+    
+    // After creating grid:
+    if (actRun_) {
+        actRun_->setEnabled(true);  // Enable run button
+    }
+}
+
+void MainWindow::onRunSimulation() {
+    if (!selectSimulationDirectory()) {
+        return;
+    }
+    
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage("Generating simulation files...");
+    
+    try {
+        generateSimulationFiles();
+    }
+    catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::critical(this, "Error", QString("Failed to generate files:\n%1").arg(e.what()));
+        return;
+    }
+    
+    QApplication::restoreOverrideCursor();
+    
+    // Create and show simulation runner
+    auto* runner = new SimulationRunner(simulationDirectory_, this);
+    
+    connect(runner, &SimulationRunner::simulationCompleted,
+            this, [this, runner](bool success) {
+                if (success) {
+                    QMessageBox::information(this, "Simulation Complete",
+                        "Simulation completed successfully!\n\n"
+                        "Results are available in:\n" + simulationDirectory_);
+                    statusBar()->showMessage("Simulation completed", 5000);
+                } else {
+                    statusBar()->showMessage("Simulation failed or aborted", 5000);
+                }
+                runner->deleteLater();
+            });
+    
+    runner->show();  // Use show() instead of exec() for non-modal dialog
+}
+
+

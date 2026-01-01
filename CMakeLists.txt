@@ -22,7 +22,7 @@ set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT
 # Define project with version
 project(VSaft3 
     VERSION ${PROJECT_VERSION}
-    LANGUAGES CXX
+    LANGUAGES CXX Fortran
 )
 
 message(STATUS "Building VSaft3 version ${PROJECT_VERSION}")
@@ -39,6 +39,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Enable Fortran
+enable_language(Fortran)
+
 # Qt MOC/UIC/RCC
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -46,9 +49,14 @@ set(CMAKE_AUTORCC ON)
 
 # Compiler options
 if(MSVC)
-    add_compile_options(/permissive- /W4 /EHsc)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/permissive->)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W4>)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
 endif()
-add_definitions(-D_USE_MATH_DEFINES -DNOMINMAX)
+
+# Definitions
+add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:_USE_MATH_DEFINES>)
+add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:NOMINMAX>)
 
 # Disable Vulkan support globally
 set(INPUT_vulkan "no" CACHE STRING "Disable Qt Vulkan support" FORCE)
@@ -78,6 +86,9 @@ find_package(VTK 9.5 REQUIRED COMPONENTS
     GUISupportQt
 )
 
+add_subdirectory(SLE3D)      # Build SLE3D first
+add_subdirectory(SLE3DRun)   # Test executable for SLE3D
+
 # Build order: Model → Module → GUI
 # Model (Data Layer) - No dependencies
 add_subdirectory(Model)
@@ -87,6 +98,11 @@ add_subdirectory(Module)
 
 # GUI (Presentation Layer) - Depends on Module and Model
 add_subdirectory(GUI)
+
+# Set startup project for Visual Studio
+set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} 
+    PROPERTY VS_STARTUP_PROJECT GUI
+)
 
 # Installation rules (optional)
 install(TARGETS VSaft3 Model Module
