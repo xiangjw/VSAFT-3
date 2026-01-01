@@ -215,11 +215,7 @@ void MainWindow::createMenus() {
     actRun_->setEnabled(false);
     connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
-    analysisMenu->addSeparator();
 
-    auto actSettings = analysisMenu->addAction("Simulation &Settings...");
-    actSettings->setStatusTip("Configure simulation settings");
-    connect(actSettings, &QAction::triggered, this, &MainWindow::onSimulationSettings);
 
     // --- Result Menu ---
     auto resultMenu = menuBar()->addMenu("R&esult");

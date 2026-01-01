@@ -30,7 +30,9 @@ void MainWindow::onNewProject() {
             return;
         }
     }
-    
+    if (actRun_) {
+      actRun_->setEnabled(true);  // Enable run button
+    }
     currentFile_.clear();
     isDirty_ = false;
     showNewGridDialog();
@@ -49,6 +51,9 @@ void MainWindow::onOpenProject() {
             onSaveProject();
         } else if (reply == QMessageBox::Cancel) {
             return;
+        }
+        if (actRun_) {
+          actRun_->setEnabled(true);  // Enable run button
         }
     }
     
