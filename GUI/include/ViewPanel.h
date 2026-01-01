@@ -21,10 +21,9 @@ public:
     void updateWellLegend(int notAssigned, int pumping, int monitoring, int both);
     void updateLayerRange(int maxLayers);
     
-    // NEW: Add this method
     void setViewDirection(ViewDirection direction);
     
-    // NEW: Getters for layer range
+    // Getters for layer range
     int getMinLayer() const { return spinMinLayer_ ? spinMinLayer_->value() : 1; }
     int getMaxLayer() const { return spinMaxLayer_ ? spinMaxLayer_->value() : 1; }
 

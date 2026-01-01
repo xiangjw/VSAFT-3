@@ -180,6 +180,9 @@ void GridPanel::onCreateUniformGrid() {
 
     emit signalCreateGrid(nx_, ny_, nz_, dx_, dy_, dz_);
     updateGridInfo();
+
+    // After successfully creating the grid:
+    emit signalGridCreated(nx_, ny_, nz_);
 }
 
 void GridPanel::onEditXSpacing() {

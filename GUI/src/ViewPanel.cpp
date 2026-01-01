@@ -197,46 +197,62 @@ void ViewPanel::onSelectionModeChanged() {
 }
 
 void ViewPanel::onViewDirectionChanged(int index) {
-    if (index >= 0) {
-        ViewDirection direction = static_cast<ViewDirection>(cmbViewDirection_->itemData(index).toInt());
-        emit signalSetView(direction);
-    }
+    auto direction = static_cast<ViewDirection>(index);
+    emit signalSetView(direction);
+    
+    // Update max layer range based on view direction
+    // This would require knowing the grid dimensions
+    // For now, just emit the signal
 }
 
 void ViewPanel::onMinLayerChanged(int value) {
-    // Ensure min doesn't exceed max
+    if (!spinMaxLayer_) return;
+    
+    // Ensure min <= max
     if (value > spinMaxLayer_->value()) {
         spinMaxLayer_->setValue(value);
     }
-    emit signalLayerRangeChanged(spinMinLayer_->value(), spinMaxLayer_->value());
+    
+    emit signalLayerRangeChanged(value, spinMaxLayer_->value());
 }
 
 void ViewPanel::onMaxLayerChanged(int value) {
-    // Ensure max doesn't go below min
+    if (!spinMinLayer_) return;
+    
+    // Ensure max >= min
     if (value < spinMinLayer_->value()) {
         spinMinLayer_->setValue(value);
     }
-    emit signalLayerRangeChanged(spinMinLayer_->value(), spinMaxLayer_->value());
+    
+    emit signalLayerRangeChanged(spinMinLayer_->value(), value);
 }
 
 void ViewPanel::updateLayerRange(int maxLayers) {
-    // Block signals to prevent cascading updates
+    if (!spinMinLayer_ || !spinMaxLayer_) return;
+    
+    // Block signals to prevent triggering while updating
     spinMinLayer_->blockSignals(true);
     spinMaxLayer_->blockSignals(true);
     
+    // Store current values
+    int currentMin = spinMinLayer_->value();
+    int currentMax = spinMaxLayer_->value();
+    
     // Update ranges
+    spinMinLayer_->setMinimum(1);
     spinMinLayer_->setMaximum(maxLayers);
+    spinMaxLayer_->setMinimum(1);
     spinMaxLayer_->setMaximum(maxLayers);
     
-    // Set to show all layers by default
+    // Reset to full range when view direction changes
     spinMinLayer_->setValue(1);
     spinMaxLayer_->setValue(maxLayers);
     
-    // Restore signals
+    // Unblock signals
     spinMinLayer_->blockSignals(false);
     spinMaxLayer_->blockSignals(false);
     
-    // Emit once
+    // Emit the change
     emit signalLayerRangeChanged(1, maxLayers);
 }
 

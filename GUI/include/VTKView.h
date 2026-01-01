@@ -34,6 +34,9 @@ public:
     void resetCamera();
     void setView(ViewDirection direction);
     
+    // NEW: Layer-based visibility
+    void setVisibleLayerRange(int minLayer, int maxLayer);
+
     // Well visualizer access
     WellVisualizer& getWellVisualizer() { return *wellVisualizer_; }
 
@@ -142,4 +145,9 @@ private:
     void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
     void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
     bool hoverEnabled_ = true;
+
+    // NEW: Track current view direction for layer filtering
+    ViewDirection currentViewDirection_{ViewDirection::Top};
+    int visibleMinLayer_{1};
+    int visibleMaxLayer_{1};
 };

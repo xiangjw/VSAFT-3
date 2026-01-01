@@ -36,6 +36,7 @@
 #include <vtkCaptionActor2D.h>
 #include <vtkTextProperty.h>
 #include <vtkTextActor.h>
+#include <vtkThreshold.h>
 #include <algorithm>
 #include <unordered_map>
 
@@ -668,6 +669,9 @@ void VTKView::updateGrid() {
 void VTKView::setView(ViewDirection direction) {
     if (!renderer_ || !renderer_->GetActiveCamera()) return;
     
+    // Store the current view direction
+    currentViewDirection_ = direction;
+    
     vtkCamera* camera = renderer_->GetActiveCamera();
     
     // Get the focal point (center of the scene)
@@ -923,4 +927,180 @@ void VTKView::setupDefaultPipeline() {
     
     // ADD THE AXES TO THE RENDERER
     renderer_->AddActor(worldAxes_);
+}
+
+void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
+    if (!grid_) return;
+    
+    // Get grid dimensions
+    auto& gridData = Module::ProjectManager::instance().gridData();
+    int nx = gridData.nx();
+    int ny = gridData.ny();
+    int nz = gridData.nz();
+    
+    // Store the layer range
+    visibleMinLayer_ = minLayer;
+    visibleMaxLayer_ = maxLayer;
+    
+    // Determine which axis to filter based on view direction
+    int maxLayers = 0;
+    Axis filterAxis;
+    
+    switch (currentViewDirection_) {
+        case ViewDirection::Top:
+        case ViewDirection::Bottom:
+            // Viewing along Z-axis, filter Z-layers (k-index)
+            maxLayers = nz;
+            filterAxis = Axis::Z;
+            break;
+            
+        case ViewDirection::Front:
+        case ViewDirection::Back:
+            // Viewing along Y-axis, filter Y-layers (j-index)
+            maxLayers = ny;
+            filterAxis = Axis::Y;
+            break;
+            
+        case ViewDirection::Left:
+        case ViewDirection::Right:
+            // Viewing along X-axis, filter X-layers (i-index)
+            maxLayers = nx;
+            filterAxis = Axis::X;
+            break;
+    }
+    
+    // Validate layer range
+    if (minLayer < 1) minLayer = 1;
+    if (maxLayer > maxLayers) maxLayer = maxLayers;
+    if (minLayer > maxLayer) minLayer = maxLayer;
+    
+    // If showing all layers, disable filtering
+    if (minLayer == 1 && maxLayer == maxLayers) {
+        // Clear visibility filtering - show all cells
+        auto cd = grid_->GetCellData();
+        if (cd->HasArray("LayerVisibility")) {
+            cd->RemoveArray("LayerVisibility");
+        }
+        
+        // Rebuild actors without threshold
+        rebuildClipPipeline();
+        renderer_->RemoveActor(surfaceActor_);
+        renderer_->RemoveActor(volumeActor_);
+        rebuildSurfaceAndVolumeActors();
+        
+        if (grid_) ensureMaterialArrays();
+        if (cellBoundariesVisible_) {
+            if (surfaceActor_) surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+            if (volumeActor_) volumeActor_->GetProperty()->SetEdgeVisibility(true);
+        }
+        if (worldAxes_) renderer_->AddActor(worldAxes_);
+        
+        vtkWidget_->renderWindow()->Render();
+        return;
+    }
+    
+    // Create visibility array based on layer indices
+    auto cd = grid_->GetCellData();
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("LayerVisibility");
+    visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
+    
+    // Mark cells as visible based on their layer index in the viewing direction
+    for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+        int layerIndex = 0;
+        
+        switch (filterAxis) {
+            case Axis::X: {
+                // i-index (X-layers)
+                int i = cellId % nx;
+                layerIndex = i + 1;  // 1-based
+                break;
+            }
+            case Axis::Y: {
+                // j-index (Y-layers)
+                int j = (cellId % (nx * ny)) / nx;
+                layerIndex = j + 1;  // 1-based
+                break;
+            }
+            case Axis::Z: {
+                // k-index (Z-layers)
+                int k = cellId / (nx * ny);
+                layerIndex = k + 1;  // 1-based
+                break;
+            }
+        }
+        
+        // Set visibility: 1 if in range, 0 otherwise
+        if (layerIndex >= minLayer && layerIndex <= maxLayer) {
+            visibility->SetValue(cellId, 1);
+        } else {
+            visibility->SetValue(cellId, 0);
+        }
+    }
+    
+    cd->AddArray(visibility);
+    
+    // Use vtkThreshold to extract only visible cells
+    auto threshold = vtkSmartPointer<vtkThreshold>::New();
+    threshold->SetInputData(grid_);
+    threshold->SetInputArrayToProcess(0, 0, 0, 
+        vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
+    threshold->SetLowerThreshold(1);
+    threshold->SetUpperThreshold(1);
+    threshold->Update();
+    
+    // Update volume mapper with thresholded data
+    auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
+    volMapper->SetInputConnection(threshold->GetOutputPort());
+    volMapper->SetScalarModeToUseCellData();
+    volMapper->SetScalarVisibility(false);
+    
+    if (volumeActor_) {
+        renderer_->RemoveActor(volumeActor_);
+    }
+    volumeActor_ = vtkSmartPointer<vtkActor>::New();
+    volumeActor_->SetMapper(volMapper);
+    volumeActor_->GetProperty()->SetOpacity(1.0);
+    renderer_->AddActor(volumeActor_);
+    
+    // Update surface with thresholded data
+    auto surfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+    surfFilter->SetInputConnection(threshold->GetOutputPort());
+    surfFilter->PassThroughCellIdsOn();
+    surfFilter->PassThroughPointIdsOn();
+    surfFilter->Update();
+    
+    auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    surfMapper->SetInputConnection(surfFilter->GetOutputPort());
+    surfMapper->SetScalarModeToUseCellData();
+    surfMapper->SetScalarVisibility(false);
+    
+    if (surfaceActor_) {
+        renderer_->RemoveActor(surfaceActor_);
+    }
+    surfaceActor_ = vtkSmartPointer<vtkActor>::New();
+    surfaceActor_->SetMapper(surfMapper);
+    surfaceActor_->GetProperty()->SetOpacity(1.0);
+    renderer_->AddActor(surfaceActor_);
+    
+    // Reapply materials and properties
+    ensureMaterialArrays();
+    
+    if (cellBoundariesVisible_) {
+        if (surfaceActor_) {
+            surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+            surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+        if (volumeActor_) {
+            volumeActor_->GetProperty()->SetEdgeVisibility(true);
+            volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+        }
+    }
+    
+    // Re-add axes
+    if (worldAxes_) {
+        renderer_->AddActor(worldAxes_);
+    }
+    
+    vtkWidget_->renderWindow()->Render();
 }

@@ -585,144 +585,38 @@ void MainWindow::createLayout() {
     
     connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
         vtkView_->setView(dir);
+        
+        // Update layer range max based on view direction
+        auto& gridData = Module::ProjectManager::instance().gridData();
+        int maxLayers = 0;
+        switch (dir) {
+            case ViewDirection::Top:
+            case ViewDirection::Bottom:
+                maxLayers = gridData.nz();
+                break;
+            case ViewDirection::Front:
+            case ViewDirection::Back:
+                maxLayers = gridData.ny();
+                break;
+            case ViewDirection::Left:
+            case ViewDirection::Right:
+                maxLayers = gridData.nx();
+                break;
+        }
+        
+        viewPanel_->updateLayerRange(maxLayers);
+        
         const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
         statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
     });
     
-    connect(viewPanel_, &ViewPanel::signalEnableNodePicking, vtkView_, &VTKView::enableNodePicking);
-    connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
-    connect(viewPanel_, &ViewPanel::signalClearSelection, vtkView_, &VTKView::onClearCellSelection);
-    connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
-    
-
-    // Initialize combos
-    legendPanel_->setMaterials(materialDefs_);
-
-// Material combo - INCLUDE "Not Used" material (ID 0) for un-assignment
-materialCombo_->addItem("Not Used", QVariant(0));  // FIXED: Wrap in QVariant
-materialCombo_->insertSeparator(1);
-
-for (const auto& mat : materialDefs_) {
-    materialCombo_->addItem(mat.name, QVariant(static_cast<int>(mat.id)));  // FIXED
-}
-
-// BC combo
-bcCombo_->addItem("(Remove BC)", QVariant(-1));  // FIXED: Wrap in QVariant
-bcCombo_->insertSeparator(1);
-
-// Update material combo when materials change
-connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
-    legendPanel_->setMaterials(materialDefs_);
-    vtkView_->onMaterialsModified();
-    
-    materialCombo_->clear();
-    materialCombo_->addItem("Not Used", QVariant(0));  // FIXED
-    materialCombo_->insertSeparator(1);
-    
-    for (const auto& mat : materialDefs_) {
-        materialCombo_->addItem(mat.name, QVariant(static_cast<int>(mat.id)));  // FIXED
-    }
-    
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    auto cellAssignments = materialData.getAllCellAssignments();
-    materialsPanel_->updateMaterialUsage(cellAssignments);
-});
-
-    // Grid panel connections
-    connect(gridPanel_, &GridPanel::signalCreateGrid, this, [this](int nx, int ny, int nz, double dx, double dy, double dz) {
-        bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
-        
-        if (success) {
-            vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
-            legendPanel_->setMaterials(materialDefs_);
-            actSave_->setEnabled(true);
-            actSaveAs_->setEnabled(true);
-            actRun_->setEnabled(true);
-            statusBar()->showMessage("Grid created");
-        } else {
-            QMessageBox::warning(this, "Error", "Failed to create grid");
-        }
+    // Connect layer range changes
+    connect(viewPanel_, &ViewPanel::signalLayerRangeChanged, this, [this](int minLayer, int maxLayer) {
+        vtkView_->setVisibleLayerRange(minLayer, maxLayer);
+        statusBar()->showMessage(QString("Visible layers: %1 to %2").arg(minLayer).arg(maxLayer), 2000);
     });
-
-    connect(gridPanel_, &GridPanel::signalRefineLayer, this, 
-        [this](char dir, int layer, int level) {
-            bool success = Module::ProjectManager::instance()
-                .refineGridCells(dir, layer, layer, static_cast<unsigned char>(level));
-            
-            if (success) {
-                vtkView_->updateGrid();
-                legendPanel_->setMaterials(materialDefs_);
-                statusBar()->showMessage(
-                    QString("Refined %1-direction layer %2 (level %3). Materials preserved.")
-                    .arg(dir).arg(layer).arg(level), 5000);
-                gridPanel_->updateGridInfo();
-            } else {
-                QMessageBox::warning(this, "Refinement Failed",
-                    QString("Could not apply grid refinement to %1-direction layer %2.")
-                    .arg(dir).arg(layer));
-            }
-        });
-
-    // VTK view hover signal
-    connect(vtkView_, &VTKView::signalCellHovered, this, 
-        [this](long cellId, double x, double y, double z) {
-            if (cellId >= 0) {
-                auto& materialData = Module::ProjectManager::instance().materialData();
-                int materialId = materialData.getMaterialForCell(cellId);
-                
-                QString materialName;
-                if (materialId == 0) {
-                    materialName = "Not Used";  // Special case
-                } else {
-                    materialName = "Unknown";
-                    for (const auto& mat : materialDefs_) {
-                        if (mat.id == materialId) {
-                            materialName = mat.name;
-                            break;
-                        }
-                    }
-                }
-                
-                auto& gridData = Module::ProjectManager::instance().gridData();
-                int nx = gridData.nx();
-                int ny = gridData.ny();
-                
-                int k = cellId / (nx * ny);
-                int j = (cellId % (nx * ny)) / nx;
-                int i = cellId % nx;
-                
-                QString info = QString(
-                    "<b>Cell Information</b><br>"
-                    "Cell ID: %1<br>"
-                    "IJK: (%2, %3, %4)<br>"
-                    "Position: (%.3f, %.3f, %.3f)<br>"
-                    "Material: %5")
-                    .arg(cellId)
-                    .arg(i).arg(j).arg(k)
-                    .arg(x, 0, 'f', 3).arg(y, 0, 'f', 3).arg(z, 0, 'f', 3)
-                    .arg(materialName);
-                
-                infoPanel_->setInfo(info);
-            } else {
-                infoPanel_->clearInfo();
-            }
-        });
-
-    // Well panel connections
-    connect(wellPanel_, &WellPanel::signalWellsChanged, this, [this]() {
-        vtkView_->onWellsModified();
-        
-        // Update legend with all 4 well types
-        auto& wellVisualizer = vtkView_->getWellVisualizer();
-        viewPanel_->updateWellLegend(
-            wellVisualizer.getNotAssignedCount(),
-            wellVisualizer.getPumpingCount(),
-            wellVisualizer.getMonitoringCount(),
-            wellVisualizer.getBothCount()
-        );
-    });
-
-    // In createLayout(), connect the apply to all layers signal:
+    
+    // Connect apply to all layers toggle
     connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, 
         [this](bool enabled) {
             applyToAllLayers_ = enabled;
@@ -731,4 +625,11 @@ connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this](
                         : "Material assignment only to selected cells", 
                 2000);
         });
+    
+    // Connect GridPanel's grid creation to update layer range
+    connect(gridPanel_, &GridPanel::signalGridCreated, this, [this](int nx, int ny, int nz) {
+        // Update layer range based on initial view direction (default is Top)
+        viewPanel_->updateLayerRange(nz);  // Top view shows Z-layers
+        statusBar()->showMessage(QString("Grid created: %1×%2×%3").arg(nx).arg(ny).arg(nz), 3000);
+    });
 }

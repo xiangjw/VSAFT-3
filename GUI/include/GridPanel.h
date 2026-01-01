@@ -28,6 +28,8 @@ signals:
     void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void signalUpdateSpacing(char direction, const std::vector<double>& spacing);
     void signalRefineLayer(char direction, int layer, unsigned char level);
+    void signalGridDimensionsChanged(int nx, int ny, int nz);
+    void signalGridCreated(int nx, int ny, int nz);  // ADD THIS
 
 private slots:
     void onCreateUniformGrid();
