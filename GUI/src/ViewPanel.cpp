@@ -254,3 +254,15 @@ void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, i
         lblBothWells_->setText(QString("Both: %1").arg(both));
     }
 }
+
+void ViewPanel::setViewDirection(ViewDirection direction) {
+    // Find the index that matches this direction
+    for (int i = 0; i < cmbViewDirection_->count(); ++i) {
+        if (static_cast<ViewDirection>(cmbViewDirection_->itemData(i).toInt()) == direction) {
+            cmbViewDirection_->blockSignals(true);  // Prevent signal emission
+            cmbViewDirection_->setCurrentIndex(i);
+            cmbViewDirection_->blockSignals(false);
+            break;
+        }
+    }
+}
