@@ -6,6 +6,7 @@
 #include <vtkSmartPointer.h>
 #include "Types.h"
 #include "SelectionManager.h"
+#include <vtkAxesActor.h>
 
 namespace Model {
     struct BoundaryConditionDefinition;
@@ -96,6 +97,7 @@ private:
     vtkSmartPointer<vtkPointPicker> pointPicker_;
     std::unique_ptr<SelectionManager> selection_;
     std::unique_ptr<WellVisualizer> wellVisualizer_;
+    vtkSmartPointer<vtkAxesActor> worldAxes_;  // Main coordinate system axes
 
     SelectionMode mode_{SelectionMode::None};
     ModelSettings modelSettings_{};
