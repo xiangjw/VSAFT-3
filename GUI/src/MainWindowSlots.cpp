@@ -12,63 +12,46 @@
 #include <QProcess>
 #include <QCoreApplication>
 #include <QApplication>
+#include <QSettings>
 
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
-    if (isDirty_) {
-        QMessageBox::StandardButton reply = QMessageBox::question(
-            this, 
-            "VSAFT3",
-            "The current project has unsaved changes.\nDo you want to save before creating a new project?",
-            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel
-        );
-        
-        if (reply == QMessageBox::Save) {
-            onSaveProject();
-        } else if (reply == QMessageBox::Cancel) {
-            return;
-        }
+    if (!checkDirty()) {
+        return;
     }
+    
+    // Reset project state
+    Module::ProjectManager::instance().newProject();
+    setCurrentFile(QString());
+    
     if (actRun_) {
-      actRun_->setEnabled(true);  // Enable run button
+        actRun_->setEnabled(false);
     }
-    currentFile_.clear();
-    isDirty_ = false;
+    
+    // Show new grid dialog
     showNewGridDialog();
 }
 
 void MainWindow::onOpenProject() {
-    if (isDirty_) {
-        QMessageBox::StandardButton reply = QMessageBox::question(
-            this, 
-            "VSAFT3",
-            "The current project has unsaved changes.\nDo you want to save before opening another project?",
-            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel
-        );
-        
-        if (reply == QMessageBox::Save) {
-            onSaveProject();
-        } else if (reply == QMessageBox::Cancel) {
-            return;
-        }
-        if (actRun_) {
-          actRun_->setEnabled(true);  // Enable run button
-        }
+    if (!checkDirty()) {
+        return;
     }
     
     QString fileName = QFileDialog::getOpenFileName(
         this, 
         "Open Project", 
         currentFile_.isEmpty() ? QDir::currentPath() : QFileInfo(currentFile_).absolutePath(),
-        "VSAFT Project (*.vsp);;All Files (*.*)"
+        "VSAFT Project (*.vsp);;VSAFT3 File (*.VS3);;All Files (*.*)"
     );
     
     if (!fileName.isEmpty()) {
-        currentFile_ = fileName;
-        isDirty_ = false;
-        writeSettings();
-        statusBar()->showMessage("Project opened: " + fileName, 2000);
+        if (loadFile(fileName)) {
+            setCurrentFile(fileName);
+            if (actRun_) {
+                actRun_->setEnabled(true);
+            }
+        }
     }
 }
 
@@ -78,24 +61,43 @@ void MainWindow::onSaveProject() {
         return;
     }
     
-    isDirty_ = false;
-    writeSettings();
-    statusBar()->showMessage("Project saved", 2000);
+    if (saveFile(currentFile_)) {
+        setDirty(false);
+        statusBar()->showMessage("Project saved", 2000);
+    }
 }
 
 void MainWindow::onSaveAsProject() {
+    QString selectedFilter;
     QString fileName = QFileDialog::getSaveFileName(
         this, 
         "Save Project As", 
         currentFile_.isEmpty() ? QDir::currentPath() : currentFile_,
-        "VSAFT Project (*.vsp);;All Files (*.*)"
+        "VSAFT Project (*.vsp);;VSAFT3 File (*.VS3);;All Files (*.*)",
+        &selectedFilter
     );
     
     if (!fileName.isEmpty()) {
-        currentFile_ = fileName;
-        isDirty_ = false;
-        writeSettings();
-        statusBar()->showMessage("Project saved as: " + fileName, 2000);
+        fileName = addExtension(fileName, selectedFilter);
+        if (saveFile(fileName)) {
+            setCurrentFile(fileName);
+            setDirty(false);
+            statusBar()->showMessage("Project saved as: " + fileName, 2000);
+        }
+    }
+}
+
+void MainWindow::onOpenRecentFile() {
+    auto action = qobject_cast<QAction*>(sender());
+    if (action) {
+        if (!checkDirty()) {
+            return;
+        }
+        
+        QString fileName = action->data().toString();
+        if (loadFile(fileName)) {
+            setCurrentFile(fileName);
+        }
     }
 }
 
@@ -104,21 +106,29 @@ void MainWindow::showNewGridDialog() {
     
     if (dialog.exec() == QDialog::Accepted) {
         if (dialog.getGridType() == GridDialog::Uniform) {
-            vtkView_->buildGrid(
+            bool success = Module::ProjectManager::instance().createNewGrid(
                 dialog.getNX(), dialog.getNY(), dialog.getNZ(),
                 dialog.getDX(), dialog.getDY(), dialog.getDZ()
             );
+            
+            if (success) {
+                vtkView_->buildGrid(
+                    dialog.getNX(), dialog.getNY(), dialog.getNZ(),
+                    dialog.getDX(), dialog.getDY(), dialog.getDZ()
+                );
+                legendPanel_->setMaterials(materialDefs_);
+                updateMenuState();
+                updateSaveState();
+                setDirty(true);
+                statusBar()->showMessage("Grid created");
+            } else {
+                QMessageBox::warning(this, "Error", "Failed to create grid");
+            }
         } else if (dialog.getGridType() == GridDialog::Variable) {
             QMessageBox::information(this, "Variable Grid",
                 "Variable grid support coming soon!");
             return;
         }
-        
-        legendPanel_->setMaterials(materialDefs_);
-        actSave_->setEnabled(true);
-        actSaveAs_->setEnabled(true);
-        actRun_->setEnabled(true);
-        statusBar()->showMessage("Grid created");
     }
 }
 
@@ -183,6 +193,9 @@ void MainWindow::onSetView(ViewDirection direction) {
 
 void MainWindow::onThemeDefault() {
     applyTheme("default");
+    actThemeDefault_->setChecked(true);
+    actThemeDark_->setChecked(false);
+    actThemeBlue_->setChecked(false);
     writeSettings();
     statusBar()->showMessage("Default theme applied", 2000);
 }

@@ -68,6 +68,16 @@ void MainWindow::createMenus() {
     connect(actSaveAs_, &QAction::triggered, this, &MainWindow::onSaveAsProject);
 
     fileMenu->addSeparator();
+    
+    separatorAct_ = fileMenu->addSeparator();
+    for (int i = 0; i < MaxRecentFiles; ++i) {
+        recentFileActs_[i] = new QAction(this);
+        recentFileActs_[i]->setVisible(false);
+        connect(recentFileActs_[i], &QAction::triggered, this, &MainWindow::onOpenRecentFile);
+        fileMenu->addAction(recentFileActs_[i]);
+    }
+
+    fileMenu->addSeparator();
 
     const QIcon exitIcon = QIcon::fromTheme("application-exit", QIcon(":/icons/exit.png"));
     auto actExit = fileMenu->addAction(exitIcon, "E&xit");

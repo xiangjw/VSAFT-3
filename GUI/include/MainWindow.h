@@ -39,6 +39,7 @@ private slots:
     void onOpenProject();
     void onSaveProject();
     void onSaveAsProject();
+    void onOpenRecentFile();
     
     // Edit operations
     void onEditBoundary();
@@ -48,7 +49,7 @@ private slots:
     void onEditObservation();
     void onEditHardData();
     void onEditGroup();
-    void onEditMaterials(); // <-- Add this line
+    void onEditMaterials();
     
     // View operations
     void onResetView();
@@ -93,6 +94,18 @@ private:
     void readSettings();
     void writeSettings();
     void applyTheme(const QString& themeName);
+    
+    // File operations helpers
+    QString addExtension(const QString& fileName, const QString& nameFilter);
+    bool loadFile(const QString& fileName);
+    bool saveFile(const QString& fileName);
+    void setCurrentFile(const QString& fileName);
+    void updateRecentFileActions();
+    QString strippedName(const QString& fullFileName);
+    bool checkDirty();
+    void updateMenuState();
+    void updateSaveState();
+    void setDirty(bool dirty);
 
     // UI Components
     VTKView* vtkView_{nullptr};
@@ -120,6 +133,11 @@ private:
     QAction* actThemeDefault_{nullptr};
     QAction* actThemeDark_{nullptr};
     QAction* actThemeBlue_{nullptr};
+    
+    // Recent files
+    static constexpr int MaxRecentFiles = 5;
+    QAction* recentFileActs_[MaxRecentFiles]{nullptr};
+    QAction* separatorAct_{nullptr};
     
     // Shared material definitions
     std::vector<MaterialDef> materialDefs_;
