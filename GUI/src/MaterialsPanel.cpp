@@ -44,37 +44,44 @@ MaterialsPanel::MaterialsPanel(std::vector<Model::MaterialDefinition>* materials
 }
 
 void MaterialsPanel::setupUI() {
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(5, 5, 5, 5);
-    
-    auto* infoLabel = new QLabel(
-        "<b>Material</b><br>"
-        "<i>Define geological materials with hydraulic properties.</i>",
-        this);
-    infoLabel->setWordWrap(true);
-    layout->addWidget(infoLabel);
-    
-    // Table with expanded columns
-    tblMaterials_ = new QTableWidget(this);
-    tblMaterials_->setColumnCount(5);
-    tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homogeneous", "Model", "Cells"});
-    tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
-    tblMaterials_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tblMaterials_->horizontalHeader()->setStretchLastSection(true);
-    tblMaterials_->setAlternatingRowColors(true);
-    tblMaterials_->verticalHeader()->setVisible(false);
-    
-    // Set column widths
-    tblMaterials_->setColumnWidth(0, 100);  // Name
-    tblMaterials_->setColumnWidth(1, 60);   // Color
-    tblMaterials_->setColumnWidth(2, 100);  // Homogeneous
-    tblMaterials_->setColumnWidth(3, 120);  // Model
-    tblMaterials_->setColumnWidth(4, 60);   // Cells
-    
-    tblMaterials_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    tblMaterials_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    layout->addWidget(tblMaterials_);
+  auto* layout = new QVBoxLayout(this);
+  layout->setContentsMargins(5, 5, 5, 5);
+
+  auto* infoLabel = new QLabel(
+      "<b>Material</b><br>"
+      "<i>Define geological materials with hydraulic properties.</i>",
+      this);
+  infoLabel->setWordWrap(true);
+  layout->addWidget(infoLabel);
+
+  // Table with compact columns
+  tblMaterials_ = new QTableWidget(this);
+  tblMaterials_->setColumnCount(5);
+  tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homo", "Model", "Cells"});
+  tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
+  tblMaterials_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  tblMaterials_->horizontalHeader()->setStretchLastSection(false);  // Changed to false
+  tblMaterials_->setAlternatingRowColors(true);
+  tblMaterials_->verticalHeader()->setVisible(false);
+
+  // Set COMPACT column widths to fit without scrolling
+  tblMaterials_->setColumnWidth(0, 60);  // Name (shortened)
+  tblMaterials_->setColumnWidth(1, 40);  // Color (narrower)
+  tblMaterials_->setColumnWidth(2, 45);  // Homo (abbreviated header, narrower)
+  tblMaterials_->setColumnWidth(3, 90);  // Model (shortened)
+  tblMaterials_->setColumnWidth(4, 40);  // Cells (narrower)
+
+  // Total width: 70+40+45+95+40 = 290px (fits in 300px panel)
+
+  // Set all columns to fixed size (no resizing)
+  for (int i = 0; i < 5; ++i) {
+    tblMaterials_->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Fixed);
+  }
+
+  tblMaterials_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  tblMaterials_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // Disable horizontal scroll
+  layout->addWidget(tblMaterials_);
     
     // Button row
     auto* buttonLayout = new QHBoxLayout();

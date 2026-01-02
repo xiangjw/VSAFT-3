@@ -35,9 +35,6 @@ ProjectManager::ProjectManager()
 {
     // Initialize with default materials immediately (before any grid exists)
     materialData_->initializeWithDefaultMaterial(0);  // 0 cells initially
-    
-    qDebug() << "ProjectManager: Constructor completed";
-    qDebug() << "  Default materials initialized:" << materialData_->getAllMaterials().size();
 }
 
 // ========== Grid Operations ==========
@@ -82,11 +79,6 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
     // Clear other existing assignments when new grid is created
     bcData_->clearAllFaceAssignments();
     bcData_->clearAllNodeAssignments();
-    
-    qDebug() << "ProjectManager::createNewGrid completed";
-    qDebug() << "  Grid cells:" << numCells;
-    qDebug() << "  Materials count:" << materialData_->getAllMaterials().size();
-    qDebug() << "  Cell assignments:" << materialData_->getAllCellAssignments().size();
     
     // Notify observers
     notifyGridChanged();
@@ -554,8 +546,6 @@ void ProjectManager::newProject() {
     
     projectFilename_.clear();
     isDirty_ = false;
-    
-    qDebug() << "ProjectManager::newProject() - Reset to defaults";
     
     // Notify all observers
     notifyGridChanged();
