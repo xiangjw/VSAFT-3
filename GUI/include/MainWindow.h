@@ -89,6 +89,8 @@ private slots:
     void onCurrentStressChanged(int stressId);
     void onSaveView();
     void onLoadView();
+    void updateMaterialComboBox();
+    void updateMaterialLegend();
 
 private:
     void createMenus();

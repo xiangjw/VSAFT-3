@@ -192,9 +192,11 @@ void MaterialsPanel::updateMaterialsList() {
         }
     }
     
-    qDebug() << "MaterialsPanel: Added" << addedRows << "rows to table";
     
     tblMaterials_->blockSignals(false);
+    
+    // EMIT signal after updating list
+    emit signalMaterialsModified();
 }
 
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {

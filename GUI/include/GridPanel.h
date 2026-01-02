@@ -2,9 +2,9 @@
 
 #include <QWidget>
 #include <vector>
+#include <QDoubleSpinBox>
 
 class QSpinBox;
-class QDoubleSpinBox;
 class QPushButton;
 class QTableWidget;
 class QGroupBox;
@@ -24,12 +24,17 @@ public:
     // Update display when grid changes
     void updateGridInfo();
 
+    // Getter methods for spacing values
+    double getDX() const { return spinDX_->value(); }
+    double getDY() const { return spinDY_->value(); }
+    double getDZ() const { return spinDZ_->value(); }
+
 signals:
+    void signalGridCreated(int nx, int ny, int nz);
     void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void signalUpdateSpacing(char direction, const std::vector<double>& spacing);
     void signalRefineLayer(char direction, int layer, unsigned char level);
     void signalGridDimensionsChanged(int nx, int ny, int nz);
-    void signalGridCreated(int nx, int ny, int nz);  // ADD THIS
 
 private slots:
     void onCreateUniformGrid();

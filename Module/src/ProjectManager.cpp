@@ -534,18 +534,22 @@ void ProjectManager::registerTimeStepChangeObserver(const DataChangeCallback& ca
 void ProjectManager::newProject() {
     // Reset all data
     gridData_ = std::make_unique<Model::GridData>();
-    materialData_ = std::make_unique<Model::MaterialData>();
+    
+    // DON'T recreate materialData_ - just clear it and reinitialize
+    materialData_->clearMaterials();
+    materialData_->clearCellAssignments();
+    materialData_->initializeWithDefaultMaterial(0);
+    
     bcData_ = std::make_unique<Model::BoundaryConditionData>();
     timeStepData_ = std::make_unique<Model::TimeStepData>();
     wellData_ = std::make_unique<Model::WellData>();
     stressData_ = std::make_unique<Model::StressData>();
     hardData_ = std::make_unique<Model::HardData>();
     
-    // Re-initialize default materials
-    materialData_->initializeWithDefaultMaterial(0);
-    
     projectFilename_.clear();
     isDirty_ = false;
+    
+    
     
     // Notify all observers
     notifyGridChanged();

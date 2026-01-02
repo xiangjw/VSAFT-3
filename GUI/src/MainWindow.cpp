@@ -28,30 +28,27 @@
 #include <QDataStream>
 #include <QFileInfo>
 #include <QDir>
+#include <QComboBox>
 
 MainWindow::~MainWindow() = default;
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    // Set application info for QSettings
-    setProgramInfo();
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent) {
     
-    // REMOVE these lines:
-    // Model::MaterialDefinition defaultMat;
-    // materialDefs_.push_back(defaultMat);
-    
-    // Create UI (delegated to MainWindowUI.cpp)
     createMenus();
     createToolbar();
     createStatusBar();
     createLayout();
     createConnections();
+    // INITIALIZE material combo box and legend with default materials
+    updateMaterialComboBox();
+    updateMaterialLegend();
     
-    // Read settings and apply saved theme
     readSettings();
-    
-    // Update menu states
     updateMenuState();
     updateSaveState();
+    updateRecentFileActions();
+    setCurrentFile(QString());
 }
 
 void MainWindow::setProgramInfo() {
@@ -522,50 +519,42 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
 }
 
 void MainWindow::createConnections() {
-    // Connect GridPanel signals
-    if (gridPanel_ && vtkView_) {
-        // Direct grid creation - VTKView builds the grid
-        connect(gridPanel_, &GridPanel::signalCreateGrid,
-                vtkView_, &VTKView::buildGrid);
-        
-        // Spacing updates - goes through GridData, then update VTKView
-        connect(gridPanel_, &GridPanel::signalUpdateSpacing,
-                this, [this](char direction, const std::vector<double>& spacing) {
-                    auto& gridData = Module::ProjectManager::instance().gridData();
-                    
-                    // Update spacing in the model
-                    if (direction == 'X') {
-                        gridData.setXSpacing(spacing);
-                    } else if (direction == 'Y') {
-                        gridData.setYSpacing(spacing);
-                    } else if (direction == 'Z') {
-                        gridData.setZSpacing(spacing);
-                    }
-                    
-                    // Refresh the visualization
-                    vtkView_->updateGrid();
-                    setDirty(true);
-                });
-        
-        // Layer refinement - goes through GridData, then update VTKView
-        connect(gridPanel_, &GridPanel::signalRefineLayer,
-                this, [this](char direction, int layer, unsigned char level) {
-                    auto& gridData = Module::ProjectManager::instance().gridData();
-                    
-                    // Apply refinement to a single layer (startLayer = endLayer = layer)
-                    gridData.refineCellsInDirection(direction, layer , layer , level);
-                    
-                    // Refresh the visualization
-                    vtkView_->updateGrid();
-                    setDirty(true);
-                });
-    }
-    
-    // Update well visualization when stress changes
-    if (stressPanel_) {
-        connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
-                this, &MainWindow::onCurrentStressChanged);
-    }
+  // Connect GridPanel signals
+  if (gridPanel_ && vtkView_) {
+    // Direct grid creation - VTKView builds the grid
+    connect(gridPanel_, &GridPanel::signalCreateGrid, vtkView_, &VTKView::buildGrid);
+
+    // Spacing updates - goes through GridData, then update VTKView
+    connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
+            [this](char direction, const std::vector<double>& spacing) {
+              auto& gridData = Module::ProjectManager::instance().gridData();
+
+              // Update spacing in the model
+              if (direction == 'X') {
+                gridData.setXSpacing(spacing);
+              } else if (direction == 'Y') {
+                gridData.setYSpacing(spacing);
+              } else if (direction == 'Z') {
+                gridData.setZSpacing(spacing);
+              }
+
+              // Refresh the visualization
+              vtkView_->updateGrid();
+              setDirty(true);
+            });
+
+    // Layer refinement - goes through GridData, then update VTKView
+    connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
+      auto& gridData = Module::ProjectManager::instance().gridData();
+
+      // Apply refinement to a single layer (startLayer = endLayer = layer)
+      gridData.refineCellsInDirection(direction, layer, layer, level);
+
+      // Refresh the visualization
+      vtkView_->updateGrid();
+      setDirty(true);
+    });
+  }
 }
 
 void MainWindow::onCurrentStressChanged(int stressId) {
@@ -621,6 +610,950 @@ void MainWindow::updateWellLegendCounts() {
         legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
     }
 }
+
+void MainWindow::updateMaterialComboBox() {
+  if (!materialCombo_)
+    return;
+
+  // Save current selection
+  int currentId = materialCombo_->currentData().toInt();
+
+  // Clear and repopulate
+  materialCombo_->clear();
+
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const auto& materials = materialData.getAllMaterials();
+
+  // Add all materials including "Not_Used" (ID 0)
+  for (const auto& mat : materials) {
+    // Create colored icon for the combo box
+    QPixmap pixmap(16, 16);
+    pixmap.fill(mat.color());
+    QIcon icon(pixmap);
+
+    // Add material to combo box
+    QString displayName = QString::fromStdString(mat.name());
+    materialCombo_->addItem(icon, displayName, mat.id());
+  }
+
+  // FIXED: Set default to Material1 (ID=1) instead of Not_Used
+  if (currentId == -1 || materialCombo_->findData(currentId) < 1) {
+    // No valid previous selection - default to Material1 (ID=1)
+    int material1Index = materialCombo_->findData(1);
+    if (material1Index >= 0) {
+      materialCombo_->setCurrentIndex(material1Index);
+    } else if (materialCombo_->count() > 1) {
+      materialCombo_->setCurrentIndex(1);  // Second item (skip Not_Used)
+    }
+  } else {
+    // Restore previous selection
+    int index = materialCombo_->findData(currentId);
+    materialCombo_->setCurrentIndex(index);
+  }
+}
+
+void MainWindow::updateMaterialLegend() {
+    if (!legendPanel_) return;
+    
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    legendPanel_->setMaterials(materialData.getAllMaterials());
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
