@@ -30,6 +30,10 @@ public:
     // NEW: Set layer range programmatically
     void setLayerRange(int minLayer, int maxLayer);
 
+    // Display settings
+    bool getShowCellBoundaries() const;
+    void setShowCellBoundaries(bool show);
+
 signals:
     void signalDefaultView();
     void signalSetView(ViewDirection direction);
@@ -39,9 +43,8 @@ signals:
     void signalEnablePolygonSelection();
     void signalClearSelection();
     
-    void signalToggleCellBoundaries(bool enabled);
-    void signalToggleGridLines(bool enabled);
-    
+    void signalToggleCellBoundaries(bool show);
+
     void signalLayerRangeChanged(int minLayer, int maxLayer);
     void signalApplyToAllLayersChanged(bool enabled);
 

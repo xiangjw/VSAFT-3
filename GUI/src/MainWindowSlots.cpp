@@ -607,43 +607,39 @@ void MainWindow::onSaveView() {
     quint16 version = 1;
     out << magic << version;
     
-    // Get view panel settings
-    if (viewPanel_) {
-        // View direction
-        int viewDirection = static_cast<int>(ViewDirection::Top);
-        for (int i = 0; i < 6; ++i) {
-            // We'll need to add a getter to ViewPanel for this
-            // For now, use a default
-            viewDirection = 0; // Top view
-        }
-        out << viewDirection;
-        
-        // Layer range
-        int minLayer = viewPanel_->getMinLayer();
-        int maxLayer = viewPanel_->getMaxLayer();
-        out << minLayer << maxLayer;
-    }
-    
-    // Camera settings from VTKView
+    // Get current view direction from VTKView
+    int viewDirection = static_cast<int>(ViewDirection::Top);
     if (vtkView_) {
-        // We need to add methods to VTKView to get camera properties
-        // For now, save placeholder data
-        
-        // Camera position, focal point, view up vector
-        // These will be implemented in VTKView
-        QVector3D camPos(0, 0, 10);
-        QVector3D camFocal(0, 0, 0);
-        QVector3D camUp(0, 1, 0);
-        double camDistance = 10.0;
-        
-        out << camPos << camFocal << camUp << camDistance;
+        viewDirection = static_cast<int>(vtkView_->getCurrentViewDirection());
     }
+    out << viewDirection;
     
-    // Display settings
-    bool showBoundaries = true;
-    bool showGridLines = true;
+    // Get layer range from ViewPanel
+    int minLayer = 1;
+    int maxLayer = 1;
+    if (viewPanel_) {
+        minLayer = viewPanel_->getMinLayer();
+        maxLayer = viewPanel_->getMaxLayer();
+    }
+    out << minLayer << maxLayer;
     
-    out << showBoundaries << showGridLines;
+    // Get camera settings from VTKView
+    QVector3D camPos(0, 0, 10);
+    QVector3D camFocal(0, 0, 0);
+    QVector3D camUp(0, 1, 0);
+    double camDistance = 10.0;
+    
+    if (vtkView_) {
+        vtkView_->getCameraProperties(camPos, camFocal, camUp, camDistance);
+    }
+    out << camPos << camFocal << camUp << camDistance;
+    
+    // Display settings - get actual state
+    bool showCellBoundaries = true;  // Default to true
+    if (viewPanel_) {
+        showCellBoundaries = viewPanel_->getShowCellBoundaries();
+    }
+    out << showCellBoundaries;
     
     file.close();
     
@@ -705,20 +701,12 @@ void MainWindow::onLoadView() {
         in >> camPos >> camFocal >> camUp >> camDistance;
         
         // Read display settings
-        bool showBoundaries, showGridLines;
-        in >> showBoundaries >> showGridLines;
+        bool showCellBoundaries;
+        in >> showCellBoundaries;
         
         file.close();
         
         // Apply the loaded settings
-        if (viewPanel_) {
-            // Update view direction
-            viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));
-            
-            // Update layer range using new setter
-            viewPanel_->setLayerRange(minLayer, maxLayer);
-        }
-        
         if (vtkView_) {
             // Apply view direction first
             vtkView_->setView(static_cast<ViewDirection>(viewDirection));
@@ -730,7 +718,18 @@ void MainWindow::onLoadView() {
             vtkView_->setVisibleLayerRange(minLayer, maxLayer);
             
             // Apply display settings
-            vtkView_->onToggleCellBoundaries(showBoundaries);
+            vtkView_->onToggleCellBoundaries(showCellBoundaries);
+        }
+        
+        if (viewPanel_) {
+            // Update view direction in panel
+            viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));
+            
+            // Update layer range
+            viewPanel_->setLayerRange(minLayer, maxLayer);
+            
+            // Update checkbox state
+            viewPanel_->setShowCellBoundaries(showCellBoundaries);
         }
         
         QApplication::restoreOverrideCursor();

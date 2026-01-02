@@ -407,6 +407,7 @@ void MainWindow::createLayout() {
     leftTabs->setMinimumWidth(280);
 
     // ========== TAB 1: GENERAL ==========
+
     // Contains: Grid, Problem Definition, Simulation Control, Time Steps
     auto generalWidget = new QWidget(leftTabs);
     auto generalLayout = new QVBoxLayout(generalWidget);
@@ -645,4 +646,10 @@ void MainWindow::createLayout() {
         viewPanel_->updateLayerRange(nz);  // Top view shows Z-layers
         statusBar()->showMessage(QString("Grid created: %1×%2×%3").arg(nx).arg(ny).arg(nz), 3000);
     });
+
+    // Connect ViewPanel display signals to VTKView
+    if (viewPanel_ && vtkView_) {
+        connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries,
+                vtkView_, &VTKView::onToggleCellBoundaries);
+    }
 }

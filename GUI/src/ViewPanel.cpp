@@ -135,20 +135,16 @@ void ViewPanel::setupUI() {
     auto* displayLayout = new QVBoxLayout(displayGroup_);
     displayLayout->setSpacing(5);
     
-    chkShowBoundaries_ = new QCheckBox("Show Cell Boundaries", this);
-    chkShowBoundaries_->setChecked(true);
-    chkShowBoundaries_->setToolTip("Toggle visibility of cell edges");
-    displayLayout->addWidget(chkShowBoundaries_);
-    
-    chkShowGridLines_ = new QCheckBox("Show Grid Lines", this);
+    // Remove "Show Cell Boundaries" checkbox - keep only "Show Grid Lines"
+    chkShowGridLines_ = new QCheckBox("Show Cell Boundaries", this);  // Renamed label
     chkShowGridLines_->setChecked(true);
-    chkShowGridLines_->setToolTip("Toggle visibility of grid lines");
+    chkShowGridLines_->setToolTip("Toggle visibility of cell edges");
     displayLayout->addWidget(chkShowGridLines_);
     
     mainLayout->addWidget(displayGroup_);
     
-    connect(chkShowBoundaries_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
-    connect(chkShowGridLines_, &QCheckBox::toggled, this, &ViewPanel::signalToggleGridLines);
+    // Connect to VTKView via MainWindow
+    connect(chkShowGridLines_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
 
     // ========== Well Legend ==========
     wellLegendGroup_ = new QGroupBox("Well Status", this);
@@ -296,4 +292,16 @@ void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
     
     // Emit change signal
     emit signalLayerRangeChanged(minLayer, maxLayer);
+}
+
+bool ViewPanel::getShowCellBoundaries() const {
+    return chkShowGridLines_ ? chkShowGridLines_->isChecked() : true;
+}
+
+void ViewPanel::setShowCellBoundaries(bool show) {
+    if (chkShowGridLines_) {
+        chkShowGridLines_->blockSignals(true);
+        chkShowGridLines_->setChecked(show);
+        chkShowGridLines_->blockSignals(false);
+    }
 }
