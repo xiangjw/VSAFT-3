@@ -1,6 +1,7 @@
 ﻿#include "MaterialData.h"
 #include <algorithm>
 #include <sstream>  // ✅ ADD THIS - needed for std::istream/std::ostream
+#include <Qdebug>
 
 namespace Model {
 
@@ -229,31 +230,46 @@ bool MaterialData::deserialize(std::istream& in) {
 }
 
 void MaterialData::initializeWithDefaultMaterial(int numCells) {
-    // Clear existing materials
-    materials_.clear();
-    cellMaterialAssignments_.clear();
+    // Only initialize materials if they don't exist yet
+    // This allows materials to persist across grid changes
     
-    // Create "Not Used" material (ID 0) - gray color
-    Model::MaterialDefinition notUsed(0, "Not_Used");
-    notUsed.setColor(QColor(128, 128, 128));  // Gray
-    notUsed.setHomogeneous(true);
-    materials_.push_back(notUsed);
+    if (materials_.empty()) {
+        // First time initialization - create default materials
+        
+        // Create "Not_Used" material (ID 0) - gray color
+        Model::MaterialDefinition notUsed(0, "Not_Used");
+        notUsed.setColor(QColor(128, 128, 128));  // Gray
+        notUsed.setHomogeneous(true);
+        materials_.push_back(notUsed);
+        
+        // Create default "Material1" (ID 1) - RED color
+        Model::MaterialDefinition defaultMat(1, "Material1");
+        defaultMat.setColor(QColor(255, 0, 0));  // Red
+        defaultMat.setKx(1.0e-5);
+        defaultMat.setKy(1.0e-5);
+        defaultMat.setKz(1.0e-6);
+        defaultMat.setSpecificStorage(1.0e-5);
+        defaultMat.setPorosity(0.3);
+        defaultMat.setHomogeneous(true);
+        defaultMat.setConstitutiveModel(Model::ConstitutiveModel::VanGenuchten);
+        materials_.push_back(defaultMat);
+        
+        // Set next ID to 2 (for next material to be added)
+        nextMaterialId_ = 2;
+        
+        qDebug() << "MaterialData: Initialized with default materials";
+        qDebug() << "  Materials count:" << materials_.size();
+    }
     
-    // Create default "Material1" (ID 1) - RED color
-    Model::MaterialDefinition defaultMat(1, "Material1");
-    defaultMat.setColor(QColor(255, 0, 0));  // Red - first distinct color
-    defaultMat.setKx(1.0e-5);
-    defaultMat.setKy(1.0e-5);
-    defaultMat.setKz(1.0e-6);
-    defaultMat.setSpecificStorage(1.0e-5);
-    defaultMat.setPorosity(0.3);
-    defaultMat.setHomogeneous(true);
-    defaultMat.setConstitutiveModel(Model::ConstitutiveModel::VanGenuchten);
-    materials_.push_back(defaultMat);
-    
-    // Assign all cells to Material1 (ID 1)
-    for (int i = 0; i < numCells; ++i) {
-        cellMaterialAssignments_[i] = 1;  // Assign to Material1
+    // Assign all cells to Material1 (ID 1) if we have cells
+    if (numCells > 0) {
+        cellMaterialAssignments_.clear();
+        for (int i = 0; i < numCells; ++i) {
+            cellMaterialAssignments_[i] = 1;  // Assign to Material1
+        }
+        
+        qDebug() << "MaterialData: Assigned" << numCells << "cells to Material1";
+        qDebug() << "  Cell assignments:" << cellMaterialAssignments_.size();
     }
 }
 

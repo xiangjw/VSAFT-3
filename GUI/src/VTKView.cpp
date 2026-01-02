@@ -344,20 +344,17 @@ void VTKView::ensureHeadArray() {
 void VTKView::applyMaterialLUTColors() {
     auto lut = vtkSmartPointer<vtkLookupTable>::New();
     
-    // Number of table values = user materials + 1 for "Not Used" (ID 0)
-    int n = static_cast<int>(materialDefs_->size()) + 1;
+    // Number of table values = all materials in the vector
+    int n = static_cast<int>(materialDefs_->size());
     lut->SetNumberOfTableValues(n);
     lut->SetTableRange(0, n - 1);
     lut->Build();
     
-    // First entry (index 0) is for "Not Used" material - grey
-    lut->SetTableValue(0, 0.5, 0.5, 0.5, 1.0);  // Grey color
-    
-    // User-defined materials start at index 1
+    // FIXED: Assign colors based on actual material order in vector
     for (int i = 0; i < static_cast<int>(materialDefs_->size()); ++i) {
-        const Model::MaterialDefinition & mat = (*materialDefs_)[i];
+        const Model::MaterialDefinition& mat = (*materialDefs_)[i];
         QColor c = mat.color();
-        lut->SetTableValue(i + 1, c.redF(), c.greenF(), c.blueF(), 1.0);
+        lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
     }
     
     // Apply to volume mapper
@@ -397,18 +394,19 @@ void VTKView::refreshMaterialIndexArray() {
   }
 
   // Build ID to Index map
-  // ID 0 (Not Used) -> Index 0
-  // User materials (ID 1+) -> Index 1+
+  // FIXED: Correctly map material IDs to LUT indices
   std::unordered_map<int, unsigned int> idToIndex;
-  idToIndex[0] = 0;  // "Not Used" material maps to index 0
   
-  for (unsigned int i = 0; i < materialDefs_->size(); ++i) {
-    idToIndex[(*materialDefs_)[i].id()] = i + 1;  // User materials start at index 1
+  // Iterate through all materials and assign LUT indices
+  unsigned int lutIndex = 0;
+  for (const auto& mat : *materialDefs_) {
+    idToIndex[mat.id()] = lutIndex;
+    lutIndex++;
   }
 
   for (vtkIdType cid = 0; cid < grid_->GetNumberOfCells(); ++cid) {
     int id = matId->GetValue(cid);
-    unsigned int idx = 0;  // Default to "Not Used" if not found
+    unsigned int idx = 0;  // Default to first material if not found
     auto it = idToIndex.find(id);
     if (it != idToIndex.end())
       idx = it->second;
@@ -423,8 +421,8 @@ void VTKView::setMaterialColoring() {
   if (!volumeActor_ || !grid_)
     return;
 
-  // Calculate range: 0 (Not Used) + number of user materials
-  int maxIndex = static_cast<int>(materialDefs_->size());  // 0 to materialDefs_->size()
+  // FIXED: Range is 0 to (number of materials - 1)
+  int maxIndex = static_cast<int>(materialDefs_->size()) - 1;
 
   // Work with volume mapper
   auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
@@ -825,6 +823,10 @@ void VTKView::ensureMaterialArrays() {
   
   auto cd = grid_->GetCellData();
   
+  // Get material assignments from ProjectManager
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const auto& cellAssignments = materialData.getAllCellAssignments();
+  
   // Create MaterialId array
   auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
   if (!matId) {
@@ -832,9 +834,18 @@ void VTKView::ensureMaterialArrays() {
     arr->SetName("MaterialId");
     arr->SetNumberOfComponents(1);
     arr->SetNumberOfTuples(grid_->GetNumberOfCells());
-    for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i)
-      arr->SetValue(i, 0);
     cd->AddArray(arr);
+    matId = arr;
+  }
+  
+  // FIXED: Initialize MaterialId array from ProjectManager's assignments
+  for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
+    auto it = cellAssignments.find(i);
+    if (it != cellAssignments.end()) {
+      matId->SetValue(i, it->second);  // Use assigned material
+    } else {
+      matId->SetValue(i, 0);  // Default to "Not_Used"
+    }
   }
   
   // Create property arrays
@@ -853,6 +864,28 @@ void VTKView::ensureMaterialArrays() {
   ensureProp("Ky");
   ensureProp("Kz");
   ensureProp("Ss");
+  
+  // FIXED: Apply material properties to cells
+  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+    int materialId = matId->GetValue(cellId);
+    
+    // Find the material definition
+    const Model::MaterialDefinition* matDef = nullptr;
+    for (const auto& mat : *materialDefs_) {
+      if (mat.id() == materialId) {
+        matDef = &mat;
+        break;
+      }
+    }
+    
+    if (matDef) {
+      // Apply properties from material definition
+      vtkFloatArray::SafeDownCast(cd->GetArray("Kx"))->SetValue(cellId, matDef->Kx());
+      vtkFloatArray::SafeDownCast(cd->GetArray("Ky"))->SetValue(cellId, matDef->Ky());
+      vtkFloatArray::SafeDownCast(cd->GetArray("Kz"))->SetValue(cellId, matDef->Kz());
+      vtkFloatArray::SafeDownCast(cd->GetArray("Ss"))->SetValue(cellId, matDef->specificStorage());
+    }
+  }
   
   // Create/update MaterialIndex array
   refreshMaterialIndexArray();

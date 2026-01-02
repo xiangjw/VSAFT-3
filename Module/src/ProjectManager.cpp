@@ -25,14 +25,19 @@ ProjectManager& ProjectManager::instance() {
 }
 
 ProjectManager::ProjectManager() 
-    : gridData_(std::make_unique<Model::GridData>())
-    , materialData_(std::make_unique<Model::MaterialData>())
-    , bcData_(std::make_unique<Model::BoundaryConditionData>())
-    , timeStepData_(std::make_unique<Model::TimeStepData>())
-    , wellData_(std::make_unique<Model::WellData>())
-    , stressData_(std::make_unique<Model::StressData>())
-    , hardData_(std::make_unique<Model::HardData>())
+    : gridData_(std::make_unique<Model::GridData>()),
+      materialData_(std::make_unique<Model::MaterialData>()),
+      bcData_(std::make_unique<Model::BoundaryConditionData>()),
+      timeStepData_(std::make_unique<Model::TimeStepData>()),
+      wellData_(std::make_unique<Model::WellData>()),
+      stressData_(std::make_unique<Model::StressData>()),
+      hardData_(std::make_unique<Model::HardData>())
 {
+    // Initialize with default materials immediately (before any grid exists)
+    materialData_->initializeWithDefaultMaterial(0);  // 0 cells initially
+    
+    qDebug() << "ProjectManager: Constructor completed";
+    qDebug() << "  Default materials initialized:" << materialData_->getAllMaterials().size();
 }
 
 // ========== Grid Operations ==========
@@ -65,10 +70,23 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
     gridData_->setOrigin(0.0, 0.0, 0.0);
     gridData_->setGrid(grid);
     
-    // Clear existing assignments when new grid is created
+    int numCells = nx * ny * nz;
+    
+    // Materials already exist from constructor
+    // Just update cell assignments to Material1
     materialData_->clearCellAssignments();
+    for (int i = 0; i < numCells; ++i) {
+        materialData_->assignMaterialToCell(i, 1);  // Assign all to Material1
+    }
+    
+    // Clear other existing assignments when new grid is created
     bcData_->clearAllFaceAssignments();
     bcData_->clearAllNodeAssignments();
+    
+    qDebug() << "ProjectManager::createNewGrid completed";
+    qDebug() << "  Grid cells:" << numCells;
+    qDebug() << "  Materials count:" << materialData_->getAllMaterials().size();
+    qDebug() << "  Cell assignments:" << materialData_->getAllCellAssignments().size();
     
     // Notify observers
     notifyGridChanged();
@@ -527,9 +545,17 @@ void ProjectManager::newProject() {
     materialData_ = std::make_unique<Model::MaterialData>();
     bcData_ = std::make_unique<Model::BoundaryConditionData>();
     timeStepData_ = std::make_unique<Model::TimeStepData>();
+    wellData_ = std::make_unique<Model::WellData>();
+    stressData_ = std::make_unique<Model::StressData>();
+    hardData_ = std::make_unique<Model::HardData>();
+    
+    // Re-initialize default materials
+    materialData_->initializeWithDefaultMaterial(0);
     
     projectFilename_.clear();
     isDirty_ = false;
+    
+    qDebug() << "ProjectManager::newProject() - Reset to defaults";
     
     // Notify all observers
     notifyGridChanged();

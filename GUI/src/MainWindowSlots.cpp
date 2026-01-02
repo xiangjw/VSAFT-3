@@ -118,16 +118,26 @@ void MainWindow::showNewGridDialog() {
                     dialog.getNX(), dialog.getNY(), dialog.getNZ(),
                     dialog.getDX(), dialog.getDY(), dialog.getDZ()
                 );
-                
+              // DEBUG: Check materials before updating panel
+              auto& materialData = Module::ProjectManager::instance().materialData();
+              qDebug() << "=== After buildGrid, before updating MaterialsPanel ===";
+              qDebug() << "MaterialData address:" << &materialData;
+              qDebug() << "Materials vector address:" << &(materialData.getAllMaterials());
+              qDebug() << "MaterialData has" << materialData.getAllMaterials().size() << "materials";
+              qDebug() << "MaterialsPanel pointer is" << (materialsPanel_ ? "VALID" : "NULL");
                 // Update materials panel to show new materials
                 if (materialsPanel_) {
+                qDebug() << "=== CALLING materialsPanel_->updateMaterialsList() ===";
                     materialsPanel_->updateMaterialsList();
+                    
+                    // ALSO update usage statistics
+                    auto& materialData = Module::ProjectManager::instance().materialData();
+                    materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
                 }
                 
                 // Update legend panel
                 if (legendPanel_) {
                     auto& materialData = Module::ProjectManager::instance().materialData();
-                    // FIXED: Get address of the reference returned by getAllMaterials()
                     legendPanel_->setMaterials(materialData.getAllMaterials());
                 }
                 

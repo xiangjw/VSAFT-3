@@ -16,20 +16,20 @@
 namespace {
     // Distinct color sequence for materials
     // Using primary and secondary colors to maximize visual distinction
-    const QColor distinctColors[] = {
-        QColor(255, 0, 0),      // Red
-        QColor(0, 255, 0),      // Green
-        QColor(0, 0, 255),      // Blue
-        QColor(255, 255, 0),    // Red + Green (Yellow)
-        QColor(0, 255, 255),    // Green + Blue (Cyan)
-        QColor(255, 0, 255),    // Red + Blue (Magenta)
-        QColor(255, 128, 0),    // Orange
-        QColor(128, 0, 255),    // Purple
-        QColor(0, 128, 255),    // Sky Blue
-        QColor(255, 0, 128),    // Pink
-        QColor(128, 255, 0),    // Lime
-        QColor(0, 255, 128),    // Spring Green
-    };
+const QColor distinctColors[] = {
+    QColor(0, 0, 255),     QColor(64, 255, 0),    QColor(0, 255, 255),   QColor(255, 0, 0),     QColor(255, 0, 213),
+    QColor(85, 0, 255),    QColor(255, 64, 0),    QColor(255, 255, 0),   QColor(0, 128, 255),   QColor(46, 139, 86),
+    QColor(183, 0, 31),    QColor(170, 0, 255),   QColor(255, 128, 0),   QColor(102, 51, 51),   QColor(79, 99, 45),
+    QColor(80, 117, 94),   QColor(255, 191, 0),   QColor(102, 102, 255), QColor(0, 0, 153),     QColor(221, 204, 255),
+    QColor(153, 102, 255), QColor(51, 0, 153),    QColor(212, 127, 255), QColor(102, 0, 153),   QColor(255, 217, 249),
+    QColor(255, 102, 230), QColor(153, 0, 128),   QColor(255, 204, 204), QColor(255, 102, 102), QColor(153, 0, 0),
+    QColor(255, 140, 102), QColor(153, 38, 0),    QColor(255, 179, 102), QColor(153, 77, 0),    QColor(255, 242, 204),
+    QColor(255, 217, 102), QColor(153, 115, 0),   QColor(255, 255, 204), QColor(255, 255, 102), QColor(153, 153, 0),
+    QColor(217, 255, 204), QColor(179, 255, 153), QColor(38, 153, 0),    QColor(178, 255, 255), QColor(0, 153, 153),
+    QColor(217, 236, 255), QColor(127, 191, 255), QColor(0, 77, 153),    QColor(252, 245, 151), QColor(189, 184, 107),
+    QColor(51, 64, 29),    QColor(166, 83, 83),   QColor(64, 32, 32),    QColor(72, 217, 135),  QColor(30, 89, 55),
+    QColor(255, 102, 128), QColor(115, 0, 19),    QColor(126, 184, 148), QColor(49, 71, 57)};
+    
     
     QColor getDistinctColor(int index) {
         const int numColors = sizeof(distinctColors) / sizeof(distinctColors[0]);
@@ -117,18 +117,33 @@ void MaterialsPanel::updateMaterialsList() {
     tblMaterials_->blockSignals(true);
     tblMaterials_->setRowCount(0);
     
+    // DEBUG: Print what's in the materials vector
+    qDebug() << "MaterialsPanel::updateMaterialsList() - Materials count:" << materials_->size();
+    for (size_t i = 0; i < materials_->size(); ++i) {
+        const auto& mat = (*materials_)[i];
+        qDebug() << "  Material[" << i << "]: ID=" << mat.id() 
+                 << ", Name=" << QString::fromStdString(mat.name())
+                 << ", Color=" << mat.color();
+    }
+    
     // Skip "Not_Used" material (ID 0) - don't add it to the table
+    int addedRows = 0;
     for (size_t i = 0; i < materials_->size(); ++i) {
         const auto& mat = (*materials_)[i];
         
         // Skip the "Not_Used" material
         if (mat.id() == 0) {
+            qDebug() << "  Skipping Not_Used material (ID 0)";
             continue;
         }
         
         int row = tblMaterials_->rowCount();
         tblMaterials_->insertRow(row);
         tblMaterials_->setRowHeight(row, 24);
+        
+        qDebug() << "  Adding to table row" << row << ": Material ID" << mat.id() 
+                 << "Name:" << QString::fromStdString(mat.name());
+        addedRows++;
         
         // Name column
         auto* itemName = new QTableWidgetItem(QString::fromStdString(mat.name()));
@@ -169,6 +184,8 @@ void MaterialsPanel::updateMaterialsList() {
             }
         }
     }
+    
+    qDebug() << "MaterialsPanel: Added" << addedRows << "rows to table";
     
     tblMaterials_->blockSignals(false);
 }

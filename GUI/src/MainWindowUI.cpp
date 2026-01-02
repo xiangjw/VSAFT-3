@@ -445,8 +445,17 @@ void MainWindow::createLayout() {
     settingContentLayout->setSpacing(5);
     settingContentLayout->setContentsMargins(5, 5, 5, 5);
     
-    // Add all panels directly (no tabs) - FIXED: Use ProjectManager's materials
-    materialsPanel_ = new MaterialsPanel(&materialData.getAllMaterials(), settingContentWidget);
+    // FIXED: Store the materials vector pointer properly
+    // Get the address of the vector inside MaterialData
+    std::vector<Model::MaterialDefinition>* materialsPtr = &(materialData.getAllMaterials());
+    
+    qDebug() << "=== MainWindowUI::createLayout() ===";
+    qDebug() << "MaterialData address:" << &materialData;
+    qDebug() << "Materials vector address:" << materialsPtr;
+    qDebug() << "Materials count at creation:" << materialsPtr->size();
+    
+    // Add all panels directly (no tabs) - Use the stored pointer
+    materialsPanel_ = new MaterialsPanel(materialsPtr, settingContentWidget);
     materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(materialsPanel_);
     
@@ -566,7 +575,7 @@ void MainWindow::createLayout() {
     
     // Info Panel
     infoPanel_ = new InfoPanel(rightWidget);
-    auto infoGroup = new QGroupBox("Cell Info", rightWidget);
+    auto infoGroup = new QGroupBox("Info", rightWidget);  // CHANGED from "Cell Info" to "Info"
     auto infoGroupLayout = new QVBoxLayout(infoGroup);
     infoGroupLayout->setContentsMargins(5, 5, 5, 5);
     infoGroupLayout->addWidget(infoPanel_);
@@ -591,6 +600,73 @@ void MainWindow::createLayout() {
     splitter->setSizes(sizes);
 
     setCentralWidget(splitter);
+
+    // Connect VTKView signals to InfoPanel - FIXED FORMAT SPECIFIERS
+    connect(vtkView_, &VTKView::signalCellHovered, this, [this](long cellId, double x, double y, double z) {
+        if (cellId < 0) {
+            infoPanel_->clearInfo();
+        } else {
+            // Get material info for the cell
+            auto& materialData = Module::ProjectManager::instance().materialData();
+            int materialId = materialData.getCellMaterialId(cellId);
+            
+            QString materialName = "Not Assigned";
+            if (materialId == 0) {
+                materialName = "Not_Used";
+            } else {
+                const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+                if (mat) {
+                    materialName = QString::fromStdString(mat->name());
+                } else {
+                    materialName = QString("ID %1 (Not Found)").arg(materialId);
+                }
+            }
+            
+            // FIXED: Use %1, %2, %3, %4, %5 instead of %.2f
+            QString html = QString(
+                "<b>Cell ID:</b> %1<br>"
+                "<b>Position:</b> (%2, %3, %4)<br>"
+                "<b>Material:</b> %5"
+            ).arg(cellId)
+             .arg(x, 0, 'f', 2)
+             .arg(y, 0, 'f', 2)
+             .arg(z, 0, 'f', 2)
+             .arg(materialName);
+            
+            infoPanel_->setInfo(html);
+        }
+    });
+    
+    connect(vtkView_, &VTKView::signalCellPicked, this, [this](long cellId, double x, double y, double z) {
+        // Get material info for the cell
+        auto& materialData = Module::ProjectManager::instance().materialData();
+        int materialId = materialData.getCellMaterialId(cellId);
+        
+        QString materialName = "Not Assigned";
+        if (materialId == 0) {
+            materialName = "Not_Used";
+        } else {
+            const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+            if (mat) {
+                materialName = QString::fromStdString(mat->name());
+            } else {
+                materialName = QString("ID %1 (Not Found)").arg(materialId);
+            }
+        }
+        
+        // FIXED: Use %1, %2, %3, %4, %5 instead of %.2f
+        QString html = QString(
+            "<b>Selected Cell ID:</b> %1<br>"
+            "<b>Position:</b> (%2, %3, %4)<br>"
+            "<b>Material:</b> %5"
+        ).arg(cellId)
+         .arg(x, 0, 'f', 2)
+         .arg(y, 0, 'f', 2)
+         .arg(z, 0, 'f', 2)
+         .arg(materialName);
+        
+        infoPanel_->setInfo(html);
+    });
 
     // Connect ViewPanel signals
     connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
