@@ -564,8 +564,7 @@ void MainWindow::createConnections() {
                     auto& gridData = Module::ProjectManager::instance().gridData();
                     
                     // Apply refinement to a single layer (startLayer = endLayer = layer)
-                    // Note: layer is 1-based in UI, but refineCellsInDirection expects 0-based
-                    gridData.refineCellsInDirection(direction, layer - 1, layer - 1, level);
+                    gridData.refineCellsInDirection(direction, layer , layer , level);
                     
                     // Refresh the visualization
                     vtkView_->updateGrid();

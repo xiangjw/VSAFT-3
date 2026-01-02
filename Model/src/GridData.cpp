@@ -107,15 +107,15 @@ int GridData::getTotalCellsWithRefinement() const {
     int totalX = 0, totalY = 0, totalZ = 0;
     
     for (unsigned char level : xRefinement_) {
-        totalX += (level == 0) ? 1 : (1 << level);
+        totalX += (level == 0) ? 1 : level;  // ✅ Direct subdivision count
     }
     
     for (unsigned char level : yRefinement_) {
-        totalY += (level == 0) ? 1 : (1 << level);
+        totalY += (level == 0) ? 1 : level;
     }
     
     for (unsigned char level : zRefinement_) {
-        totalZ += (level == 0) ? 1 : (1 << level);
+        totalZ += (level == 0) ? 1 : level;
     }
     
     return totalX * totalY * totalZ;

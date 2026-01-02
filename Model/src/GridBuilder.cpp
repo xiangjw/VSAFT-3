@@ -1,4 +1,4 @@
-#include "GridBuilder.h"
+﻿#include "GridBuilder.h"
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
 #include <vtkHexahedron.h>
@@ -180,7 +180,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     xCoords.push_back(x);
     for (size_t i = 0; i < xSpacing.size(); ++i) {
         unsigned char level = xRefinement[i];
-        int subdivisions = (level == 0) ? 1 : (1 << level);  // 2^level
+        int subdivisions = (level == 0) ? 1 : level;  // ✅ Direct subdivision count
         double subDx = xSpacing[i] / subdivisions;
         
         for (int sub = 0; sub < subdivisions; ++sub) {
@@ -194,7 +194,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     yCoords.push_back(y);
     for (size_t j = 0; j < ySpacing.size(); ++j) {
         unsigned char level = yRefinement[j];
-        int subdivisions = (level == 0) ? 1 : (1 << level);
+        int subdivisions = (level == 0) ? 1 : level;  // ✅ Direct subdivision count
         double subDy = ySpacing[j] / subdivisions;
         
         for (int sub = 0; sub < subdivisions; ++sub) {
@@ -208,7 +208,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     zCoords.push_back(z);
     for (size_t k = 0; k < zSpacing.size(); ++k) {
         unsigned char level = zRefinement[k];
-        int subdivisions = (level == 0) ? 1 : (1 << level);
+        int subdivisions = (level == 0) ? 1 : level;  // ✅ Direct subdivision count
         double subDz = zSpacing[k] / subdivisions;
         
         for (int sub = 0; sub < subdivisions; ++sub) {
