@@ -160,9 +160,23 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 }
 
 void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
-    nx_ = nx; ny_ = ny; nz_ = nz;
+    nx_ = nx; 
+    ny_ = ny; 
+    nz_ = nz;
+    
+    // UPDATE THE MODEL FIRST - This is critical!
+    auto& gridData = Module::ProjectManager::instance().gridData();
+    gridData.setDimensions(nx, ny, nz);
+    gridData.setUniformSpacing(dx, dy, dz);
+    gridData.setOrigin(0.0, 0.0, 0.0);  // Set a default origin
+    
+    // Now build the VTK grid using GridBuilder
     selection_ = std::make_unique<SelectionManager>();
     grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+    
+    // Store the grid in GridData so it can be accessed by other components
+    gridData.setGrid(grid_);
+    
     grid_->GetBounds(bounds_);
 
     renderer_->RemoveAllViewProps();

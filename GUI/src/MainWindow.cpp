@@ -533,6 +533,46 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
 }
 
 void MainWindow::createConnections() {
+    // Connect GridPanel signals
+    if (gridPanel_ && vtkView_) {
+        // Direct grid creation - VTKView builds the grid
+        connect(gridPanel_, &GridPanel::signalCreateGrid,
+                vtkView_, &VTKView::buildGrid);
+        
+        // Spacing updates - goes through GridData, then update VTKView
+        connect(gridPanel_, &GridPanel::signalUpdateSpacing,
+                this, [this](char direction, const std::vector<double>& spacing) {
+                    auto& gridData = Module::ProjectManager::instance().gridData();
+                    
+                    // Update spacing in the model
+                    if (direction == 'X') {
+                        gridData.setXSpacing(spacing);
+                    } else if (direction == 'Y') {
+                        gridData.setYSpacing(spacing);
+                    } else if (direction == 'Z') {
+                        gridData.setZSpacing(spacing);
+                    }
+                    
+                    // Refresh the visualization
+                    vtkView_->updateGrid();
+                    setDirty(true);
+                });
+        
+        // Layer refinement - goes through GridData, then update VTKView
+        connect(gridPanel_, &GridPanel::signalRefineLayer,
+                this, [this](char direction, int layer, unsigned char level) {
+                    auto& gridData = Module::ProjectManager::instance().gridData();
+                    
+                    // Apply refinement to a single layer (startLayer = endLayer = layer)
+                    // Note: layer is 1-based in UI, but refineCellsInDirection expects 0-based
+                    gridData.refineCellsInDirection(direction, layer - 1, layer - 1, level);
+                    
+                    // Refresh the visualization
+                    vtkView_->updateGrid();
+                    setDirty(true);
+                });
+    }
+    
     // Update well visualization when stress changes
     if (stressPanel_) {
         connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
@@ -593,6 +633,30 @@ void MainWindow::updateWellLegendCounts() {
         legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

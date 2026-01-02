@@ -208,22 +208,13 @@ void ViewPanel::onViewDirectionChanged(int index) {
 void ViewPanel::onMinLayerChanged(int value) {
     if (!spinMaxLayer_) return;
     
-    // Ensure min <= max
-    if (value > spinMaxLayer_->value()) {
-        spinMaxLayer_->setValue(value);
-    }
-    
+    spinMaxLayer_->setMinimum(value);
     emit signalLayerRangeChanged(value, spinMaxLayer_->value());
 }
 
 void ViewPanel::onMaxLayerChanged(int value) {
     if (!spinMinLayer_) return;
-    
-    // Ensure max >= min
-    if (value < spinMinLayer_->value()) {
-        spinMinLayer_->setValue(value);
-    }
-    
+    spinMinLayer_->setMaximum(value);
     emit signalLayerRangeChanged(spinMinLayer_->value(), value);
 }
 
