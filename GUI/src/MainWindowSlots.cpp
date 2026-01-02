@@ -5,6 +5,7 @@
 #include "LegendPanel.h"
 #include "SimulationRunner.h"
 #include "ViewPanel.h"
+#include "MaterialsPanel.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
@@ -117,7 +118,19 @@ void MainWindow::showNewGridDialog() {
                     dialog.getNX(), dialog.getNY(), dialog.getNZ(),
                     dialog.getDX(), dialog.getDY(), dialog.getDZ()
                 );
-                legendPanel_->setMaterials(materialDefs_);
+                
+                // Update materials panel to show new materials
+                if (materialsPanel_) {
+                    materialsPanel_->updateMaterialsList();
+                }
+                
+                // Update legend panel
+                if (legendPanel_) {
+                    auto& materialData = Module::ProjectManager::instance().materialData();
+                    // FIXED: Get address of the reference returned by getAllMaterials()
+                    legendPanel_->setMaterials(materialData.getAllMaterials());
+                }
+                
                 updateMenuState();
                 updateSaveState();
                 setDirty(true);

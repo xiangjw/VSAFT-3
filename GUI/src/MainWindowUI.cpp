@@ -401,6 +401,9 @@ void MainWindow::createLayout() {
     // Create central splitter
     auto splitter = new QSplitter(Qt::Horizontal, this);
 
+    // Get reference to ProjectManager's materials ONCE at the top
+    auto& materialData = Module::ProjectManager::instance().materialData();
+
     // ========== LEFT PANEL: Three Main Tabs (General, Setting, Control) ==========
     auto leftTabs = new QTabWidget(splitter);
     leftTabs->setMaximumWidth(350);
@@ -427,36 +430,36 @@ void MainWindow::createLayout() {
     // ========== TAB 2: SETTING (NO SUB-TABS - Direct scrollable layout) ==========
     auto settingWidget = new QWidget(leftTabs);
     auto settingLayout = new QVBoxLayout(settingWidget);
-    settingLayout->setContentsMargins(0, 0, 0, 0);  // Changed from (5, 5, 5, 5)
-    settingLayout->setSpacing(0);  // Changed from 10
+    settingLayout->setContentsMargins(0, 0, 0, 0);
+    settingLayout->setSpacing(0);
     
     // Create scroll area for all setting panels
     auto settingScrollArea = new QScrollArea(settingWidget);
     settingScrollArea->setWidgetResizable(true);
     settingScrollArea->setFrameShape(QFrame::NoFrame);
-    settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // ADDED: Disable horizontal scroll
-    settingScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);     // ADDED: Only show vertical when needed
+    settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    settingScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     
     auto settingContentWidget = new QWidget();
     auto settingContentLayout = new QVBoxLayout(settingContentWidget);
-    settingContentLayout->setSpacing(5);  // Changed from 10
+    settingContentLayout->setSpacing(5);
     settingContentLayout->setContentsMargins(5, 5, 5, 5);
     
-    // Add all panels directly (no tabs)
-    materialsPanel_ = new MaterialsPanel(&materialDefs_, settingContentWidget);
-    materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
+    // Add all panels directly (no tabs) - FIXED: Use ProjectManager's materials
+    materialsPanel_ = new MaterialsPanel(&materialData.getAllMaterials(), settingContentWidget);
+    materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(materialsPanel_);
     
     bcPanel_ = new BCManagerPanel(settingContentWidget);
-    bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
+    bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(bcPanel_);
     
     initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
-    initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
+    initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(initialConditionPanel_);
     
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
-    hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);  // ADDED
+    hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(hardDataPanel_);
     
     settingContentLayout->addStretch();
@@ -480,8 +483,8 @@ void MainWindow::createLayout() {
     leftTabs->addTab(settingWidget, "Setting");
     leftTabs->addTab(controlWidget, "Control");
 
-    // ========== CENTER: VTK View ==========
-    vtkView_ = new VTKView(&materialDefs_, splitter);
+    // ========== CENTER: VTK View - FIXED: Use ProjectManager's materials ==========
+    vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);
 
     // ========== RIGHT SIDE: View Controls + Legends + Info ==========
     auto rightWidget = new QWidget(splitter);
@@ -533,7 +536,7 @@ void MainWindow::createLayout() {
     auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
     
     bcCombo_ = new QComboBox(rightWidget);
-    bcCombo_->addItem("(Remove BC)", QVariant(-1));  // FIXED: Wrap in QVariant
+    bcCombo_->addItem("(Remove BC)", -1);  // FIXED: Remove QVariant wrapper
     bcCombo_->insertSeparator(1);
     bcCombo_->setToolTip("Choose boundary condition to assign or remove");
     bcAssignLayout->addWidget(bcCombo_);
@@ -593,7 +596,7 @@ void MainWindow::createLayout() {
     connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
         vtkView_->resetCamera();
         vtkView_->setView(ViewDirection::Top);
-        viewPanel_->setViewDirection(ViewDirection::Top);  // Update combo box
+        viewPanel_->setViewDirection(ViewDirection::Top);
         statusBar()->showMessage("Default view: Zoom extent, view from top", 2000);
     });
     
@@ -644,7 +647,8 @@ void MainWindow::createLayout() {
     connect(gridPanel_, &GridPanel::signalGridCreated, this, [this](int nx, int ny, int nz) {
         // Update layer range based on initial view direction (default is Top)
         viewPanel_->updateLayerRange(nz);  // Top view shows Z-layers
-        statusBar()->showMessage(QString("Grid created: %1×%2×%3").arg(nx).arg(ny).arg(nz), 3000);
+        // FIXED: Use plain 'x' character instead of Unicode multiplication sign
+        statusBar()->showMessage(QString("Grid created: %1x%2x%3").arg(nx).arg(ny).arg(nz), 3000);
     });
 
     // Connect ViewPanel display signals to VTKView

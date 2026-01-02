@@ -1,89 +1,153 @@
-#include "MaterialData.h"
+﻿#include "MaterialData.h"
 #include <algorithm>
+#include <sstream>  // ✅ ADD THIS - needed for std::istream/std::ostream
 
 namespace Model {
 
 // ========== MaterialData Implementation ==========
 
 MaterialData::MaterialData() {
-    // Create default material
-    MaterialDefinition defaultMat;
-    defaultMat.id = 0;
-    defaultMat.name = "Default Material";
-    defaultMat.color = QColor(200, 200, 200);
-    materials_.push_back(defaultMat);
+    // Material ID 0 is reserved for "Not Used" (no entry in materials_ vector)
 }
 
-void MaterialData::addMaterial(const MaterialDefinition& material) {
-    MaterialDefinition newMat = material;
-    newMat.id = nextMaterialId_++;
-    materials_.push_back(newMat);
-}
-
-void MaterialData::updateMaterial(int id, const MaterialDefinition& material) {
-    auto it = std::find_if(materials_.begin(), materials_.end(),
-                          [id](const MaterialDefinition& m) { return m.id == id; });
-    if (it != materials_.end()) {
-        MaterialDefinition updated = material;
-        updated.id = id;  // Preserve ID
-        *it = updated;
-    }
-}
-
-void MaterialData::removeMaterial(int id) {
-    // Don't allow removing default material (id = 0)
-    if (id == 0) return;
+int MaterialData::addMaterial(const MaterialDefinition& material) {
+    int newId = nextMaterialId_++;
     
-    materials_.erase(
-        std::remove_if(materials_.begin(), materials_.end(),
-                      [id](const MaterialDefinition& m) { return m.id == id; }),
-        materials_.end()
-    );
+    MaterialDefinition newMaterial = material;
+    newMaterial.setId(newId);
+    
+    materials_.push_back(newMaterial);
+    return newId;
+}
+
+bool MaterialData::removeMaterial(int materialId) {
+    if (materialId <= 0) return false;  // Can't remove "Not Used"
+    
+    // Find material
+    auto it = std::find_if(materials_.begin(), materials_.end(),
+                          [materialId](const MaterialDefinition& mat) {
+                              return mat.id() == materialId;
+                          });
+    
+    if (it == materials_.end()) return false;
+    
+    // Remove material
+    materials_.erase(it);
+    
+    // Clear assignments to this material (cells become "Not Used")
+    std::vector<long> cellsToRemove;
+    for (const auto& [cellId, matId] : cellMaterialAssignments_) {
+        if (matId == materialId) {
+            cellsToRemove.push_back(cellId);
+        }
+    }
+    
+    for (long cellId : cellsToRemove) {
+        cellMaterialAssignments_.erase(cellId);
+    }
+    
+    return true;
+}
+
+MaterialDefinition* MaterialData::getMaterial(int id) {
+    auto it = std::find_if(materials_.begin(), materials_.end(),
+                          [id](const MaterialDefinition& mat) {
+                              return mat.id() == id;
+                          });
+    
+    return (it != materials_.end()) ? &(*it) : nullptr;
 }
 
 const MaterialDefinition* MaterialData::getMaterial(int id) const {
     auto it = std::find_if(materials_.begin(), materials_.end(),
-                          [id](const MaterialDefinition& m) { return m.id == id; });
+                          [id](const MaterialDefinition& mat) {
+                              return mat.id() == id;
+                          });
+    
     return (it != materials_.end()) ? &(*it) : nullptr;
 }
 
+void MaterialData::clearMaterials() {
+    materials_.clear();
+    cellMaterialAssignments_.clear();
+    nextMaterialId_ = 1;
+}
+
 void MaterialData::assignMaterialToCell(long cellId, int materialId) {
-    cellAssignments_[cellId] = materialId;
+    if (materialId == 0) {
+        // Assigning "Not Used" - remove assignment
+        cellMaterialAssignments_.erase(cellId);
+    } else {
+        cellMaterialAssignments_[cellId] = materialId;
+    }
 }
 
 void MaterialData::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
     for (long cellId : cellIds) {
-        cellAssignments_[cellId] = materialId;
+        assignMaterialToCell(cellId, materialId);
     }
 }
 
-void MaterialData::clearCellAssignments() {
-    cellAssignments_.clear();
+int MaterialData::getCellMaterialId(long cellId) const {
+    auto it = cellMaterialAssignments_.find(cellId);
+    return (it != cellMaterialAssignments_.end()) ? it->second : 0;
 }
 
-int MaterialData::getMaterialForCell(long cellId) const {
-    auto it = cellAssignments_.find(cellId);
-    return (it != cellAssignments_.end()) ? it->second : 0;  // Default to material 0
+void MaterialData::clearCellAssignments() {
+    cellMaterialAssignments_.clear();
+}
+
+void MaterialData::removeCellAssignment(long cellId) {
+    cellMaterialAssignments_.erase(cellId);
+}
+
+std::unordered_map<int, int> MaterialData::getMaterialUsageStatistics() const {
+    std::unordered_map<int, int> stats;
+    
+    // Count cells for each material
+    for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
+        stats[materialId]++;
+    }
+    
+    return stats;
 }
 
 std::vector<long> MaterialData::getCellsWithMaterial(int materialId) const {
     std::vector<long> cells;
-    for (const auto& pair : cellAssignments_) {
-        if (pair.second == materialId) {
-            cells.push_back(pair.first);
+    
+    for (const auto& [cellId, matId] : cellMaterialAssignments_) {
+        if (matId == materialId) {
+            cells.push_back(cellId);
         }
     }
+    
     return cells;
 }
 
-bool MaterialData::isValid() const {
-    if (materials_.empty()) {
-        return false;
+int MaterialData::countCellsWithMaterial(int materialId) const {
+    int count = 0;
+    
+    for (const auto& [cellId, matId] : cellMaterialAssignments_) {
+        if (matId == materialId) {
+            count++;
+        }
     }
     
-    for (const auto& mat : materials_) {
-        if (!mat.isValid()) {
+    return count;
+}
+
+bool MaterialData::isValid() const {
+    // Check all materials are valid
+    for (const auto& material : materials_) {
+        if (!material.isValid()) {
             return false;
+        }
+    }
+    
+    // Check that assigned materials exist
+    for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
+        if (materialId > 0 && getMaterial(materialId) == nullptr) {
+            return false;  // Assigned material doesn't exist
         }
     }
     
@@ -91,48 +155,106 @@ bool MaterialData::isValid() const {
 }
 
 std::string MaterialData::validationMessage() const {
-    if (materials_.empty()) {
-        return "No materials defined";
+    for (const auto& material : materials_) {
+        if (!material.isValid()) {
+            return "Material " + material.name() + ": " + material.validationMessage();
+        }
     }
     
-    for (const auto& mat : materials_) {
-        if (!mat.isValid()) {
-            return "Material '" + mat.name.toStdString() + "': " + mat.validationMessage();
+    for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
+        if (materialId > 0 && getMaterial(materialId) == nullptr) {
+            return "Cell " + std::to_string(cellId) + " assigned to non-existent material " + 
+                   std::to_string(materialId);
         }
     }
     
     return "Valid";
 }
 
-std::unordered_map<long, int> MaterialData::getAllCellAssignments() const {
-    return cellAssignments_;
+void MaterialData::serialize(std::ostream& out) const {
+    // Write material count
+    out << materials_.size() << "\n";
+    
+    // Write each material
+    for (const auto& material : materials_) {
+        material.serialize(out);
+        out << "\n";  // Extra newline between materials
+    }
+    
+    // Write cell assignments
+    out << cellMaterialAssignments_.size() << "\n";
+    for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
+        out << cellId << " " << materialId << "\n";
+    }
 }
 
-void MaterialData::updateCellAssignmentsAfterRefinement(
-    const std::unordered_map<long, std::vector<long>>& oldToNewCellMapping) {
+bool MaterialData::deserialize(std::istream& in) {
+    materials_.clear();
+    cellMaterialAssignments_.clear();
     
-    // Create new assignments map
-    std::unordered_map<long, int> newAssignments;
+    // Read material count
+    size_t materialCount;
+    in >> materialCount;
+    if (in.fail()) return false;
     
-    // For each old cell assignment
-    for (const auto& [oldCellId, materialId] : cellAssignments_) {
-        // Check if this cell was refined
-        auto it = oldToNewCellMapping.find(oldCellId);
+    // Read each material
+    for (size_t i = 0; i < materialCount; ++i) {
+        MaterialDefinition material;
+        if (!material.deserialize(in)) {
+            return false;
+        }
+        materials_.push_back(material);
         
-        if (it != oldToNewCellMapping.end()) {
-            // Cell was refined - assign same material to all new cells
-            for (long newCellId : it->second) {
-                newAssignments[newCellId] = materialId;
-            }
-        } else {
-            // Cell was not refined - keep original assignment
-            // (but cell ID may have shifted due to refinement of other cells)
-            newAssignments[oldCellId] = materialId;
+        // Update next ID
+        if (material.id() >= nextMaterialId_) {
+            nextMaterialId_ = material.id() + 1;
         }
     }
     
-    // Replace with new assignments
-    cellAssignments_ = std::move(newAssignments);
+    // Read cell assignments
+    size_t assignmentCount;
+    in >> assignmentCount;
+    if (in.fail()) return false;
+    
+    for (size_t i = 0; i < assignmentCount; ++i) {
+        long cellId;
+        int materialId;
+        in >> cellId >> materialId;
+        if (in.fail()) return false;
+        
+        cellMaterialAssignments_[cellId] = materialId;
+    }
+    
+    return true;
+}
+
+void MaterialData::initializeWithDefaultMaterial(int numCells) {
+    // Clear existing materials
+    materials_.clear();
+    cellMaterialAssignments_.clear();
+    
+    // Create "Not Used" material (ID 0) - gray color
+    Model::MaterialDefinition notUsed(0, "Not_Used");
+    notUsed.setColor(QColor(128, 128, 128));  // Gray
+    notUsed.setHomogeneous(true);
+    materials_.push_back(notUsed);
+    
+    // Create default "Material1" (ID 1) - RED color
+    Model::MaterialDefinition defaultMat(1, "Material1");
+    defaultMat.setColor(QColor(255, 0, 0));  // Red - first distinct color
+    defaultMat.setKx(1.0e-5);
+    defaultMat.setKy(1.0e-5);
+    defaultMat.setKz(1.0e-6);
+    defaultMat.setSpecificStorage(1.0e-5);
+    defaultMat.setPorosity(0.3);
+    defaultMat.setHomogeneous(true);
+    defaultMat.setConstitutiveModel(Model::ConstitutiveModel::VanGenuchten);
+    materials_.push_back(defaultMat);
+    
+    // Assign all cells to Material1 (ID 1)
+    for (int i = 0; i < numCells; ++i) {
+        cellMaterialAssignments_[i] = 1;  // Assign to Material1
+    }
 }
 
 // ========== REMOVED: Helper Functions ==========

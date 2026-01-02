@@ -1,154 +1,178 @@
-#include "MaterialDefinition.h"
+﻿#include "MaterialDefinition.h"
+#include <stdexcept>
 #include <sstream>
 
 namespace Model {
 
-MaterialDefinition::MaterialDefinition() = default;
+MaterialDefinition::MaterialDefinition() {
+    initializeDefaultProperties();
+}
 
-MaterialDefinition::~MaterialDefinition() = default;
+MaterialDefinition::MaterialDefinition(int id, const std::string& name)
+    : id_(id), name_(name) {
+    initializeDefaultProperties();
+}
 
-MaterialDefinition::MaterialDefinition(const MaterialDefinition&) = default;
+void MaterialDefinition::initializeDefaultProperties() {
+    // General properties - typical values for sandy soil
+    properties_[HydroProperty::Kx] = RandomValue(1e-5);              // 1e-5 m/s
+    properties_[HydroProperty::Ky] = RandomValue(1e-5);
+    properties_[HydroProperty::Kz] = RandomValue(1e-6);              // Lower vertical K
+    properties_[HydroProperty::Porosity] = RandomValue(0.3);         // 30%
+    properties_[HydroProperty::SpecificStorage] = RandomValue(1e-5); // 1e-5 1/m
+    
+    // Unsaturated properties - Van Genuchten parameters for sand
+    properties_[HydroProperty::AlphaX] = RandomValue(0.01);          // 0.01 1/m
+    properties_[HydroProperty::AlphaY] = RandomValue(0.01);
+    properties_[HydroProperty::AlphaZ] = RandomValue(0.01);
+    properties_[HydroProperty::N] = RandomValue(2.0);                // dimensionless
+    properties_[HydroProperty::ResidualContent] = RandomValue(0.05); // 5%
+    
+    // Solute transport properties
+    properties_[HydroProperty::Longitudinal] = RandomValue(1.0);     // 1.0 m
+    properties_[HydroProperty::Transverse] = RandomValue(0.1);       // 0.1 m
+    properties_[HydroProperty::Diffusion] = RandomValue(1e-9);       // 1e-9 m²/s
+    properties_[HydroProperty::BulkDensity] = RandomValue(1.8);      // 1.8 kg/m³
+    properties_[HydroProperty::DistributionCoef] = RandomValue(0.0); // 0.0 m³/kg
+}
 
-MaterialDefinition& MaterialDefinition::operator=(const MaterialDefinition&) = default;
 
-MaterialDefinition::MaterialDefinition(MaterialDefinition&&) noexcept = default;
 
-MaterialDefinition& MaterialDefinition::operator=(MaterialDefinition&&) noexcept = default;
+double MaterialDefinition::getPropertyValue(HydroProperty property) const {
+    auto it = properties_.find(property);
+    if (it != properties_.end()) {
+        return it->second.mean;
+    }
+    return 0.0;
+}
+
+const RandomValue& MaterialDefinition::getProperty(HydroProperty property) const {
+    auto it = properties_.find(property);
+    if (it != properties_.end()) {
+        return it->second;
+    }
+    
+    // Return a default RandomValue
+    static RandomValue defaultValue;
+    return defaultValue;
+}
+
+void MaterialDefinition::setProperty(HydroProperty property, double value) {
+    properties_[property] = RandomValue(value);
+}
+
+void MaterialDefinition::setProperty(HydroProperty property, const RandomValue& value) {
+    properties_[property] = value;
+}
 
 bool MaterialDefinition::isValid() const {
-    // Hydraulic conductivity must be positive
-    if (Kx <= 0 || Ky <= 0 || Kz <= 0) return false;
+    // Check basic properties
+    if (name_.empty()) return false;
     
-    // Porosity must be between 0 and 1
-    if (porosity <= 0 || porosity > 1.0) return false;
+    // Check that critical hydraulic properties are positive
+    if (getPropertyValue(HydroProperty::Kx) <= 0.0) return false;
+    if (getPropertyValue(HydroProperty::Ky) <= 0.0) return false;
+    if (getPropertyValue(HydroProperty::Kz) <= 0.0) return false;
     
-    // Specific storage must be positive
-    if (Ss <= 0) return false;
-    
-    // Water content checks
-    if (saturatedContent <= residualContent) return false;
-    if (residualContent < 0 || saturatedContent > 1.0) return false;
-    
-    // Dispersivity must be non-negative
-    if (longitudinalDispersivity < 0 || transverseDispersivity < 0) return false;
-    
-    // Bulk density must be positive
-    if (bulkDensity <= 0) return false;
+    // Check porosity range (0, 1)
+    double porosity = getPropertyValue(HydroProperty::Porosity);
+    if (porosity <= 0.0 || porosity >= 1.0) return false;
     
     return true;
 }
 
 std::string MaterialDefinition::validationMessage() const {
-    if (Kx <= 0 || Ky <= 0 || Kz <= 0) {
-        return "Hydraulic conductivity must be positive";
+    if (name_.empty()) {
+        return "Material name cannot be empty";
     }
-    if (porosity <= 0 || porosity > 1.0) {
+    
+    if (getPropertyValue(HydroProperty::Kx) <= 0.0) {
+        return "Hydraulic conductivity Kx must be positive";
+    }
+    if (getPropertyValue(HydroProperty::Ky) <= 0.0) {
+        return "Hydraulic conductivity Ky must be positive";
+    }
+    if (getPropertyValue(HydroProperty::Kz) <= 0.0) {
+        return "Hydraulic conductivity Kz must be positive";
+    }
+    
+    double porosity = getPropertyValue(HydroProperty::Porosity);
+    if (porosity <= 0.0 || porosity >= 1.0) {
         return "Porosity must be between 0 and 1";
     }
-    if (Ss <= 0) {
-        return "Specific storage must be positive";
-    }
-    if (saturatedContent <= residualContent) {
-        return "Saturated water content must be greater than residual content";
-    }
-    if (residualContent < 0 || saturatedContent > 1.0) {
-        return "Water content values must be between 0 and 1";
-    }
-    if (longitudinalDispersivity < 0 || transverseDispersivity < 0) {
-        return "Dispersivity values must be non-negative";
-    }
-    if (bulkDensity <= 0) {
-        return "Bulk density must be positive";
-    }
+    
     return "Valid";
 }
 
-double MaterialDefinition::getProperty(const std::string& propertyName) const {
-    if (propertyName == "Kx") return Kx;
-    if (propertyName == "Ky") return Ky;
-    if (propertyName == "Kz") return Kz;
-    if (propertyName == "porosity") return porosity;
-    if (propertyName == "Ss") return Ss;
-    if (propertyName == "alphaX") return alphaX;
-    if (propertyName == "betaX") return betaX;
-    if (propertyName == "alphaY") return alphaY;
-    if (propertyName == "betaY") return betaY;
-    if (propertyName == "alphaZ") return alphaZ;
-    if (propertyName == "betaZ") return betaZ;
-    if (propertyName == "alphaM") return alphaM;
-    if (propertyName == "betaM") return betaM;
-    if (propertyName == "saturatedContent") return saturatedContent;
-    if (propertyName == "residualContent") return residualContent;
-    if (propertyName == "longitudinalDispersivity") return longitudinalDispersivity;
-    if (propertyName == "transverseDispersivity") return transverseDispersivity;
-    if (propertyName == "molecularDiffusion") return molecularDiffusion;
-    if (propertyName == "bulkDensity") return bulkDensity;
-    return 0.0;
-}
-
-void MaterialDefinition::setProperty(const std::string& propertyName, double value) {
-    if (propertyName == "Kx") Kx = value;
-    else if (propertyName == "Ky") Ky = value;
-    else if (propertyName == "Kz") Kz = value;
-    else if (propertyName == "porosity") porosity = value;
-    else if (propertyName == "Ss") Ss = value;
-    else if (propertyName == "alphaX") alphaX = value;
-    else if (propertyName == "betaX") betaX = value;
-    else if (propertyName == "alphaY") alphaY = value;
-    else if (propertyName == "betaY") betaY = value;
-    else if (propertyName == "alphaZ") alphaZ = value;
-    else if (propertyName == "betaZ") betaZ = value;
-    else if (propertyName == "alphaM") alphaM = value;
-    else if (propertyName == "betaM") betaM = value;
-    else if (propertyName == "saturatedContent") saturatedContent = value;
-    else if (propertyName == "residualContent") residualContent = value;
-    else if (propertyName == "longitudinalDispersivity") longitudinalDispersivity = value;
-    else if (propertyName == "transverseDispersivity") transverseDispersivity = value;
-    else if (propertyName == "molecularDiffusion") molecularDiffusion = value;
-    else if (propertyName == "bulkDensity") bulkDensity = value;
-}
-
-std::map<std::string, std::string> MaterialDefinition::getPropertyDescriptions() {
-    return {
-        {"Kx", "Hydraulic Conductivity X"},
-        {"Ky", "Hydraulic Conductivity Y"},
-        {"Kz", "Hydraulic Conductivity Z"},
-        {"porosity", "Effective Porosity"},
-        {"Ss", "Specific Storage"},
-        {"alphaX", "Alpha(x) in K-equation"},
-        {"betaX", "Beta(x) in K-equation"},
-        {"alphaY", "Alpha(y) in K-equation"},
-        {"betaY", "Beta(y) in K-equation"},
-        {"alphaZ", "Alpha(z) in K-equation"},
-        {"betaZ", "Beta(z) in K-equation"},
-        {"alphaM", "Alpha in theta-equation"},
-        {"betaM", "Beta in theta-equation"},
-        {"saturatedContent", "Saturated Water Content"},
-        {"residualContent", "Residual Water Content"},
-        {"longitudinalDispersivity", "Longitudinal Dispersivity"},
-        {"transverseDispersivity", "Transverse Dispersivity"},
-        {"molecularDiffusion", "Molecular Diffusion"},
-        {"bulkDensity", "Bulk Density)"}
-    };
-}
-
-// Helper functions
-std::string constitutiveModelToString(ConstitutiveModel model) {
-    switch (model) {
-        case ConstitutiveModel::VanGenuchten: return "Van Genuchten";
-        case ConstitutiveModel::Exponential: return "Exponential";
-        case ConstitutiveModel::GardnerRusso: return "Gardner-Russo";
-        case ConstitutiveModel::UserSpecified: return "User Specified";
-        default: return "Unknown";
+void MaterialDefinition::serialize(std::ostream& out) const {
+    out << id_ << " " << name_ << " ";
+    out << color_.red() << " " 
+        << color_.green() << " " 
+        << color_.blue() << " ";
+    out << (isHomogeneous_ ? 1 : 0) << " ";
+    out << static_cast<int>(constitutiveModel_) << "\n";
+    
+    // Write properties
+    for (const auto& [property, value] : properties_) {
+        out << static_cast<int>(property) << " ";
+        out << (value.isRandom ? 1 : 0) << " ";
+        out << value.mean << " " << value.variance << " ";
+        
+        if (value.isRandom) {
+            out << value.seed << " " << static_cast<int>(value.covarianceType) << " ";
+            out << value.correlationScaleX << " " 
+                << value.correlationScaleY << " " 
+                << value.correlationScaleZ;
+        }
+        out << "\n";
     }
 }
 
-ConstitutiveModel constitutiveModelFromString(const std::string& str) {
-    if (str == "Van Genuchten") return ConstitutiveModel::VanGenuchten;
-    if (str == "Exponential") return ConstitutiveModel::Exponential;
-    if (str == "Gardner-Russo") return ConstitutiveModel::GardnerRusso;
-    if (str == "User Specified") return ConstitutiveModel::UserSpecified;
-    return ConstitutiveModel::Exponential; // default
+bool MaterialDefinition::deserialize(std::istream& in) {
+    int r, g, b, homogeneous, constModel;
+    in >> id_ >> name_ >> r >> g >> b >> homogeneous >> constModel;
+    
+    if (in.fail()) return false;
+    
+    // ✅ FIXED: Read RGB values into color array
+    color_.setRed(static_cast<int>(r));
+    color_.setGreen(static_cast<int>(g));
+    color_.setBlue(static_cast<int>(b));
+    
+    isHomogeneous_ = (homogeneous != 0);
+    constitutiveModel_ = static_cast<ConstitutiveModel>(constModel);
+    
+    // Read properties until next material or EOF
+    properties_.clear();
+    std::string line;
+    while (std::getline(in, line) && !line.empty()) {
+        std::istringstream lineStream(line);
+        int propInt, isRandom;
+        double mean, variance;
+        
+        lineStream >> propInt >> isRandom >> mean >> variance;
+        if (lineStream.fail()) continue;
+        
+        HydroProperty prop = static_cast<HydroProperty>(propInt);
+        RandomValue rv(mean);
+        rv.isRandom = (isRandom != 0);
+        rv.variance = variance;
+        
+        if (rv.isRandom) {
+            int covType;
+            lineStream >> rv.seed >> covType 
+                       >> rv.correlationScaleX 
+                       >> rv.correlationScaleY 
+                       >> rv.correlationScaleZ;
+            
+            if (lineStream.fail()) continue;
+            rv.covarianceType = static_cast<CovarianceType>(covType);
+        }
+        
+        properties_[prop] = rv;
+    }
+    
+    return true;
 }
 
 } // namespace Model

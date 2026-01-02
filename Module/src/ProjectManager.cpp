@@ -1,4 +1,4 @@
-#include "ProjectManager.h"
+﻿#include "ProjectManager.h"
 #include "GridBuilder.h" 
 #include "GridData.h"
 #include "MaterialData.h"
@@ -171,7 +171,7 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
     // Apply material assignments to new cells
     for (const auto& [oldCellId, newCellIds] : cellMapping) {
         // Find material for old cell
-        int materialId = materialData_->getMaterialForCell(oldCellId);
+        int materialId = materialData_->getCellMaterialId(oldCellId);
         
         // Assign same material to all new cells
         for (long newCellId : newCellIds) {
@@ -183,6 +183,7 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
     notifyGridChanged();
     notifyMaterialChanged();
     
+    markDirty();
     return true;
 }
 
@@ -197,7 +198,7 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
     int nz = gridData_->nz();
     
     // Calculate how many cells each refined cell splits into
-    int splitFactor = (1 << level);  // 2^level
+    int splitFactor = static_cast<int>(level);  // ✅ Direct subdivision count (not 2^level)
     
     // Iterate through all cells
     for (int k = 0; k < nz; ++k) {
@@ -219,7 +220,6 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
                     case 'y':
                         if (j >= start && j <= end) {
                             isRefined = true;
-
                         }
                         break;
                     case 'Z':
@@ -256,7 +256,8 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
 
 // Helper to calculate new cell ID after refinement
 long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex, 
-                                        char direction, int refineStart, int splitFactor, int nx, int ny, [[maybe_unused]] int nz) {
+                                        char direction, int refineStart, int splitFactor, 
+                                        int nx, int ny, [[maybe_unused]] int nz) {
     // Calculate the new cell ID considering the refinement
     // This depends on your grid numbering scheme
     
@@ -293,8 +294,8 @@ long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex,
 // ========== Material Operations ==========
 
 bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
-    // Validate material exists
-    if (!materialData_->getMaterial(materialId)) {
+    // Validate material exists (0 is valid for "Not Used")
+    if (materialId != 0 && !materialData_->getMaterial(materialId)) {
         return false;
     }
     
@@ -319,11 +320,7 @@ int ProjectManager::addMaterial(const Model::MaterialDefinition& material) {
         return -1;
     }
     
-    materialData_->addMaterial(material);
-    
-    // Get the ID of the newly added material
-    const auto& materials = materialData_->getAllMaterials();
-    int newId = materials.back().id;
+    int newId = materialData_->addMaterial(material);
     
     notifyMaterialChanged();
     markDirty();
@@ -335,22 +332,32 @@ bool ProjectManager::updateMaterial(int materialId, const Model::MaterialDefinit
         return false;
     }
     
-    materialData_->updateMaterial(materialId, material);
+    // Get the material and update it
+    auto* mat = materialData_->getMaterial(materialId);
+    if (!mat) {
+        return false;
+    }
+    
+    *mat = material;
+    mat->setId(materialId);  // Preserve the ID
+    
     notifyMaterialChanged();
     markDirty();
     return true;
 }
 
 bool ProjectManager::removeMaterial(int materialId) {
-    // Don't allow removing default material
-    if (materialId == 0) {
+    // Don't allow removing "Not Used" material (ID 0)
+    if (materialId <= 0) {
         return false;
     }
     
-    materialData_->removeMaterial(materialId);
-    notifyMaterialChanged();
-    markDirty();
-    return true;
+    bool result = materialData_->removeMaterial(materialId);
+    if (result) {
+        notifyMaterialChanged();
+        markDirty();
+    }
+    return result;
 }
 
 // ========== Boundary Condition Operations ==========
@@ -413,8 +420,8 @@ bool ProjectManager::assignBCToNodes(int bcDefinitionId, const std::vector<long>
 }
 
 bool ProjectManager::removeBCDefinition(int bcDefinitionId) {
-    // Don't allow removing default BC
-    if (bcDefinitionId == 0) {
+    // Don't allow removing default BC (ID 0)
+    if (bcDefinitionId <= 0) {
         return false;
     }
     
@@ -490,7 +497,7 @@ bool ProjectManager::validateProject(std::string& errorMessage) const {
 bool ProjectManager::canRunSimulation() const {
     // Business rule: Need valid grid, at least one material, and at least one BC
     return gridData_->isValid() && 
-           materialData_->getMaterialCount() > 0 &&
+           materialData_->materialCount() > 0 &&  // ✅ FIXED: Changed from getMaterialCount()
            (bcData_->getAssignedFaceCount() > 0 || bcData_->getAssignedNodeCount() > 0);
 }
 

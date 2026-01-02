@@ -35,20 +35,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // Set application info for QSettings
     setProgramInfo();
     
-    // Initialize with default material ONLY
-    // Material ID 0 is reserved for "Not Used" but NOT in the materialDefs_ vector
-    // It's handled specially in the visualization code
-    
-    MaterialDef defaultMat;
-    defaultMat.id = 1;  // Start regular materials at ID 1
-    defaultMat.name = "Material 1";
-    defaultMat.color = QColor(51, 153, 204);  // Blue
-    defaultMat.Kx = 1e-5;
-    defaultMat.Ky = 1e-5;
-    defaultMat.Kz = 1e-6;
-    defaultMat.Ss = 1e-5;
-    defaultMat.porosity = 0.3;
-    materialDefs_.push_back(defaultMat);
+    // REMOVE these lines:
+    // Model::MaterialDefinition defaultMat;
+    // materialDefs_.push_back(defaultMat);
     
     // Create UI (delegated to MainWindowUI.cpp)
     createMenus();
@@ -632,6 +621,102 @@ void MainWindow::updateWellLegendCounts() {
         legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

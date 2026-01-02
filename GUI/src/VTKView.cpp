@@ -41,7 +41,7 @@
 #include <algorithm>
 #include <unordered_map>
 
-VTKView::VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent) 
+VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent) 
     : QWidget(parent), materialDefs_(sharedMaterials) {
     
     auto layout = new QVBoxLayout(this);
@@ -169,7 +169,11 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
     auto& gridData = Module::ProjectManager::instance().gridData();
     gridData.setDimensions(nx, ny, nz);
     gridData.setUniformSpacing(dx, dy, dz);
-    gridData.setOrigin(0.0, 0.0, 0.0);  // Set a default origin
+    gridData.setOrigin(0.0, 0.0, 0.0);
+    
+    // Initialize materials with default Material1
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    materialData.initializeWithDefaultMaterial(nx * ny * nz);
     
     // Now build the VTK grid using GridBuilder
     selection_ = std::make_unique<SelectionManager>();
@@ -351,8 +355,8 @@ void VTKView::applyMaterialLUTColors() {
     
     // User-defined materials start at index 1
     for (int i = 0; i < static_cast<int>(materialDefs_->size()); ++i) {
-        const MaterialDef& mat = (*materialDefs_)[i];
-        QColor c = mat.color;
+        const Model::MaterialDefinition & mat = (*materialDefs_)[i];
+        QColor c = mat.color();
         lut->SetTableValue(i + 1, c.redF(), c.greenF(), c.blueF(), 1.0);
     }
     
@@ -399,7 +403,7 @@ void VTKView::refreshMaterialIndexArray() {
   idToIndex[0] = 0;  // "Not Used" material maps to index 0
   
   for (unsigned int i = 0; i < materialDefs_->size(); ++i) {
-    idToIndex[(*materialDefs_)[i].id] = i + 1;  // User materials start at index 1
+    idToIndex[(*materialDefs_)[i].id()] = i + 1;  // User materials start at index 1
   }
 
   for (vtkIdType cid = 0; cid < grid_->GetNumberOfCells(); ++cid) {
@@ -1171,8 +1175,8 @@ void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint,
     distance = camera->GetDistance();
 }
 
-void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint,
-                                  const QVector3D& viewUp, double distance) {
+void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint, const QVector3D& viewUp,
+                                  [[maybe_unused]] double distance) {
     if (!renderer_ || !renderer_->GetActiveCamera()) return;
     
     vtkCamera* camera = renderer_->GetActiveCamera();

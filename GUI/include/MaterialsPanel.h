@@ -5,6 +5,7 @@
 #include <vector>
 #include <unordered_map>
 #include "Types.h"
+#include "MaterialDefinition.h"
 
 class QTableWidget;
 class QTableWidgetItem;
@@ -19,10 +20,11 @@ class MaterialsPanel : public QWidget {
     Q_OBJECT
 
 public:
-    explicit MaterialsPanel(std::vector<MaterialDef>* materials, QWidget* parent = nullptr);
+    explicit MaterialsPanel(std::vector<Model::MaterialDefinition>* materials, QWidget* parent = nullptr);
     ~MaterialsPanel() override = default;
 
     void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
+    void updateMaterialsList();  // Make this public so MainWindow can call it
 
 signals:
     void signalMaterialsModified();
@@ -30,7 +32,6 @@ signals:
 
 private slots:
     void onMaterialSelectionChanged();
-    void onMaterialItemChanged(QTableWidgetItem* item);
     void onMaterialCellClicked(int row, int column);
     void onMaterialCellDoubleClicked(int row, int column);
     void onAddMaterial();
@@ -39,9 +40,8 @@ private slots:
 
 private:
     void setupUI();
-    void updateMaterialsList();
 
-    std::vector<MaterialDef>* materials_;
+    std::vector<Model::MaterialDefinition>* materials_;
     int selectedMaterialId_{-1};
     
     QGroupBox* materialsGroup_{nullptr};

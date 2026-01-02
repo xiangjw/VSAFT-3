@@ -4,48 +4,101 @@
 #include "MaterialDefinition.h"
 #include <vector>
 #include <unordered_map>
+#include <string>
 
 namespace Model {
 
+/**
+ * @brief Material database and assignment manager
+ * 
+ * Manages:
+ * - Collection of material definitions
+ * - Cell-to-material assignments
+ * - Material ID 0 is reserved for "Not Used"
+ */
 class MODEL_EXPORT MaterialData {
- public:
-    MaterialData();  // Add constructor
+public:
+    MaterialData();
+    ~MaterialData() = default;
     
-    // Material management
-    void addMaterial(const MaterialDefinition& material);
-    void updateMaterial(int id, const MaterialDefinition& material);
-    void removeMaterial(int id);
+    // ========== Material Management ==========
     
+    // Add new material (returns assigned ID)
+    int addMaterial(const MaterialDefinition& material);
+    
+    // Remove material (cells assigned to it become "Not Used")
+    bool removeMaterial(int materialId);
+    
+    // Get material by ID
+    MaterialDefinition* getMaterial(int id);
     const MaterialDefinition* getMaterial(int id) const;
+    
+    // Get all materials
     std::vector<MaterialDefinition>& getAllMaterials() { return materials_; }
     const std::vector<MaterialDefinition>& getAllMaterials() const { return materials_; }
     
-    int getMaterialCount() const { return static_cast<int>(materials_.size()); }
+    // Get material count (excluding "Not Used")
+    int materialCount() const { return static_cast<int>(materials_.size()); }
     
-    // Cell assignments (cellId -> materialId)
+    // Clear all materials()
+    void clearMaterials();
+    
+    // ========== Cell Assignment ==========
+    
+    // Assign material to cell
     void assignMaterialToCell(long cellId, int materialId);
+    
+    // Assign material to multiple cells
     void assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
+    
+    // Get material ID for cell (returns 0 if not assigned)
+    int getCellMaterialId(long cellId) const;
+    
+    // Get all cell assignments
+    const std::unordered_map<long, int>& getAllCellAssignments() const { 
+        return cellMaterialAssignments_; 
+    }
+    
+    // Clear cell assignments
     void clearCellAssignments();
     
-    int getMaterialForCell(long cellId) const;
+    // Remove assignment for specific cell
+    void removeCellAssignment(long cellId);
+    
+    // ========== Statistics ==========
+    
+    // Get number of cells assigned to each material
+    std::unordered_map<int, int> getMaterialUsageStatistics() const;
+    
+    // Get cells assigned to specific material
     std::vector<long> getCellsWithMaterial(int materialId) const;
-
-    // Validation
+    
+    // Count cells with specific material
+    int countCellsWithMaterial(int materialId) const;
+    
+    // ========== Validation ==========
     bool isValid() const;
     std::string validationMessage() const;
     
-    // Get all cell assignments
-    std::unordered_map<long, int> getAllCellAssignments() const;
+    // ========== Serialization ==========
+    void serialize(std::ostream& out) const;
+    bool deserialize(std::istream& in);
+    /**
+     * @brief Initialize with default materials
+     * Creates "Not_Used" (ID 0) and "Material1" (ID 1, red)
+     * Assigns all cells to Material1
+     * @param numCells Total number of cells in grid
+     */
+    void initializeWithDefaultMaterial(int numCells);
     
-    // Update cell assignments after grid refinement
-    // Maps old cell IDs to new cell IDs with same material
-    void updateCellAssignmentsAfterRefinement(
-        const std::unordered_map<long, std::vector<long>>& oldToNewCellMapping);
-
 private:
     std::vector<MaterialDefinition> materials_;
-    std::unordered_map<long, int> cellAssignments_;  // cellId -> materialId
-    int nextMaterialId_{1};
+    std::unordered_map<long, int> cellMaterialAssignments_;  // cellId -> materialId
+    int nextMaterialId_{1};  // ID 0 is reserved for "Not Used"
+    
+    // Update material IDs after removal
+    void compactMaterialIds();
+   
 };
 
 } // namespace Model

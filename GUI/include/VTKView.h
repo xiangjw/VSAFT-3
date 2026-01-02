@@ -1,4 +1,5 @@
 ﻿#pragma once
+
 #include <QWidget>
 #include <QColor>
 #include <map>
@@ -7,6 +8,7 @@
 #include "Types.h"
 #include "SelectionManager.h"
 #include <vtkAxesActor.h>
+#include "MaterialDefinition.h"  // Add this
 
 namespace Model {
     struct BoundaryConditionDefinition;
@@ -28,7 +30,7 @@ class WellVisualizer;
 class VTKView : public QWidget {
     Q_OBJECT
 public:
-    explicit VTKView(std::vector<MaterialDef>* sharedMaterials, QWidget* parent = nullptr);
+    explicit VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent = nullptr);
     ~VTKView() override;
     void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void resetCamera();
@@ -89,7 +91,7 @@ public slots:
     void onAssignMaterialToSelection(int materialId);
     void onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer);  // NEW
     
-    // Wells
+    // Well
     void onWellsModified();
     
     // NEW: BC assignment methods
@@ -116,7 +118,7 @@ private:
 
     bool cellBoundariesVisible_{false};
 
-    std::vector<MaterialDef>* materialDefs_;
+    std::vector<Model::MaterialDefinition>* materialDefs_;
     std::map<int, QColor> materialColors_;
 
     int nx_{0}, ny_{0}, nz_{0};

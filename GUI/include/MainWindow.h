@@ -4,6 +4,10 @@
 #include <QString>
 #include "Types.h"
 #include <vector>
+namespace Model {
+    struct MaterialDefinition;
+}
+
 
 // Forward declarations
 class QAction;
@@ -140,9 +144,6 @@ private:
     static constexpr int MaxRecentFiles = 5;
     QAction* recentFileActs_[MaxRecentFiles]{nullptr};
     QAction* separatorAct_{nullptr};
-    
-    // Shared material definitions
-    std::vector<MaterialDef> materialDefs_;
     
     // Current state
     QString currentTheme_{"default"};

@@ -1,89 +1,111 @@
 #pragma once
 
 #include "ModelExport.h"
-#include <QString>
-#include <QColor>
+#include "HydroProperties.h"
 #include <string>
 #include <map>
+#include <array>
+#include <QColor>
 
 namespace Model {
 
 /**
- * @brief Constitutive models for unsaturated flow
+ * @brief Material definition with hydraulic properties
+ * 
+ * Represents a single material zone with:
+ * - Basic identification (id, name, color)
+ * - Homogeneity flag
+ * - Constitutive model selection
+ * - Hydraulic properties (can be deterministic or random)
+ * 
+ * Corresponds to "Zone" in old VSAFT3 code
  */
-enum class ConstitutiveModel {
-    VanGenuchten,
-    Exponential,
-    GardnerRusso,
-    UserSpecified
-};
-
-/**
- * @brief Complete material definition with hydraulic properties
- * Based on old HydroProperties and Zone classes
- */
-struct MODEL_EXPORT MaterialDefinition {
-    // Identification
-    int id{0};
-    QString name{"Material"};
-    QColor color{QColor(200, 200, 200)};
-    
-    // Hydraulic Conductivity (m/day)
-    double Kx{1e-5};   // First principal conductivity
-    double Ky{1e-5};   // Second principal conductivity
-    double Kz{1e-6};   // Third principal conductivity
-    
-    // Storage properties
-    double porosity{0.3};           // Effective porosity
-    double Ss{1e-5};                // Specific storage (1/m)
-    
-    // K-equation parameters
-    double alphaX{0.0};  // Alpha(x) in the K-equation
-    double betaX{0.0};   // Beta(x) in the K-equation
-    double alphaY{0.0};  // Alpha(y) in the K-equation
-    double betaY{0.0};   // Beta(y) in the K-equation
-    double alphaZ{0.0};  // Alpha(z) in the K-equation
-    double betaZ{0.0};   // Beta(z) in the K-equation
-    
-    // Theta-equation parameters
-    double alphaM{0.0};  // Alpha in the theta-equation
-    double betaM{0.0};   // Beta in the theta-equation
-    
-    // Water content
-    double saturatedContent{0.45};   // Saturated water content
-    double residualContent{0.05};    // Residual water content
-    
-    // Transport properties
-    double longitudinalDispersivity{0.1};    // Longitudinal dispersivity (m)
-    double transverseDispersivity{0.01};     // Transverse dispersivity (m)
-    double molecularDiffusion{0.0};          // Apparent molecular diffusion (m²/day)
-    double bulkDensity{1.5};                 // Bulk density (g/cm³)
-    
-    // Constitutive model
-    ConstitutiveModel constitutiveModel{ConstitutiveModel::Exponential};
-    
-    // Constructors
+class MODEL_EXPORT MaterialDefinition {
+public:
     MaterialDefinition();
-    ~MaterialDefinition();
-    MaterialDefinition(const MaterialDefinition&);
-    MaterialDefinition& operator=(const MaterialDefinition&);
-    MaterialDefinition(MaterialDefinition&&) noexcept;
-    MaterialDefinition& operator=(MaterialDefinition&&) noexcept;
+    explicit MaterialDefinition(int id, const std::string& name);
+    ~MaterialDefinition() = default;
     
-    // Validation
+    // Copy and move semantics
+    MaterialDefinition(const MaterialDefinition&) = default;
+    MaterialDefinition& operator=(const MaterialDefinition&) = default;
+    MaterialDefinition(MaterialDefinition&&) noexcept = default;
+    MaterialDefinition& operator=(MaterialDefinition&&) noexcept = default;
+    
+    // ========== Basic Properties ==========
+    int id() const { return id_; }
+    void setId(int id) { id_ = id; }
+    
+    std::string name() const { return name_; }
+    void setName(const std::string& name) { name_ = name; }
+    
+    // Color stored as RGB array (0-255)
+    QColor color() const { return color_; }
+    //void setColor(QColor color) { color_ = color; }
+    void setColor(const QColor& color) { color_ = color; }
+    
+    bool isHomogeneous() const { return isHomogeneous_; }
+    void setHomogeneous(bool homogeneous) { isHomogeneous_ = homogeneous; }
+    
+    ConstitutiveModel constitutiveModel() const { return constitutiveModel_; }
+    void setConstitutiveModel(ConstitutiveModel model) { constitutiveModel_ = model; }
+    
+    // ========== Property Access ==========
+    
+    // Get property value (returns mean value)
+    double getPropertyValue(HydroProperty property) const;
+    
+    // Get full random value specification
+    const RandomValue& getProperty(HydroProperty property) const;
+    
+    // Set property (deterministic value)
+    void setProperty(HydroProperty property, double value);
+    
+    // Set property (full random field specification)
+    void setProperty(HydroProperty property, const RandomValue& value);
+    
+    // Get all properties
+    const std::map<HydroProperty, RandomValue>& properties() const { return properties_; }
+    void setProperties(const std::map<HydroProperty, RandomValue>& props) { properties_ = props; }
+    
+    // ========== Quick Access to Common Properties ==========
+    
+    // Hydraulic conductivity (m/s)
+    double Kx() const { return getPropertyValue(HydroProperty::Kx); }
+    double Ky() const { return getPropertyValue(HydroProperty::Ky); }
+    double Kz() const { return getPropertyValue(HydroProperty::Kz); }
+    void setKx(double kx) { setProperty(HydroProperty::Kx, kx); }
+    void setKy(double ky) { setProperty(HydroProperty::Ky, ky); }
+    void setKz(double kz) { setProperty(HydroProperty::Kz, kz); }
+    
+    // Porosity (dimensionless, 0-1)
+    double porosity() const { return getPropertyValue(HydroProperty::Porosity); }
+    void setPorosity(double porosity) { setProperty(HydroProperty::Porosity, porosity); }
+    
+    // Specific storage (1/m)
+    double specificStorage() const { return getPropertyValue(HydroProperty::SpecificStorage); }
+    void setSpecificStorage(double ss) { setProperty(HydroProperty::SpecificStorage, ss); }
+    
+    // ========== Validation ==========
     bool isValid() const;
     std::string validationMessage() const;
     
-    // Property access by name (for generic UI)
-    double getProperty(const std::string& propertyName) const;
-    void setProperty(const std::string& propertyName, double value);
+    // ========== Serialization ==========
+    void serialize(std::ostream& out) const;
+    bool deserialize(std::istream& in);
     
-    // Get property descriptions for UI
-    static std::map<std::string, std::string> getPropertyDescriptions();
+private:
+    int id_{0};
+    std::string name_{"Material"};
+    QColor color_{QColor(Qt::gray)};  // Default gray
+    bool isHomogeneous_{true};
+    ConstitutiveModel constitutiveModel_{ConstitutiveModel::VanGenuchten};
+    
+    // Property storage
+    std::map<HydroProperty, RandomValue> properties_;
+    
+    // Initialize default properties
+    void initializeDefaultProperties();
 };
-
-// Helper functions
-MODEL_EXPORT std::string constitutiveModelToString(ConstitutiveModel model);
-MODEL_EXPORT ConstitutiveModel constitutiveModelFromString(const std::string& str);
 
 } // namespace Model

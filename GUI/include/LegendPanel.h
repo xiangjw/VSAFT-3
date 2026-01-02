@@ -3,6 +3,7 @@
 #include <QWidget>
 #include "Types.h"
 #include "BoundaryConditionData.h"  // ADDED: For Model::BoundaryConditionDefinition
+#include "MaterialDefinition.h" // Add missing include for MaterialDefinition
 #include <vector>
 
 class MaterialLegendPanel;
@@ -24,7 +25,7 @@ public:
      * @brief Update material legend items
      * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
      */
-    void setMaterials(const std::vector<MaterialDef>& materials);
+    void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
     
     /**
      * @brief Update boundary condition legend items

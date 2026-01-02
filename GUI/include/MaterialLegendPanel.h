@@ -4,7 +4,7 @@
 #include "Types.h"
 #include <vector>
 #include <unordered_map>
-
+#include "MaterialDefinition.h" 
 /**
  * @brief Material legend panel
  * Displays material zones with colors and visibility toggles
@@ -15,7 +15,7 @@ class MaterialLegendPanel : public BaseLegendPanel {
 public:
     explicit MaterialLegendPanel(QWidget* parent = nullptr);
     
-    void setMaterials(const std::vector<MaterialDef>& materials);
+    void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
     
     /**
      * @brief Update material usage counts from cell assignments

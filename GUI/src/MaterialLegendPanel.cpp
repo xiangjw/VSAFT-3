@@ -7,7 +7,7 @@ MaterialLegendPanel::MaterialLegendPanel(QWidget* parent) : BaseLegendPanel("Mat
   connect(this, &BaseLegendPanel::itemVisibilityChanged, this, &MaterialLegendPanel::materialVisibilityChanged);
 }
 
-void MaterialLegendPanel::setMaterials(const std::vector<MaterialDef>& materials) {
+void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
   clear();
 
   // FIRST: Add "Not Used" material (ID 0) - system material
@@ -15,7 +15,7 @@ void MaterialLegendPanel::setMaterials(const std::vector<MaterialDef>& materials
 
   // THEN: Add user-defined materials
   for (const auto& material : materials) {
-    addLegendItem(material.id, material.name, material.color, true);
+    addLegendItem(material.id(), QString::fromStdString(material.name()), material.color(), true);
   }
 }
 

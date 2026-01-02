@@ -5,6 +5,7 @@
 #include <QColor>
 #include <vtkSmartPointer.h>
 #include "Types.h"
+#include "MaterialDefinition.h"
 
 class vtkUnstructuredGrid; class vtkPolyData; class vtkActor; class vtkRenderer; class vtkIdTypeArray;
 
@@ -42,9 +43,9 @@ public:
     // Materials application
     void ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int materialId);
     void ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId,
-                                        const std::vector<MaterialDef>& defs);
+                                        const std::vector<Model::MaterialDefinition>& defs);
     void ApplyMaterialPropertiesToCell(vtkUnstructuredGrid* grid, long cellId, int materialId,
-                                       const std::vector<MaterialDef>& defs);
+                                       const std::vector<Model::MaterialDefinition>& defs);
     void ApplyMaterialToCell(vtkUnstructuredGrid* grid, long cellId, int materialId);
     // Colors
     void SetFaceOverlayColor(const QColor& c);

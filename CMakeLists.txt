@@ -20,7 +20,7 @@ endif()
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
 
 # Define project with version
-project(VSaft3 
+project(VSAFT3 
     VERSION ${PROJECT_VERSION}
     LANGUAGES CXX Fortran
 )

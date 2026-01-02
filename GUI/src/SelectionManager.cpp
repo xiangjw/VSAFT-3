@@ -1,4 +1,5 @@
 #include "SelectionManager.h"
+#include "MaterialDefinition.h"
 #include <vtkUnstructuredGrid.h>
 #include <vtkActor.h>
 #include <vtkRenderer.h>
@@ -180,8 +181,10 @@ void SelectionManager::ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int
     for (auto id : pickedCells_) matId->SetValue(static_cast<vtkIdType>(id), materialId);
 }
 
-void SelectionManager::ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId, const std::vector<MaterialDef>& defs) {
-    auto it = std::find_if(defs.begin(), defs.end(), [materialId](const MaterialDef& m) { return m.id == materialId; });
+void SelectionManager::ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId,
+                                                      const std::vector<Model::MaterialDefinition>& defs) {
+  auto it = std::find_if(defs.begin(), defs.end(),
+                         [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
     if (it == defs.end()) return;
     auto Kx = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kx"));
     auto Ky = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ky"));
@@ -190,10 +193,10 @@ void SelectionManager::ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid,
     if (!(Kx && Ky && Kz && Ss)) return;
     for (auto id : pickedCells_) {
         vtkIdType cid = static_cast<vtkIdType>(id);
-        Kx->SetValue(cid, static_cast<float>(it->Kx));
-        Ky->SetValue(cid, static_cast<float>(it->Ky));
-        Kz->SetValue(cid, static_cast<float>(it->Kz));
-        Ss->SetValue(cid, static_cast<float>(it->Ss));
+        Kx->SetValue(cid, static_cast<float>(it->Kx()));
+        Ky->SetValue(cid, static_cast<float>(it->Ky()));
+        Kz->SetValue(cid, static_cast<float>(it->Kz()));
+        Ss->SetValue(cid, static_cast<float>(it->specificStorage()));
     }
 }
 
@@ -202,10 +205,10 @@ void SelectionManager::ApplyMaterialPropertiesToCell(
     vtkUnstructuredGrid* grid,
     long cellId,
     int materialId,
-    const std::vector<MaterialDef>& defs
+    const std::vector<Model::MaterialDefinition>& defs
 ) {
     auto it = std::find_if(defs.begin(), defs.end(),
-        [materialId](const MaterialDef& m) { return m.id == materialId; });
+                         [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
     if (it == defs.end()) return;
 
     auto Kx = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kx"));
@@ -215,10 +218,10 @@ void SelectionManager::ApplyMaterialPropertiesToCell(
     if (!(Kx && Ky && Kz && Ss)) return;
 
     vtkIdType cid = static_cast<vtkIdType>(cellId);
-    Kx->SetValue(cid, static_cast<float>(it->Kx));
-    Ky->SetValue(cid, static_cast<float>(it->Ky));
-    Kz->SetValue(cid, static_cast<float>(it->Kz));
-    Ss->SetValue(cid, static_cast<float>(it->Ss));
+    Kx->SetValue(cid, static_cast<float>(it->Kx()));
+    Ky->SetValue(cid, static_cast<float>(it->Ky()));
+    Kz->SetValue(cid, static_cast<float>(it->Kz()));
+    Ss->SetValue(cid, static_cast<float>(it->specificStorage()));
 }
 
 void SelectionManager::SetFaceOverlayColor(const QColor& c) {

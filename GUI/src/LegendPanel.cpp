@@ -4,6 +4,7 @@
 #include "WellLegendPanel.h"
 #include <QVBoxLayout>
 #include <QSplitter>
+#include "MaterialDefinition.h"  
 
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     auto* mainLayout = new QVBoxLayout(this);
@@ -38,7 +39,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
             this, &LegendPanel::signalWellTypeVisibilityChanged);
 }
 
-void LegendPanel::setMaterials(const std::vector<MaterialDef>& materials) {
+void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
     materialLegend_->setMaterials(materials);
 }
 
