@@ -273,3 +273,27 @@ void ViewPanel::setViewDirection(ViewDirection direction) {
         }
     }
 }
+
+void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
+    if (!spinMinLayer_ || !spinMaxLayer_) return;
+    
+    // Block signals during update
+    spinMinLayer_->blockSignals(true);
+    spinMaxLayer_->blockSignals(true);
+    
+    // Validate range
+    if (minLayer < spinMinLayer_->minimum()) minLayer = spinMinLayer_->minimum();
+    if (maxLayer > spinMaxLayer_->maximum()) maxLayer = spinMaxLayer_->maximum();
+    if (minLayer > maxLayer) minLayer = maxLayer;
+    
+    // Update values
+    spinMinLayer_->setValue(minLayer);
+    spinMaxLayer_->setValue(maxLayer);
+    
+    // Unblock signals
+    spinMinLayer_->blockSignals(false);
+    spinMaxLayer_->blockSignals(false);
+    
+    // Emit change signal
+    emit signalLayerRangeChanged(minLayer, maxLayer);
+}

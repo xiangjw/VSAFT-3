@@ -6,6 +6,7 @@
 #include "Stress.h"
 
 #include <QVBoxLayout>
+#include <QVector3D>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkUnsignedIntArray.h>
@@ -1115,6 +1116,41 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     if (worldAxes_) {
         renderer_->AddActor(worldAxes_);
     }
+    
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint,
+                                  QVector3D& viewUp, double& distance) const {
+    if (!renderer_ || !renderer_->GetActiveCamera()) return;
+    
+    vtkCamera* camera = renderer_->GetActiveCamera();
+    
+    double* pos = camera->GetPosition();
+    position = QVector3D(pos[0], pos[1], pos[2]);
+    
+    double* focal = camera->GetFocalPoint();
+    focalPoint = QVector3D(focal[0], focal[1], focal[2]);
+    
+    double* up = camera->GetViewUp();
+    viewUp = QVector3D(up[0], up[1], up[2]);
+    
+    distance = camera->GetDistance();
+}
+
+void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint,
+                                  const QVector3D& viewUp, double distance) {
+    if (!renderer_ || !renderer_->GetActiveCamera()) return;
+    
+    vtkCamera* camera = renderer_->GetActiveCamera();
+    
+    camera->SetPosition(position.x(), position.y(), position.z());
+    camera->SetFocalPoint(focalPoint.x(), focalPoint.y(), focalPoint.z());
+    camera->SetViewUp(viewUp.x(), viewUp.y(), viewUp.z());
+    
+    // Recalculate camera to maintain distance
+    camera->OrthogonalizeViewUp();
+    renderer_->ResetCameraClippingRange();
     
     vtkWidget_->renderWindow()->Render();
 }

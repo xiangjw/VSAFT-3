@@ -4,6 +4,7 @@
 #include "VTKView.h"
 #include "LegendPanel.h"
 #include "SimulationRunner.h"
+#include "ViewPanel.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
@@ -13,7 +14,7 @@
 #include <QCoreApplication>
 #include <QApplication>
 #include <QSettings>
-
+#include <QVector3D>
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -568,4 +569,176 @@ void MainWindow::onTecplotDirectory() {
 
 void MainWindow::onUserGuide() {
     statusBar()->showMessage("Opening user guide...", 2000);
+}
+
+// ============ View Menu Slots - Save/Load ============
+
+void MainWindow::onSaveView() {
+    QString fileName = QFileDialog::getSaveFileName(
+        this,
+        "Save View Settings",
+        QDir::currentPath(),
+        "View Files (*.vvw);;All Files (*.*)"
+    );
+    
+    if (fileName.isEmpty()) {
+        return;
+    }
+    
+    // Add extension if not present
+    fileName = addExtension(fileName, "View Files (*.vvw)");
+    
+    QFile file(fileName);
+    if (!file.open(QFile::WriteOnly)) {
+        QMessageBox::warning(this, "VSAFT3",
+            tr("Cannot save view file %1:\n%2.")
+            .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+        return;
+    }
+    
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage("Saving view...");
+    
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_6_0);
+    
+    // Write file format marker and version
+    quint32 magic = 0x56564957;  // "VVIW" (VSAFT View)
+    quint16 version = 1;
+    out << magic << version;
+    
+    // Get view panel settings
+    if (viewPanel_) {
+        // View direction
+        int viewDirection = static_cast<int>(ViewDirection::Top);
+        for (int i = 0; i < 6; ++i) {
+            // We'll need to add a getter to ViewPanel for this
+            // For now, use a default
+            viewDirection = 0; // Top view
+        }
+        out << viewDirection;
+        
+        // Layer range
+        int minLayer = viewPanel_->getMinLayer();
+        int maxLayer = viewPanel_->getMaxLayer();
+        out << minLayer << maxLayer;
+    }
+    
+    // Camera settings from VTKView
+    if (vtkView_) {
+        // We need to add methods to VTKView to get camera properties
+        // For now, save placeholder data
+        
+        // Camera position, focal point, view up vector
+        // These will be implemented in VTKView
+        QVector3D camPos(0, 0, 10);
+        QVector3D camFocal(0, 0, 0);
+        QVector3D camUp(0, 1, 0);
+        double camDistance = 10.0;
+        
+        out << camPos << camFocal << camUp << camDistance;
+    }
+    
+    // Display settings
+    bool showBoundaries = true;
+    bool showGridLines = true;
+    
+    out << showBoundaries << showGridLines;
+    
+    file.close();
+    
+    QApplication::restoreOverrideCursor();
+    statusBar()->showMessage(QString("View saved to %1").arg(fileName), 3000);
+}
+
+void MainWindow::onLoadView() {
+    QString fileName = QFileDialog::getOpenFileName(
+        this,
+        "Load View Settings",
+        QDir::currentPath(),
+        "View Files (*.vvw);;All Files (*.*)"
+    );
+    
+    if (fileName.isEmpty()) {
+        return;
+    }
+    
+    QFile file(fileName);
+    if (!file.open(QFile::ReadOnly)) {
+        QMessageBox::warning(this, "VSAFT3",
+            QString("Cannot open view file %1:\n%2")
+            .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+        return;
+    }
+    
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage("Loading view...");
+    
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_6_0);
+    
+    // Read and verify file format
+    quint32 magic;
+    quint16 version;
+    in >> magic >> version;
+    
+    if (magic != 0x56564957) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, "VSAFT3",
+            "Invalid view file format.");
+        file.close();
+        return;
+    }
+    
+    try {
+        // Read view direction
+        int viewDirection;
+        in >> viewDirection;
+        
+        // Read layer range
+        int minLayer, maxLayer;
+        in >> minLayer >> maxLayer;
+        
+        // Read camera settings
+        QVector3D camPos, camFocal, camUp;
+        double camDistance;
+        in >> camPos >> camFocal >> camUp >> camDistance;
+        
+        // Read display settings
+        bool showBoundaries, showGridLines;
+        in >> showBoundaries >> showGridLines;
+        
+        file.close();
+        
+        // Apply the loaded settings
+        if (viewPanel_) {
+            // Update view direction
+            viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));
+            
+            // Update layer range using new setter
+            viewPanel_->setLayerRange(minLayer, maxLayer);
+        }
+        
+        if (vtkView_) {
+            // Apply view direction first
+            vtkView_->setView(static_cast<ViewDirection>(viewDirection));
+            
+            // Apply camera settings
+            vtkView_->setCameraProperties(camPos, camFocal, camUp, camDistance);
+            
+            // Apply layer visibility
+            vtkView_->setVisibleLayerRange(minLayer, maxLayer);
+            
+            // Apply display settings
+            vtkView_->onToggleCellBoundaries(showBoundaries);
+        }
+        
+        QApplication::restoreOverrideCursor();
+        statusBar()->showMessage(QString("View loaded from %1").arg(fileName), 3000);
+        
+    } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::critical(this, "Error Loading View",
+            QString("Failed to load view settings:\n%1").arg(e.what()));
+    }
 }

@@ -27,6 +27,9 @@ public:
     int getMinLayer() const { return spinMinLayer_ ? spinMinLayer_->value() : 1; }
     int getMaxLayer() const { return spinMaxLayer_ ? spinMaxLayer_->value() : 1; }
 
+    // NEW: Set layer range programmatically
+    void setLayerRange(int minLayer, int maxLayer);
+
 signals:
     void signalDefaultView();
     void signalSetView(ViewDirection direction);

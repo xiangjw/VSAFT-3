@@ -148,6 +148,19 @@ void MainWindow::createMenus() {
     connect(actResetView, &QAction::triggered, this, &MainWindow::onResetView);
 
     viewMenu->addSeparator();
+    
+    // NEW: Save/Load View actions
+    auto actSaveView = viewMenu->addAction(QIcon(":/icons/Save.png"), "Sa&ve View...");
+    actSaveView->setShortcut(QKeySequence("Ctrl+Shift+S"));
+    actSaveView->setStatusTip("Save current view settings");
+    connect(actSaveView, &QAction::triggered, this, &MainWindow::onSaveView);
+    
+    auto actLoadView = viewMenu->addAction(QIcon(":/icons/Open.png"), "&Load View...");
+    actLoadView->setShortcut(QKeySequence("Ctrl+Shift+O"));
+    actLoadView->setStatusTip("Load saved view settings");
+    connect(actLoadView, &QAction::triggered, this, &MainWindow::onLoadView);
+    
+    viewMenu->addSeparator();
 
     auto actWireframe = viewMenu->addAction("&Wireframe");
     actWireframe->setCheckable(true);

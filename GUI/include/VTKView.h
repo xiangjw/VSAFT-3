@@ -53,6 +53,15 @@ public:
     
     void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
 
+    // NEW: Camera property access for save/load
+    void getCameraProperties(QVector3D& position, QVector3D& focalPoint, 
+                            QVector3D& viewUp, double& distance) const;
+    void setCameraProperties(const QVector3D& position, const QVector3D& focalPoint,
+                            const QVector3D& viewUp, double distance);
+    
+    // Get current view direction
+    ViewDirection getCurrentViewDirection() const { return currentViewDirection_; }
+
 signals:
     void signalNodePicked(long pointId);
     void signalNodePickedWithPos(long pointId, double x, double y, double z);

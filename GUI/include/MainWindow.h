@@ -83,6 +83,8 @@ private slots:
     void onTecplotDirectory();
     void onUserGuide();
     void onCurrentStressChanged(int stressId);
+    void onSaveView();
+    void onLoadView();
 
 private:
     void createMenus();
