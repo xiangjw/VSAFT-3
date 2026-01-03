@@ -5,6 +5,7 @@ project(Module LANGUAGES CXX)
 # Module library sources
 set(MODULE_SOURCES
     src/ProjectManager.cpp
+    src/GridManager.cpp
 )
 
 # Module library headers

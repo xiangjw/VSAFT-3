@@ -1,4 +1,4 @@
-#include "SettingsPanel.h"
+﻿#include "SettingsPanel.h"
 #include "ProjectManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -359,7 +359,9 @@ void SettingsPanel::updateTransientControls() {
 }
 
 void SettingsPanel::updateTransportControls() {
-    bool hasTransport = (cmbSimulationType_->currentIndex() >= 2);
+    // ✅ Use ModelSettings::hasTransport() instead of hardcoded check
+    auto& settings = Module::ProjectManager::instance().modelSettings();
+    bool hasTransport = settings.hasTransport();
     transportGroup_->setEnabled(hasTransport);
 }
 
