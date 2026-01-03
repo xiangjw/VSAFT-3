@@ -218,34 +218,36 @@ void MainWindow::createMenus() {
     auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
     actNodePick->setStatusTip("Enable node picking mode");
     connect(actNodePick, &QAction::triggered, this, [this] {
-        vtkView_->enableNodePicking();
-        statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)");
+        if (viewPanel_) {
+            viewPanel_->setPickingMode(SelectionMode::Node);
+        }
     });
 
     auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
     actCellPick->setStatusTip("Enable cell picking mode");
     connect(actCellPick, &QAction::triggered, this, [this] {
-        vtkView_->enableCellPicking();
-        statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)");
+        if (viewPanel_) {
+            viewPanel_->setPickingMode(SelectionMode::Cell);
+        }
     });
 
-    // ADD THIS: Polygon selection
     auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
     actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
     connect(actPolygonSelect, &QAction::triggered, this, [this] {
-        vtkView_->enablePolygonSelection();
-        statusBar()->showMessage("Polygon selection enabled (Shift=add, Ctrl=remove)", 2000);  // ← CHANGED
+        if (viewPanel_) {
+            viewPanel_->setPickingMode(SelectionMode::Polygon);
+        }
     });
 
     toolsMenu->addSeparator();
 
-    // ADD THIS: Clear selection
     auto actClearSelection = toolsMenu->addAction(QIcon(":/icons/clear.png"), "Clear &Selection");
     actClearSelection->setStatusTip("Clear all selected entities");
     actClearSelection->setShortcut(QKeySequence("Esc"));
     connect(actClearSelection, &QAction::triggered, this, [this] {
-        vtkView_->onClearCellSelection();
-        statusBar()->showMessage("Selection cleared", 2000);
+        if (viewPanel_) {
+            viewPanel_->clearSelection();
+        }
     });
 
     // --- Analysis Menu ---
