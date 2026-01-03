@@ -217,16 +217,44 @@ void MainWindow::createMenus() {
 
     auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
     actNodePick->setStatusTip("Enable node picking mode");
-    connect(actNodePick, &QAction::triggered, this, [this] {
-        vtkView_->enableNodePicking();
-        statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)");
+    actNodePick->setCheckable(true);  // Make it checkable for visual feedback
+    connect(actNodePick, &QAction::triggered, this, [this](bool checked) {
+        if (checked && viewPanel_) {
+            // Trigger ViewPanel's node picking (which will emit signal)
+            viewPanel_->setPickingMode(ViewPanel::PickingMode::Node);
+        }
     });
 
     auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
     actCellPick->setStatusTip("Enable cell picking mode");
-    connect(actCellPick, &QAction::triggered, this, [this] {
-        vtkView_->enableCellPicking();
-        statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)");
+    actCellPick->setCheckable(true);  // Make it checkable for visual feedback
+    connect(actCellPick, &QAction::triggered, this, [this](bool checked) {
+        if (checked && viewPanel_) {
+            // Trigger ViewPanel's cell picking (which will emit signal)
+            viewPanel_->setPickingMode(ViewPanel::PickingMode::Cell);
+        }
+    });
+
+    auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
+    actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
+    actPolygonSelect->setCheckable(true);
+    connect(actPolygonSelect, &QAction::triggered, this, [this](bool checked) {
+        if (checked && viewPanel_) {
+            // Trigger ViewPanel's polygon selection (which will emit signal)
+            viewPanel_->setPickingMode(ViewPanel::PickingMode::Polygon);
+        }
+    });
+
+    toolsMenu->addSeparator();
+
+    auto actClearSelection = toolsMenu->addAction(QIcon(":/icons/clear.png"), "Clear &Selection");
+    actClearSelection->setStatusTip("Clear all selected entities");
+    actClearSelection->setShortcut(QKeySequence("Esc"));  // ESC key shortcut
+    connect(actClearSelection, &QAction::triggered, this, [this]() {
+        if (viewPanel_) {
+            // Trigger ViewPanel's clear selection (which will emit signal)
+            viewPanel_->clearSelection();
+        }
     });
 
     // --- Analysis Menu ---
@@ -726,6 +754,22 @@ void MainWindow::createLayout() {
     if (viewPanel_ && vtkView_) {
         connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries,
                 vtkView_, &VTKView::onToggleCellBoundaries);
+        
+        // Selection mode connections
+        connect(viewPanel_, &ViewPanel::signalEnableCellPicking, this, [this]() {
+            vtkView_->enableCellPicking();
+            statusBar()->showMessage("Cell picking enabled (Shift=add, Ctrl=remove)", 2000);
+        });
+        
+        connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this]() {
+            vtkView_->enableNodePicking();
+            statusBar()->showMessage("Node picking enabled (Shift=add, Ctrl=remove)", 2000);
+        });
+        
+        connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this]() {
+            vtkView_->onClearCellSelection();
+            statusBar()->showMessage("Selection cleared", 2000);
+        });
     }
 
     // Update legend, combo, and VTK when materials change
