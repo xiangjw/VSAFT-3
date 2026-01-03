@@ -569,7 +569,7 @@ void MainWindow::createLayout() {
     bcCombo_->insertSeparator(1);
     bcCombo_->setToolTip("Choose boundary condition to assign or remove");
     bcAssignLayout->addWidget(bcCombo_);
-    
+    updateBCComboBox();
     auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
     btnAssignBC->setToolTip("Apply BC to selected faces (or remove if '(Remove BC)' selected)");
     connect(btnAssignBC, &QPushButton::clicked, this, [this]() {

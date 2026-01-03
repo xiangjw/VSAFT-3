@@ -114,6 +114,7 @@ private:
     void updateMenuState();
     void updateSaveState();
     void updateBCLegend();
+    void updateBCComboBox();
     void setDirty(bool dirty);
 
     // UI Components
