@@ -44,6 +44,8 @@
 #include <vtkPolyDataMapper2D.h>
 #include <algorithm>
 #include <unordered_map>
+#include <vtkSphereSource.h>
+#include <vtkGlyph3D.h>
 
 VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent) 
     : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -79,114 +81,276 @@ void VTKView::installInteractorStyle() {
     vtkWidget_->interactor()->SetInteractorStyle(style);
 
     vtkWidget_->interactor()->AddObserver(vtkCommand::LeftButtonPressEvent, this, &VTKView::onLeftButtonPress);
+    vtkWidget_->interactor()->AddObserver(vtkCommand::LeftButtonDoubleClickEvent, this, &VTKView::onLeftButtonDoubleClick);
+    vtkWidget_->interactor()->AddObserver(vtkCommand::RightButtonPressEvent, this, &VTKView::onRightButtonPress);
     vtkWidget_->interactor()->AddObserver(vtkCommand::MouseMoveEvent, this, &VTKView::onMouseMove);
 }
 
-void VTKView::enablePolygonSelection() {
-    mode_ = SelectionMode::Polygon;
-    qDebug() << "Polygon selection mode enabled";
+// ========== ENABLE PICKING MODES ==========
+
+void VTKView::enableNodePicking() {
+    mode_ = SelectionMode::Node;
     
-    // Initialize area picker if not already created
+    if (!pointPicker_) {
+        pointPicker_ = vtkSmartPointer<vtkPointPicker>::New();
+        pointPicker_->SetTolerance(0.005);
+    }
+    
+    // Clear polygon state
+    polygonPoints_.clear();
+    isDrawingPolygon_ = false;
+    clearPolygonFeedback();
+    
+    setCursor(Qt::PointingHandCursor);
+    emit signalPickingModeChanged("Node Picking: Click to toggle selection, Esc to exit");
+    qDebug() << "Node picking mode enabled";
+}
+
+void VTKView::enableCellPicking() {
+    mode_ = SelectionMode::Cell;
+    
+    // Clear polygon state
+    polygonPoints_.clear();
+    isDrawingPolygon_ = false;
+    clearPolygonFeedback();
+    
+    setCursor(Qt::OpenHandCursor);
+    emit signalPickingModeChanged("Cell Picking: Click to toggle selection, Esc to exit");
+    qDebug() << "Cell picking mode enabled";
+}
+
+void VTKView::enablePolygonSelection() {
+    // ✅ Check current mode to determine polygon target
+    if (mode_ == SelectionMode::Node) {
+        polygonSelectsNodes_ = true;
+        emit signalPickingModeChanged("Polygon Node Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel");
+    } else if (mode_ == SelectionMode::Cell) {
+        polygonSelectsNodes_ = false;
+        emit signalPickingModeChanged("Polygon Cell Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel");
+    } else {
+        // No picking mode active - cannot use polygon
+        qDebug() << "Polygon selection requires Node or Cell picking mode to be active first";
+        return;
+    }
+    
+    mode_ = SelectionMode::Polygon;
+    
     if (!areaPicker_) {
         areaPicker_ = vtkSmartPointer<vtkRenderedAreaPicker>::New();
     }
     
-    // Clear any existing polygon
     polygonPoints_.clear();
     isDrawingPolygon_ = false;
+    clearPolygonFeedback();
     
-    // Update cursor to indicate polygon mode
     setCursor(Qt::CrossCursor);
+    qDebug() << "Polygon selection mode enabled (targets:" << (polygonSelectsNodes_ ? "nodes" : "cells") << ")";
 }
 
+void VTKView::disablePickingMode() {
+    mode_ = SelectionMode::None;
+    
+    // Clear all selections
+    selectedNodes_.clear();
+    updateNodeSelectionOverlay();
+    
+    if (selection_) {
+        selection_->ClearCellSelection();
+        selection_->UpdateCellOverlay(renderer_, grid_);
+    }
+    
+    // Clear polygon
+    polygonPoints_.clear();
+    isDrawingPolygon_ = false;
+    clearPolygonFeedback();
+    
+    setCursor(Qt::ArrowCursor);
+    emit signalPickingModeChanged("Normal camera mode");
+    
+    vtkWidget_->renderWindow()->Render();
+    qDebug() << "Picking mode disabled";
+}
+
+// ========== MOUSE EVENT HANDLERS ==========
+
 void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
-    if (mode_ != SelectionMode::Polygon) {
-        // ... existing cell/node picking code ...
+    int* pos = vtkWidget_->interactor()->GetEventPosition();
+    
+    // ===== NODE PICKING MODE =====
+    if (mode_ == SelectionMode::Node) {
+        pointPicker_->InitializePickList();
+        pointPicker_->AddPickList(surfaceActor_);
+        pointPicker_->PickFromListOn();
+        
+        if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
+            vtkIdType nodeId = pointPicker_->GetPointId();
+            
+            if (nodeId >= 0) {
+                // ✅ SIMPLE TOGGLE - no modifiers
+                toggleNodeSelection(nodeId);
+                updateNodeSelectionOverlay();
+                
+                double* pickPos = pointPicker_->GetPickPosition();
+                emit signalNodePicked(nodeId, pickPos[0], pickPos[1], pickPos[2]);
+                
+                qDebug() << "Node toggled:" << nodeId << "Total selected:" << selectedNodes_.size();
+            }
+        }
         return;
     }
     
-    // Polygon mode: Add point to polygon
-    int* pos = vtkWidget_->interactor()->GetEventPosition();
-    polygonPoints_.push_back(vtkVector2i(pos[0], pos[1]));
+    // ===== CELL PICKING MODE =====
+    if (mode_ == SelectionMode::Cell) {
+        cellPicker_->InitializePickList();
+        cellPicker_->AddPickList(surfaceActor_);
+        cellPicker_->PickFromListOn();
+        
+        if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
+            auto surfCellId = cellPicker_->GetCellId();
+            auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+            
+            if (volCellId >= 0) {
+                // ✅ SIMPLE TOGGLE - no modifiers
+                toggleCellSelection(volCellId);
+                selection_->UpdateCellOverlay(renderer_, grid_);
+                vtkWidget_->renderWindow()->Render();
+                
+                double* pickPos = cellPicker_->GetPickPosition();
+                emit signalCellPicked(volCellId, pickPos[0], pickPos[1], pickPos[2]);
+                
+                qDebug() << "Cell toggled:" << volCellId << "Total selected:" << selection_->GetPickedCells().size();
+            }
+        }
+        return;
+    }
     
-    isDrawingPolygon_ = true;
-    
-    // Draw visual feedback (line from previous point to current)
-    drawPolygonFeedback();
-    
-    qDebug() << "Polygon point added:" << pos[0] << pos[1] 
-             << "Total points:" << polygonPoints_.size();
-}
-
-void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
-    if (mode_ != SelectionMode::Polygon && isDrawingPolygon_) {
-        // Right-click finishes the polygon
-        finishPolygonSelection();
+    // ===== POLYGON SELECTION MODE =====
+    if (mode_ == SelectionMode::Polygon) {
+        // Check if clicking near first point to close polygon
+        if (polygonPoints_.size() >= 3 && isFirstPolygonPoint(pos[0], pos[1])) {
+            completePolygonSelection();
+        } else {
+            addPolygonPoint(pos[0], pos[1]);
+        }
+        return;
     }
 }
 
-void VTKView::finishPolygonSelection() {
+void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
+    // ✅ Double-click completes polygon
+    if (mode_ == SelectionMode::Polygon && polygonPoints_.size() >= 3) {
+        completePolygonSelection();
+    }
+}
+
+void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
+    // ✅ Right-click removes last polygon point
+    if (mode_ == SelectionMode::Polygon && isDrawingPolygon_) {
+        removeLastPolygonPoint();
+    }
+}
+
+// ========== HELPER METHODS ==========
+
+void VTKView::toggleNodeSelection(vtkIdType nodeId) {
+    auto it = selectedNodes_.find(nodeId);
+    if (it != selectedNodes_.end()) {
+        // Already selected - remove it
+        selectedNodes_.erase(it);
+        qDebug() << "Node removed:" << nodeId;
+    } else {
+        // Not selected - add it
+        selectedNodes_.insert(nodeId);
+        qDebug() << "Node added:" << nodeId;
+    }
+}
+
+void VTKView::toggleCellSelection(long cellId) {
+    const auto& pickedCells = selection_->GetPickedCells();
+    
+    if (pickedCells.find(cellId) != pickedCells.end()) {
+        // Already selected - remove it
+        selection_->RemovePickedCell(cellId);
+        qDebug() << "Cell removed:" << cellId;
+    } else {
+        // Not selected - add it
+        selection_->AddPickedCell(cellId);
+        qDebug() << "Cell added:" << cellId;
+    }
+}
+
+void VTKView::addPolygonPoint(int x, int y) {
+    polygonPoints_.push_back(vtkVector2i(x, y));
+    isDrawingPolygon_ = true;
+    drawPolygonFeedback();
+    
+    qDebug() << "Polygon point added:" << x << y << "Total:" << polygonPoints_.size();
+}
+
+void VTKView::removeLastPolygonPoint() {
+    if (!polygonPoints_.empty()) {
+        polygonPoints_.pop_back();
+        qDebug() << "Last polygon point removed. Remaining:" << polygonPoints_.size();
+        
+        if (polygonPoints_.empty()) {
+            isDrawingPolygon_ = false;
+            clearPolygonFeedback();
+        } else {
+            drawPolygonFeedback();
+        }
+    }
+}
+
+bool VTKView::isFirstPolygonPoint(int x, int y) const {
+    if (polygonPoints_.empty()) return false;
+    
+    const int SNAP_DISTANCE = 10;  // pixels
+    int dx = x - polygonPoints_[0].GetX();
+    int dy = y - polygonPoints_[0].GetY();
+    
+    return (dx * dx + dy * dy) < (SNAP_DISTANCE * SNAP_DISTANCE);
+}
+
+void VTKView::completePolygonSelection() {
     if (polygonPoints_.size() < 3) {
         qDebug() << "Polygon needs at least 3 points";
         return;
     }
     
-    // Create polygon path
-    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
-    for (const auto& pt : polygonPoints_) {
-        points->InsertNextPoint(pt.GetX(), pt.GetY(), 0);
+    // TODO: Implement actual polygon selection based on polygonSelectsNodes_ flag
+    
+    if (polygonSelectsNodes_) {
+        qDebug() << "Completing polygon node selection...";
+        // Select nodes within polygon
+        // Implementation here
+    } else {
+        qDebug() << "Completing polygon cell selection...";
+        // Select cells within polygon
+        // Implementation here
     }
     
-    // Use area picker to select cells within polygon
-    areaPicker_->SetRenderer(renderer_);
-    
-    // Convert 2D polygon points to world coordinates and select
-    vtkSmartPointer<vtkIdTypeArray> selectedIds = 
-        vtkSmartPointer<vtkIdTypeArray>::New();
-    
-    // Pick area defined by polygon
-    areaPicker_->AreaPick(
-        polygonPoints_[0].GetX(), polygonPoints_[0].GetY(),
-        polygonPoints_.back().GetX(), polygonPoints_.back().GetY(),
-        renderer_
-    );
-    
-    // Get selected cells
-    vtkSmartPointer<vtkProp3DCollection> props = areaPicker_->GetProp3Ds();
-    if (props && props->GetNumberOfItems() > 0) {
-        // Process selected cells
-        vtkProp3D* prop = props->GetNextProp3D();
-        // ... extract cell IDs from prop ...
-        
-        // Add to selection manager
-        for (vtkIdType i = 0; i < selectedIds->GetNumberOfTuples(); i++) {
-            vtkIdType cellId = selectedIds->GetValue(i);
-            selection_->AddPickedCell(cellId);
-        }
-        
-        // Update visual overlay
-        selection_->UpdateCellOverlay(renderer_, grid_);
-        vtkWidget_->renderWindow()->Render();
-        
-        qDebug() << "Polygon selection complete:" 
-                 << selectedIds->GetNumberOfTuples() << "cells selected";
-    }
-    
-    // Clean up
+    // Clean up polygon
     polygonPoints_.clear();
     isDrawingPolygon_ = false;
     clearPolygonFeedback();
+    
+    // ✅ Return to normal picking mode (node or cell)
+    if (polygonSelectsNodes_) {
+        enableNodePicking();
+    } else {
+        enableCellPicking();
+    }
 }
 
 void VTKView::drawPolygonFeedback() {
-    // Draw line segments showing current polygon
-    // This provides visual feedback as user draws
+    if (polygonPoints_.size() < 2) {
+        clearPolygonFeedback();
+        return;
+    }
     
-    if (polygonPoints_.size() < 2) return;
-    
-    vtkSmartPointer<vtkPolyData> polyData = vtkSmartPointer<vtkPolyData>::New();
-    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
-    vtkSmartPointer<vtkCellArray> lines = vtkSmartPointer<vtkCellArray>::New();
+    auto polyData = vtkSmartPointer<vtkPolyData>::New();
+    auto points = vtkSmartPointer<vtkPoints>::New();
+    auto lines = vtkSmartPointer<vtkCellArray>::New();
     
     // Add all points
     for (size_t i = 0; i < polygonPoints_.size(); i++) {
@@ -194,7 +358,7 @@ void VTKView::drawPolygonFeedback() {
                                polygonPoints_[i].GetY(), 0);
         
         if (i > 0) {
-            vtkSmartPointer<vtkLine> line = vtkSmartPointer<vtkLine>::New();
+            auto line = vtkSmartPointer<vtkLine>::New();
             line->GetPointIds()->SetId(0, i - 1);
             line->GetPointIds()->SetId(1, i);
             lines->InsertNextCell(line);
@@ -204,9 +368,7 @@ void VTKView::drawPolygonFeedback() {
     polyData->SetPoints(points);
     polyData->SetLines(lines);
     
-    // Create mapper and actor for 2D overlay
-    vtkSmartPointer<vtkPolyDataMapper2D> mapper = 
-        vtkSmartPointer<vtkPolyDataMapper2D>::New();
+    auto mapper = vtkSmartPointer<vtkPolyDataMapper2D>::New();
     mapper->SetInputData(polyData);
     
     if (polygonActor_) {
@@ -232,39 +394,107 @@ void VTKView::clearPolygonFeedback() {
 
 void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] unsigned long eventId,
                           [[maybe_unused]] void* callData) {
-    if (!hoverEnabled_ || !grid_) return;
+  if (!hoverEnabled_ || !grid_)
+    return;
+
+  int* pos = vtkWidget_->interactor()->GetEventPosition();
+
+  // Try to pick volume cells first (for clipped interior)
+  cellPicker_->InitializePickList();
+  cellPicker_->AddPickList(volumeActor_);
+  cellPicker_->PickFromListOn();
+
+  if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
+    auto cellId = cellPicker_->GetCellId();
+    double p[3];
+    cellPicker_->GetPickPosition(p);
+    emit signalCellHovered(cellId, p[0], p[1], p[2]);
+    return;
+  }
+
+  // If no volume cell picked, try surface
+  cellPicker_->InitializePickList();
+  cellPicker_->AddPickList(surfaceActor_);
+  cellPicker_->PickFromListOn();
+
+  if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
+    auto surfCellId = cellPicker_->GetCellId();
+    auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+    double p[3];
+    cellPicker_->GetPickPosition(p);
+    emit signalCellHovered(volCellId, p[0], p[1], p[2]);
+    return;
+  }
+
+  // No cell under mouse - emit -1 to clear info
+  emit signalCellHovered(-1, 0, 0, 0);
+}
+
+void VTKView::onClearCellSelection() {
+    // Clear all selections
+    selectedNodes_.clear();
+    updateNodeSelectionOverlay();
     
-    int* pos = vtkWidget_->interactor()->GetEventPosition();
+    if (selection_) {
+        selection_->ClearCellSelection();
+        selection_->UpdateCellOverlay(renderer_, grid_);
+    }
     
-    // Try to pick volume cells first (for clipped interior)
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(volumeActor_);
-    cellPicker_->PickFromListOn();
+    // Also disable picking mode
+    disablePickingMode();
     
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
-        auto cellId = cellPicker_->GetCellId();
-        double p[3];
-        cellPicker_->GetPickPosition(p);
-        emit signalCellHovered(cellId, p[0], p[1], p[2]);
+    vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::updateNodeSelectionOverlay() {
+    if (!grid_) return;
+    
+    // Remove old overlay
+    if (nodeSelectionActor_) {
+        renderer_->RemoveActor(nodeSelectionActor_);
+        nodeSelectionActor_ = nullptr;
+    }
+    
+    if (selectedNodes_.empty()) {
+        vtkWidget_->renderWindow()->Render();
         return;
     }
     
-    // If no volume cell picked, try surface
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(surfaceActor_);
-    cellPicker_->PickFromListOn();
-    
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
-        auto surfCellId = cellPicker_->GetCellId();
-        auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+    // Create points for selected nodes
+    auto points = vtkSmartPointer<vtkPoints>::New();
+    for (vtkIdType nodeId : selectedNodes_) {
         double p[3];
-        cellPicker_->GetPickPosition(p);
-        emit signalCellHovered(volCellId, p[0], p[1], p[2]);
-        return;
+        grid_->GetPoint(nodeId, p);
+        points->InsertNextPoint(p);
     }
     
-    // No cell under mouse - emit -1 to clear info
-    emit signalCellHovered(-1, 0, 0, 0);
+    // Create polydata with the points
+    auto polyData = vtkSmartPointer<vtkPolyData>::New();
+    polyData->SetPoints(points);
+    
+    // Create spheres at each selected node
+    auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
+    sphereSource->SetRadius(0.5);
+    sphereSource->SetPhiResolution(8);
+    sphereSource->SetThetaResolution(8);
+    
+    auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
+    glyph->SetInputData(polyData);
+    glyph->SetSourceConnection(sphereSource->GetOutputPort());
+    glyph->ScalingOff();
+    glyph->Update();
+    
+    // Create mapper and actor
+    auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    mapper->SetInputConnection(glyph->GetOutputPort());
+    
+    nodeSelectionActor_ = vtkSmartPointer<vtkActor>::New();
+    nodeSelectionActor_->SetMapper(mapper);
+    nodeSelectionActor_->GetProperty()->SetColor(1.0, 1.0, 0.0);  // Yellow spheres
+    nodeSelectionActor_->GetProperty()->SetOpacity(0.8);
+    
+    renderer_->AddActor(nodeSelectionActor_);
+    vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
@@ -423,8 +653,8 @@ void VTKView::resetCamera() {
 }
 
 
-void VTKView::enableNodePicking() { mode_ = SelectionMode::Node; }
-void VTKView::enableCellPicking() { mode_ = SelectionMode::Cell; }
+
+
 
 void VTKView::ensureHeadArray() {
     if (!grid_) return;
@@ -584,7 +814,7 @@ void VTKView::onAssignMaterialToSelection(int materialId) {
     updateMaterialColors();
     vtkWidget_->renderWindow()->Render();
 }
-void VTKView::onClearCellSelection() { selection_->ClearCellSelection(); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->renderWindow()->Render(); }
+
 void VTKView::onSelectCellLayers(Axis axis, bool fromMin, int layers) { selection_->SelectCellLayers(axis, fromMin, layers); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->renderWindow()->Render(); }
 
 void VTKView::onClipEnabled(Axis axis, bool enabled) {
@@ -1334,3 +1564,4 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
     
     vtkWidget_->renderWindow()->Render();
 }
+

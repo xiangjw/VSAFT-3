@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 #include <QSpinBox>
@@ -45,7 +45,8 @@ signals:
     
     void signalEnableNodePicking();
     void signalEnableCellPicking();
-    void signalEnablePolygonSelection();
+    void signalEnablePolygonSelection();      // ✅ NEW
+    void signalDisablePickingMode();
     void signalClearSelection();
     
     void signalToggleCellBoundaries(bool show);

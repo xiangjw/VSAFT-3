@@ -98,23 +98,23 @@ void ViewPanel::setupUI() {
     selectionLayout->setSpacing(5);
     
     btnPickNode_ = new QPushButton("Node Picking", this);
-    btnPickNode_->setToolTip("Click to select nodes");
+    btnPickNode_->setToolTip("Click nodes to toggle selection");
     btnPickNode_->setCheckable(true);
     selectionLayout->addWidget(btnPickNode_);
     
     btnPickCell_ = new QPushButton("Cell Picking", this);
-    btnPickCell_->setToolTip("Click to select cells");
+    btnPickCell_->setToolTip("Click cells to toggle selection");
     btnPickCell_->setCheckable(true);
     selectionLayout->addWidget(btnPickCell_);
     
-    // NEW: Polygon selection
+    // ✅ Single polygon button
     btnPolygonSelect_ = new QPushButton("Polygon Selection", this);
-    btnPolygonSelect_->setToolTip("Draw polygon to select multiple cells/nodes");
+    btnPolygonSelect_->setToolTip("Must be in Node/Cell picking mode first");
     btnPolygonSelect_->setCheckable(true);
     selectionLayout->addWidget(btnPolygonSelect_);
     
     btnClearSelection_ = new QPushButton("Clear Selection", this);
-    btnClearSelection_->setToolTip("Clear all selected entities");
+    btnClearSelection_->setToolTip("Clear all (Esc)");
     selectionLayout->addWidget(btnClearSelection_);
     
     // NEW: Apply to all layers checkbox
@@ -171,33 +171,34 @@ void ViewPanel::onSelectionModeChanged() {
     QPushButton* sender = qobject_cast<QPushButton*>(QObject::sender());
     if (!sender) return;
     
-    // Uncheck all other selection modes
     if (sender == btnPickNode_) {
-        btnPickCell_->setChecked(false);
-        btnPolygonSelect_->setChecked(false);
         if (btnPickNode_->isChecked()) {
-            currentPickingMode_ = SelectionMode::Node;  // ← Use SelectionMode
+            btnPickCell_->setChecked(false);
+            btnPolygonSelect_->setChecked(false);
+            currentPickingMode_ = SelectionMode::Node;
             emit signalEnableNodePicking();
         } else {
-            currentPickingMode_ = SelectionMode::None;  // ← Use SelectionMode
+            currentPickingMode_ = SelectionMode::None;
+            emit signalDisablePickingMode();
         }
     } else if (sender == btnPickCell_) {
-        btnPickNode_->setChecked(false);
-        btnPolygonSelect_->setChecked(false);
         if (btnPickCell_->isChecked()) {
-            currentPickingMode_ = SelectionMode::Cell;  // ← Use SelectionMode
+            btnPickNode_->setChecked(false);
+            btnPolygonSelect_->setChecked(false);
+            currentPickingMode_ = SelectionMode::Cell;
             emit signalEnableCellPicking();
         } else {
-            currentPickingMode_ = SelectionMode::None;  // ← Use SelectionMode
+            currentPickingMode_ = SelectionMode::None;
+            emit signalDisablePickingMode();
         }
     } else if (sender == btnPolygonSelect_) {
-        btnPickNode_->setChecked(false);
-        btnPickCell_->setChecked(false);
         if (btnPolygonSelect_->isChecked()) {
-            currentPickingMode_ = SelectionMode::Polygon;  // ← Use SelectionMode
+            // ✅ Polygon uses current node/cell mode
+            currentPickingMode_ = SelectionMode::Polygon;
             emit signalEnablePolygonSelection();
         } else {
-            currentPickingMode_ = SelectionMode::None;  // ← Use SelectionMode
+            currentPickingMode_ = SelectionMode::None;
+            emit signalDisablePickingMode();
         }
     }
     

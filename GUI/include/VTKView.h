@@ -71,14 +71,16 @@ public:
     void enablePolygonSelection();  
 
 signals:
-    void signalNodePicked(long pointId);
-    void signalNodePickedWithPos(long pointId, double x, double y, double z);
     void signalCellPicked(long cellId, double x, double y, double z);
     void signalCellHovered(long cellId, double x, double y, double z);
+    void signalNodePicked(vtkIdType nodeId, double x, double y, double z);  // ✅ ADD THIS
+    void signalPickingModeChanged(const QString& modeDescription);  // ✅ NEW: Status bar message
 
 public slots:
     void enableNodePicking();
     void enableCellPicking();
+    void disablePickingMode();
+
     void onClearCellSelection();
     void onSelectCellLayers(Axis axis, bool fromMin, int layers);
     void onToggleCellBoundaries(bool on);
@@ -160,6 +162,7 @@ private:
 
     // VTK callbacks
     void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
+    void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData);  // ✅ NEW
     void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
     void onRightButtonPress(vtkObject* caller, unsigned long eventId, void* callData);  // NEW
     
@@ -180,4 +183,29 @@ private:
     std::vector<vtkVector2i> polygonPoints_;             
     vtkSmartPointer<vtkActor2D> polygonActor_;          
     bool isDrawingPolygon_{false};
+
+    // Node selection visualization
+    vtkSmartPointer<vtkActor> nodeSelectionActor_;
+    std::unordered_set<vtkIdType> selectedNodes_;  // ✅ ADD: Track selected nodes
+    
+    void updateNodeSelectionOverlay();  // ✅ ADD: Method to visualize selected nodes
+
+    // Helper methods
+    void toggleNodeSelection(vtkIdType nodeId);
+    void toggleCellSelection(long cellId);
+    void addPolygonPoint(int x, int y);
+    void removeLastPolygonPoint();
+    void completePolygonSelection();
+    bool isFirstPolygonPoint(int x, int y) const;
+
+    // ✅ Simple flag for polygon target
+    bool polygonSelectsNodes_{false};  // true=nodes, false=cells
+
+    // Polygon mode tracking
+    enum class PolygonTargetMode {
+        None,
+        Nodes,
+        Cells
+    };
+    PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None};  // ✅ NEW
 };

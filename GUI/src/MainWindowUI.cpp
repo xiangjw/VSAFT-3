@@ -756,12 +756,18 @@ void MainWindow::createLayout() {
         
         connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this]() {
             vtkView_->enableNodePicking();
-            statusBar()->showMessage("Node picking enabled (Shift=add, Ctrl=remove)", 2000);
+        });
+        
+        connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
+            vtkView_->enablePolygonSelection();
+        });
+                      
+        connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this]() {
+            vtkView_->disablePickingMode();
         });
         
         connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this]() {
             vtkView_->onClearCellSelection();
-            statusBar()->showMessage("Selection cleared", 2000);
         });
     }
 
@@ -819,5 +825,19 @@ void MainWindow::createLayout() {
     connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
         vtkView_->enablePolygonSelection();
         statusBar()->showMessage("Polygon selection enabled (Shift=add, Ctrl=remove)", 2000);  // ← CHANGED
+    });
+    
+    // ✅ ADD: Connect node picking signal to InfoPanel
+    connect(vtkView_, &VTKView::signalNodePicked, this, [this](vtkIdType nodeId, double x, double y, double z) {
+        QString html = QString(
+            "<b>Selected Node ID:</b> %1<br>"
+            "<b>Position:</b> (%2, %3, %4)"
+        ).arg(nodeId)
+         .arg(x, 0, 'f', 2)
+         .arg(y, 0, 'f', 2)
+         .arg(z, 0, 'f', 2);
+        
+        infoPanel_->setInfo(html);
+        statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
     });
 }  // <-- CLOSING BRACE FOR createLayout() FUNCTION
