@@ -1,293 +1,340 @@
 #include "BoundaryConditionData.h"
 #include <algorithm>
-#include <cmath>
+#include <sstream>
+#include <iomanip>
 
 namespace Model {
 
-// Free function for interpolation
-double interpolateTimeValue(const TimeValueMap& values, double time) {
-    if (values.empty()) {
-        return 0.0;
+// ========== BCType Conversion ==========
+
+std::string bcTypeToString(BCType type) {
+    switch (type) {
+        case BCType::Head: return "Head";
+        case BCType::Flux: return "Flux";
+        case BCType::Concentration: return "Conc.";
+        case BCType::ConcFlux: return "Conc. Flux";
+        case BCType::HeadConc: return "Head/Conc.";
+        case BCType::FluxConc: return "Flux/Conc.";
+        default: return "Unknown";
+    }
+}
+
+BCType stringToBCType(const std::string& str) {
+    if (str == "Head") return BCType::Head;
+    if (str == "Flux") return BCType::Flux;
+    if (str == "Conc.") return BCType::Concentration;
+    if (str == "Conc. Flux") return BCType::ConcFlux;
+    if (str == "Head/Conc.") return BCType::HeadConc;
+    if (str == "Flux/Conc.") return BCType::FluxConc;
+    return BCType::Head; // Default
+}
+
+// ========== BCDefinition Implementation ==========
+
+BCDefinition::BCDefinition() {
+    values[0.0] = 0.0; // Default: constant value of 0 at time 0
+}
+
+BCDefinition::BCDefinition(double constantValue) {
+    values[0.0] = constantValue;
+}
+
+double BCDefinition::getValueAtTime(double time) const {
+    if (values.empty()) return 0.0;
+    
+    auto it = values.lower_bound(time);
+    
+    // Exact match
+    if (it != values.end() && it->first == time) {
+        return it->second;
     }
     
-    // Find bounding time values
-    auto upper = values.lower_bound(time);
-    
-    // If time is before first entry, use first value
-    if (upper == values.begin()) {
-        return upper->second;
+    // Before first time point
+    if (it == values.begin()) {
+        return it->second;
     }
     
-    // If time is after last entry, use last value
-    if (upper == values.end()) {
+    // After last time point
+    if (it == values.end()) {
         return values.rbegin()->second;
     }
     
-    // Interpolate between two values
-    auto lower = std::prev(upper);
-    double t0 = lower->first;
-    double t1 = upper->first;
-    double v0 = lower->second;
-    double v1 = upper->second;
+    // Linear interpolation between two points
+    auto it2 = it;
+    --it;
+    double t1 = it->first;
+    double v1 = it->second;
+    double t2 = it2->first;
+    double v2 = it2->second;
     
-    // Linear interpolation
-    double fraction = (time - t0) / (t1 - t0);
-    return v0 + fraction * (v1 - v0);
+    return v1 + (v2 - v1) * (time - t1) / (t2 - t1);
 }
 
-// ========== BoundaryConditionDefinition Implementation ==========
-
-BoundaryConditionDefinition::BoundaryConditionDefinition() = default;
-
-BoundaryConditionDefinition::~BoundaryConditionDefinition() = default;
-
-BoundaryConditionDefinition::BoundaryConditionDefinition(const BoundaryConditionDefinition&) = default;
-
-BoundaryConditionDefinition& BoundaryConditionDefinition::operator=(const BoundaryConditionDefinition&) = default;
-
-BoundaryConditionDefinition::BoundaryConditionDefinition(BoundaryConditionDefinition&&) noexcept = default;
-
-BoundaryConditionDefinition& BoundaryConditionDefinition::operator=(BoundaryConditionDefinition&&) noexcept = default;
-
-bool BoundaryConditionDefinition::isValid() const {
-    if (name.empty()) {
-        return false;
-    }
-    
-    // Must have at least one water time-value pair
-    if (waterValues.empty()) {
-        return false;
-    }
-    
-    // Note: Solute values are optional - if empty, defaults to 0.0
-    
-    return true;
+void BCDefinition::setConstantValue(double value) {
+    values.clear();
+    values[0.0] = value;
 }
 
-std::string BoundaryConditionDefinition::validationMessage() const {
-    if (name.empty()) {
+void BCDefinition::addTimeValue(double time, double value) {
+    values[time] = value;
+}
+
+void BCDefinition::clear() {
+    values.clear();
+}
+
+// ========== BoundaryCondition Implementation ==========
+
+BoundaryCondition::BoundaryCondition() 
+    : flowBC_(100.0) {  // Default head value
+}
+
+BoundaryCondition::BoundaryCondition(const std::string& name, BCType type)
+    : name_(name), type_(type), flowBC_(100.0) {
+}
+
+void BoundaryCondition::setColor(unsigned char r, unsigned char g, unsigned char b) {
+    color_[0] = r;
+    color_[1] = g;
+    color_[2] = b;
+}
+
+void BoundaryCondition::getColor(unsigned char& r, unsigned char& g, unsigned char& b) const {
+    r = color_[0];
+    g = color_[1];
+    b = color_[2];
+}
+
+bool BoundaryCondition::isValid() const {
+    if (name_.empty()) return false;
+    
+    // Check that appropriate BC definitions are active based on type
+    switch (type_) {
+        case BCType::Head:
+        case BCType::Flux:
+            return flowBC_.active && !flowBC_.values.empty();
+        
+        case BCType::Concentration:
+        case BCType::ConcFlux:
+            return transportBC_.active && !transportBC_.values.empty();
+        
+        case BCType::HeadConc:
+        case BCType::FluxConc:
+            return (flowBC_.active && !flowBC_.values.empty()) ||
+                   (transportBC_.active && !transportBC_.values.empty());
+        
+        default:
+            return false;
+    }
+}
+
+std::string BoundaryCondition::getValidationMessage() const {
+    if (name_.empty()) {
         return "BC name cannot be empty";
     }
     
-    if (waterValues.empty()) {
-        return "BC must have at least one water time-value pair";
+    if (!isValid()) {
+        return "BC must have at least one active component with values";
     }
     
     return "Valid";
 }
 
-double BoundaryConditionDefinition::getWaterValueAtTime(double time) const {
-    return interpolateTimeValue(waterValues, time);
+void BoundaryCondition::serialize(std::ostream& out) const {
+    out << id_ << " " << name_ << " " << static_cast<int>(type_) << " ";
+    out << static_cast<int>(color_[0]) << " " 
+        << static_cast<int>(color_[1]) << " " 
+        << static_cast<int>(color_[2]) << "\n";
+    
+    // Serialize flow BC
+    out << flowBC_.active << " " << flowBC_.values.size() << "\n";
+    for (const auto& [time, value] : flowBC_.values) {
+        out << std::setprecision(10) << time << " " << value << "\n";
+    }
+    
+    // Serialize transport BC
+    out << transportBC_.active << " " << transportBC_.values.size() << "\n";
+    for (const auto& [time, value] : transportBC_.values) {
+        out << std::setprecision(10) << time << " " << value << "\n";
+    }
 }
 
-double BoundaryConditionDefinition::getSoluteValueAtTime(double time) const {
-    // If no solute values defined, return 0.0 (no solute)
-    if (soluteValues.empty()) {
-        return 0.0;
+bool BoundaryCondition::deserialize(std::istream& in) {
+    int typeInt, r, g, b;
+    in >> id_ >> name_ >> typeInt >> r >> g >> b;
+    if (!in) return false;
+    
+    type_ = static_cast<BCType>(typeInt);
+    color_[0] = static_cast<unsigned char>(r);
+    color_[1] = static_cast<unsigned char>(g);
+    color_[2] = static_cast<unsigned char>(b);
+    
+    // Deserialize flow BC
+    size_t flowSize;
+    in >> flowBC_.active >> flowSize;
+    flowBC_.values.clear();
+    for (size_t i = 0; i < flowSize; ++i) {
+        double time, value;
+        in >> time >> value;
+        if (!in) return false;
+        flowBC_.values[time] = value;
     }
-    return interpolateTimeValue(soluteValues, time);
+    
+    // Deserialize transport BC
+    size_t transportSize;
+    in >> transportBC_.active >> transportSize;
+    transportBC_.values.clear();
+    for (size_t i = 0; i < transportSize; ++i) {
+        double time, value;
+        in >> time >> value;
+        if (!in) return false;
+        transportBC_.values[time] = value;
+    }
+    
+    return true;
 }
 
 // ========== BoundaryConditionData Implementation ==========
 
 BoundaryConditionData::BoundaryConditionData() {
-    // Create default BC 1 - Head type
-    BoundaryConditionDefinition defaultBC;
-    defaultBC.id = 0;
-    defaultBC.name = "BC 1";
-    defaultBC.isFlux = false;  // Head BC
-    defaultBC.waterValues[0.0] = 0.0;  // Default head value
-    defaultBC.isSoluteFlux = false;
-    defaultBC.soluteValues[0.0] = 0.0;  // Default concentration
-    defaultBC.color = QColor(180, 180, 180);
-    defaultBC.active = true;
-    bcDefinitions_.push_back(defaultBC);
-    nextBCDefinitionId_ = 1;  // Next BC will be ID 1
+    // Don't create default BCs - start with empty collection
 }
 
-int BoundaryConditionData::addBCDefinition(const BoundaryConditionDefinition& bcDef) {
-    BoundaryConditionDefinition newDef = bcDef;
-    newDef.id = nextBCDefinitionId_++;
-    bcDefinitions_.push_back(newDef);
-    return newDef.id;
+int BoundaryConditionData::addBC(const BoundaryCondition& bc) {
+    BoundaryCondition newBC = bc;
+    newBC.setId(nextBCId_++);
+    boundaryConditions_.push_back(newBC);
+    return newBC.getId();
 }
 
-void BoundaryConditionData::updateBCDefinition(int id, const BoundaryConditionDefinition& bcDef) {
-    auto it = findBCDefinition(id);
-    if (it != bcDefinitions_.end()) {
-        BoundaryConditionDefinition updated = bcDef;
-        updated.id = id;  // Preserve ID
-        *it = updated;
-    }
-}
-
-void BoundaryConditionData::removeBCDefinition(int id) {
-    // Don't allow removing default BC (id = 0)
-    if (id == 0) return;
+bool BoundaryConditionData::removeBC(int bcId) {
+    auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
+        [bcId](const BoundaryCondition& bc) { return bc.getId() == bcId; });
     
-    // Remove all assignments using this BC
-    for (auto it = faceAssignments_.begin(); it != faceAssignments_.end();) {
-        if (it->second == id) {
-            it = faceAssignments_.erase(it);
+    if (it == boundaryConditions_.end()) {
+        return false;
+    }
+    
+    // Remove all node assignments for this BC
+    for (auto nodeIt = nodeAssignments_.begin(); nodeIt != nodeAssignments_.end(); ) {
+        if (nodeIt->second == bcId) {
+            nodeIt = nodeAssignments_.erase(nodeIt);
         } else {
-            ++it;
+            ++nodeIt;
         }
     }
     
-    for (auto it = nodeAssignments_.begin(); it != nodeAssignments_.end();) {
-        if (it->second == id) {
-            it = nodeAssignments_.erase(it);
-        } else {
-            ++it;
+    boundaryConditions_.erase(it);
+    return true;
+}
+
+BoundaryCondition* BoundaryConditionData::getBC(int id) {
+    auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
+        [id](const BoundaryCondition& bc) { return bc.getId() == id; });
+    
+    return (it != boundaryConditions_.end()) ? &(*it) : nullptr;
+}
+
+const BoundaryCondition* BoundaryConditionData::getBC(int id) const {
+    auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
+        [id](const BoundaryCondition& bc) { return bc.getId() == id; });
+    
+    return (it != boundaryConditions_.end()) ? &(*it) : nullptr;
+}
+
+void BoundaryConditionData::clearBCs() {
+    boundaryConditions_.clear();
+    nodeAssignments_.clear();
+    nextBCId_ = 1;
+}
+
+std::string BoundaryConditionData::generateNextBCName() const {
+    int maxNumber = 0;
+    
+    // Find highest BC number
+    for (const auto& bc : boundaryConditions_) {
+        const std::string& name = bc.getName();
+        if (name.substr(0, 2) == "BC" && name.length() > 2) {
+            try {
+                int num = std::stoi(name.substr(2));
+                maxNumber = std::max(maxNumber, num);
+            } catch (...) {
+                // Ignore non-numeric suffixes
+            }
         }
     }
     
-    // Remove definition
-    bcDefinitions_.erase(
-        std::remove_if(bcDefinitions_.begin(), bcDefinitions_.end(),
-                      [id](const BoundaryConditionDefinition& bc) { return bc.id == id; }),
-        bcDefinitions_.end()
-    );
+    return "BC" + std::to_string(maxNumber + 1);
 }
 
-const BoundaryConditionDefinition* BoundaryConditionData::getBCDefinition(int id) const {
-    auto it = findBCDefinition(id);
-    return (it != bcDefinitions_.end()) ? &(*it) : nullptr;
+void BoundaryConditionData::assignBCToNode(long nodeId, int bcId) {
+    nodeAssignments_[nodeId] = bcId;
 }
 
-BoundaryConditionDefinition* BoundaryConditionData::getBCDefinition(int id) {
-    auto it = findBCDefinition(id);
-    return (it != bcDefinitions_.end()) ? &(*it) : nullptr;
-}
-
-std::vector<const BoundaryConditionDefinition*> 
-BoundaryConditionData::getHeadBCDefinitions() const {
-    std::vector<const BoundaryConditionDefinition*> result;
-    for (const auto& bc : bcDefinitions_) {
-        if (!bc.isFlux) {
-            result.push_back(&bc);
-        }
-    }
-    return result;
-}
-
-std::vector<const BoundaryConditionDefinition*> 
-BoundaryConditionData::getFluxBCDefinitions() const {
-    std::vector<const BoundaryConditionDefinition*> result;
-    for (const auto& bc : bcDefinitions_) {
-        if (bc.isFlux) {
-            result.push_back(&bc);
-        }
-    }
-    return result;
-}
-
-void BoundaryConditionData::assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds) {
-    for (long faceId : faceIds) {
-        faceAssignments_[faceId] = bcDefinitionId;
-    }
-}
-
-void BoundaryConditionData::removeFaceAssignments(const std::vector<long>& faceIds) {
-    for (long faceId : faceIds) {
-        faceAssignments_.erase(faceId);
-    }
-}
-
-int BoundaryConditionData::getFaceBCDefinitionId(long faceId) const {
-    auto it = faceAssignments_.find(faceId);
-    return (it != faceAssignments_.end()) ? it->second : -1;
-}
-
-std::vector<long> BoundaryConditionData::getFacesWithBC(int bcDefinitionId) const {
-    std::vector<long> faces;
-    for (const auto& pair : faceAssignments_) {
-        if (pair.second == bcDefinitionId) {
-            faces.push_back(pair.first);
-        }
-    }
-    return faces;
-}
-
-void BoundaryConditionData::assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds) {
+void BoundaryConditionData::assignBCToNodes(const std::vector<long>& nodeIds, int bcId) {
     for (long nodeId : nodeIds) {
-        nodeAssignments_[nodeId] = bcDefinitionId;
+        nodeAssignments_[nodeId] = bcId;
     }
 }
 
-void BoundaryConditionData::removeNodeAssignments(const std::vector<long>& nodeIds) {
-    for (long nodeId : nodeIds) {
-        nodeAssignments_.erase(nodeId);
-    }
-}
-
-int BoundaryConditionData::getNodeBCDefinitionId(long nodeId) const {
+int BoundaryConditionData::getNodeBCId(long nodeId) const {
     auto it = nodeAssignments_.find(nodeId);
     return (it != nodeAssignments_.end()) ? it->second : -1;
 }
 
-std::vector<long> BoundaryConditionData::getNodesWithBC(int bcDefinitionId) const {
-    std::vector<long> nodes;
-    for (const auto& pair : nodeAssignments_) {
-        if (pair.second == bcDefinitionId) {
-            nodes.push_back(pair.first);
-        }
-    }
-    return nodes;
-}
-
-void BoundaryConditionData::clearAll() {
-    clearAllDefinitions();
-    clearAllFaceAssignments();
-    clearAllNodeAssignments();
-}
-
-void BoundaryConditionData::clearAllDefinitions() {
-    bcDefinitions_.clear();
-    
-    // Recreate default BC 1 - Head type
-    BoundaryConditionDefinition defaultBC;
-    defaultBC.id = 0;
-    defaultBC.name = "BC 1";
-    defaultBC.isFlux = false;  // Head BC
-    defaultBC.waterValues[0.0] = 0.0;
-    defaultBC.isSoluteFlux = false;
-    defaultBC.soluteValues[0.0] = 0.0;
-    defaultBC.color = QColor(180, 180, 180);
-    defaultBC.active = true;
-    bcDefinitions_.push_back(defaultBC);
-    
-    nextBCDefinitionId_ = 1;
-}
-
-void BoundaryConditionData::clearAllFaceAssignments() {
-    faceAssignments_.clear();
-}
-
-void BoundaryConditionData::clearAllNodeAssignments() {
+void BoundaryConditionData::clearNodeAssignments() {
     nodeAssignments_.clear();
 }
 
-bool BoundaryConditionData::isValid() const {
-    if (bcDefinitions_.empty()) {
-        return false;
+void BoundaryConditionData::removeNodeAssignment(long nodeId) {
+    nodeAssignments_.erase(nodeId);
+}
+
+std::unordered_map<int, int> BoundaryConditionData::getBCUsageStatistics() const {
+    std::unordered_map<int, int> stats;
+    
+    for (const auto& [nodeId, bcId] : nodeAssignments_) {
+        stats[bcId]++;
     }
     
-    for (const auto& bc : bcDefinitions_) {
+    return stats;
+}
+
+std::vector<long> BoundaryConditionData::getNodesWithBC(int bcId) const {
+    std::vector<long> nodes;
+    
+    for (const auto& [nodeId, assignedBcId] : nodeAssignments_) {
+        if (assignedBcId == bcId) {
+            nodes.push_back(nodeId);
+        }
+    }
+    
+    return nodes;
+}
+
+int BoundaryConditionData::countNodesWithBC(int bcId) const {
+    int count = 0;
+    
+    for (const auto& [nodeId, assignedBcId] : nodeAssignments_) {
+        if (assignedBcId == bcId) {
+            count++;
+        }
+    }
+    
+    return count;
+}
+
+bool BoundaryConditionData::isValid() const {
+    // All BCs must be valid
+    for (const auto& bc : boundaryConditions_) {
         if (!bc.isValid()) {
             return false;
         }
     }
     
-    // Check that all assignments reference valid BC definitions
-    for (const auto& pair : faceAssignments_) {
-        if (!getBCDefinition(pair.second)) {
-            return false;
-        }
-    }
-    
-    for (const auto& pair : nodeAssignments_) {
-        if (!getBCDefinition(pair.second)) {
+    // All node assignments must reference existing BCs
+    for (const auto& [nodeId, bcId] : nodeAssignments_) {
+        if (!getBC(bcId)) {
             return false;
         }
     }
@@ -295,45 +342,78 @@ bool BoundaryConditionData::isValid() const {
     return true;
 }
 
-std::string BoundaryConditionData::validationMessage() const {
-    if (bcDefinitions_.empty()) {
-        return "No BC definitions";
-    }
-    
-    for (const auto& bc : bcDefinitions_) {
+std::string BoundaryConditionData::getValidationMessage() const {
+    for (const auto& bc : boundaryConditions_) {
         if (!bc.isValid()) {
-            return "BC '" + bc.name + "': " + bc.validationMessage();
+            return "BC '" + bc.getName() + "': " + bc.getValidationMessage();
         }
     }
     
-    // Check assignments
-    for (const auto& pair : faceAssignments_) {
-        if (!getBCDefinition(pair.second)) {
-            return "Face assignment references non-existent BC definition ID: " + 
-                   std::to_string(pair.second);
-        }
-    }
-    
-    for (const auto& pair : nodeAssignments_) {
-        if (!getBCDefinition(pair.second)) {
-            return "Node assignment references non-existent BC definition ID: " + 
-                   std::to_string(pair.second);
+    for (const auto& [nodeId, bcId] : nodeAssignments_) {
+        if (!getBC(bcId)) {
+            return "Node " + std::to_string(nodeId) + " assigned to non-existent BC " + std::to_string(bcId);
         }
     }
     
     return "Valid";
 }
 
-std::vector<BoundaryConditionDefinition>::iterator 
-BoundaryConditionData::findBCDefinition(int id) {
-    return std::find_if(bcDefinitions_.begin(), bcDefinitions_.end(),
-                       [id](const BoundaryConditionDefinition& bc) { return bc.id == id; });
+void BoundaryConditionData::serialize(std::ostream& out) const {
+    // Write BC count
+    out << boundaryConditions_.size() << "\n";
+    
+    // Write each BC
+    for (const auto& bc : boundaryConditions_) {
+        bc.serialize(out);
+    }
+    
+    // Write node assignments
+    out << nodeAssignments_.size() << "\n";
+    for (const auto& [nodeId, bcId] : nodeAssignments_) {
+        out << nodeId << " " << bcId << "\n";
+    }
+    
+    out << nextBCId_ << "\n";
 }
 
-std::vector<BoundaryConditionDefinition>::const_iterator 
-BoundaryConditionData::findBCDefinition(int id) const {
-    return std::find_if(bcDefinitions_.begin(), bcDefinitions_.end(),
-                       [id](const BoundaryConditionDefinition& bc) { return bc.id == id; });
+bool BoundaryConditionData::deserialize(std::istream& in) {
+    clearAll();
+    
+    // Read BC count
+    size_t bcCount;
+    in >> bcCount;
+    if (!in) return false;
+    
+    // Read each BC
+    for (size_t i = 0; i < bcCount; ++i) {
+        BoundaryCondition bc;
+        if (!bc.deserialize(in)) {
+            return false;
+        }
+        boundaryConditions_.push_back(bc);
+    }
+    
+    // Read node assignments
+    size_t assignmentCount;
+    in >> assignmentCount;
+    if (!in) return false;
+    
+    for (size_t i = 0; i < assignmentCount; ++i) {
+        long nodeId;
+        int bcId;
+        in >> nodeId >> bcId;
+        if (!in) return false;
+        nodeAssignments_[nodeId] = bcId;
+    }
+    
+    in >> nextBCId_;
+    if (!in) return false;
+    
+    return true;
+}
+
+void BoundaryConditionData::clearAll() {
+    clearBCs();
 }
 
 } // namespace Model

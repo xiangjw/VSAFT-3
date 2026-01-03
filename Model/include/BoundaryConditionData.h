@@ -5,150 +5,187 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
-#include <QtGui/QColor>
 
 namespace Model {
 
 /**
- * @brief Time-dependent boundary condition value
- * Maps time (days) to value
+ * @brief Boundary condition type enumeration
  */
-using TimeValueMap = std::map<double, double>;
-
-/**
- * @brief Boundary condition definition (template for creating BCs)
- * All BCs are time-dependent and include both water and solute transport
- */
-struct MODEL_EXPORT BoundaryConditionDefinition {  // CHANGED: MODEL_API → MODEL_EXPORT
-  BoundaryConditionDefinition();
-  ~BoundaryConditionDefinition();
-  BoundaryConditionDefinition(const BoundaryConditionDefinition&);
-  BoundaryConditionDefinition& operator=(const BoundaryConditionDefinition&);
-  BoundaryConditionDefinition(BoundaryConditionDefinition&&) noexcept;
-  BoundaryConditionDefinition& operator=(BoundaryConditionDefinition&&) noexcept;
-
-  int id{-1};                   // Unique BC definition ID
-  std::string name;             // BC name
-  QColor color{200, 100, 100};  // Visualization color
-  bool active{true};            // Is BC active
-
-  // ========== Water Boundary Condition ==========
-  bool isFlux{false};        // false = Head (Dirichlet), true = Flux (Neumann)
-  TimeValueMap waterValues;  // Time -> Head (m) or Flux (m³/day)
-
-  // ========== Solute Boundary Condition ==========
-  // Solute BC is always available
-  bool isSoluteFlux{false};   // false = Concentration, true = Solute Flux
-  TimeValueMap soluteValues;  // Time -> Concentration or Solute Flux
-
-  bool isValid() const;
-  std::string validationMessage() const;
-
-  // Get water value at specific time (interpolates if needed)
-  double getWaterValueAtTime(double time) const;
-
-  // Get solute value at specific time (interpolates if needed)
-  double getSoluteValueAtTime(double time) const;
+enum class BCType {
+    Head,           // Specified head (Dirichlet for flow)
+    Flux,           // Specified flux (Neumann for flow)
+    Concentration,  // Specified concentration (Dirichlet for transport)
+    ConcFlux,       // Specified concentration flux (Neumann for transport)
+    HeadConc,       // Combined head and concentration
+    FluxConc        // Combined flux and concentration flux
 };
 
 /**
- * @brief Container for boundary condition data
- * Separates BC definitions from their geometric assignments
+ * @brief Convert BCType to string
  */
-class MODEL_EXPORT BoundaryConditionData {  // CHANGED: MODEL_API → MODEL_EXPORT
-public:
-    BoundaryConditionData();
-    ~BoundaryConditionData() = default;
+MODEL_EXPORT std::string bcTypeToString(BCType type);
 
-    // ========== BC Definitions Management ==========
-    // Add a new BC definition and return its ID
-    int addBCDefinition(const BoundaryConditionDefinition& bcDef);
+/**
+ * @brief Convert string to BCType
+ */
+MODEL_EXPORT BCType stringToBCType(const std::string& str);
+
+/**
+ * @brief Single boundary condition definition with time-varying values
+ */
+struct MODEL_EXPORT BCDefinition {
+    bool active{true};                  // Is this BC component active?
+    std::map<double, double> values;    // Time -> Value mapping
     
-    // Update existing BC definition
-    void updateBCDefinition(int id, const BoundaryConditionDefinition& bcDef);
+    BCDefinition();
+    explicit BCDefinition(double constantValue);
     
-    // Remove BC definition (also removes all assignments using it)
-    void removeBCDefinition(int id);
+    // Get value at specific time (interpolated if necessary)
+    double getValueAtTime(double time) const;
     
-    // Get BC definition by ID
-    const BoundaryConditionDefinition* getBCDefinition(int id) const;
-    BoundaryConditionDefinition* getBCDefinition(int id);
+    // Set constant value
+    void setConstantValue(double value);
     
-    // Get all BC definitions
-    const std::vector<BoundaryConditionDefinition>& getAllBCDefinitions() const { 
-        return bcDefinitions_; 
-    }
+    // Add time-varying value
+    void addTimeValue(double time, double value);
     
-    // Get BC definitions by water type (head or flux)
-    std::vector<const BoundaryConditionDefinition*> getHeadBCDefinitions() const;
-    std::vector<const BoundaryConditionDefinition*> getFluxBCDefinitions() const;
+    // Clear all values
+    void clear();
+};
+
+/**
+ * @brief Complete boundary condition entry
+ */
+class MODEL_EXPORT BoundaryCondition {
+public:
+    BoundaryCondition();
+    explicit BoundaryCondition(const std::string& name, BCType type);
+    ~BoundaryCondition() = default;
     
-    // ========== Face BC Assignments ==========
-    // Assign BC definition to faces
-    void assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds);
+    // ========== Basic Properties ==========
+    int getId() const { return id_; }
+    void setId(int id) { id_ = id; }
     
-    // Remove BC assignment from faces
-    void removeFaceAssignments(const std::vector<long>& faceIds);
+    const std::string& getName() const { return name_; }
+    void setName(const std::string& name) { name_ = name; }
     
-    // Get BC definition ID assigned to a face (-1 if none)
-    int getFaceBCDefinitionId(long faceId) const;
+    BCType getType() const { return type_; }
+    void setType(BCType type) { type_ = type; }
     
-    // Get all faces assigned to a BC definition
-    std::vector<long> getFacesWithBC(int bcDefinitionId) const;
+    // ========== Color (for visualization) ==========
+    void setColor(unsigned char r, unsigned char g, unsigned char b);
+    void getColor(unsigned char& r, unsigned char& g, unsigned char& b) const;
     
-    // Get all face assignments
-    const std::unordered_map<long, int>& getAllFaceAssignments() const { 
-        return faceAssignments_; 
-    }
+    // ========== BC Definitions ==========
+    BCDefinition& getFlowBC() { return flowBC_; }
+    const BCDefinition& getFlowBC() const { return flowBC_; }
     
-    // ========== Node BC Assignments ==========
-    // Assign BC definition to nodes (for wells/point sources)
-    void assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds);
-    
-    // Remove BC assignment from nodes
-    void removeNodeAssignments(const std::vector<long>& nodeIds);
-    
-    // Get BC definition ID assigned to a node (-1 if none)
-    int getNodeBCDefinitionId(long nodeId) const;
-    
-    // Get all nodes assigned to a BC definition
-    std::vector<long> getNodesWithBC(int bcDefinitionId) const;
-    
-    // Get all node assignments
-    const std::unordered_map<long, int>& getAllNodeAssignments() const { 
-        return nodeAssignments_; 
-    }
-    
-    // ========== Clear Operations ==========
-    void clearAll();
-    void clearAllDefinitions();
-    void clearAllFaceAssignments();
-    void clearAllNodeAssignments();
-    
-    // ========== Statistics ==========
-    int getBCDefinitionCount() const { return static_cast<int>(bcDefinitions_.size()); }
-    int getAssignedFaceCount() const { return static_cast<int>(faceAssignments_.size()); }
-    int getAssignedNodeCount() const { return static_cast<int>(nodeAssignments_.size()); }
+    BCDefinition& getTransportBC() { return transportBC_; }
+    const BCDefinition& getTransportBC() const { return transportBC_; }
     
     // ========== Validation ==========
     bool isValid() const;
-    std::string validationMessage() const;
+    std::string getValidationMessage() const;
     
-    // Helper: Interpolate value at time (made public for use by BoundaryConditionDefinition)
-    static double interpolateValue(const TimeValueMap& values, double time);
-
+    // ========== Serialization ==========
+    void serialize(std::ostream& out) const;
+    bool deserialize(std::istream& in);
+    
 private:
-    // BC definitions (templates)
-    std::vector<BoundaryConditionDefinition> bcDefinitions_;
-    int nextBCDefinitionId_{1};
+    int id_{0};
+    std::string name_;
+    BCType type_{BCType::Head};
+    unsigned char color_[3]{128, 128, 128};  // RGB color
     
-    // Assignments: entity ID -> BC definition ID
-    std::unordered_map<long, int> faceAssignments_;  // faceId -> bcDefinitionId
-    std::unordered_map<long, int> nodeAssignments_;  // nodeId -> bcDefinitionId
+    BCDefinition flowBC_;       // For Head, Flux, or flow component
+    BCDefinition transportBC_;  // For Concentration, ConcFlux, or transport component
+};
+
+/**
+ * @brief Boundary condition database and node assignment manager
+ * 
+ * Manages:
+ * - Collection of BC definitions
+ * - Node-to-BC assignments
+ */
+class MODEL_EXPORT BoundaryConditionData {
+public:
+    BoundaryConditionData();
+    ~BoundaryConditionData() = default;
     
-    // Helper: Find BC definition by ID
-    std::vector<BoundaryConditionDefinition>::iterator findBCDefinition(int id);
-    std::vector<BoundaryConditionDefinition>::const_iterator findBCDefinition(int id) const;
+    // ========== BC Management ==========
+    
+    // Add new BC (returns assigned ID)
+    int addBC(const BoundaryCondition& bc);
+    
+    // Remove BC (nodes assigned to it become unassigned)
+    bool removeBC(int bcId);
+    
+    // Get BC by ID
+    BoundaryCondition* getBC(int id);
+    const BoundaryCondition* getBC(int id) const;
+    
+    // Get all BCs
+    std::vector<BoundaryCondition>& getAllBCs() { return boundaryConditions_; }
+    const std::vector<BoundaryCondition>& getAllBCs() const { return boundaryConditions_; }
+    
+    // Get BC count
+    int bcCount() const { return static_cast<int>(boundaryConditions_.size()); }
+    
+    // Clear all BCs
+    void clearBCs();
+    
+    // Generate next BC name (BC1, BC2, BC3...)
+    std::string generateNextBCName() const;
+    
+    // ========== Node Assignment ==========
+    
+    // Assign BC to node
+    void assignBCToNode(long nodeId, int bcId);
+    
+    // Assign BC to multiple nodes
+    void assignBCToNodes(const std::vector<long>& nodeIds, int bcId);
+    
+    // Get BC ID for node (returns -1 if not assigned)
+    int getNodeBCId(long nodeId) const;
+    
+    // Get all node assignments
+    const std::unordered_map<long, int>& getAllNodeAssignments() const {
+        return nodeAssignments_;
+    }
+    
+    // Clear node assignments
+    void clearNodeAssignments();
+    
+    // Remove assignment for specific node
+    void removeNodeAssignment(long nodeId);
+    
+    // ========== Statistics ==========
+    
+    // Get number of nodes assigned to each BC
+    std::unordered_map<int, int> getBCUsageStatistics() const;
+    
+    // Get nodes assigned to specific BC
+    std::vector<long> getNodesWithBC(int bcId) const;
+    
+    // Count nodes with specific BC
+    int countNodesWithBC(int bcId) const;
+    
+    // ========== Validation ==========
+    bool isValid() const;
+    std::string getValidationMessage() const;
+    
+    // ========== Serialization ==========
+    void serialize(std::ostream& out) const;
+    bool deserialize(std::istream& in);
+    
+    // ========== Clear Operations ==========
+    void clearAll();
+    
+private:
+    std::vector<BoundaryCondition> boundaryConditions_;
+    std::unordered_map<long, int> nodeAssignments_;  // nodeId -> bcId
+    int nextBCId_{1};
 };
 
 } // namespace Model

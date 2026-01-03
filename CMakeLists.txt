@@ -52,6 +52,7 @@ if(MSVC)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/permissive->)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W4>)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
+    add_compile_options(/MP)
 endif()
 
 # Definitions
