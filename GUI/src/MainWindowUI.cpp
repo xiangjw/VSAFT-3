@@ -523,7 +523,6 @@ void MainWindow::createLayout() {
         int materialId = materialCombo_->currentData().toInt();
         
         if (applyToAllLayers_) {
-            // Get min/max layers from ViewPanel
             int minLayer = viewPanel_->getMinLayer();
             int maxLayer = viewPanel_->getMaxLayer();
             
@@ -545,7 +544,7 @@ void MainWindow::createLayout() {
     auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
     
     bcCombo_ = new QComboBox(rightWidget);
-    bcCombo_->addItem("(Remove BC)", -1);  // FIXED: Remove QVariant wrapper
+    bcCombo_->addItem("(Remove BC)", -1);
     bcCombo_->insertSeparator(1);
     bcCombo_->setToolTip("Choose boundary condition to assign or remove");
     bcAssignLayout->addWidget(bcCombo_);
@@ -556,11 +555,9 @@ void MainWindow::createLayout() {
         int bcId = bcCombo_->currentData().toInt();
         
         if (bcId == -1) {
-            // Remove BC from selected faces
             vtkView_->onRemoveBCFromSelection();
             statusBar()->showMessage("Removed BC from selected faces", 2000);
         } else {
-            // Assign BC to selected faces
             vtkView_->onAssignBCToSelection(bcId);
             statusBar()->showMessage("Assigned BC to selected faces", 2000);
         }
@@ -569,19 +566,17 @@ void MainWindow::createLayout() {
     
     rightLayout->addWidget(bcAssignGroup);
 
-    // Legends
+    // Legends - ADD STRETCH FACTOR OF 1 TO EXPAND
     legendPanel_ = new LegendPanel(rightWidget);
-    rightLayout->addWidget(legendPanel_);
+    rightLayout->addWidget(legendPanel_, 1);  // CHANGED: Added stretch factor 1
     
-    // Info Panel
+    // Info Panel - REMOVE the stretch, keep at bottom
     infoPanel_ = new InfoPanel(rightWidget);
-    auto infoGroup = new QGroupBox("Info", rightWidget);  // CHANGED from "Cell Info" to "Info"
+    auto infoGroup = new QGroupBox("Info", rightWidget);
     auto infoGroupLayout = new QVBoxLayout(infoGroup);
     infoGroupLayout->setContentsMargins(5, 5, 5, 5);
     infoGroupLayout->addWidget(infoPanel_);
-    rightLayout->addWidget(infoGroup);
-    
-    rightLayout->addStretch();
+    rightLayout->addWidget(infoGroup);  // CHANGED: No stretch factor (stays at bottom)
     
     rightWidget->setMaximumWidth(300);
     rightWidget->setMinimumWidth(250);
