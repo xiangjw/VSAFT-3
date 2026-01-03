@@ -312,34 +312,33 @@ bool VTKView::isFirstPolygonPoint(int x, int y) const {
 }
 
 void VTKView::completePolygonSelection() {
-    if (polygonPoints_.size() < 3) {
-        qDebug() << "Polygon needs at least 3 points";
-        return;
-    }
-    
-    // TODO: Implement actual polygon selection based on polygonSelectsNodes_ flag
-    
-    if (polygonSelectsNodes_) {
-        qDebug() << "Completing polygon node selection...";
-        // Select nodes within polygon
-        // Implementation here
-    } else {
-        qDebug() << "Completing polygon cell selection...";
-        // Select cells within polygon
-        // Implementation here
-    }
-    
-    // Clean up polygon
-    polygonPoints_.clear();
-    isDrawingPolygon_ = false;
-    clearPolygonFeedback();
-    
-    // ✅ Return to normal picking mode (node or cell)
-    if (polygonSelectsNodes_) {
-        enableNodePicking();
-    } else {
-        enableCellPicking();
-    }
+  if (polygonPoints_.size() < 3) {
+    qDebug() << "Polygon needs at least 3 points";
+    return;
+  }
+
+  qDebug() << "Completing polygon selection with" << polygonPoints_.size() << "points...";
+
+  // ✅ IMPLEMENT ACTUAL POLYGON SELECTION
+  if (polygonSelectsNodes_) {
+    // ===== SELECT NODES WITHIN POLYGON =====
+    selectNodesInPolygon();
+  } else {
+    // ===== SELECT CELLS WITHIN POLYGON =====
+    selectCellsInPolygon();
+  }
+
+  // Clean up polygon
+  polygonPoints_.clear();
+  isDrawingPolygon_ = false;
+  clearPolygonFeedback();
+
+  // Return to normal picking mode (node or cell)
+  if (polygonSelectsNodes_) {
+    enableNodePicking();
+  } else {
+    enableCellPicking();
+  }
 }
 
 void VTKView::drawPolygonFeedback() {
@@ -1565,3 +1564,117 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
     vtkWidget_->renderWindow()->Render();
 }
 
+void VTKView::selectNodesInPolygon() {
+  if (!grid_ || polygonPoints_.empty())
+    return;
+
+  int selectedCount = 0;
+
+  // Get the renderer's display coordinates
+  vtkIdType numPoints = grid_->GetNumberOfPoints();
+
+  for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
+    double worldPos[3];
+    grid_->GetPoint(nodeId, worldPos);
+
+    // Convert world coordinates to display coordinates
+    renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
+    renderer_->WorldToDisplay();
+
+    double* displayPos = renderer_->GetDisplayPoint();
+    int x = static_cast<int>(displayPos[0]);
+    int y = static_cast<int>(displayPos[1]);
+
+    // Check if point is inside polygon
+    if (isPointInPolygon(x, y)) {
+      selectedNodes_.insert(nodeId);
+      selectedCount++;
+    }
+  }
+
+  updateNodeSelectionOverlay();
+
+  qDebug() << "Polygon selected" << selectedCount << "nodes. Total:" << selectedNodes_.size();
+}
+
+// ✅ NEW: Select cells within polygon
+void VTKView::selectCellsInPolygon() {
+  if (!grid_ || !selection_ || polygonPoints_.empty())
+    return;
+
+  int selectedCount = 0;
+
+  // Get the number of cells
+  vtkIdType numCells = grid_->GetNumberOfCells();
+
+  for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
+    // Get cell center
+    double center[3] = {0, 0, 0};
+
+    vtkCell* cell = grid_->GetCell(cellId);
+    if (!cell)
+      continue;
+
+    // Calculate cell center (average of all points)
+    vtkPoints* points = cell->GetPoints();
+    int numPts = points->GetNumberOfPoints();
+
+    for (int i = 0; i < numPts; ++i) {
+      double pt[3];
+      points->GetPoint(i, pt);
+      center[0] += pt[0];
+      center[1] += pt[1];
+      center[2] += pt[2];
+    }
+
+    center[0] /= numPts;
+    center[1] /= numPts;
+    center[2] /= numPts;
+
+    // Convert world coordinates to display coordinates
+    renderer_->SetWorldPoint(center[0], center[1], center[2], 1.0);
+    renderer_->WorldToDisplay();
+
+    double* displayPos = renderer_->GetDisplayPoint();
+    int x = static_cast<int>(displayPos[0]);
+    int y = static_cast<int>(displayPos[1]);
+
+    // Check if cell center is inside polygon
+    if (isPointInPolygon(x, y)) {
+      selection_->AddPickedCell(cellId);
+      selectedCount++;
+    }
+  }
+
+  selection_->UpdateCellOverlay(renderer_, grid_);
+  vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
+}
+
+// ✅ NEW: Check if a point is inside the polygon
+bool VTKView::isPointInPolygon(int x, int y) const {
+  if (polygonPoints_.size() < 3)
+    return false;
+
+  // Ray casting algorithm
+  int intersections = 0;
+  int n = static_cast<int>(polygonPoints_.size());
+
+  for (int i = 0; i < n; ++i) {
+    int j = (i + 1) % n;
+
+    int x1 = polygonPoints_[i].GetX();
+    int y1 = polygonPoints_[i].GetY();
+    int x2 = polygonPoints_[j].GetX();
+    int y2 = polygonPoints_[j].GetY();
+
+    // Check if the ray crosses this edge
+    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)) {
+      intersections++;
+    }
+  }
+
+  // Odd number of intersections = inside polygon
+  return (intersections % 2) == 1;
+}

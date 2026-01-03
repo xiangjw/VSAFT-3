@@ -208,4 +208,7 @@ private:
         Cells
     };
     PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None};  // ✅ NEW
+    void selectNodesInPolygon();                                    // ✅ ADD
+    void selectCellsInPolygon();                                    // ✅ ADD
+    bool isPointInPolygon(int x, int y) const;                      // ✅ ADD
 };
