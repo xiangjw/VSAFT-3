@@ -1,4 +1,5 @@
 #include "ViewPanel.h"
+#include "Types.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
@@ -175,28 +176,28 @@ void ViewPanel::onSelectionModeChanged() {
         btnPickCell_->setChecked(false);
         btnPolygonSelect_->setChecked(false);
         if (btnPickNode_->isChecked()) {
-            currentPickingMode_ = PickingMode::Node;
+          currentPickingMode_ = SelectionMode::Node;
             emit signalEnableNodePicking();
         } else {
-            currentPickingMode_ = PickingMode::None;
+          currentPickingMode_ = SelectionMode::None;
         }
     } else if (sender == btnPickCell_) {
         btnPickNode_->setChecked(false);
         btnPolygonSelect_->setChecked(false);
         if (btnPickCell_->isChecked()) {
-            currentPickingMode_ = PickingMode::Cell;
+          currentPickingMode_ = SelectionMode::Cell;
             emit signalEnableCellPicking();
         } else {
-            currentPickingMode_ = PickingMode::None;
+          currentPickingMode_ = SelectionMode::None;
         }
     } else if (sender == btnPolygonSelect_) {
         btnPickNode_->setChecked(false);
         btnPickCell_->setChecked(false);
         if (btnPolygonSelect_->isChecked()) {
-            currentPickingMode_ = PickingMode::Polygon;
+          currentPickingMode_ = SelectionMode::Polygon;
             emit signalEnablePolygonSelection();
         } else {
-            currentPickingMode_ = PickingMode::None;
+          currentPickingMode_ = SelectionMode::None;
         }
     }
     
@@ -317,27 +318,30 @@ void ViewPanel::setShowCellBoundaries(bool show) {
     }
 }
 
-void ViewPanel::setPickingMode(PickingMode mode) {
+void ViewPanel::setPickingMode(SelectionMode mode) {
     // Update current mode
     currentPickingMode_ = mode;
     
     // Update button states
-    if (btnPickNode_) btnPickNode_->setChecked(mode == PickingMode::Node);
-    if (btnPickCell_) btnPickCell_->setChecked(mode == PickingMode::Cell);
-    if (btnPolygonSelect_) btnPolygonSelect_->setChecked(mode == PickingMode::Polygon);
+    if (btnPickNode_)
+      btnPickNode_->setChecked(mode == SelectionMode::Node);
+    if (btnPickCell_)
+      btnPickCell_->setChecked(mode == SelectionMode::Cell);
+    if (btnPolygonSelect_)
+      btnPolygonSelect_->setChecked(mode == SelectionMode::Polygon);
     
     // Emit appropriate signal based on mode
     switch (mode) {
-        case PickingMode::Node:
+      case SelectionMode::Node:
             emit signalEnableNodePicking();
             break;
-        case PickingMode::Cell:
+      case SelectionMode::Cell:
             emit signalEnableCellPicking();
             break;
-        case PickingMode::Polygon:
+      case SelectionMode::Polygon:
             emit signalEnablePolygonSelection();
             break;
-        case PickingMode::None:
+      case SelectionMode::None:
             // Could emit a "disable picking" signal if needed
             break;
     }
@@ -351,7 +355,7 @@ void ViewPanel::clearSelection() {
     if (btnPickCell_) btnPickCell_->setChecked(false);
     if (btnPolygonSelect_) btnPolygonSelect_->setChecked(false);
     
-    currentPickingMode_ = PickingMode::None;
+    currentPickingMode_ = SelectionMode::None;
     
     // Emit clear selection signal
     emit signalClearSelection();

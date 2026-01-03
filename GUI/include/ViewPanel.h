@@ -15,13 +15,6 @@ class ViewPanel : public QWidget {
     Q_OBJECT
 
 public:
-    enum class PickingMode {
-        None,
-        Node,
-        Cell,
-        Polygon
-    };
-
     explicit ViewPanel(QWidget* parent = nullptr);
     ~ViewPanel() override = default;
 
@@ -42,9 +35,9 @@ public:
     void setShowCellBoundaries(bool show);
 
     // NEW: Public methods for external control
-    void setPickingMode(PickingMode mode);
+    void setPickingMode(SelectionMode mode);
     void clearSelection();
-    PickingMode currentPickingMode() const { return currentPickingMode_; }
+    SelectionMode currentPickingMode() const { return currentPickingMode_; }
 
 signals:
     void signalDefaultView();
@@ -59,7 +52,7 @@ signals:
 
     void signalLayerRangeChanged(int minLayer, int maxLayer);
     void signalApplyToAllLayersChanged(bool enabled);
-    void signalPickingModeChanged(PickingMode mode);  // NEW: Notify mode change
+    void signalPickingModeChanged(SelectionMode mode);  // NEW: Notify mode change
 
 private slots:
     void onSelectionModeChanged();
@@ -95,5 +88,5 @@ private:
     QLabel* lblMonitoringWells_{nullptr};
     QLabel* lblBothWells_{nullptr};
 
-    PickingMode currentPickingMode_{PickingMode::None};
+    SelectionMode currentPickingMode_{SelectionMode::None};
 };

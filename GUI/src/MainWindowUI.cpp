@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+﻿#include "MainWindow.h"
 #include "VTKView.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
@@ -217,44 +217,35 @@ void MainWindow::createMenus() {
 
     auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
     actNodePick->setStatusTip("Enable node picking mode");
-    actNodePick->setCheckable(true);  // Make it checkable for visual feedback
-    connect(actNodePick, &QAction::triggered, this, [this](bool checked) {
-        if (checked && viewPanel_) {
-            // Trigger ViewPanel's node picking (which will emit signal)
-            viewPanel_->setPickingMode(ViewPanel::PickingMode::Node);
-        }
+    connect(actNodePick, &QAction::triggered, this, [this] {
+        vtkView_->enableNodePicking();
+        statusBar()->showMessage("Node picking (Shift=add, Ctrl=remove)");
     });
 
     auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
     actCellPick->setStatusTip("Enable cell picking mode");
-    actCellPick->setCheckable(true);  // Make it checkable for visual feedback
-    connect(actCellPick, &QAction::triggered, this, [this](bool checked) {
-        if (checked && viewPanel_) {
-            // Trigger ViewPanel's cell picking (which will emit signal)
-            viewPanel_->setPickingMode(ViewPanel::PickingMode::Cell);
-        }
+    connect(actCellPick, &QAction::triggered, this, [this] {
+        vtkView_->enableCellPicking();
+        statusBar()->showMessage("Cell picking (Shift=add, Ctrl=remove)");
     });
 
+    // ADD THIS: Polygon selection
     auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
     actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
-    actPolygonSelect->setCheckable(true);
-    connect(actPolygonSelect, &QAction::triggered, this, [this](bool checked) {
-        if (checked && viewPanel_) {
-            // Trigger ViewPanel's polygon selection (which will emit signal)
-            viewPanel_->setPickingMode(ViewPanel::PickingMode::Polygon);
-        }
+    connect(actPolygonSelect, &QAction::triggered, this, [this] {
+        vtkView_->enablePolygonSelection();
+        statusBar()->showMessage("Polygon selection enabled (Shift=add, Ctrl=remove)", 2000);  // ← CHANGED
     });
 
     toolsMenu->addSeparator();
 
+    // ADD THIS: Clear selection
     auto actClearSelection = toolsMenu->addAction(QIcon(":/icons/clear.png"), "Clear &Selection");
     actClearSelection->setStatusTip("Clear all selected entities");
-    actClearSelection->setShortcut(QKeySequence("Esc"));  // ESC key shortcut
-    connect(actClearSelection, &QAction::triggered, this, [this]() {
-        if (viewPanel_) {
-            // Trigger ViewPanel's clear selection (which will emit signal)
-            viewPanel_->clearSelection();
-        }
+    actClearSelection->setShortcut(QKeySequence("Esc"));
+    connect(actClearSelection, &QAction::triggered, this, [this] {
+        vtkView_->onClearCellSelection();
+        statusBar()->showMessage("Selection cleared", 2000);
     });
 
     // --- Analysis Menu ---
@@ -821,4 +812,10 @@ void MainWindow::createLayout() {
             vtkView_->onMaterialsModified();
         }
     });  // <-- CLOSING BRACE FOR LAMBDA
+
+    // Add to ViewPanel signal connections
+    connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
+        vtkView_->enablePolygonSelection();
+        statusBar()->showMessage("Polygon selection enabled (Shift=add, Ctrl=remove)", 2000);  // ← CHANGED
+    });
 }  // <-- CLOSING BRACE FOR createLayout() FUNCTION

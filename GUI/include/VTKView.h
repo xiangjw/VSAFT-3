@@ -8,7 +8,10 @@
 #include "Types.h"
 #include "SelectionManager.h"
 #include <vtkAxesActor.h>
-#include "MaterialDefinition.h"  // Add this
+#include "MaterialDefinition.h"
+#include <vtkAreaPicker.h>
+#include <vtkRenderedAreaPicker.h>
+#include <vtkVector.h>  // ADD THIS - Defines vtkVector2i, vtkVector3d, etc.
 
 namespace Model {
     struct BoundaryConditionDefinition;
@@ -63,6 +66,9 @@ public:
     
     // Get current view direction
     ViewDirection getCurrentViewDirection() const { return currentViewDirection_; }
+
+    // NEW: Polygon selection
+    void enablePolygonSelection();  
 
 signals:
     void signalNodePicked(long pointId);
@@ -152,13 +158,26 @@ private:
     void setMaterialColoring();
     void setHeadColoring();
 
-    // VTK callback
+    // VTK callbacks
     void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
     void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
+    void onRightButtonPress(vtkObject* caller, unsigned long eventId, void* callData);  // NEW
+    
+    // Polygon selection helpers
+    void finishPolygonSelection();   // NEW
+    void drawPolygonFeedback();      // NEW
+    void clearPolygonFeedback();     // NEW
+
     bool hoverEnabled_ = true;
 
     // NEW: Track current view direction for layer filtering
     ViewDirection currentViewDirection_{ViewDirection::Top};
     int visibleMinLayer_{1};
     int visibleMaxLayer_{1};
+
+    // NEW: Polygon selection members
+    vtkSmartPointer<vtkRenderedAreaPicker> areaPicker_;  
+    std::vector<vtkVector2i> polygonPoints_;             
+    vtkSmartPointer<vtkActor2D> polygonActor_;          
+    bool isDrawingPolygon_{false};
 };

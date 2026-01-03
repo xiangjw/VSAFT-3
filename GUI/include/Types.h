@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 #include <QString>
 #include <QColor>
 
-enum class SelectionMode { None, Node, Cell };
+enum class SelectionMode { None, Node, Cell, Polygon };  // ← ADD Polygon
 enum class Axis { X, Y, Z };
 
 // Add ViewDirection enum for camera positioning
