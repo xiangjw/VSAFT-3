@@ -2,8 +2,8 @@
 
 #include <QWidget>
 #include "Types.h"
-#include "BoundaryConditionData.h"  // ADDED: For Model::BoundaryConditionDefinition
-#include "MaterialDefinition.h" // Add missing include for MaterialDefinition
+#include "BoundaryConditionData.h"
+#include "MaterialDefinition.h"
 #include <vector>
 
 class MaterialLegendPanel;
@@ -39,10 +39,11 @@ signals:
     void signalMaterialVisibilityChanged(int materialId, bool visible);
     void signalBCVisibilityChanged(int bcId, bool visible);
     void signalWellTypeVisibilityChanged(int wellType, bool visible);
+    
+    // ADD THIS: Forward material color change signal
+    void materialColorChanged(int materialId, QColor color);
 
 private:
-    void setupUI();
-
     MaterialLegendPanel* materialLegend_{nullptr};
     BoundaryLegendPanel* bcLegend_{nullptr};
     WellLegendPanel* wellLegend_{nullptr};

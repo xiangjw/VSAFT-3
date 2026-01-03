@@ -28,7 +28,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     
     mainLayout->addWidget(splitter);
     
-    // Connect signals - only forward visibility changes
+    // Connect signals - forward visibility changes
     connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged,
             this, &LegendPanel::signalMaterialVisibilityChanged);
     
@@ -37,6 +37,10 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     
     connect(wellLegend_, &WellLegendPanel::categoryVisibilityChanged,
             this, &LegendPanel::signalWellTypeVisibilityChanged);
+    
+    // ADD THIS: Forward material color changes
+    connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,
+            this, &LegendPanel::materialColorChanged);
 }
 
 void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {

@@ -732,4 +732,54 @@ void MainWindow::createLayout() {
         connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries,
                 vtkView_, &VTKView::onToggleCellBoundaries);
     }
-}
+
+    // Update legend, combo, and VTK when materials change
+    connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
+        // Get materials from ProjectManager
+        auto& materialData = Module::ProjectManager::instance().materialData();
+        auto& materials = materialData.getAllMaterials();
+        
+        // 1. Update legend
+        legendPanel_->setMaterials(materials);
+        
+        // 2. Update VTK view colors
+        vtkView_->onMaterialsModified();
+        
+        // 3. UPDATE MATERIAL COMBO BOX
+        materialCombo_->clear();
+        for (const auto& mat : materials) {
+            if (mat.id() != 0) {  // Skip "Not_Used" material
+                materialCombo_->addItem(QString::fromStdString(mat.name()), static_cast<int>(mat.id()));
+            }
+        }
+        
+        // 4. Update usage counts
+        auto cellAssignments = materialData.getAllCellAssignments();
+        materialsPanel_->updateMaterialUsage(cellAssignments);
+    });  // <-- CLOSING BRACE FOR LAMBDA
+    
+    // NEW: Connect legend color changes back to materials panel
+    connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
+        // Get materials from ProjectManager
+        auto& materialData = Module::ProjectManager::instance().materialData();
+        auto& materials = materialData.getAllMaterials();
+        
+        // Update the material definition
+        bool found = false;
+        for (auto& mat : materials) {
+            if (mat.id() == materialId) {
+                mat.setColor(color);
+                found = true;
+                break;
+            }
+        }
+        
+        if (found) {
+            // Refresh materials panel table to show new color
+            materialsPanel_->updateMaterialsList();
+            
+            // Update VTK view with new color
+            vtkView_->onMaterialsModified();
+        }
+    });  // <-- CLOSING BRACE FOR LAMBDA
+}  // <-- CLOSING BRACE FOR createLayout() FUNCTION
