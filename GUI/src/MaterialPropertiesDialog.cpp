@@ -1,501 +1,445 @@
-#include "MaterialPropertiesDialog.h"
-#include <QTabWidget>
-#include <QTableWidget>
-#include <QLineEdit>
-#include <QCheckBox>
-#include <QComboBox>
-#include <QPushButton>
-#include <QDialogButtonBox>
+﻿#include "MaterialPropertiesDialog.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
-#include <QHeaderView>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
 #include <QColorDialog>
-#include <QFileDialog>
 #include <QMessageBox>
-#include <QTextStream>
-#include <QDoubleValidator>
-#include <QIntValidator>
+#include <QScrollArea>
+#include <cmath>
 
-// Use Model namespace utilities
-using namespace Model;
-
-// ========== Helper: Convert Model types to QString ==========
-namespace {
-    QString toQString(const std::string& str) {
-        return QString::fromStdString(str);
-    }
-
-    std::string toStdString(const QString& str) {
-        return str.toStdString();
-    }
-}
-
-// ========== MaterialPropertiesDialog ==========
-
-MaterialPropertiesDialog::MaterialPropertiesDialog(MaterialDefinition& material, 
-                                                   bool includeSoluteTransport,
+MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& material,
+                                                   bool isNewMaterial,
                                                    QWidget* parent)
-    : QDialog(parent), material_(material) {
-    setWindowTitle("Material Properties");
-    setMinimumSize(1000, 700);
-    
-    // Copy properties from material to dialog's property map
-    properties_ = material_.properties();
-    
-    setupUI(includeSoluteTransport);
+    : QDialog(parent), material_(material), isNewMaterial_(isNewMaterial) {
+
+    setWindowTitle(isNewMaterial_ ? "New Material Properties" : "Edit Material Properties");
+    propertyWidgets_.resize(20);  // 20 properties
+    setupUI();
     loadMaterialData();
 }
 
-void MaterialPropertiesDialog::setupUI(bool includeSoluteTransport) {
+void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
+                                                 const QString& labelText,
+                                                 double defaultValue,
+                                                 double minValue,
+                                                 double maxValue,
+                                                 int decimals,
+                                                 int propertyIndex) {
+    // Main property row
+    layout->addWidget(new QLabel(labelText), row, 0);
+    
+    PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
+    
+    widgets.spinMean = new QDoubleSpinBox(this);
+    widgets.spinMean->setRange(minValue, maxValue);
+    widgets.spinMean->setDecimals(decimals);
+    widgets.spinMean->setValue(defaultValue);
+    layout->addWidget(widgets.spinMean, row, 1);
+    
+    widgets.chkRandom = new QCheckBox("Random", this);
+    connect(widgets.chkRandom, &QCheckBox::toggled, this, 
+            [this, propertyIndex](bool checked) {
+                onRandomCheckboxChanged(propertyIndex, checked);
+            });
+    layout->addWidget(widgets.chkRandom, row, 2);
+    
+    row++;
+    
+    // Extended random field parameters (hidden by default)
+    // Variance
+    widgets.lblVariance = new QLabel("  └─ Variance:", this);
+    widgets.lblVariance->setVisible(false);
+    layout->addWidget(widgets.lblVariance, row, 0);
+    
+    widgets.spinVariance = new QDoubleSpinBox(this);
+    widgets.spinVariance->setRange(0.0, 1e10);
+    widgets.spinVariance->setDecimals(10);
+    widgets.spinVariance->setValue(0.0);
+    widgets.spinVariance->setVisible(false);
+    connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+            this, [this, propertyIndex]() {
+                // Update log-normal values when variance changes
+                PropertyWidgets& w = propertyWidgets_[propertyIndex];
+                double mean = w.spinMean->value();
+                double variance = w.spinVariance->value();
+                if (mean > 0.0) {
+                    double meanSquared = mean * mean;
+                    double varianceLn = std::log(1.0 + variance / meanSquared);
+                    double meanLn = std::log(meanSquared / std::sqrt(variance + meanSquared));
+                    w.spinMeanLn->setValue(meanLn);
+                    w.spinVarianceLn->setValue(varianceLn);
+                }
+            });
+    layout->addWidget(widgets.spinVariance, row, 1);
+    row++;
+    
+    // Mean(ln) - read-only
+    widgets.lblMeanLn = new QLabel("  └─ Mean (ln):", this);
+    widgets.lblMeanLn->setVisible(false);
+    layout->addWidget(widgets.lblMeanLn, row, 0);
+    
+    widgets.spinMeanLn = new QDoubleSpinBox(this);
+    widgets.spinMeanLn->setRange(-1e10, 1e10);
+    widgets.spinMeanLn->setDecimals(10);
+    widgets.spinMeanLn->setReadOnly(true);
+    widgets.spinMeanLn->setStyleSheet("QDoubleSpinBox { background-color: #f0f0f0; }");
+    widgets.spinMeanLn->setVisible(false);
+    layout->addWidget(widgets.spinMeanLn, row, 1);
+    row++;
+    
+    // Variance(ln) - read-only
+    widgets.lblVarianceLn = new QLabel("  └─ Variance (ln):", this);
+    widgets.lblVarianceLn->setVisible(false);
+    layout->addWidget(widgets.lblVarianceLn, row, 0);
+    
+    widgets.spinVarianceLn = new QDoubleSpinBox(this);
+    widgets.spinVarianceLn->setRange(0.0, 1e10);
+    widgets.spinVarianceLn->setDecimals(10);
+    widgets.spinVarianceLn->setReadOnly(true);
+    widgets.spinVarianceLn->setStyleSheet("QDoubleSpinBox { background-color: #f0f0f0; }");
+    widgets.spinVarianceLn->setVisible(false);
+    layout->addWidget(widgets.spinVarianceLn, row, 1);
+    row++;
+    
+    // Random Seed
+    widgets.lblSeed = new QLabel("  └─ Random Seed:", this);
+    widgets.lblSeed->setVisible(false);
+    layout->addWidget(widgets.lblSeed, row, 0);
+    
+    widgets.spinSeed = new QSpinBox(this);
+    widgets.spinSeed->setRange(1, 999999);
+    widgets.spinSeed->setValue(12345);
+    widgets.spinSeed->setVisible(false);
+    layout->addWidget(widgets.spinSeed, row, 1);
+    row++;
+    
+    // Covariance Type
+    widgets.lblCovType = new QLabel("  └─ Covariance Type:", this);
+    widgets.lblCovType->setVisible(false);
+    layout->addWidget(widgets.lblCovType, row, 0);
+    
+    widgets.cmbCovType = new QComboBox(this);
+    widgets.cmbCovType->addItem("Exponential", static_cast<int>(Model::CovarianceType::Exponential));
+    widgets.cmbCovType->addItem("Gaussian", static_cast<int>(Model::CovarianceType::Gaussian));
+    widgets.cmbCovType->addItem("Spherical", static_cast<int>(Model::CovarianceType::Spherical));
+    widgets.cmbCovType->addItem("Linear", static_cast<int>(Model::CovarianceType::Linear));
+    widgets.cmbCovType->setVisible(false);
+    layout->addWidget(widgets.cmbCovType, row, 1);
+    row++;
+    
+    // Correlation Scale X
+    widgets.lblCorrX = new QLabel("  └─ X Correlation Scale:", this);
+    widgets.lblCorrX->setVisible(false);
+    layout->addWidget(widgets.lblCorrX, row, 0);
+    
+    widgets.spinCorrX = new QDoubleSpinBox(this);
+    widgets.spinCorrX->setRange(0.01, 10000.0);
+    widgets.spinCorrX->setDecimals(4);
+    widgets.spinCorrX->setValue(1.0);
+    widgets.spinCorrX->setVisible(false);
+    layout->addWidget(widgets.spinCorrX, row, 1);
+    row++;
+    
+    // Correlation Scale Y
+    widgets.lblCorrY = new QLabel("  └─ Y Correlation Scale:", this);
+    widgets.lblCorrY->setVisible(false);
+    layout->addWidget(widgets.lblCorrY, row, 0);
+    
+    widgets.spinCorrY = new QDoubleSpinBox(this);
+    widgets.spinCorrY->setRange(0.01, 10000.0);
+    widgets.spinCorrY->setDecimals(4);
+    widgets.spinCorrY->setValue(1.0);
+    widgets.spinCorrY->setVisible(false);
+    layout->addWidget(widgets.spinCorrY, row, 1);
+    row++;
+    
+    // Correlation Scale Z
+    widgets.lblCorrZ = new QLabel("  └─ Z Correlation Scale:", this);
+    widgets.lblCorrZ->setVisible(false);
+    layout->addWidget(widgets.lblCorrZ, row, 0);
+    
+    widgets.spinCorrZ = new QDoubleSpinBox(this);
+    widgets.spinCorrZ->setRange(0.01, 10000.0);
+    widgets.spinCorrZ->setDecimals(4);
+    widgets.spinCorrZ->setValue(1.0);
+    widgets.spinCorrZ->setVisible(false);
+    layout->addWidget(widgets.spinCorrZ, row, 1);
+    row++;
+}
+
+void MaterialPropertiesDialog::onRandomCheckboxChanged(int propertyIndex, bool checked) {
+    PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
+    
+    // Show/hide extended random field parameters
+    widgets.lblVariance->setVisible(checked);
+    widgets.spinVariance->setVisible(checked);
+    widgets.lblMeanLn->setVisible(checked);
+    widgets.spinMeanLn->setVisible(checked);
+    widgets.lblVarianceLn->setVisible(checked);
+    widgets.spinVarianceLn->setVisible(checked);
+    widgets.lblSeed->setVisible(checked);
+    widgets.spinSeed->setVisible(checked);
+    widgets.lblCovType->setVisible(checked);
+    widgets.cmbCovType->setVisible(checked);
+    widgets.lblCorrX->setVisible(checked);
+    widgets.spinCorrX->setVisible(checked);
+    widgets.lblCorrY->setVisible(checked);
+    widgets.spinCorrY->setVisible(checked);
+    widgets.lblCorrZ->setVisible(checked);
+    widgets.spinCorrZ->setVisible(checked);
+    
+    // Adjust dialog size
+    adjustSize();
+}
+
+void MaterialPropertiesDialog::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
-    
-    // ========== Basic Info Group ==========
-    auto* basicGroup = new QGroupBox("Basic Information", this);
-    auto* basicLayout = new QFormLayout(basicGroup);
-    
-    edtName_ = new QLineEdit(this);
-    basicLayout->addRow("Name:", edtName_);
-    
-    auto* colorLayout = new QHBoxLayout();
-    btnColor_ = new QPushButton("Select Color", this);
-    connect(btnColor_, &QPushButton::clicked, this, [this]() {
-        QColor color = material_.color();
-        QColor newColor = QColorDialog::getColor(color, this, "Select Material Color");
-        if (newColor.isValid()) {
-            material_.setColor(newColor);
-            QString style = QString("background-color: %1; color: %2;")
-                .arg(newColor.name())
-                .arg(newColor.lightness() > 128 ? "black" : "white");
-            btnColor_->setStyleSheet(style);
-            btnColor_->setText(newColor.name());
-        }
-    });
-    colorLayout->addWidget(btnColor_);
-    colorLayout->addStretch();
-    basicLayout->addRow("Color:", colorLayout);
-    
-    chkHomogeneous_ = new QCheckBox("Homogeneous Material", this);
-    basicLayout->addRow("", chkHomogeneous_);
-    
-    cmbConstitutive_ = new QComboBox(this);
-    cmbConstitutive_->addItems({
-        toQString(constitutiveModelToString(ConstitutiveModel::VanGenuchten)),
-        toQString(constitutiveModelToString(ConstitutiveModel::BrooksCorey)),
-        toQString(constitutiveModelToString(ConstitutiveModel::Gardner))
-    });
-    basicLayout->addRow("Constitutive Model:", cmbConstitutive_);
-    
-    mainLayout->addWidget(basicGroup);
-    
-    // ========== Properties Tabs ==========
-    tabWidget_ = new QTabWidget(this);
-    
-    setupGeneralTab();
-    setupUnsaturatedTab();
-    if (includeSoluteTransport) {
-        setupSoluteTab();
-    }
-    
-    mainLayout->addWidget(tabWidget_, 1);
-    
-    // ========== Buttons ==========
-    auto* buttonLayout = new QHBoxLayout();
-    
-    btnImport_ = new QPushButton("Import...", this);
-    btnExport_ = new QPushButton("Export...", this);
-    
-    buttonBox_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    
-    buttonLayout->addWidget(btnImport_);
-    buttonLayout->addWidget(btnExport_);
-    buttonLayout->addStretch();
-    buttonLayout->addWidget(buttonBox_);
-    
-    mainLayout->addLayout(buttonLayout);
-    
-    // ========== Connections ==========
-    connect(buttonBox_, &QDialogButtonBox::accepted, this, &MaterialPropertiesDialog::onAccept);
-    connect(buttonBox_, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(btnImport_, &QPushButton::clicked, this, &MaterialPropertiesDialog::onImport);
-    connect(btnExport_, &QPushButton::clicked, this, &MaterialPropertiesDialog::onExport);
-}
 
-void MaterialPropertiesDialog::setupGeneralTab() {
-    auto* generalWidget = new QWidget(this);
-    auto* layout = new QVBoxLayout(generalWidget);
-    
-    tblGeneral_ = new QTableWidget(this);
-    tblGeneral_->setColumnCount(3);
-    tblGeneral_->setHorizontalHeaderLabels({"Property", "Value", "Random"});
-    tblGeneral_->horizontalHeader()->setStretchLastSection(true);
-    tblGeneral_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tblGeneral_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    tblGeneral_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    tblGeneral_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    tblGeneral_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    
-    connect(tblGeneral_, &QTableWidget::cellDoubleClicked,
-            this, &MaterialPropertiesDialog::onPropertyCellDoubleClicked);
-    
-    auto* infoLabel = new QLabel("Double-click a row to edit property values", this);
-    infoLabel->setStyleSheet("color: gray; font-style: italic;");
-    
-    layout->addWidget(infoLabel);
-    layout->addWidget(tblGeneral_);
-    tabWidget_->addTab(generalWidget, "General");
-    
-    // Populate with general properties
-    QList<HydroProperty> generalProps = {
-        HydroProperty::Kx, HydroProperty::Ky, HydroProperty::Kz,
-        HydroProperty::Porosity, HydroProperty::SpecificStorage
-    };
-    updatePropertyTable(tblGeneral_, generalProps);
-}
+    // ========== HEADER SECTION (Single Line) ==========
+    auto* headerGroup = new QGroupBox("Material Definition", this);
+    auto* headerLayout = new QHBoxLayout(headerGroup);
 
-void MaterialPropertiesDialog::setupUnsaturatedTab() {
-    auto* unsatWidget = new QWidget(this);
-    auto* layout = new QVBoxLayout(unsatWidget);
-    
-    tblUnsaturated_ = new QTableWidget(this);
-    tblUnsaturated_->setColumnCount(3);
-    tblUnsaturated_->setHorizontalHeaderLabels({"Property", "Value", "Random"});
-    tblUnsaturated_->horizontalHeader()->setStretchLastSection(true);
-    tblUnsaturated_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tblUnsaturated_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    tblUnsaturated_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    tblUnsaturated_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    tblUnsaturated_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    
-    connect(tblUnsaturated_, &QTableWidget::cellDoubleClicked,
-            this, &MaterialPropertiesDialog::onPropertyCellDoubleClicked);
-    
-    auto* infoLabel = new QLabel("Double-click a row to edit property values", this);
-    infoLabel->setStyleSheet("color: gray; font-style: italic;");
-    
-    layout->addWidget(infoLabel);
-    layout->addWidget(tblUnsaturated_);
-    tabWidget_->addTab(unsatWidget, "Unsaturated");
-    
-    // Populate with unsaturated properties
-    QList<HydroProperty> unsatProps = {
-        HydroProperty::AlphaX, HydroProperty::AlphaY, HydroProperty::AlphaZ,
-        HydroProperty::N, HydroProperty::ResidualContent
-    };
-    updatePropertyTable(tblUnsaturated_, unsatProps);
-}
+    headerLayout->addWidget(new QLabel("Name:", this));
+    editName_ = new QLineEdit(this);
+    editName_->setMinimumWidth(120);
+    headerLayout->addWidget(editName_);
 
-void MaterialPropertiesDialog::setupSoluteTab() {
-    auto* soluteWidget = new QWidget(this);
-    auto* layout = new QVBoxLayout(soluteWidget);
-    
-    tblSolute_ = new QTableWidget(this);
-    tblSolute_->setColumnCount(3);
-    tblSolute_->setHorizontalHeaderLabels({"Property", "Value", "Random"});
-    tblSolute_->horizontalHeader()->setStretchLastSection(true);
-    tblSolute_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tblSolute_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    tblSolute_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    tblSolute_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    tblSolute_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    
-    connect(tblSolute_, &QTableWidget::cellDoubleClicked,
-            this, &MaterialPropertiesDialog::onPropertyCellDoubleClicked);
-    
-    auto* infoLabel = new QLabel("Double-click a row to edit property values", this);
-    infoLabel->setStyleSheet("color: gray; font-style: italic;");
-    
-    layout->addWidget(infoLabel);
-    layout->addWidget(tblSolute_);
-    tabWidget_->addTab(soluteWidget, "Solute Transport");
-    
-    // Populate with solute properties
-    QList<HydroProperty> soluteProps = {
-        HydroProperty::Longitudinal, HydroProperty::Transverse,
-        HydroProperty::Diffusion, HydroProperty::BulkDensity,
-        HydroProperty::DistributionCoef
-    };
-    updatePropertyTable(tblSolute_, soluteProps);
-}
+    headerLayout->addSpacing(10);
 
-void MaterialPropertiesDialog::updatePropertyTable(QTableWidget* table, 
-                                                   const QList<HydroProperty>& properties) {
-    table->setRowCount(properties.size());
+    headerLayout->addWidget(new QLabel("Color:", this));
+    btnColor_ = new QPushButton("Choose...", this);
+    btnColor_->setMinimumWidth(80);
+    btnColor_->setMaximumWidth(80);
+    connect(btnColor_, &QPushButton::clicked, this, &MaterialPropertiesDialog::onColorButtonClicked);
+    headerLayout->addWidget(btnColor_);
+
+    headerLayout->addSpacing(10);
+
+    chkHomogeneous_ = new QCheckBox("Homogeneous", this);
+    chkHomogeneous_->setChecked(true);
+    connect(chkHomogeneous_, &QCheckBox::toggled, this, &MaterialPropertiesDialog::onHomogeneousChanged);
+    headerLayout->addWidget(chkHomogeneous_);
+
+    headerLayout->addSpacing(10);
+
+    headerLayout->addWidget(new QLabel("Model:", this));
+    cmbConstitutiveModel_ = new QComboBox(this);
+    cmbConstitutiveModel_->addItem("Van Genuchten", static_cast<int>(Model::ConstitutiveModel::VanGenuchten));
+    cmbConstitutiveModel_->addItem("Brooks-Corey", static_cast<int>(Model::ConstitutiveModel::BrooksCorey));
+    cmbConstitutiveModel_->addItem("Gardner", static_cast<int>(Model::ConstitutiveModel::Gardner));
+    cmbConstitutiveModel_->setMinimumWidth(120);
+    connect(cmbConstitutiveModel_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MaterialPropertiesDialog::onConstitutiveModelChanged);
+    headerLayout->addWidget(cmbConstitutiveModel_);
+
+    headerLayout->addStretch();
+    mainLayout->addWidget(headerGroup);
+
+    // Wrap everything in a scroll area
+    auto* scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     
-    for (int i = 0; i < properties.size(); ++i) {
-        HydroProperty prop = properties[i];
-        const RandomValue& rv = properties_[prop];
-        
-        // Property name - use Model utility function
-        auto* nameItem = new QTableWidgetItem(toQString(hydroPropertyToString(prop)));
-        nameItem->setFlags(nameItem->flags() & ~Qt::ItemIsEditable);
-        nameItem->setData(Qt::UserRole, static_cast<int>(prop));
-        table->setItem(i, 0, nameItem);
-        
-        // Value
-        auto* valueItem = new QTableWidgetItem(QString::number(rv.mean, 'g', 6));
-        valueItem->setFlags(valueItem->flags() & ~Qt::ItemIsEditable);
-        table->setItem(i, 1, valueItem);
-        
-        // Random indicator
-        auto* randomItem = new QTableWidgetItem(rv.isRandom ? "Yes" : "No");
-        randomItem->setFlags(randomItem->flags() & ~Qt::ItemIsEditable);
-        if (rv.isRandom) {
-            randomItem->setForeground(QBrush(QColor(0, 100, 200)));
-            randomItem->setFont(QFont("Arial", 9, QFont::Bold));
-        }
-        table->setItem(i, 2, randomItem);
-    }
+    auto* scrollWidget = new QWidget(scrollArea);
+    auto* scrollLayout = new QVBoxLayout(scrollWidget);
     
-    table->resizeColumnsToContents();
+    // ========== GROUP 1: Saturated Flow Properties ==========
+    auto* saturatedGroup = new QGroupBox("Saturated Flow Properties", this);
+    auto* saturatedLayout = new QGridLayout(saturatedGroup);
+    int row = 0;
+    
+    createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", 1.0e-5, 1e-15, 1e10, 10, 0);
+    createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Y:", 1.0e-5, 1e-15, 1e10, 10, 1);
+    createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Z:", 1.0e-6, 1e-15, 1e10, 10, 2);
+    createPropertyRow(saturatedLayout, row, "Porosity:", 0.3, 0.0, 1.0, 4, 3);
+    createPropertyRow(saturatedLayout, row, "Specific Storage:", 1.0e-5, 1e-10, 1.0, 10, 4);
+    
+    scrollLayout->addWidget(saturatedGroup);
+    
+    // ========== GROUP 2: Relative Conductivity Parameters ==========
+    auto* relativeKGroup = new QGroupBox("Relative Conductivity Parameters", this);
+    auto* relativeKLayout = new QGridLayout(relativeKGroup);
+    row = 0;
+
+    createPropertyRow(relativeKLayout, row, "Alpha X:", 1.0, 0.0, 1000.0, 4, 5);
+    createPropertyRow(relativeKLayout, row, "Beta X:", 1.0, 0.0, 1000.0, 4, 6);
+    createPropertyRow(relativeKLayout, row, "Alpha Y:", 1.0, 0.0, 1000.0, 4, 7);
+    createPropertyRow(relativeKLayout, row, "Beta Y:", 1.0, 0.0, 1000.0, 4, 8);
+    createPropertyRow(relativeKLayout, row, "Alpha Z:", 1.0, 0.0, 1000.0, 4, 9);
+    createPropertyRow(relativeKLayout, row, "Beta Z:", 1.0, 0.0, 1000.0, 4, 10);
+
+    scrollLayout->addWidget(relativeKGroup);
+
+    // ========== GROUP 3: Moisture Release Curve Parameters ==========
+    auto* moistureGroup = new QGroupBox("Moisture Release Curve Parameters", this);
+    auto* moistureLayout = new QGridLayout(moistureGroup);
+    row = 0;
+
+    createPropertyRow(moistureLayout, row, "Alpha M:", 1.0, 0.0, 1000.0, 4, 11);
+    createPropertyRow(moistureLayout, row, "Beta m:", 1.0, 0.0, 1000.0, 4, 12);
+    createPropertyRow(moistureLayout, row, "Saturated Water Content:", 0.45, 0.0, 1.0, 4, 13);
+    createPropertyRow(moistureLayout, row, "Residual Water Content:", 0.05, 0.0, 1.0, 4, 14);
+
+    scrollLayout->addWidget(moistureGroup);
+
+    // ========== GROUP 4: Transport Parameters ==========
+    auto* transportGroup = new QGroupBox("Transport Parameters", this);
+    auto* transportLayout = new QGridLayout(transportGroup);
+    row = 0;
+
+    createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", 1.0, 0.0, 1000.0, 4, 15);
+    createPropertyRow(transportLayout, row, "Transverse Dispersivity:", 0.1, 0.0, 1000.0, 4, 16);
+    createPropertyRow(transportLayout, row, "Molecular Diffusion:", 1.0e-9, 0.0, 1.0, 10, 17);
+    createPropertyRow(transportLayout, row, "Bulk Density:", 1650.0, 0.0, 10000.0, 2, 18);
+    createPropertyRow(transportLayout, row, "Distribution Coefficient:", 0.0, 0.0, 1000.0, 6, 19);
+
+    scrollLayout->addWidget(transportGroup);
+    
+    scrollArea->setWidget(scrollWidget);
+    mainLayout->addWidget(scrollArea);
+
+    // ========== DIALOG BUTTONS ==========
+    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    connect(buttonBox, &QDialogButtonBox::accepted, this, &MaterialPropertiesDialog::onAccept);
+    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    mainLayout->addWidget(buttonBox);
+
+    setMinimumSize(800, 600);
 }
 
 void MaterialPropertiesDialog::loadMaterialData() {
-    edtName_->setText(toQString(material_.name()));
-    chkHomogeneous_->setChecked(material_.isHomogeneous());
-    cmbConstitutive_->setCurrentIndex(static_cast<int>(material_.constitutiveModel()));
-    
-    // Fixed: QColor doesn't use subscript operator
-    QColor color = material_.color();
-    QString colorStyle = QString("background-color: %1; color: %2;")
-        .arg(color.name())
-        .arg(color.lightness() > 128 ? "black" : "white");
+    editName_->setText(QString::fromStdString(material_.name()));
+
+    currentColor_ = material_.color();
+    QString colorStyle = QString("background-color: %1;").arg(currentColor_.name());
     btnColor_->setStyleSheet(colorStyle);
-    btnColor_->setText(color.name());
-}
 
-void MaterialPropertiesDialog::saveMaterialData() {
-    material_.setName(toStdString(edtName_->text()));
-    material_.setHomogeneous(chkHomogeneous_->isChecked());
-    material_.setConstitutiveModel(static_cast<ConstitutiveModel>(cmbConstitutive_->currentIndex()));
-    
-    // Update material properties from dialog's property map
-    material_.setProperties(properties_);
-}
+    chkHomogeneous_->setChecked(material_.isHomogeneous());
 
-void MaterialPropertiesDialog::onPropertyCellDoubleClicked(int row, int column) {
-    Q_UNUSED(column);
-    
-    QTableWidget* currentTable = qobject_cast<QTableWidget*>(
-        tabWidget_->currentWidget()->findChild<QTableWidget*>());
-    if (!currentTable) return;
-    
-    auto* nameItem = currentTable->item(row, 0);
-    if (!nameItem) return;
-    
-    HydroProperty prop = static_cast<HydroProperty>(nameItem->data(Qt::UserRole).toInt());
-    showPropertyEditor(currentTable, row, prop);
-}
+    int modelIndex = cmbConstitutiveModel_->findData(static_cast<int>(material_.constitutiveModel()));
+    if (modelIndex >= 0) {
+        cmbConstitutiveModel_->setCurrentIndex(modelIndex);
+    }
 
-void MaterialPropertiesDialog::showPropertyEditor(QTableWidget* table, int row, 
-                                                  HydroProperty property) {
-    QString propName = toQString(hydroPropertyToString(property));
-    RandomValue& rv = properties_[property];
-    
-    PropertyEditorDialog editor(propName, rv, this);
-    if (editor.exec() == QDialog::Accepted) {
-        rv = editor.getValue();
+    // Load all 20 properties
+    Model::HydroProperty props[] = {
+        Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
+        Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
+        Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
+        Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
+        Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
+        Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
+        Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
+        Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
+        Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
+        Model::HydroProperty::DistributionCoef
+    };
+
+    for (int i = 0; i < 20; ++i) {
+        const Model::RandomValue& rv = material_.getProperty(props[i]);
+        PropertyWidgets& widgets = propertyWidgets_[i];
         
-        // Update table display
-        table->item(row, 1)->setText(QString::number(rv.mean, 'g', 6));
-        table->item(row, 2)->setText(rv.isRandom ? "Yes" : "No");
+        widgets.spinMean->setValue(rv.mean);
+        widgets.chkRandom->setChecked(rv.isRandom);
+        widgets.spinVariance->setValue(rv.variance);
+        widgets.spinSeed->setValue(static_cast<int>(rv.seed));
         
-        if (rv.isRandom) {
-            table->item(row, 2)->setForeground(QBrush(QColor(0, 100, 200)));
-            table->item(row, 2)->setFont(QFont("Arial", 9, QFont::Bold));
-        } else {
-            table->item(row, 2)->setForeground(QBrush(Qt::black));
-            table->item(row, 2)->setFont(QFont("Arial", 9, QFont::Normal));
+        int covIndex = widgets.cmbCovType->findData(static_cast<int>(rv.covarianceType));
+        if (covIndex >= 0) {
+            widgets.cmbCovType->setCurrentIndex(covIndex);
+        }
+        
+        widgets.spinCorrX->setValue(rv.correlationScaleX);
+        widgets.spinCorrY->setValue(rv.correlationScaleY);
+        widgets.spinCorrZ->setValue(rv.correlationScaleZ);
+    }
+    
+    updateRandomCheckboxVisibility();
+}
+
+void MaterialPropertiesDialog::onColorButtonClicked() {
+    QColor newColor = QColorDialog::getColor(currentColor_, this, "Choose Material Color");
+    if (newColor.isValid()) {
+        currentColor_ = newColor;
+        QString colorStyle = QString("background-color: %1;").arg(currentColor_.name());
+        btnColor_->setStyleSheet(colorStyle);
+    }
+}
+
+void MaterialPropertiesDialog::onConstitutiveModelChanged(int index) {
+    Q_UNUSED(index);
+}
+
+void MaterialPropertiesDialog::onHomogeneousChanged(bool checked) {
+    updateRandomCheckboxVisibility();
+}
+
+void MaterialPropertiesDialog::updateRandomCheckboxVisibility() {
+    bool showRandom = !chkHomogeneous_->isChecked();
+    for (size_t i = 0; i < propertyWidgets_.size(); ++i) {
+        PropertyWidgets& widgets = propertyWidgets_[i];
+        if (widgets.chkRandom) {
+            widgets.chkRandom->setVisible(showRandom);
+            if (!showRandom && widgets.chkRandom->isChecked()) {
+                onRandomCheckboxChanged(static_cast<int>(i), false);
+                widgets.chkRandom->setChecked(false);
+            }
         }
     }
 }
 
 void MaterialPropertiesDialog::onAccept() {
-    if (edtName_->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Validation Error", "Material name cannot be empty.");
+    QString name = editName_->text().trimmed();
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, "Invalid Input", "Material name cannot be empty.");
+        editName_->setFocus();
         return;
     }
-    
-    saveMaterialData();
+
+    material_.setName(name.toStdString());
+    material_.setColor(currentColor_);
+    material_.setHomogeneous(chkHomogeneous_->isChecked());
+    material_.setConstitutiveModel(
+        static_cast<Model::ConstitutiveModel>(cmbConstitutiveModel_->currentData().toInt()));
+
+    // Save all 20 properties
+    Model::HydroProperty props[] = {
+        Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
+        Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
+        Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
+        Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
+        Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
+        Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
+        Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
+        Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
+        Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
+        Model::HydroProperty::DistributionCoef
+    };
+
+    for (int i = 0; i < 20; ++i) {
+        PropertyWidgets& widgets = propertyWidgets_[i];
+        
+        Model::RandomValue rv(widgets.spinMean->value());
+        rv.isRandom = widgets.chkRandom->isChecked();
+        rv.variance = widgets.spinVariance->value();
+        rv.seed = static_cast<unsigned int>(widgets.spinSeed->value());
+        rv.covarianceType = static_cast<Model::CovarianceType>(widgets.cmbCovType->currentData().toInt());
+        rv.correlationScaleX = widgets.spinCorrX->value();
+        rv.correlationScaleY = widgets.spinCorrY->value();
+        rv.correlationScaleZ = widgets.spinCorrZ->value();
+        
+        material_.setProperty(props[i], rv);
+    }
+
     accept();
-}
-
-void MaterialPropertiesDialog::onImport() {
-    QString fileName = QFileDialog::getOpenFileName(
-        this, "Import Material Properties", "",
-        "Material Files (*.mat);;Text Files (*.txt);;All Files (*.*)");
-    
-    if (fileName.isEmpty()) return;
-    
-    QFile file(fileName);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Import Error", "Cannot open file: " + file.errorString());
-        return;
-    }
-    
-    QTextStream in(&file);
-    std::stringstream ss;
-    ss << in.readAll().toStdString();
-    file.close();
-    
-    MaterialDefinition importedMaterial;
-    if (importedMaterial.deserialize(ss)) {
-        material_ = importedMaterial;
-        properties_ = material_.properties();
-        loadMaterialData();
-        
-        // Refresh all tables
-        QList<HydroProperty> generalProps = {
-            HydroProperty::Kx, HydroProperty::Ky, HydroProperty::Kz,
-            HydroProperty::Porosity, HydroProperty::SpecificStorage
-        };
-        updatePropertyTable(tblGeneral_, generalProps);
-        
-        QList<HydroProperty> unsatProps = {
-            HydroProperty::AlphaX, HydroProperty::AlphaY, HydroProperty::AlphaZ,
-            HydroProperty::N, HydroProperty::ResidualContent
-        };
-        updatePropertyTable(tblUnsaturated_, unsatProps);
-        
-        if (tblSolute_) {
-            QList<HydroProperty> soluteProps = {
-                HydroProperty::Longitudinal, HydroProperty::Transverse,
-                HydroProperty::Diffusion, HydroProperty::BulkDensity,
-                HydroProperty::DistributionCoef
-            };
-            updatePropertyTable(tblSolute_, soluteProps);
-        }
-        
-        QMessageBox::information(this, "Import Successful", "Material properties imported successfully.");
-    } else {
-        QMessageBox::warning(this, "Import Error", "Failed to parse material file.");
-    }
-}
-
-void MaterialPropertiesDialog::onExport() {
-    QString fileName = QFileDialog::getSaveFileName(
-        this, "Export Material Properties", "",
-        "Material Files (*.mat);;Text Files (*.txt);;All Files (*.*)");
-    
-    if (fileName.isEmpty()) return;
-    
-    // Save current data first
-    saveMaterialData();
-    
-    QFile file(fileName);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Export Error", "Cannot write file: " + file.errorString());
-        return;
-    }
-    
-    std::stringstream ss;
-    material_.serialize(ss);
-    
-    QTextStream out(&file);
-    out << QString::fromStdString(ss.str());
-    file.close();
-    
-    QMessageBox::information(this, "Export Successful", "Material properties exported successfully.");
-}
-
-MaterialDefinition MaterialPropertiesDialog::getMaterial() const {
-    return material_;
-}
-
-// ========== PropertyEditorDialog ==========
-
-PropertyEditorDialog::PropertyEditorDialog(const QString& propertyName, 
-                                           const RandomValue& value,
-                                           QWidget* parent)
-    : QDialog(parent), propertyName_(propertyName), value_(value) {
-    setWindowTitle("Edit Property: " + propertyName);
-    setupUI();
-}
-
-void PropertyEditorDialog::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    
-    auto* formLayout = new QFormLayout();
-    
-    // Mean value
-    edtMean_ = new QLineEdit(QString::number(value_.mean, 'g', 10), this);
-    edtMean_->setValidator(new QDoubleValidator(this));
-    formLayout->addRow("Mean Value:", edtMean_);
-    
-    // Random checkbox
-    chkRandom_ = new QCheckBox("Use Random Field", this);
-    chkRandom_->setChecked(value_.isRandom);
-    connect(chkRandom_, &QCheckBox::toggled, this, &PropertyEditorDialog::onRandomToggled);
-    formLayout->addRow("", chkRandom_);
-    
-    mainLayout->addLayout(formLayout);
-    
-    // Random parameters group
-    randomWidget_ = new QWidget(this);
-    auto* randomLayout = new QFormLayout(randomWidget_);
-    
-    edtVariance_ = new QLineEdit(QString::number(value_.variance, 'g', 6), this);
-    edtVariance_->setValidator(new QDoubleValidator(0.0, 1e10, 6, this));
-    randomLayout->addRow("Variance:", edtVariance_);
-    
-    edtSeed_ = new QLineEdit(QString::number(value_.seed), this);
-    edtSeed_->setValidator(new QIntValidator(0, INT_MAX, this));
-    randomLayout->addRow("Random Seed:", edtSeed_);
-    
-    cmbCovariance_ = new QComboBox(this);
-    cmbCovariance_->addItems({
-        toQString(covarianceTypeToString(CovarianceType::Exponential)),
-        toQString(covarianceTypeToString(CovarianceType::Gaussian)),
-        toQString(covarianceTypeToString(CovarianceType::Spherical)),
-        toQString(covarianceTypeToString(CovarianceType::Linear))
-    });
-    cmbCovariance_->setCurrentIndex(static_cast<int>(value_.covarianceType));
-    randomLayout->addRow("Covariance Type:", cmbCovariance_);
-    
-    edtCorrX_ = new QLineEdit(QString::number(value_.correlationScaleX, 'g', 6), this);
-    edtCorrX_->setValidator(new QDoubleValidator(0.0, 1e10, 6, this));
-    randomLayout->addRow("Correlation Scale X (m):", edtCorrX_);
-    
-    edtCorrY_ = new QLineEdit(QString::number(value_.correlationScaleY, 'g', 6), this);
-    edtCorrY_->setValidator(new QDoubleValidator(0.0, 1e10, 6, this));
-    randomLayout->addRow("Correlation Scale Y (m):", edtCorrY_);
-    
-    edtCorrZ_ = new QLineEdit(QString::number(value_.correlationScaleZ, 'g', 6), this);
-    edtCorrZ_->setValidator(new QDoubleValidator(0.0, 1e10, 6, this));
-    randomLayout->addRow("Correlation Scale Z (m):", edtCorrZ_);
-    
-    randomWidget_->setVisible(value_.isRandom);
-    mainLayout->addWidget(randomWidget_);
-    
-    // Buttons
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    mainLayout->addWidget(buttonBox);
-    
-    setMinimumWidth(400);
-}
-
-void PropertyEditorDialog::onRandomToggled(bool checked) {
-    randomWidget_->setVisible(checked);
-    adjustSize();
-}
-
-RandomValue PropertyEditorDialog::getValue() const {
-    RandomValue rv;
-    rv.isRandom = chkRandom_->isChecked();
-    rv.mean = edtMean_->text().toDouble();
-    
-    if (rv.isRandom) {
-        rv.variance = edtVariance_->text().toDouble();
-        rv.seed = edtSeed_->text().toUInt();
-        rv.covarianceType = static_cast<CovarianceType>(cmbCovariance_->currentIndex());
-        rv.correlationScaleX = edtCorrX_->text().toDouble();
-        rv.correlationScaleY = edtCorrY_->text().toDouble();
-        rv.correlationScaleZ = edtCorrZ_->text().toDouble();
-    }
-    
-    return rv;
 }

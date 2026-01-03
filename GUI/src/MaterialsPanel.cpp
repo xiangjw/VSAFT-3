@@ -60,7 +60,7 @@ void MaterialsPanel::setupUI() {
   tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homo", "Model", "Cells"});
   tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
   tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
-  tblMaterials_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  tblMaterials_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
   tblMaterials_->horizontalHeader()->setStretchLastSection(false);  // Changed to false
   tblMaterials_->setAlternatingRowColors(true);
   tblMaterials_->verticalHeader()->setVisible(false);
@@ -115,6 +115,8 @@ void MaterialsPanel::setupUI() {
             this, &MaterialsPanel::onMaterialCellClicked);
     connect(tblMaterials_, &QTableWidget::cellDoubleClicked,
             this, &MaterialsPanel::onMaterialCellDoubleClicked);
+    connect(tblMaterials_, &QTableWidget::itemChanged,  // NEW
+            this, &MaterialsPanel::onMaterialNameChanged);
     connect(btnAdd_, &QPushButton::clicked, this, &MaterialsPanel::onAddMaterial);
     connect(btnRemove_, &QPushButton::clicked, this, &MaterialsPanel::onRemoveMaterial);
     connect(btnDefine_, &QPushButton::clicked, this, &MaterialsPanel::onDefineMaterial);
@@ -152,21 +154,24 @@ void MaterialsPanel::updateMaterialsList() {
                  << "Name:" << QString::fromStdString(mat.name());
         addedRows++;
         
-        // Name column
+        // CHANGED: Name column - NOW EDITABLE
         auto* itemName = new QTableWidgetItem(QString::fromStdString(mat.name()));
         itemName->setData(Qt::UserRole, mat.id());
+        itemName->setFlags(itemName->flags() | Qt::ItemIsEditable);  // Make editable
         tblMaterials_->setItem(row, 0, itemName);
         
-        // Color column - show color swatch
+        // Color column - show color swatch (keep non-editable, click to change)
         auto* itemColor = new QTableWidgetItem();
         itemColor->setBackground(mat.color());
         itemColor->setText("");  // No text, just color
+        itemColor->setFlags(itemColor->flags() & ~Qt::ItemIsEditable);  // Not editable
         tblMaterials_->setItem(row, 1, itemColor);
         
         // Homogeneous column
         QString homogeneousText = mat.isHomogeneous() ? "Yes" : "No";
         auto* itemHomogeneous = new QTableWidgetItem(homogeneousText);
         itemHomogeneous->setTextAlignment(Qt::AlignCenter);
+        itemHomogeneous->setFlags(itemHomogeneous->flags() & ~Qt::ItemIsEditable);
         tblMaterials_->setItem(row, 2, itemHomogeneous);
         
         // Constitutive Model column
@@ -174,12 +179,14 @@ void MaterialsPanel::updateMaterialsList() {
             Model::constitutiveModelToString(mat.constitutiveModel())
         );
         auto* itemModel = new QTableWidgetItem(modelText);
+        itemModel->setFlags(itemModel->flags() & ~Qt::ItemIsEditable);
         tblMaterials_->setItem(row, 3, itemModel);
         
         // Assigned cells
         int cellCount = Module::ProjectManager::instance().materialData().countCellsWithMaterial(mat.id());
         auto* itemCells = new QTableWidgetItem(QString::number(cellCount));
         itemCells->setTextAlignment(Qt::AlignCenter);
+        itemCells->setFlags(itemCells->flags() & ~Qt::ItemIsEditable);
         tblMaterials_->setItem(row, 4, itemCells);
         
         // Gray out unused materials
@@ -192,11 +199,7 @@ void MaterialsPanel::updateMaterialsList() {
         }
     }
     
-    
     tblMaterials_->blockSignals(false);
-    
-    // EMIT signal after updating list
-    emit signalMaterialsModified();
 }
 
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {
@@ -402,6 +405,38 @@ void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& ce
             for (int col = 0; col < 5; ++col) {
                 tblMaterials_->item(row, col)->setForeground(Qt::black);
             }
+        }
+    }
+}
+
+void MaterialsPanel::onMaterialNameChanged(QTableWidgetItem* item) {
+    // Only process name column changes
+    if (!item || item->column() != 0) {
+        return;
+    }
+    
+    QString newName = item->text().trimmed();
+    if (newName.isEmpty()) {
+        QMessageBox::warning(this, "Invalid Name", "Material name cannot be empty.");
+        // Restore original name
+        int materialId = item->data(Qt::UserRole).toInt();
+        for (auto& mat : *materials_) {
+            if (mat.id() == materialId) {
+                item->setText(QString::fromStdString(mat.name()));
+                break;
+            }
+        }
+        return;
+    }
+    
+    // Update the material name
+    int materialId = item->data(Qt::UserRole).toInt();
+    for (auto& mat : *materials_) {
+        if (mat.id() == materialId) {
+            mat.setName(newName.toStdString());
+            emit signalMaterialsModified();
+            qDebug() << "Material" << materialId << "renamed to:" << newName;
+            break;
         }
     }
 }

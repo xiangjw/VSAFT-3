@@ -1,99 +1,82 @@
 #pragma once
 
-#include <QDialog>
-#include <QString>
-#include <map>
 #include "MaterialDefinition.h"
-#include "HydroProperties.h"
+#include <QDialog>
+#include <vector>
 
-class QTabWidget;
-class QTableWidget;
 class QLineEdit;
+class QPushButton;
+class QDoubleSpinBox;
 class QCheckBox;
 class QComboBox;
-class QDialogButtonBox;
-class QPushButton;
+class QGroupBox;
+class QLabel;
+class QSpinBox;
+class QGridLayout;
 
-/**
- * @brief Material properties dialog with tabs
- * Uses Model::MaterialDefinition and Model::HydroProperty
- */
 class MaterialPropertiesDialog : public QDialog {
     Q_OBJECT
 
 public:
     explicit MaterialPropertiesDialog(Model::MaterialDefinition& material, 
-                                      bool includeSoluteTransport = false,
-                                      QWidget* parent = nullptr);
+                                     bool isNewMaterial = false,
+                                     QWidget* parent = nullptr);
     ~MaterialPropertiesDialog() override = default;
 
-    // Get updated material definition
-    Model::MaterialDefinition getMaterial() const;
-
 private slots:
+    void onColorButtonClicked();
     void onAccept();
-    void onImport();
-    void onExport();
-    void onPropertyCellDoubleClicked(int row, int column);
-
-private:
-    void setupUI(bool includeSoluteTransport);
-    void setupGeneralTab();
-    void setupUnsaturatedTab();
-    void setupSoluteTab();
-    void loadMaterialData();
-    void saveMaterialData();
-    
-    // Property group management
-    void updatePropertyTable(QTableWidget* table, const QList<Model::HydroProperty>& properties);
-    void showPropertyEditor(QTableWidget* table, int row, Model::HydroProperty property);
-    
-    Model::MaterialDefinition& material_;
-    std::map<Model::HydroProperty, Model::RandomValue> properties_;
-    
-    // UI Components
-    QLineEdit* edtName_{nullptr};
-    QPushButton* btnColor_{nullptr};
-    QCheckBox* chkHomogeneous_{nullptr};
-    QComboBox* cmbConstitutive_{nullptr};
-    
-    QTabWidget* tabWidget_{nullptr};
-    QTableWidget* tblGeneral_{nullptr};
-    QTableWidget* tblUnsaturated_{nullptr};
-    QTableWidget* tblSolute_{nullptr};
-    
-    QDialogButtonBox* buttonBox_{nullptr};
-    QPushButton* btnImport_{nullptr};
-    QPushButton* btnExport_{nullptr};
-};
-
-/**
- * @brief Property editor dialog for individual property values
- */
-class PropertyEditorDialog : public QDialog {
-    Q_OBJECT
-
-public:
-    explicit PropertyEditorDialog(const QString& propertyName, 
-                                  const Model::RandomValue& value,
-                                  QWidget* parent = nullptr);
-    
-    Model::RandomValue getValue() const;
+    void onConstitutiveModelChanged(int index);
+    void onHomogeneousChanged(bool checked);
+    void onRandomCheckboxChanged(int propertyIndex, bool checked);
 
 private:
     void setupUI();
-    void onRandomToggled(bool checked);
-    
-    QString propertyName_;
-    Model::RandomValue value_;
-    
-    QCheckBox* chkRandom_{nullptr};
-    QLineEdit* edtMean_{nullptr};
-    QLineEdit* edtVariance_{nullptr};
-    QLineEdit* edtSeed_{nullptr};
-    QComboBox* cmbCovariance_{nullptr};
-    QLineEdit* edtCorrX_{nullptr};
-    QLineEdit* edtCorrY_{nullptr};
-    QLineEdit* edtCorrZ_{nullptr};
-    QWidget* randomWidget_{nullptr};
+    void loadMaterialData();
+    void updateRandomCheckboxVisibility();
+    void createPropertyRow(QGridLayout* layout, int& row,
+                          const QString& labelText,
+                          double defaultValue,
+                          double minValue,
+                          double maxValue,
+                          int decimals,
+                          int propertyIndex);
+
+    Model::MaterialDefinition& material_;
+    bool isNewMaterial_;
+
+    // Header section
+    QLineEdit* editName_{nullptr};
+    QPushButton* btnColor_{nullptr};
+    QCheckBox* chkHomogeneous_{nullptr};
+    QComboBox* cmbConstitutiveModel_{nullptr};
+
+    // Property widgets structure
+    struct PropertyWidgets {
+        QDoubleSpinBox* spinMean{nullptr};
+        QCheckBox* chkRandom{nullptr};
+        
+        // Extended random field parameters
+        QLabel* lblVariance{nullptr};
+        QDoubleSpinBox* spinVariance{nullptr};
+        QLabel* lblMeanLn{nullptr};
+        QDoubleSpinBox* spinMeanLn{nullptr};
+        QLabel* lblVarianceLn{nullptr};
+        QDoubleSpinBox* spinVarianceLn{nullptr};
+        QLabel* lblSeed{nullptr};
+        QSpinBox* spinSeed{nullptr};
+        QLabel* lblCovType{nullptr};
+        QComboBox* cmbCovType{nullptr};
+        QLabel* lblCorrX{nullptr};
+        QDoubleSpinBox* spinCorrX{nullptr};
+        QLabel* lblCorrY{nullptr};
+        QDoubleSpinBox* spinCorrY{nullptr};
+        QLabel* lblCorrZ{nullptr};
+        QDoubleSpinBox* spinCorrZ{nullptr};
+    };
+
+    // Store widgets for all 20 properties
+    std::vector<PropertyWidgets> propertyWidgets_;
+
+    QColor currentColor_;
 };

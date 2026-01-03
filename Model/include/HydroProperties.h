@@ -9,21 +9,28 @@ namespace Model {
  * @brief Hydraulic property types
  */
 enum class HydroProperty {
-    // General properties (0-4)
+    // Saturated flow properties (0-4)
     Kx = 0,              // Hydraulic conductivity X (m/s)
     Ky,                  // Hydraulic conductivity Y (m/s)
     Kz,                  // Hydraulic conductivity Z (m/s)
     Porosity,            // Porosity (dimensionless)
-    SpecificStorage,     // Specific storage (1/m)
+    Ss,                  // Specific storage (1/m)
     
-    // Unsaturated properties (5-9)
+    // Relative conductivity parameters (5-10)
     AlphaX,              // Van Genuchten alpha X (1/m)
+    BetaX,               // Van Genuchten beta X (1/m)
     AlphaY,              // Van Genuchten alpha Y (1/m)
+    BetaY,               // Van Genuchten beta Y (1/m)
     AlphaZ,              // Van Genuchten alpha Z (1/m)
-    N,                   // Van Genuchten n (dimensionless)
+    BetaZ,               // Van Genuchten beta Z (1/m)
+      
+    // Moisture release curve parameters (11-14)
+    AlphaM,              // Van Genuchten alpha for moisture (1/m)
+    BetaM,               // Van Genuchten beta for moisture (1/m)
+    SaturatedContent,    // Saturated water content (dimensionless)
     ResidualContent,     // Residual water content (dimensionless)
     
-    // Solute transport properties (10-14)
+    // Transport parameters (15-19)
     Longitudinal,        // Longitudinal dispersivity (m)
     Transverse,          // Transverse dispersivity (m)
     Diffusion,           // Molecular diffusion coefficient (m²/s)
@@ -83,6 +90,8 @@ struct MODEL_EXPORT RandomValue {
 MODEL_EXPORT std::string hydroPropertyToString(HydroProperty property);
 MODEL_EXPORT HydroProperty stringToHydroProperty(const std::string& str);
 MODEL_EXPORT std::string covarianceTypeToString(CovarianceType type);
+MODEL_EXPORT CovarianceType stringToCovarianceType(const std::string& str);
 MODEL_EXPORT std::string constitutiveModelToString(ConstitutiveModel model);
+MODEL_EXPORT ConstitutiveModel stringToConstitutiveModel(const std::string& str);
 
 } // namespace Model

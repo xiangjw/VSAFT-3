@@ -14,29 +14,34 @@ MaterialDefinition::MaterialDefinition(int id, const std::string& name)
 }
 
 void MaterialDefinition::initializeDefaultProperties() {
-    // General properties - typical values for sandy soil
-    properties_[HydroProperty::Kx] = RandomValue(1e-5);              // 1e-5 m/s
-    properties_[HydroProperty::Ky] = RandomValue(1e-5);
-    properties_[HydroProperty::Kz] = RandomValue(1e-6);              // Lower vertical K
-    properties_[HydroProperty::Porosity] = RandomValue(0.3);         // 30%
-    properties_[HydroProperty::SpecificStorage] = RandomValue(1e-5); // 1e-5 1/m
+    // ========== Saturated Flow Properties ==========
+    properties_[HydroProperty::Kx] = RandomValue(1e-5);      // 1e-5 m/s
+    properties_[HydroProperty::Ky] = RandomValue(1e-5);      // 1e-5 m/s
+    properties_[HydroProperty::Kz] = RandomValue(1e-6);      // 1e-6 m/s (lower vertical K)
+    properties_[HydroProperty::Porosity] = RandomValue(0.3); // 30%
+    properties_[HydroProperty::Ss] = RandomValue(1e-5);      // 1e-5 1/m (FIXED: was SpecificStorage)
     
-    // Unsaturated properties - Van Genuchten parameters for sand
-    properties_[HydroProperty::AlphaX] = RandomValue(0.01);          // 0.01 1/m
-    properties_[HydroProperty::AlphaY] = RandomValue(0.01);
-    properties_[HydroProperty::AlphaZ] = RandomValue(0.01);
-    properties_[HydroProperty::N] = RandomValue(2.0);                // dimensionless
-    properties_[HydroProperty::ResidualContent] = RandomValue(0.05); // 5%
+    // ========== Relative Conductivity Parameters ==========
+    properties_[HydroProperty::AlphaX] = RandomValue(1.0);   // 1.0 1/m
+    properties_[HydroProperty::BetaX] = RandomValue(1.0);    // 1.0 1/m
+    properties_[HydroProperty::AlphaY] = RandomValue(1.0);   // 1.0 1/m
+    properties_[HydroProperty::BetaY] = RandomValue(1.0);    // 1.0 1/m
+    properties_[HydroProperty::AlphaZ] = RandomValue(1.0);   // 1.0 1/m
+    properties_[HydroProperty::BetaZ] = RandomValue(1.0);    // 1.0 1/m
     
-    // Solute transport properties
-    properties_[HydroProperty::Longitudinal] = RandomValue(1.0);     // 1.0 m
-    properties_[HydroProperty::Transverse] = RandomValue(0.1);       // 0.1 m
-    properties_[HydroProperty::Diffusion] = RandomValue(1e-9);       // 1e-9 m²/s
-    properties_[HydroProperty::BulkDensity] = RandomValue(1.8);      // 1.8 kg/m³
-    properties_[HydroProperty::DistributionCoef] = RandomValue(0.0); // 0.0 m³/kg
+    // ========== Moisture Release Curve Parameters ==========
+    properties_[HydroProperty::AlphaM] = RandomValue(1.0);             // 1.0 1/m (Van Genuchten alpha)
+    properties_[HydroProperty::BetaM] = RandomValue(1.0);              // 1.0 1/m (Van Genuchten n)
+    properties_[HydroProperty::SaturatedContent] = RandomValue(0.45);  // 45% (saturated water content)
+    properties_[HydroProperty::ResidualContent] = RandomValue(0.05);   // 5% (residual water content)
+    
+    // ========== Transport Parameters ==========
+    properties_[HydroProperty::Longitudinal] = RandomValue(1.0);       // 1.0 m (longitudinal dispersivity)
+    properties_[HydroProperty::Transverse] = RandomValue(0.1);         // 0.1 m (transverse dispersivity)
+    properties_[HydroProperty::Diffusion] = RandomValue(1e-9);         // 1e-9 m²/s (molecular diffusion)
+    properties_[HydroProperty::BulkDensity] = RandomValue(1650.0);     // 1650 kg/m³ (bulk density)
+    properties_[HydroProperty::DistributionCoef] = RandomValue(0.0);   // 0.0 m³/kg (distribution coefficient)
 }
-
-
 
 double MaterialDefinition::getPropertyValue(HydroProperty property) const {
     auto it = properties_.find(property);
@@ -78,6 +83,9 @@ bool MaterialDefinition::isValid() const {
     double porosity = getPropertyValue(HydroProperty::Porosity);
     if (porosity <= 0.0 || porosity >= 1.0) return false;
     
+    // Check specific storage is positive
+    if (getPropertyValue(HydroProperty::Ss) <= 0.0) return false;
+    
     return true;
 }
 
@@ -99,6 +107,10 @@ std::string MaterialDefinition::validationMessage() const {
     double porosity = getPropertyValue(HydroProperty::Porosity);
     if (porosity <= 0.0 || porosity >= 1.0) {
         return "Porosity must be between 0 and 1";
+    }
+    
+    if (getPropertyValue(HydroProperty::Ss) <= 0.0) {
+        return "Specific storage must be positive";
     }
     
     return "Valid";
@@ -134,7 +146,7 @@ bool MaterialDefinition::deserialize(std::istream& in) {
     
     if (in.fail()) return false;
     
-    // ✅ FIXED: Read RGB values into color array
+    // Set RGB color values
     color_.setRed(static_cast<int>(r));
     color_.setGreen(static_cast<int>(g));
     color_.setBlue(static_cast<int>(b));

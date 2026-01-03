@@ -37,6 +37,7 @@ private slots:
     void onAddMaterial();
     void onRemoveMaterial();
     void onDefineMaterial();
+    void onMaterialNameChanged(QTableWidgetItem* item);
 
 private:
     void setupUI();

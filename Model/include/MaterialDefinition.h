@@ -83,8 +83,8 @@ public:
     void setPorosity(double porosity) { setProperty(HydroProperty::Porosity, porosity); }
     
     // Specific storage (1/m)
-    double specificStorage() const { return getPropertyValue(HydroProperty::SpecificStorage); }
-    void setSpecificStorage(double ss) { setProperty(HydroProperty::SpecificStorage, ss); }
+    double specificStorage() const { return getPropertyValue(HydroProperty::Ss); }
+    void setSpecificStorage(double ss) { setProperty(HydroProperty::Ss, ss); }
     
     // ========== Validation ==========
     bool isValid() const;
@@ -106,6 +106,27 @@ private:
     
     // Initialize default properties
     void initializeDefaultProperties();
+    
+    // Relative Conductivity Parameters
+    double alphaX_{1.0};
+    double betaX_{1.0};
+    double alphaY_{1.0};
+    double betaY_{1.0};
+    double alphaZ_{1.0};
+    double betaZ_{1.0};
+    
+    // Moisture Release Curve Parameters
+    double alphaM_{1.0};
+    double betaM_{1.0};
+    double saturatedContent_{0.45};
+    double residualContent_{0.05};
+    
+    // Transport Parameters
+    double longitudinalDispersivity_{1.0};
+    double transverseDispersivity_{0.1};
+    double molecularDiffusion_{1.0e-9};
+    double bulkDensity_{1650.0};
+    double distributionCoef_{0.0};
 };
 
 } // namespace Model
