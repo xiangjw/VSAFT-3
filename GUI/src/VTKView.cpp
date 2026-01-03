@@ -174,30 +174,48 @@ void VTKView::disablePickingMode() {
 // ========== MOUSE EVENT HANDLERS ==========
 
 void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
+    // ===== NODE PICKING MODE =====
     int* pos = vtkWidget_->interactor()->GetEventPosition();
-    
+
     // ===== NODE PICKING MODE =====
     if (mode_ == SelectionMode::Node) {
-        pointPicker_->InitializePickList();
-        pointPicker_->AddPickList(surfaceActor_);
-        pointPicker_->PickFromListOn();
-        
-        if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-            vtkIdType nodeId = pointPicker_->GetPointId();
-            
-            if (nodeId >= 0) {
-                // ✅ SIMPLE TOGGLE - no modifiers
-                toggleNodeSelection(nodeId);
-                updateNodeSelectionOverlay();
-                
-                double* pickPos = pointPicker_->GetPickPosition();
-                emit signalNodePicked(nodeId, pickPos[0], pickPos[1], pickPos[2]);
-                
-                qDebug() << "Node toggled:" << nodeId << "Total selected:" << selectedNodes_.size();
-            }
+      pointPicker_->InitializePickList();
+      pointPicker_->AddPickList(surfaceActor_);  // Pick from surface
+      pointPicker_->PickFromListOn();
+
+      if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
+        vtkIdType surfaceNodeId = pointPicker_->GetPointId();
+
+        if (surfaceNodeId >= 0) {
+          // ✅ Map surface point ID to volume grid point ID
+          auto surfOutput = surfFilter_->GetOutput();
+          if (!surfOutput) {
+            qDebug() << "Warning: No surface output available";
+            return;
+          }
+
+          auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+
+          if (origPointIds && surfaceNodeId < origPointIds->GetNumberOfTuples()) {
+            vtkIdType volumeNodeId = origPointIds->GetValue(surfaceNodeId);
+
+            // Toggle selection
+            toggleNodeSelection(volumeNodeId);
+            updateNodeSelectionOverlay();
+
+            double* pickPos = pointPicker_->GetPickPosition();
+            emit signalNodePicked(volumeNodeId, pickPos[0], pickPos[1], pickPos[2]);
+
+            qDebug() << "Surface node" << surfaceNodeId << "-> Volume node" << volumeNodeId
+                     << "Total selected:" << selectedNodes_.size();
+          } else {
+            qDebug() << "Warning: Could not map surface node to volume node";
+          }
         }
-        return;
+      }
+      return;
     }
+    
     
     // ===== CELL PICKING MODE =====
     if (mode_ == SelectionMode::Cell) {
@@ -446,54 +464,67 @@ void VTKView::onClearCellSelection() {
 }
 
 void VTKView::updateNodeSelectionOverlay() {
-    if (!grid_) return;
-    
-    // Remove old overlay
-    if (nodeSelectionActor_) {
-        renderer_->RemoveActor(nodeSelectionActor_);
-        nodeSelectionActor_ = nullptr;
-    }
-    
-    if (selectedNodes_.empty()) {
-        vtkWidget_->renderWindow()->Render();
-        return;
-    }
-    
-    // Create points for selected nodes
-    auto points = vtkSmartPointer<vtkPoints>::New();
-    for (vtkIdType nodeId : selectedNodes_) {
-        double p[3];
-        grid_->GetPoint(nodeId, p);
-        points->InsertNextPoint(p);
-    }
-    
-    // Create polydata with the points
-    auto polyData = vtkSmartPointer<vtkPolyData>::New();
-    polyData->SetPoints(points);
-    
-    // Create spheres at each selected node
-    auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
-    sphereSource->SetRadius(0.5);
-    sphereSource->SetPhiResolution(8);
-    sphereSource->SetThetaResolution(8);
-    
-    auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
-    glyph->SetInputData(polyData);
-    glyph->SetSourceConnection(sphereSource->GetOutputPort());
-    glyph->ScalingOff();
-    glyph->Update();
-    
-    // Create mapper and actor
-    auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-    mapper->SetInputConnection(glyph->GetOutputPort());
-    
-    nodeSelectionActor_ = vtkSmartPointer<vtkActor>::New();
-    nodeSelectionActor_->SetMapper(mapper);
-    nodeSelectionActor_->GetProperty()->SetColor(1.0, 1.0, 0.0);  // Yellow spheres
-    nodeSelectionActor_->GetProperty()->SetOpacity(0.8);
-    
-    renderer_->AddActor(nodeSelectionActor_);
+  if (!grid_)
+    return;
+
+  // Remove old overlay
+  if (nodeSelectionActor_) {
+    renderer_->RemoveActor(nodeSelectionActor_);
+    nodeSelectionActor_ = nullptr;
+  }
+
+  if (selectedNodes_.empty()) {
     vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // ✅ Calculate adaptive sphere size based on grid dimensions
+  double bounds[6];
+  grid_->GetBounds(bounds);
+  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
+
+  // Make sphere 1.5% of max grid dimension (visible but not too large)
+  double sphereRadius = maxDim * 0.015;
+
+  qDebug() << "Node sphere radius:" << sphereRadius << "(based on max grid dim:" << maxDim << ")";
+
+  // Create points for selected nodes
+  auto points = vtkSmartPointer<vtkPoints>::New();
+  for (vtkIdType nodeId : selectedNodes_) {
+    double p[3];
+    grid_->GetPoint(nodeId, p);
+    points->InsertNextPoint(p);
+  }
+
+  // Create polydata with the points
+  auto polyData = vtkSmartPointer<vtkPolyData>::New();
+  polyData->SetPoints(points);
+
+  // Create spheres at each selected node
+  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
+  sphereSource->SetRadius(sphereRadius);  // ✅ ADAPTIVE SIZE
+  sphereSource->SetPhiResolution(12);     // ✅ Better quality
+  sphereSource->SetThetaResolution(12);
+
+  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
+  glyph->SetInputData(polyData);
+  glyph->SetSourceConnection(sphereSource->GetOutputPort());
+  glyph->ScalingOff();
+  glyph->Update();
+
+  // Create mapper and actor
+  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  mapper->SetInputConnection(glyph->GetOutputPort());
+
+  nodeSelectionActor_ = vtkSmartPointer<vtkActor>::New();
+  nodeSelectionActor_->SetMapper(mapper);
+  nodeSelectionActor_->GetProperty()->SetColor(1.0, 1.0, 0.0);  // Yellow spheres
+  nodeSelectionActor_->GetProperty()->SetOpacity(0.9);          // ✅ More opaque
+
+  renderer_->AddActor(nodeSelectionActor_);
+  vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Updated node overlay:" << selectedNodes_.size() << "nodes";
 }
 
 void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
@@ -1565,17 +1596,56 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
 }
 
 void VTKView::selectNodesInPolygon() {
-  if (!grid_ || polygonPoints_.empty())
+  if (!grid_ || !surfFilter_ || polygonPoints_.empty()) {
+    qDebug() << "Cannot select nodes: grid or surface filter not ready";
     return;
+  }
 
+  auto surfOutput = surfFilter_->GetOutput();
+  if (!surfOutput) {
+    qDebug() << "No surface output available";
+    return;
+  }
+
+  // Get the original point IDs array to map surface nodes to volume nodes
+  auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+
+  if (!origPointIds) {
+    qDebug() << "Warning: No original point IDs found - selecting from grid directly";
+    // Fallback: use grid points
+    vtkIdType numPoints = grid_->GetNumberOfPoints();
+    int selectedCount = 0;
+
+    for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
+      double worldPos[3];
+      grid_->GetPoint(nodeId, worldPos);
+
+      renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
+      renderer_->WorldToDisplay();
+
+      double* displayPos = renderer_->GetDisplayPoint();
+      int x = static_cast<int>(displayPos[0]);
+      int y = static_cast<int>(displayPos[1]);
+
+      if (isPointInPolygon(x, y)) {
+        selectedNodes_.insert(nodeId);
+        selectedCount++;
+      }
+    }
+
+    updateNodeSelectionOverlay();
+    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << selectedNodes_.size();
+    return;
+  }
+  // ✅ SELECT ONLY SURFACE NODES
   int selectedCount = 0;
+  vtkIdType numSurfacePoints = surfOutput->GetNumberOfPoints();
 
-  // Get the renderer's display coordinates
-  vtkIdType numPoints = grid_->GetNumberOfPoints();
+  qDebug() << "Selecting from" << numSurfacePoints << "surface nodes...";
 
-  for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
+  for (vtkIdType surfPtId = 0; surfPtId < numSurfacePoints; ++surfPtId) {
     double worldPos[3];
-    grid_->GetPoint(nodeId, worldPos);
+    surfOutput->GetPoint(surfPtId, worldPos);
 
     // Convert world coordinates to display coordinates
     renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
@@ -1587,14 +1657,16 @@ void VTKView::selectNodesInPolygon() {
 
     // Check if point is inside polygon
     if (isPointInPolygon(x, y)) {
-      selectedNodes_.insert(nodeId);
+      // Get the original volume grid node ID
+      vtkIdType volumeNodeId = origPointIds->GetValue(surfPtId);
+      selectedNodes_.insert(volumeNodeId);
       selectedCount++;
     }
   }
 
   updateNodeSelectionOverlay();
 
-  qDebug() << "Polygon selected" << selectedCount << "nodes. Total:" << selectedNodes_.size();
+  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << selectedNodes_.size();
 }
 
 // ✅ NEW: Select cells within polygon
