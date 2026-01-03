@@ -35,7 +35,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
                                                  double maxValue,
                                                  int decimals,
                                                  int propertyIndex) {
-    // Main property row
+    // Main property row: Label | Value | Random | Mean(ln) label | Mean(ln) value
     layout->addWidget(new QLabel(labelText), row, 0);
     
     PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
@@ -44,6 +44,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinMean->setRange(minValue, maxValue);
     widgets.spinMean->setDecimals(decimals);
     widgets.spinMean->setValue(defaultValue);
+    widgets.spinMean->setMinimumWidth(120);
+    widgets.spinMean->setMaximumWidth(120);
     layout->addWidget(widgets.spinMean, row, 1);
     
     widgets.chkRandom = new QCheckBox("Random", this);
@@ -53,10 +55,23 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
             });
     layout->addWidget(widgets.chkRandom, row, 2);
     
+    // Mean(ln) - same row as main property, initially hidden
+    widgets.lblMeanLn = new QLabel("Mean(ln):", this);
+    widgets.lblMeanLn->setVisible(false);
+    layout->addWidget(widgets.lblMeanLn, row, 3);
+    
+    widgets.spinMeanLn = new QDoubleSpinBox(this);
+    widgets.spinMeanLn->setRange(-1e10, 1e10);
+    widgets.spinMeanLn->setDecimals(10);
+    widgets.spinMeanLn->setReadOnly(true);
+    widgets.spinMeanLn->setStyleSheet("QDoubleSpinBox { background-color: #f0f0f0; }");
+    widgets.spinMeanLn->setMinimumWidth(120);
+    widgets.spinMeanLn->setMaximumWidth(120);
+    widgets.spinMeanLn->setVisible(false);
+    layout->addWidget(widgets.spinMeanLn, row, 4);
     row++;
     
-    // Extended random field parameters (hidden by default)
-    // Variance
+    // Row 2: Variance label | Variance | | Variance(ln) label | Variance(ln)
     widgets.lblVariance = new QLabel("  └─ Variance:", this);
     widgets.lblVariance->setVisible(false);
     layout->addWidget(widgets.lblVariance, row, 0);
@@ -65,10 +80,11 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinVariance->setRange(0.0, 1e10);
     widgets.spinVariance->setDecimals(10);
     widgets.spinVariance->setValue(0.0);
+    widgets.spinVariance->setMinimumWidth(120);
+    widgets.spinVariance->setMaximumWidth(120);
     widgets.spinVariance->setVisible(false);
     connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, [this, propertyIndex]() {
-                // Update log-normal values when variance changes
                 PropertyWidgets& w = propertyWidgets_[propertyIndex];
                 double mean = w.spinMean->value();
                 double variance = w.spinVariance->value();
@@ -81,50 +97,24 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
                 }
             });
     layout->addWidget(widgets.spinVariance, row, 1);
-    row++;
     
-    // Mean(ln) - read-only
-    widgets.lblMeanLn = new QLabel("  └─ Mean (ln):", this);
-    widgets.lblMeanLn->setVisible(false);
-    layout->addWidget(widgets.lblMeanLn, row, 0);
-    
-    widgets.spinMeanLn = new QDoubleSpinBox(this);
-    widgets.spinMeanLn->setRange(-1e10, 1e10);
-    widgets.spinMeanLn->setDecimals(10);
-    widgets.spinMeanLn->setReadOnly(true);
-    widgets.spinMeanLn->setStyleSheet("QDoubleSpinBox { background-color: #f0f0f0; }");
-    widgets.spinMeanLn->setVisible(false);
-    layout->addWidget(widgets.spinMeanLn, row, 1);
-    row++;
-    
-    // Variance(ln) - read-only
-    widgets.lblVarianceLn = new QLabel("  └─ Variance (ln):", this);
+    widgets.lblVarianceLn = new QLabel("Variance(ln):", this);
     widgets.lblVarianceLn->setVisible(false);
-    layout->addWidget(widgets.lblVarianceLn, row, 0);
+    layout->addWidget(widgets.lblVarianceLn, row, 3);
     
     widgets.spinVarianceLn = new QDoubleSpinBox(this);
     widgets.spinVarianceLn->setRange(0.0, 1e10);
     widgets.spinVarianceLn->setDecimals(10);
     widgets.spinVarianceLn->setReadOnly(true);
     widgets.spinVarianceLn->setStyleSheet("QDoubleSpinBox { background-color: #f0f0f0; }");
+    widgets.spinVarianceLn->setMinimumWidth(120);
+    widgets.spinVarianceLn->setMaximumWidth(120);
     widgets.spinVarianceLn->setVisible(false);
-    layout->addWidget(widgets.spinVarianceLn, row, 1);
+    layout->addWidget(widgets.spinVarianceLn, row, 4);
     row++;
     
-    // Random Seed
-    widgets.lblSeed = new QLabel("  └─ Random Seed:", this);
-    widgets.lblSeed->setVisible(false);
-    layout->addWidget(widgets.lblSeed, row, 0);
-    
-    widgets.spinSeed = new QSpinBox(this);
-    widgets.spinSeed->setRange(1, 999999);
-    widgets.spinSeed->setValue(12345);
-    widgets.spinSeed->setVisible(false);
-    layout->addWidget(widgets.spinSeed, row, 1);
-    row++;
-    
-    // Covariance Type
-    widgets.lblCovType = new QLabel("  └─ Covariance Type:", this);
+    // Row 3: Covariance Type label | Cov Type | | Seed label | Seed
+    widgets.lblCovType = new QLabel("  └─ Cov. Type:", this);
     widgets.lblCovType->setVisible(false);
     layout->addWidget(widgets.lblCovType, row, 0);
     
@@ -133,47 +123,76 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.cmbCovType->addItem("Gaussian", static_cast<int>(Model::CovarianceType::Gaussian));
     widgets.cmbCovType->addItem("Spherical", static_cast<int>(Model::CovarianceType::Spherical));
     widgets.cmbCovType->addItem("Linear", static_cast<int>(Model::CovarianceType::Linear));
+    widgets.cmbCovType->setMinimumWidth(120);
+    widgets.cmbCovType->setMaximumWidth(120);
     widgets.cmbCovType->setVisible(false);
     layout->addWidget(widgets.cmbCovType, row, 1);
+    
+    widgets.lblSeed = new QLabel("Seed:", this);
+    widgets.lblSeed->setVisible(false);
+    layout->addWidget(widgets.lblSeed, row, 3);
+    
+    widgets.spinSeed = new QSpinBox(this);
+    widgets.spinSeed->setRange(1, 999999);
+    widgets.spinSeed->setValue(12345);
+    widgets.spinSeed->setMinimumWidth(120);
+    widgets.spinSeed->setMaximumWidth(120);
+    widgets.spinSeed->setVisible(false);
+    layout->addWidget(widgets.spinSeed, row, 4);
     row++;
     
-    // Correlation Scale X
-    widgets.lblCorrX = new QLabel("  └─ X Correlation Scale:", this);
+    // Row 4: Correlation scales - X, Y, Z all in one row
+    // Create a horizontal layout for correlation inputs to keep them tight
+    auto* corrLayout = new QHBoxLayout();
+    corrLayout->setSpacing(5);  // Tight spacing between label and input
+    
+    widgets.lblCorrX = new QLabel("  └─ X Corr:", this);
     widgets.lblCorrX->setVisible(false);
-    layout->addWidget(widgets.lblCorrX, row, 0);
+    corrLayout->addWidget(widgets.lblCorrX);
     
     widgets.spinCorrX = new QDoubleSpinBox(this);
     widgets.spinCorrX->setRange(0.01, 10000.0);
     widgets.spinCorrX->setDecimals(4);
     widgets.spinCorrX->setValue(1.0);
+    widgets.spinCorrX->setMinimumWidth(80);
+    widgets.spinCorrX->setMaximumWidth(80);
     widgets.spinCorrX->setVisible(false);
-    layout->addWidget(widgets.spinCorrX, row, 1);
-    row++;
+    corrLayout->addWidget(widgets.spinCorrX);
     
-    // Correlation Scale Y
-    widgets.lblCorrY = new QLabel("  └─ Y Correlation Scale:", this);
+    corrLayout->addSpacing(15);  // Space between X and Y
+    
+    widgets.lblCorrY = new QLabel("Y Corr:", this);
     widgets.lblCorrY->setVisible(false);
-    layout->addWidget(widgets.lblCorrY, row, 0);
+    corrLayout->addWidget(widgets.lblCorrY);
     
     widgets.spinCorrY = new QDoubleSpinBox(this);
     widgets.spinCorrY->setRange(0.01, 10000.0);
     widgets.spinCorrY->setDecimals(4);
     widgets.spinCorrY->setValue(1.0);
+    widgets.spinCorrY->setMinimumWidth(80);
+    widgets.spinCorrY->setMaximumWidth(80);
     widgets.spinCorrY->setVisible(false);
-    layout->addWidget(widgets.spinCorrY, row, 1);
-    row++;
+    corrLayout->addWidget(widgets.spinCorrY);
     
-    // Correlation Scale Z
-    widgets.lblCorrZ = new QLabel("  └─ Z Correlation Scale:", this);
+    corrLayout->addSpacing(15);  // Space between Y and Z
+    
+    widgets.lblCorrZ = new QLabel("Z Corr:", this);
     widgets.lblCorrZ->setVisible(false);
-    layout->addWidget(widgets.lblCorrZ, row, 0);
+    corrLayout->addWidget(widgets.lblCorrZ);
     
     widgets.spinCorrZ = new QDoubleSpinBox(this);
     widgets.spinCorrZ->setRange(0.01, 10000.0);
     widgets.spinCorrZ->setDecimals(4);
     widgets.spinCorrZ->setValue(1.0);
+    widgets.spinCorrZ->setMinimumWidth(80);
+    widgets.spinCorrZ->setMaximumWidth(80);
     widgets.spinCorrZ->setVisible(false);
-    layout->addWidget(widgets.spinCorrZ, row, 1);
+    corrLayout->addWidget(widgets.spinCorrZ);
+    
+    corrLayout->addStretch();  // Push everything to the left
+    
+    // Add the horizontal layout spanning multiple columns
+    layout->addLayout(corrLayout, row, 0, 1, 5);  // Span columns 0-4
     row++;
 }
 
@@ -205,7 +224,7 @@ void MaterialPropertiesDialog::onRandomCheckboxChanged(int propertyIndex, bool c
 void MaterialPropertiesDialog::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
 
-    // ========== HEADER SECTION (Single Line) ==========
+    // ========== HEADER SECTION (unchanged) ==========
     auto* headerGroup = new QGroupBox("Material Definition", this);
     auto* headerLayout = new QHBoxLayout(headerGroup);
 
@@ -256,19 +275,31 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 1: Saturated Flow Properties ==========
     auto* saturatedGroup = new QGroupBox("Saturated Flow Properties", this);
     auto* saturatedLayout = new QGridLayout(saturatedGroup);
+    // IMPORTANT: All groups use same column stretch settings (0 = fixed width)
+    saturatedLayout->setColumnStretch(0, 0);  // Label column - fixed
+    saturatedLayout->setColumnStretch(1, 0);  // Value column - fixed (120px)
+    saturatedLayout->setColumnStretch(2, 0);  // Random checkbox - fixed
+    saturatedLayout->setColumnStretch(3, 0);  // Secondary label - fixed
+    saturatedLayout->setColumnStretch(4, 0);  // Secondary value - fixed (120px)
     int row = 0;
     
     createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", 1.0e-5, 1e-15, 1e10, 10, 0);
     createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Y:", 1.0e-5, 1e-15, 1e10, 10, 1);
-    createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Z:", 1.0e-6, 1e-15, 1e10, 10, 2);
+    createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Z:", 1.0e-5, 1e-15, 1e10, 10, 2);
     createPropertyRow(saturatedLayout, row, "Porosity:", 0.3, 0.0, 1.0, 4, 3);
-    createPropertyRow(saturatedLayout, row, "Specific Storage:", 1.0e-5, 1e-10, 1.0, 10, 4);
+    createPropertyRow(saturatedLayout, row, "Specific Storage:", 1.0e-5, 1e-15, 1.0, 10, 4);
     
     scrollLayout->addWidget(saturatedGroup);
     
     // ========== GROUP 2: Relative Conductivity Parameters ==========
     auto* relativeKGroup = new QGroupBox("Relative Conductivity Parameters", this);
     auto* relativeKLayout = new QGridLayout(relativeKGroup);
+    // SAME column stretch settings as Saturated group
+    relativeKLayout->setColumnStretch(0, 0);
+    relativeKLayout->setColumnStretch(1, 0);
+    relativeKLayout->setColumnStretch(2, 0);
+    relativeKLayout->setColumnStretch(3, 0);
+    relativeKLayout->setColumnStretch(4, 0);
     row = 0;
 
     createPropertyRow(relativeKLayout, row, "Alpha X:", 1.0, 0.0, 1000.0, 4, 5);
@@ -283,6 +314,12 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 3: Moisture Release Curve Parameters ==========
     auto* moistureGroup = new QGroupBox("Moisture Release Curve Parameters", this);
     auto* moistureLayout = new QGridLayout(moistureGroup);
+    // SAME column stretch settings
+    moistureLayout->setColumnStretch(0, 0);
+    moistureLayout->setColumnStretch(1, 0);
+    moistureLayout->setColumnStretch(2, 0);
+    moistureLayout->setColumnStretch(3, 0);
+    moistureLayout->setColumnStretch(4, 0);
     row = 0;
 
     createPropertyRow(moistureLayout, row, "Alpha M:", 1.0, 0.0, 1000.0, 4, 11);
@@ -295,6 +332,12 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 4: Transport Parameters ==========
     auto* transportGroup = new QGroupBox("Transport Parameters", this);
     auto* transportLayout = new QGridLayout(transportGroup);
+    // SAME column stretch settings
+    transportLayout->setColumnStretch(0, 0);
+    transportLayout->setColumnStretch(1, 0);
+    transportLayout->setColumnStretch(2, 0);
+    transportLayout->setColumnStretch(3, 0);
+    transportLayout->setColumnStretch(4, 0);
     row = 0;
 
     createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", 1.0, 0.0, 1000.0, 4, 15);
@@ -314,7 +357,7 @@ void MaterialPropertiesDialog::setupUI() {
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     mainLayout->addWidget(buttonBox);
 
-    setMinimumSize(800, 600);
+    setMinimumSize(900, 600);
 }
 
 void MaterialPropertiesDialog::loadMaterialData() {
