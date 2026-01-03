@@ -50,7 +50,7 @@ private:
     QPushButton* btnColor_{nullptr};
     QCheckBox* chkHomogeneous_{nullptr};
     QComboBox* cmbConstitutiveModel_{nullptr};
-
+    QGroupBox* transportGroup_{nullptr};  
     // Property widgets structure
     struct PropertyWidgets {
         QDoubleSpinBox* spinMean{nullptr};

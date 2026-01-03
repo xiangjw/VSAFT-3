@@ -641,27 +641,30 @@ void VTKView::onBoundaryConditionsModified() {
 
 void VTKView::updateBCColors() {
     // Get all BC definitions from ProjectManager
-    auto& bcData = Module::ProjectManager::instance().bcData();  // ✅ Changed from boundaryConditionData()
-    const auto& allBCs = bcData.getAllBCDefinitions();
+    auto& bcData = Module::ProjectManager::instance().bcData();
+    const auto& allBCs = bcData.getAllBCs();  // ✅ Changed from getAllBCDefinitions()
     
     // Update color map
     bcColors_.clear();
     for (const auto& bc : allBCs) {
-        bcColors_[bc.id] = bc.color;
+        unsigned char r, g, b;
+        bc.getColor(r, g, b);
+        bcColors_[bc.getId()] = QColor(r, g, b);  // ✅ Use getColor() and getId()
     }
 }
 
 void VTKView::applyBCOverlayColors() {
     // Get BC assignments from ProjectManager
-    auto& bcData = Module::ProjectManager::instance().bcData();  // ✅ Changed from boundaryConditionData()
-    const auto& faceAssignments = bcData.getAllFaceAssignments();
+    auto& bcData = Module::ProjectManager::instance().bcData();
+    const auto& nodeAssignments = bcData.getAllNodeAssignments();  // ✅ Changed from getAllFaceAssignments()
     
-    // Apply colors based on actual BC assignments
-    for (const auto& [faceId, bcId] : faceAssignments) {
+    // Apply colors based on actual BC assignments to nodes
+    for (const auto& [nodeId, bcId] : nodeAssignments) {
         auto colorIt = bcColors_.find(bcId);
         if (colorIt != bcColors_.end()) {
-            // TODO: Apply color to face in VTK grid
-            // This would involve creating/updating a color array on surface cells
+            // TODO: Apply color to nodes in VTK grid
+            // This would involve creating/updating a color array on nodes
+            // For now, we could visualize nodes with spheres colored by BC
         }
     }
 }

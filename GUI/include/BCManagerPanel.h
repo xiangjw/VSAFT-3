@@ -1,12 +1,28 @@
 #pragma once
 
 #include <QWidget>
-#include <QGroupBox>
+#include <QTableWidget>
+#include <QPushButton>
+#include <QComboBox>
+#include <memory>
 
-class QTableWidget;
-class QTableWidgetItem;
-class QPushButton;
+class QVBoxLayout;
+class QHBoxLayout;
 
+namespace Model {
+    class BoundaryCondition;
+    enum class BCType;
+}
+
+/**
+ * @brief Panel for managing boundary condition definitions and node assignments
+ * 
+ * Features:
+ * - Add/Edit/Delete BC definitions
+ * - View BC table with Name, Type, Node columns
+ * - Assign BCs to selected nodes
+ * - Color customization for visualization
+ */
 class BCManagerPanel : public QWidget {
     Q_OBJECT
 
@@ -14,23 +30,37 @@ public:
     explicit BCManagerPanel(QWidget* parent = nullptr);
     ~BCManagerPanel() override = default;
 
+    // Refresh display from ProjectManager data
+    void refreshBCList();
+
 signals:
-    void signalBCModified();
+    void bcSelectionChanged(int bcId);
+    void assignBCRequested(int bcId);
+    void bcDataChanged();
 
 private slots:
-    void onBCSelectionChanged();
-    void onBCItemChanged(QTableWidgetItem* item);
-    void onBCCellDoubleClicked(int row, int column);
-    void onAddBC();
-    void onRemoveBC();
-    void onEditBC();
+    void onAddBCClicked();
+    void onEditBCClicked();
+    void onDeleteBCClicked();
+    void onAssignToNodesClicked();
+    void onBCTableSelectionChanged();
+    void onBCTableCellDoubleClicked(int row, int column);
 
 private:
     void setupUI();
-    void refreshBCList();
+    void updateBCTable();
+    int getSelectedBCId() const;
+    void showBCDialog(int bcId = -1);  // -1 for new BC
 
-    QTableWidget* tblBCs_{nullptr};
-    QPushButton* btnAdd_{nullptr};
-    QPushButton* btnRemove_{nullptr};
-    QPushButton* btnEdit_{nullptr};
+    // UI Components
+    QTableWidget* bcTable_;
+    QPushButton* addButton_;
+    QPushButton* editButton_;
+    QPushButton* deleteButton_;
+    QPushButton* assignButton_;
+
+    // Constants
+    static constexpr int COL_NAME = 0;
+    static constexpr int COL_TYPE = 1;
+    static constexpr int COL_NODES = 2;
 };

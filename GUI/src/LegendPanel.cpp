@@ -47,7 +47,7 @@ void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& mat
     materialLegend_->setMaterials(materials);
 }
 
-void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs) {
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
     bcLegend_->setBoundaryConditions(bcs);
 }
 

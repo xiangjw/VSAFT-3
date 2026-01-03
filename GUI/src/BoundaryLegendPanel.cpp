@@ -9,12 +9,20 @@ BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
             this, &BoundaryLegendPanel::bcVisibilityChanged);
 }
 
-void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs) {
+void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
     clear();
     
     for (const auto& bc : bcs) {
-        QString typeStr = bc.isFlux ? " (Flux)" : " (Head)";
-        QString displayName = QString::fromStdString(bc.name) + typeStr;
-        addLegendItem(bc.id, displayName, bc.color, true);
+        // Get BC type string for display
+        QString typeStr = QString::fromStdString(Model::bcTypeToString(bc.getType()));
+        QString displayName = QString::fromStdString(bc.getName()) + " (" + typeStr + ")";
+        
+        // Get BC color
+        unsigned char r, g, b;
+        bc.getColor(r, g, b);
+        QColor color(r, g, b);
+        
+        // Add to legend
+        addLegendItem(bc.getId(), displayName, color, true);
     }
 }

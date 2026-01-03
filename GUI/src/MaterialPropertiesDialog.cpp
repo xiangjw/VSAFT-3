@@ -1,4 +1,5 @@
 ﻿#include "MaterialPropertiesDialog.h"
+#include "ProjectManager.h"  // ✅ ADD THIS
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -330,8 +331,9 @@ void MaterialPropertiesDialog::setupUI() {
     scrollLayout->addWidget(moistureGroup);
 
     // ========== GROUP 4: Transport Parameters ==========
-    auto* transportGroup = new QGroupBox("Transport Parameters", this);
-    auto* transportLayout = new QGridLayout(transportGroup);
+    // ✅ Store as member variable so we can hide/show it
+    transportGroup_ = new QGroupBox("Transport Parameters", this);
+    auto* transportLayout = new QGridLayout(transportGroup_);
     // SAME column stretch settings
     transportLayout->setColumnStretch(0, 0);
     transportLayout->setColumnStretch(1, 0);
@@ -346,7 +348,11 @@ void MaterialPropertiesDialog::setupUI() {
     createPropertyRow(transportLayout, row, "Bulk Density:", 1650.0, 0.0, 10000.0, 2, 18);
     createPropertyRow(transportLayout, row, "Distribution Coefficient:", 0.0, 0.0, 1000.0, 6, 19);
 
-    scrollLayout->addWidget(transportGroup);
+    scrollLayout->addWidget(transportGroup_);
+    
+    // ✅ Check if transport should be visible
+    auto& settings = Module::ProjectManager::instance().modelSettings();
+    transportGroup_->setVisible(settings.hasTransport());
     
     scrollArea->setWidget(scrollWidget);
     mainLayout->addWidget(scrollArea);

@@ -14,7 +14,8 @@ class BoundaryLegendPanel : public BaseLegendPanel {
 public:
     explicit BoundaryLegendPanel(QWidget* parent = nullptr);
     
-    void setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs);
+    // Updated to use BoundaryCondition instead of BoundaryConditionDefinition
+    void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
 
 signals:
     void bcColorChanged(int bcId, QColor color);

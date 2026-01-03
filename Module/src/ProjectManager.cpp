@@ -13,7 +13,7 @@ using Model::GridData;
 using Model::MaterialData;
 using Model::MaterialDefinition;
 using Model::BoundaryConditionData;
-using Model::BoundaryConditionDefinition;
+using Model::BoundaryCondition;
 using Model::TimeStepData;
 using Model::GridBuilder;
 
@@ -35,6 +35,8 @@ ProjectManager::ProjectManager()
 {
     // Initialize with default materials immediately (before any grid exists)
     materialData_->initializeWithDefaultMaterial(0);  // 0 cells initially
+    
+    // Note: NO default BCs are created (per requirements)
 }
 
 // ========== Grid Operations ==========
@@ -76,9 +78,8 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
         materialData_->assignMaterialToCell(i, 1);  // Assign all to Material1
     }
     
-    // Clear other existing assignments when new grid is created
-    bcData_->clearAllFaceAssignments();
-    bcData_->clearAllNodeAssignments();
+    // Clear BC node assignments when new grid is created
+    bcData_->clearNodeAssignments();
     
     // Notify observers
     notifyGridChanged();
@@ -133,8 +134,7 @@ bool ProjectManager::createVariableGrid(
     
     // Clear existing assignments
     materialData_->clearCellAssignments();
-    bcData_->clearAllFaceAssignments();
-    bcData_->clearAllNodeAssignments();
+    bcData_->clearNodeAssignments();
     
     notifyGridChanged();
     notifyMaterialChanged();
@@ -189,9 +189,14 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
         }
     }
     
+    // Note: Node BC assignments may need to be cleared or remapped
+    // For now, clear them as grid topology has changed
+    bcData_->clearNodeAssignments();
+    
     // Notify observers
     notifyGridChanged();
     notifyMaterialChanged();
+    notifyBCChanged();
     
     markDirty();
     return true;
@@ -208,7 +213,7 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
     int nz = gridData_->nz();
     
     // Calculate how many cells each refined cell splits into
-    int splitFactor = static_cast<int>(level);  // ✅ Direct subdivision count (not 2^level)
+    int splitFactor = static_cast<int>(level);
     
     // Iterate through all cells
     for (int k = 0; k < nz; ++k) {
@@ -269,8 +274,6 @@ long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex,
                                         char direction, int refineStart, int splitFactor, 
                                         int nx, int ny, [[maybe_unused]] int nz) {
     // Calculate the new cell ID considering the refinement
-    // This depends on your grid numbering scheme
-    
     int newI = i, newJ = j, newK = k;
     
     switch (direction) {
@@ -372,46 +375,52 @@ bool ProjectManager::removeMaterial(int materialId) {
 
 // ========== Boundary Condition Operations ==========
 
-int ProjectManager::addBCDefinition(const Model::BoundaryConditionDefinition& bcDef) {
-    if (!bcDef.isValid()) {
+int ProjectManager::addBC(const Model::BoundaryCondition& bc) {
+    if (!bc.isValid()) {
         return -1;
     }
     
-    int newId = bcData_->addBCDefinition(bcDef);
+    int newId = bcData_->addBC(bc);
     notifyBCChanged();
     markDirty();
     return newId;
 }
 
-bool ProjectManager::updateBCDefinition(int bcDefinitionId, const Model::BoundaryConditionDefinition& bcDef) {
-    if (!bcDef.isValid()) {
+bool ProjectManager::updateBC(int bcId, const Model::BoundaryCondition& bc) {
+    if (!bc.isValid()) {
         return false;
     }
     
-    // Check if BC definition exists
-    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+    // Check if BC exists
+    if (!bcData_->getBC(bcId)) {
         return false;
     }
     
-    bcData_->updateBCDefinition(bcDefinitionId, bcDef);
+    // Get the BC and update it
+    auto* existingBC = bcData_->getBC(bcId);
+    *existingBC = bc;
+    existingBC->setId(bcId);  // Preserve the ID
+    
     notifyBCChanged();
     markDirty();
     return true;
 }
 
-bool ProjectManager::assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds) {
-    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+bool ProjectManager::removeBC(int bcId) {
+    if (bcId <= 0) {
         return false;
     }
     
-    bcData_->assignBCToFaces(bcDefinitionId, faceIds);
-    notifyBCChanged();
-    markDirty();
-    return true;
+    bool result = bcData_->removeBC(bcId);
+    if (result) {
+        notifyBCChanged();
+        markDirty();
+    }
+    return result;
 }
 
-bool ProjectManager::assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds) {
-    if (!bcData_->getBCDefinition(bcDefinitionId)) {
+bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
+    if (!bcData_->getBC(bcId)) {
         return false;
     }
     
@@ -423,22 +432,19 @@ bool ProjectManager::assignBCToNodes(int bcDefinitionId, const std::vector<long>
         }
     }
     
-    bcData_->assignBCToNodes(bcDefinitionId, nodeIds);
+    bcData_->assignBCToNodes(nodeIds, bcId);
     notifyBCChanged();
     markDirty();
     return true;
 }
 
-bool ProjectManager::removeBCDefinition(int bcDefinitionId) {
-    // Don't allow removing default BC (ID 0)
-    if (bcDefinitionId <= 0) {
-        return false;
+void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
+    for (long nodeId : nodeIds) {
+        bcData_->removeNodeAssignment(nodeId);
     }
     
-    bcData_->removeBCDefinition(bcDefinitionId);
     notifyBCChanged();
     markDirty();
-    return true;
 }
 
 // ========== Time Step Operations ==========
@@ -490,7 +496,7 @@ bool ProjectManager::validateProject(std::string& errorMessage) const {
     
     // Validate boundary conditions
     if (!bcData_->isValid()) {
-        errorMessage = "Boundary Conditions: " + bcData_->validationMessage();
+        errorMessage = "Boundary Conditions: " + bcData_->getValidationMessage();
         return false;
     }
     
@@ -507,8 +513,8 @@ bool ProjectManager::validateProject(std::string& errorMessage) const {
 bool ProjectManager::canRunSimulation() const {
     // Business rule: Need valid grid, at least one material, and at least one BC
     return gridData_->isValid() && 
-           materialData_->materialCount() > 0 &&  // ✅ FIXED: Changed from getMaterialCount()
-           (bcData_->getAssignedFaceCount() > 0 || bcData_->getAssignedNodeCount() > 0);
+           materialData_->materialCount() > 0 &&
+           bcData_->getAllNodeAssignments().size() > 0;
 }
 
 // ========== Observers ==========
@@ -535,12 +541,14 @@ void ProjectManager::newProject() {
     // Reset all data
     gridData_ = std::make_unique<Model::GridData>();
     
-    // DON'T recreate materialData_ - just clear it and reinitialize
+    // Clear materials and reinitialize
     materialData_->clearMaterials();
     materialData_->clearCellAssignments();
     materialData_->initializeWithDefaultMaterial(0);
     
+    // Reset BCs (starts empty - no default BCs per requirements)
     bcData_ = std::make_unique<Model::BoundaryConditionData>();
+    
     timeStepData_ = std::make_unique<Model::TimeStepData>();
     wellData_ = std::make_unique<Model::WellData>();
     stressData_ = std::make_unique<Model::StressData>();
@@ -548,8 +556,6 @@ void ProjectManager::newProject() {
     
     projectFilename_.clear();
     isDirty_ = false;
-    
-    
     
     // Notify all observers
     notifyGridChanged();

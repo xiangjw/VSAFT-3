@@ -5,7 +5,7 @@
 #include <map>
 #include <memory>
 #include <vtkSmartPointer.h>
-#include "Types.h"
+#include "ModelSettings.h"
 #include "SelectionManager.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
@@ -120,7 +120,7 @@ private:
     vtkSmartPointer<vtkAxesActor> worldAxes_;  // Main coordinate system axes
 
     SelectionMode mode_{SelectionMode::None};
-    ModelSettings modelSettings_{};
+    Model::ModelSettings modelSettings_{};
 
     bool cellBoundariesVisible_{false};
 

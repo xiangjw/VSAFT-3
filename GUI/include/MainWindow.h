@@ -113,6 +113,7 @@ private:
     bool checkDirty();
     void updateMenuState();
     void updateSaveState();
+    void updateBCLegend();
     void setDirty(bool dirty);
 
     // UI Components

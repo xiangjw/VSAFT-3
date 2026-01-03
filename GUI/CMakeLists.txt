@@ -28,7 +28,7 @@ set(GUI_SOURCES
     src/ControlPanel.cpp
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp
-    src/BoundaryConditionDialog.cpp
+    src/BCDefinitionDialog.cpp
     src/LegendItemWidget.cpp
     src/BaseLegendPanel.cpp
     src/MaterialLegendPanel.cpp
@@ -61,7 +61,7 @@ set(GUI_HEADERS
     include/ControlPanel.h
     include/AboutDialog.h
     include/MaterialPropertiesDialog.h
-    include/BoundaryConditionDialog.h
+    include/BCDefinitionDialog.h
     include/Types.h
     include/LegendItemWidget.h
     include/BaseLegendPanel.h

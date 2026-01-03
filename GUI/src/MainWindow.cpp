@@ -374,10 +374,8 @@ bool MainWindow::loadFile(const QString& fileName) {
         }
         
         if (bcPanel_) {
-            // BCManagerPanel has a private refreshBCList() method
-            // It will update when signalBCModified is emitted
-            // For now, just emit the signal to trigger refresh
-            emit bcPanel_->signalBCModified();
+            // FIXED: BCManagerPanel has refreshBCList() method, call it directly
+            bcPanel_->refreshBCList();
         }
         
         // Refresh VTK view
@@ -555,6 +553,9 @@ void MainWindow::createConnections() {
       setDirty(true);
     });
   }
+  if (bcPanel_ && legendPanel_) {
+    connect(bcPanel_, &BCManagerPanel::bcDataChanged, this, [this]() { updateBCLegend(); });
+  }
 }
 
 void MainWindow::onCurrentStressChanged(int stressId) {
@@ -657,6 +658,15 @@ void MainWindow::updateMaterialLegend() {
     
     auto& materialData = Module::ProjectManager::instance().materialData();
     legendPanel_->setMaterials(materialData.getAllMaterials());
+}
+
+//Helper method to update BC legend
+void MainWindow::updateBCLegend() {
+  if (!legendPanel_)
+    return;
+
+  auto& bcData = Module::ProjectManager::instance().bcData();
+  legendPanel_->setBoundaryConditions(bcData.getAllBCs());
 }
 
 

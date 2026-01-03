@@ -67,12 +67,14 @@ public:
     bool removeMaterial(int materialId);
     
     // ========== Boundary Condition Operations ==========
-    int addBCDefinition(const Model::BoundaryConditionDefinition& bcDef);
-    bool updateBCDefinition(int bcDefinitionId, const Model::BoundaryConditionDefinition& bcDef);
-    bool assignBCToFaces(int bcDefinitionId, const std::vector<long>& faceIds);
-    bool assignBCToNodes(int bcDefinitionId, const std::vector<long>& nodeIds);
-    bool removeBCDefinition(int bcDefinitionId);
-    void removeFaceAssignments(const std::vector<long>& faceIds);
+    // BC management
+    int addBC(const Model::BoundaryCondition& bc);
+    bool updateBC(int bcId, const Model::BoundaryCondition& bc);
+    bool removeBC(int bcId);
+    
+    // Node assignments
+    bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
+    void removeNodeAssignments(const std::vector<long>& nodeIds);
     
     // ========== Time Step Operations ==========
     bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier, 

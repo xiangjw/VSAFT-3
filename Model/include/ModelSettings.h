@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModelExport.h"
 #include <QString>
@@ -32,6 +32,25 @@ public:
     void setTitle(const QString& title) { title_ = title; }
     void setSimulationType(SimulationType type) { simulationType_ = type; }
     void setIsForward(bool forward) { isForward_ = forward; }
+
+    // ✅ NEW: Helper methods to check simulation capabilities
+    /**
+     * @brief Check if simulation includes solute transport
+     * @return true if simulation type includes transport (types 2-3)
+     */
+    bool hasTransport() const {
+        return simulationType_ == SimulationType::SteadyFlowTransientTransport ||
+               simulationType_ == SimulationType::TransientFlowTransientTransport;
+    }
+    
+    /**
+     * @brief Check if simulation is transient (time-dependent)
+     * @return true if simulation type is transient (types 1, 3)
+     */
+    bool isTransient() const {
+        return simulationType_ == SimulationType::TransientFlow ||
+               simulationType_ == SimulationType::TransientFlowTransientTransport;
+    }
 
     // Simulation Control
     bool isPicard() const { return isPicard_; }

@@ -31,7 +31,7 @@ public:
      * @brief Update boundary condition legend items
      * @param bcs Boundary condition definitions from Model namespace
      */
-    void setBoundaryConditions(const std::vector<Model::BoundaryConditionDefinition>& bcs);
+    void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
     
     void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
 
