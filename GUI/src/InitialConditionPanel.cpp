@@ -1,4 +1,4 @@
-#include "InitialConditionPanel.h"
+﻿#include "InitialConditionPanel.h"
 #include "InitialConditionTableDialog.h"
 #include "ProjectManager.h"
 #include <QVBoxLayout>
@@ -131,8 +131,8 @@ void InitialConditionPanel::loadInitialConditions() {
     spnUniformFlux_->setValue(0.0);
     spnUniformSoluteFlux_->setValue(0.0);
 
-    // Update node count label
-    if (gridData.grid()) {
+    // ✅ FIX: Check if grid is valid before showing node count
+    if (gridData.grid() && gridData.isValid()) {
         int totalNodes = gridData.totalNodes();
         lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
         lblNodeCount_->setStyleSheet("QLabel { color: #2a7fff; font-weight: bold; }");
@@ -363,4 +363,9 @@ void InitialConditionPanel::onExport() {
         QString("Exported initial conditions for %1 nodes to:\n%2")
         .arg(totalNodes)
         .arg(filename));
+}
+
+// Add this new method to refresh the node count when grid changes
+void InitialConditionPanel::onGridChanged() {
+    loadInitialConditions();  // Reload to update node count
 }

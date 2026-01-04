@@ -487,7 +487,8 @@ void MainWindow::createLayout() {
     initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
     initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(initialConditionPanel_);
-    
+    connect(gridPanel_, &GridPanel::signalGridCreated, initialConditionPanel_, &InitialConditionPanel::onGridChanged);
+
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
     hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(hardDataPanel_);

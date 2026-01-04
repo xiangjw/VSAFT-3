@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 #include <vector>
@@ -19,6 +19,9 @@ class InitialConditionPanel : public QWidget {
   explicit InitialConditionPanel(QWidget* parent = nullptr);
 
   void loadInitialConditions();
+
+ public slots:
+  void onGridChanged();  // ✅ NEW: Public slot to refresh when grid changes
   void saveInitialConditions();
 
  signals:
