@@ -507,7 +507,8 @@ void MainWindow::createLayout() {
     controlPanel_ = new ControlPanel(controlWidget);
     controlLayout->addWidget(controlPanel_);
     controlLayout->addStretch();
-
+    //ADD THIS: Connect ControlPanel signal to MainWindow slot
+    connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
     // Add three main tabs
     leftTabs->addTab(generalWidget, "General");
     leftTabs->addTab(settingWidget, "Setting");
@@ -571,17 +572,28 @@ void MainWindow::createLayout() {
     bcAssignLayout->addWidget(bcCombo_);
     updateBCComboBox();
     auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
-    btnAssignBC->setToolTip("Apply BC to selected faces (or remove if '(Remove BC)' selected)");
+    btnAssignBC->setToolTip("Apply BC to selected boundary nodes (or remove if '(Remove BC)' selected)");
     connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
-        int bcId = bcCombo_->currentData().toInt();
-        
-        if (bcId == -1) {
-            vtkView_->onRemoveBCFromSelection();
-            statusBar()->showMessage("Removed BC from selected faces", 2000);
-        } else {
-            vtkView_->onAssignBCToSelection(bcId);
-            statusBar()->showMessage("Assigned BC to selected faces", 2000);
-        }
+      int bcId = bcCombo_->currentData().toInt();
+
+      // ✅ Check if there's an active stress
+      auto& stressData = Module::ProjectManager::instance().stressData();
+      if (!stressData.getCurrentStress()) {
+        QMessageBox::warning(this, "No Active Stress",
+                             "Please create and activate a stress period before assigning boundary conditions.\n\n"
+                             "Go to: Stress Panel → Add Stress");
+        return;
+      }
+
+      if (bcId == -1) {
+        vtkView_->onRemoveBCFromSelection();
+        statusBar()->showMessage("Removed BC from selected nodes", 2000);
+      } else {
+        vtkView_->onAssignBCToSelection(bcId);
+
+        // ✅ Show boundary validation message
+        statusBar()->showMessage("BC assigned to boundary nodes only (surface + material interfaces)", 3000);
+      }
     });
     bcAssignLayout->addWidget(btnAssignBC);
     
@@ -824,10 +836,10 @@ void MainWindow::createLayout() {
     // Add to ViewPanel signal connections
     connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
         vtkView_->enablePolygonSelection();
-        statusBar()->showMessage("Polygon selection enabled (Shift=add, Ctrl=remove)", 2000);  // ← CHANGED
+        statusBar()->showMessage("Polygon selection enabled", 2000);  // ← CHANGED
     });
     
-    // ✅ ADD: Connect node picking signal to InfoPanel
+    //ADD: Connect node picking signal to InfoPanel
     connect(vtkView_, &VTKView::signalNodePicked, this, [this](vtkIdType nodeId, double x, double y, double z) {
         QString html = QString(
             "<b>Selected Node ID:</b> %1<br>"
@@ -840,4 +852,7 @@ void MainWindow::createLayout() {
         infoPanel_->setInfo(html);
         statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
     });
+    
+
+        
 }  // <-- CLOSING BRACE FOR createLayout() FUNCTION

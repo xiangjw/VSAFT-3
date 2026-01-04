@@ -29,7 +29,7 @@ void StressPanel::setupUI() {
     layout->setContentsMargins(5, 5, 5, 5);
     
     auto* infoLabel = new QLabel(
-        "<b>Stress Scenarios</b><br>"
+        "<b>Stress</b><br>"
         "<i>with BC and well assignments.</i>",
         this);
     infoLabel->setWordWrap(true);

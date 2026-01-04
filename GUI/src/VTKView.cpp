@@ -42,6 +42,7 @@
 #include <vtkProperty2D.h>
 #include <vtkProp3DCollection.h>
 #include <vtkPolyDataMapper2D.h>
+#include <vtkUnsignedCharArray.h>  /
 #include <algorithm>
 #include <unordered_map>
 #include <vtkSphereSource.h>
@@ -894,9 +895,20 @@ void VTKView::onBCColorChanged(int bcId, const QColor& color) {
 }
 
 void VTKView::onBoundaryConditionsModified() {
-    updateBCColors();
-    applyBCOverlayColors();
-    vtkWidget_->renderWindow()->Render();
+  updateBCColors();
+  updateBCNodeOverlay();  // ✅ Update BC node visualization
+  vtkWidget_->renderWindow()->Render();
+}
+
+// ✅ NEW: Public method to refresh BC visualization (called when stress changes)
+void VTKView::onCurrentStressChanged() {
+  // Update BC node overlay for new stress
+  updateBCNodeOverlay();
+
+  // Update well visualization for new stress
+  updateWellsVisualization();
+
+  qDebug() << "Visualization updated for new current stress";
 }
 
 void VTKView::updateBCColors() {
@@ -914,19 +926,7 @@ void VTKView::updateBCColors() {
 }
 
 void VTKView::applyBCOverlayColors() {
-    // Get BC assignments from ProjectManager
-    auto& bcData = Module::ProjectManager::instance().bcData();
-    const auto& nodeAssignments = bcData.getAllNodeAssignments();  // ✅ Changed from getAllFaceAssignments()
-    
-    // Apply colors based on actual BC assignments to nodes
-    for (const auto& [nodeId, bcId] : nodeAssignments) {
-        auto colorIt = bcColors_.find(bcId);
-        if (colorIt != bcColors_.end()) {
-            // TODO: Apply color to nodes in VTK grid
-            // This would involve creating/updating a color array on nodes
-            // For now, we could visualize nodes with spheres colored by BC
-        }
-    }
+  updateBCNodeOverlay();
 }
 
 /* void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
@@ -1320,13 +1320,84 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
 }
 
 void VTKView::onAssignBCToSelection(int bcId) {
-    // TODO: Implement BC assignment to selected faces
-    // This will be similar to material assignment but for boundary faces
+  if (selectedNodes_.empty()) {
+    qDebug() << "No nodes selected for BC assignment";
+    return;
+  }
+
+  // Filter to only boundary nodes
+  std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(selectedNodes_);
+
+  if (boundaryNodes.empty()) {
+    qDebug() << "Warning: None of the selected nodes are on the boundary";
+    qDebug() << "BC can only be assigned to:";
+    qDebug() << "  - Nodes on model surface (top/bottom/sides)";
+    qDebug() << "  - Nodes on interface between active and Not_Used cells";
+
+    selectedNodes_.clear();
+    updateNodeSelectionOverlay();
+    return;
+  }
+
+  // Get CURRENT STRESS from StressData
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (!currentStress) {
+    qDebug() << "Error: No active stress period. Please create a stress first.";
+    selectedNodes_.clear();
+    updateNodeSelectionOverlay();
+    return;
+  }
+
+  // Assign BC to boundary nodes in current stress
+  int assignedCount = 0;
+  for (vtkIdType nodeId : boundaryNodes) {
+    currentStress->assignBCToNode(nodeId, bcId);
+    assignedCount++;
+  }
+
+  qDebug() << "Assigned BC" << bcId << "to" << assignedCount << "boundary nodes (out of" << selectedNodes_.size()
+           << "selected) in stress:" << QString::fromStdString(currentStress->name);
+
+  // Clear selection and update overlays
+  selectedNodes_.clear();
+  updateNodeSelectionOverlay();
+
+  // ✅ UPDATE BC VISUALIZATION
+  updateBCNodeOverlay();
 }
 
 void VTKView::onRemoveBCFromSelection() {
-    // TODO: Implement BC removal from selected faces
-    // This assigns a special "no BC" value
+  if (selectedNodes_.empty()) {
+    qDebug() << "No nodes selected for BC removal";
+    return;
+  }
+
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (!currentStress) {
+    qDebug() << "Error: No active stress period";
+    selectedNodes_.clear();
+    updateNodeSelectionOverlay();
+    return;
+  }
+
+  // Remove BC assignments from nodes in current stress
+  for (vtkIdType nodeId : selectedNodes_) {
+    currentStress->removeBCFromNode(nodeId);
+  }
+
+  qDebug() << "Removed BC from" << selectedNodes_.size()
+           << "nodes in stress:" << QString::fromStdString(currentStress->name);
+
+  // Clear selection and update overlays
+  selectedNodes_.clear();
+  updateNodeSelectionOverlay();
+
+  // ✅ UPDATE BC VISUALIZATION
+  updateBCNodeOverlay();
 }
 
 void VTKView::setupDefaultPipeline() {
@@ -1749,4 +1820,177 @@ bool VTKView::isPointInPolygon(int x, int y) const {
 
   // Odd number of intersections = inside polygon
   return (intersections % 2) == 1;
+}
+
+bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
+  if (!grid_)
+    return false;
+
+  // Get all cells that use this node
+  auto cellIds = vtkSmartPointer<vtkIdList>::New();
+  grid_->GetPointCells(nodeId, cellIds);
+
+  bool hasActiveCell = false;
+  bool hasNotUsedOrEmptyCell = false;
+
+  // Check if node is on interface between active and Not_Used cells
+  for (vtkIdType i = 0; i < cellIds->GetNumberOfIds(); ++i) {
+    vtkIdType cellId = cellIds->GetId(i);
+
+    // Get material ID for this cell
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    int materialId = materialData.getCellMaterialId(cellId);
+
+    if (materialId == 0) {
+      // Not_Used material
+      hasNotUsedOrEmptyCell = true;
+    } else {
+      // Active material
+      hasActiveCell = true;
+    }
+  }
+
+  // Node is on boundary if:
+  // 1. It's on the model surface (has fewer cells than expected - checked via surface filter)
+  // 2. It's on interface between active and Not_Used materials
+
+  // Check if node is on surface using surface filter
+  if (surfFilter_) {
+    auto surfOutput = surfFilter_->GetOutput();
+    auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+
+    if (origPointIds) {
+      // If node appears in surface output, it's on the boundary
+      for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
+        if (origPointIds->GetValue(i) == nodeId) {
+          return true;  // Node is on model surface
+        }
+      }
+    }
+  }
+
+  // Check if on material interface
+  return (hasActiveCell && hasNotUsedOrEmptyCell);
+}
+
+std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
+  std::vector<vtkIdType> boundaryNodes;
+  boundaryNodes.reserve(nodes.size());
+
+  for (vtkIdType nodeId : nodes) {
+    if (isNodeOnBoundary(nodeId)) {
+      boundaryNodes.push_back(nodeId);
+    }
+  }
+
+  return boundaryNodes;
+}
+
+// ✅ NEW: Visualize BC-assigned nodes with colored spheres
+void VTKView::updateBCNodeOverlay() {
+  if (!grid_)
+    return;
+
+  // Remove old BC node visualization
+  if (bcNodeActor_) {
+    renderer_->RemoveActor(bcNodeActor_);
+    bcNodeActor_ = nullptr;
+  }
+
+  // Get current stress
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (!currentStress) {
+    vtkWidget_->renderWindow()->Render();
+    return;  // No active stress - nothing to show
+  }
+
+  // Get all BC-assigned nodes in current stress
+  const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
+
+  if (nodeBCAssignments.empty()) {
+    vtkWidget_->renderWindow()->Render();
+    return;  // No BC assignments in current stress
+  }
+
+  // Calculate adaptive sphere size (smaller than selection overlay)
+  double bounds[6];
+  grid_->GetBounds(bounds);
+  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
+
+  // ✅ Make BC spheres 1.2% of max dimension (smaller than 1.5% selection overlay)
+  double bcSphereRadius = maxDim * 0.012;
+
+  qDebug() << "BC sphere radius:" << bcSphereRadius << "(80% of selection sphere size)";
+
+  // Create points and colors for BC-assigned nodes
+  auto points = vtkSmartPointer<vtkPoints>::New();
+  auto colors = vtkSmartPointer<vtkUnsignedCharArray>::New();
+  colors->SetNumberOfComponents(3);
+  colors->SetName("Colors");
+
+  int validNodeCount = 0;
+  for (const auto& [nodeId, bcId] : nodeBCAssignments) {
+    // Get node position
+    if (nodeId >= grid_->GetNumberOfPoints()) {
+      qDebug() << "Warning: Invalid node ID" << nodeId;
+      continue;
+    }
+
+    double p[3];
+    grid_->GetPoint(nodeId, p);
+    points->InsertNextPoint(p);
+
+    // Get BC color
+    QColor bcColor(128, 128, 128);  // Default gray if not found
+    auto colorIt = bcColors_.find(bcId);
+    if (colorIt != bcColors_.end()) {
+      bcColor = colorIt->second;
+    }
+
+    unsigned char color[3] = {static_cast<unsigned char>(bcColor.red()), static_cast<unsigned char>(bcColor.green()),
+                              static_cast<unsigned char>(bcColor.blue())};
+    colors->InsertNextTypedTuple(color);
+    validNodeCount++;
+  }
+
+  if (validNodeCount == 0) {
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // Create polydata with points and colors
+  auto polyData = vtkSmartPointer<vtkPolyData>::New();
+  polyData->SetPoints(points);
+  polyData->GetPointData()->SetScalars(colors);
+
+  // Create spheres at each BC-assigned node
+  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
+  sphereSource->SetRadius(bcSphereRadius);
+  sphereSource->SetPhiResolution(10);  // Slightly lower quality than selection
+  sphereSource->SetThetaResolution(10);
+
+  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
+  glyph->SetInputData(polyData);
+  glyph->SetSourceConnection(sphereSource->GetOutputPort());
+  glyph->SetColorModeToColorByScalar();
+  glyph->ScalingOff();
+  glyph->Update();
+
+  // Create mapper and actor
+  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  mapper->SetInputConnection(glyph->GetOutputPort());
+  mapper->SetScalarModeToUsePointData();
+  mapper->ScalarVisibilityOn();
+
+  bcNodeActor_ = vtkSmartPointer<vtkActor>::New();
+  bcNodeActor_->SetMapper(mapper);
+  bcNodeActor_->GetProperty()->SetOpacity(0.85);  // Slightly transparent
+
+  renderer_->AddActor(bcNodeActor_);
+  vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Updated BC node overlay:" << validNodeCount
+           << "nodes in stress:" << QString::fromStdString(currentStress->name);
 }

@@ -19,7 +19,7 @@
 WellAssignDialog::WellAssignDialog(int stressId, QWidget* parent)
     : QDialog(parent), stressId_(stressId)
     , assignments_(std::make_unique<std::map<int, Model::WellStressAssignment>>()) {
-    setWindowTitle("Edit Stress Scenario");
+    setWindowTitle("Edit Stress");
     resize(800, 600);  // Slightly taller for stress properties
     
     setupUI();

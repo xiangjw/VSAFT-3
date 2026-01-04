@@ -105,8 +105,10 @@ public slots:
     // NEW: BC assignment methods
     void onAssignBCToSelection(int bcId);
     void onRemoveBCFromSelection();
+    // NEW: Update visualization when current stress changes
+    void onCurrentStressChanged();
 
-private:
+   private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> glWindow_;
     vtkSmartPointer<vtkRenderer> renderer_;
@@ -186,9 +188,9 @@ private:
 
     // Node selection visualization
     vtkSmartPointer<vtkActor> nodeSelectionActor_;
-    std::unordered_set<vtkIdType> selectedNodes_;  // ✅ ADD: Track selected nodes
+    std::unordered_set<vtkIdType> selectedNodes_;  // ADD: Track selected nodes
     
-    void updateNodeSelectionOverlay();  // ✅ ADD: Method to visualize selected nodes
+    void updateNodeSelectionOverlay();  // ADD: Method to visualize selected nodes
 
     // Helper methods
     void toggleNodeSelection(vtkIdType nodeId);
@@ -198,7 +200,7 @@ private:
     void completePolygonSelection();
     bool isFirstPolygonPoint(int x, int y) const;
 
-    // ✅ Simple flag for polygon target
+    // Simple flag for polygon target
     bool polygonSelectsNodes_{false};  // true=nodes, false=cells
 
     // Polygon mode tracking
@@ -207,8 +209,15 @@ private:
         Nodes,
         Cells
     };
-    PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None};  // ✅ NEW
-    void selectNodesInPolygon();                                    // ✅ ADD
-    void selectCellsInPolygon();                                    // ✅ ADD
-    bool isPointInPolygon(int x, int y) const;                      // ✅ ADD
+    PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None};  // NEW
+    void selectNodesInPolygon();                                    // ADD
+    void selectCellsInPolygon();                                    // ADD
+    bool isPointInPolygon(int x, int y) const;                      // ADD
+    bool isNodeOnBoundary(vtkIdType nodeId) const;
+    std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes)const;
+    
+    // BC node visualization
+    vtkSmartPointer<vtkActor> bcNodeActor_;  // Colored spheres for BC-assigned nodes
+    
+    void updateBCNodeOverlay();  // NEW: Visualize BC-assigned nodes
 };

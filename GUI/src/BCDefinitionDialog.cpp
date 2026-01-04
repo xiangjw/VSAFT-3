@@ -66,7 +66,7 @@ void BCDefinitionDialog::setupUI() {
     typeColorLayout->addWidget(colorLabel);
     
     colorButton_ = new QPushButton(this);
-    colorButton_->setMinimumWidth(150);
+    colorButton_->setMinimumWidth(120);
 
     /* colorButton_->setText("Color");
     colorButton_->setStyleSheet(

@@ -562,15 +562,28 @@ void MainWindow::createConnections() {
 }
 
 void MainWindow::onCurrentStressChanged(int stressId) {
-    Q_UNUSED(stressId);
-    
-    // Update well counts in legend
-    updateWellLegendCounts();
-    
-    // Update well visualization in VTK view
-    if (vtkView_) {
-        vtkView_->updateWellsVisualization();
-    }
+  Q_UNUSED(stressId);
+
+  // ✅ ADD THIS: Update BC node visualization when stress changes
+  if (vtkView_) {
+    vtkView_->onCurrentStressChanged();
+  }
+
+  // Update well counts in legend
+  updateWellLegendCounts();
+
+  // Update well visualization in VTK view
+  if (vtkView_) {
+    vtkView_->updateWellsVisualization();
+  }
+
+  // ✅ ADD THIS: Show current stress name in status bar
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (currentStress) {
+    statusBar()->showMessage(QString("Current stress: %1").arg(QString::fromStdString(currentStress->name)), 3000);
+  }
 }
 
 void MainWindow::updateWellLegendCounts() {

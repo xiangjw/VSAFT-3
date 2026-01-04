@@ -1,4 +1,4 @@
-#include "ControlPanel.h"
+﻿#include "ControlPanel.h"
 #include "WellPanel.h"
 #include "StressPanel.h"
 #include "ProjectManager.h"
@@ -50,6 +50,10 @@ void ControlPanel::setupUI() {
     // ========== Stresses Panel (always visible) ==========
     stressPanel_ = new StressPanel(this);
     mainLayout->addWidget(stressPanel_);
+    
+    // ✅ ADD THIS: Forward StressPanel's signal to ControlPanel's signal
+    connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
+            this, &ControlPanel::signalCurrentStressChanged);
 
     // ========== Output Control ==========
     outputGroup_ = new QGroupBox("Output Control", this);

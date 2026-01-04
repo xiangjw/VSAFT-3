@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
-#include <QList>
+#include <QStringList>
 
 class QGroupBox;
 class QComboBox;
@@ -10,9 +10,9 @@ class QDoubleSpinBox;
 class QCheckBox;
 class QRadioButton;
 class QPushButton;
+class QLabel;
 class QListWidget;
 class QDialogButtonBox;
-class QLabel;
 class WellPanel;
 class StressPanel;
 
@@ -26,7 +26,10 @@ class ControlPanel : public QWidget {
 
 public:
     explicit ControlPanel(QWidget* parent = nullptr);
-    ~ControlPanel() override = default;
+
+signals:
+    // ✅ ADD THIS: Forward stress change signal
+    void signalCurrentStressChanged(int stressId);
 
 private slots:
     // Output Control
