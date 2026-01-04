@@ -1,5 +1,7 @@
-#include "StressData.h"
+﻿#include "StressData.h"
 #include <algorithm>
+#include <iomanip>
+#include <sstream>
 
 namespace Model {
 
@@ -12,19 +14,6 @@ StressData::StressData() {
     stresses_.push_back(defaultStress);
 }
 
-int StressData::addStress(const Stress& stress) {
-    Stress newStress = stress;
-    newStress.id = nextStressId_++;
-    
-    // Auto-generate name if empty
-    if (newStress.name.empty()) {
-        int num = static_cast<int>(stresses_.size()) + 1;
-        newStress.name = "Stress" + std::string(num < 10 ? "0" : "") + std::to_string(num);
-    }
-    
-    stresses_.push_back(newStress);
-    return newStress.id;
-}
 
 void StressData::updateStress(int stressId, const Stress& stress) {
     auto it = findStress(stressId);
@@ -35,22 +24,6 @@ void StressData::updateStress(int stressId, const Stress& stress) {
     }
 }
 
-void StressData::removeStress(int stressId) {
-    // Don't allow removing last stress
-    if (stresses_.size() == 1) return;
-    
-    stresses_.erase(
-        std::remove_if(stresses_.begin(), stresses_.end(),
-                      [stressId](const Stress& s) { return s.id == stressId; }),
-        stresses_.end()
-    );
-    
-    // If we deleted the current stress, clear selection
-    if (stressId == currentStressId_) {
-        currentStressId_ = -1;
-        // Trigger update to show all wells as gray
-    }
-}
 
 const Stress* StressData::getStress(int stressId) const {
     auto it = findStress(stressId);
@@ -89,18 +62,6 @@ std::string StressData::validationMessage() const {
     return "Valid";
 }
 
-void StressData::clearAll() {
-    stresses_.clear();
-    
-    // Recreate default stress
-    Stress defaultStress;
-    defaultStress.id = 0;
-    defaultStress.name = "Stress01";
-    defaultStress.active = true;
-    stresses_.push_back(defaultStress);
-    
-    nextStressId_ = 1;
-}
 
 void StressData::setCurrentStress(int stressId) {
     // Validate that stress exists
@@ -141,4 +102,81 @@ std::vector<Stress>::const_iterator StressData::findStress(int stressId) const {
                        [stressId](const Stress& s) { return s.id == stressId; });
 }
 
+bool StressData::canRemoveStress(int stressId) const {
+  // ✅ Cannot remove if it's the only stress
+  if (stresses_.size() <= 1) {
+    return false;
+  }
+
+  // Can remove if stress exists
+  return findStress(stressId) != stresses_.end();
+}
+
+bool StressData::removeStress(int stressId) {
+  // ✅ Check if removal is allowed
+  if (!canRemoveStress(stressId)) {
+    return false;
+  }
+
+  auto it = findStress(stressId);
+  if (it == stresses_.end()) {
+    return false;
+  }
+
+  // If removing current stress, select another one
+  if (stressId == currentStressId_) {
+    // Select the first remaining stress (that's not being removed)
+    for (const auto& stress : stresses_) {
+      if (stress.id != stressId) {
+        currentStressId_ = stress.id;
+        break;
+      }
+    }
+  }
+
+  stresses_.erase(it);
+  return true;
+}
+
+int StressData::addStress(const Stress& stress) {
+  Stress newStress = stress;
+  newStress.id = nextStressId_++;
+
+  stresses_.push_back(newStress);
+
+  //  If this is the first stress, automatically select it
+  if (stresses_.size() == 1) {
+    currentStressId_ = newStress.id;
+  }
+
+  return newStress.id;
+}
+
+void StressData::clearAll() {
+  stresses_.clear();
+  nextStressId_ = 1;
+  currentStressId_ = -1;  //  Reset current stress
+}
+
+/* std::string StressData::generateNextStressName() const {
+    // Find highest stress number
+    int maxNum = 0;
+    for (const auto& stress : stresses_) {
+        // Extract number from name like "Stress01", "Stress02", etc.
+        std::string name = stress.name;
+        if (name.find("Stress") == 0) {
+            try {
+                int num = std::stoi(name.substr(6));  // Skip "Stress"
+                maxNum = std::max(maxNum, num);
+            } catch (...) {
+                // Ignore parse errors
+            }
+        }
+    }
+    
+    // Generate next name
+    std::ostringstream oss;
+    oss << "Stress" << std::setfill('0') << std::setw(2) << (maxNum + 1);
+    return oss.str();
+}*/
 } // namespace Model

@@ -22,6 +22,7 @@
 StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
     setupUI();
     refreshTable();
+    ensureStressSelected();
 }
 
 void StressPanel::setupUI() {
@@ -91,53 +92,34 @@ void StressPanel::setupUI() {
     connect(tblStresses_, &QTableWidget::cellDoubleClicked, this, &StressPanel::onEditStress);
 }
 
-void StressPanel::refreshTable() {
-    tblStresses_->setRowCount(0);
-    
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    const auto& stresses = stressData.getAllStresses();
-    
-    int pos = 1;
-    for (const auto& stress : stresses) {
-        int row = tblStresses_->rowCount();
-        tblStresses_->insertRow(row);
-        
-        // # column
-        tblStresses_->setItem(row, 0, new QTableWidgetItem(QString::number(pos++)));
-        
-        // Name column - show active status as color
-        auto* nameItem = new QTableWidgetItem(QString::fromStdString(stress.name));
-        tblStresses_->setItem(row, 1, nameItem);
-        
-        // Wells column - just count
-        QString wellInfo = QString::number(stress.assignedWellCount());
-        tblStresses_->setItem(row, 2, new QTableWidgetItem(wellInfo));
-        
-        tblStresses_->item(row, 0)->setData(Qt::UserRole, stress.id);
-        
-        // Color code by active status
-        QColor color = stress.active ? QColor(240, 255, 240) : QColor(255, 240, 240);
-        for (int col = 0; col < tblStresses_->columnCount(); ++col) {
-            tblStresses_->item(row, col)->setBackground(color);
-        }
-    }
-}
 
 void StressPanel::onAddStress() {
-    Model::Stress stress;
-    int nextNum = Module::ProjectManager::instance().stressData().getStressCount() + 1;
-    stress.name = "Stress" + std::string(nextNum < 10 ? "0" : "") + std::to_string(nextNum);
-    stress.active = true;
+    auto& stressData = Module::ProjectManager::instance().stressData();
     
-    int stressId = Module::ProjectManager::instance().addStress(stress);
+    // ✅ Generate name based on current count
+    int count = stressData.getStressCount();
+    QString newName = QString("Stress%1").arg(count + 1, 2, 10, QChar('0'));
+    
+    // Create new stress
+    Model::Stress newStress;
+    newStress.name = newName.toStdString();
+    newStress.active = true;
+    
+    int newId = stressData.addStress(newStress);
+    
     refreshTable();
-    
-    // Auto-open edit dialog for new stress
-    if (stressId >= 0) {
-        showStressEditDialog(stressId);
-    }
-    
     emit signalStressesChanged();
+    
+    // Select the newly added stress
+    for (int row = 0; row < tblStresses_->rowCount(); ++row) {
+        int rowStressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+        if (rowStressId == newId) {
+            tblStresses_->selectRow(row);
+            stressData.setCurrentStress(newId);
+            emit signalCurrentStressChanged(newId);
+            break;
+        }
+    }
 }
 
 void StressPanel::onEditStress() {
@@ -194,42 +176,162 @@ void StressPanel::onDuplicateStress() {
 }
 
 void StressPanel::onRemoveStress() {
-    auto items = tblStresses_->selectedItems();
-    if (items.isEmpty()) return;
+    int row = tblStresses_->currentRow();
+    if (row < 0) return;
     
-    int stressId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
-    auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
-    if (!stress) return;
+    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
     
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    
+    // ✅ Check if removal is allowed
+    if (!stressData.canRemoveStress(stressId)) {
+        QMessageBox::warning(this, "Cannot Remove Stress",
+            "Cannot remove the only remaining stress period.\n\n"
+            "At least one stress period must exist.");
+        return;
+    }
+    
+    // Confirm deletion
     auto reply = QMessageBox::question(this, "Remove Stress",
-        QString("Remove stress '%1'?").arg(QString::fromStdString(stress->name)),
+        "Are you sure you want to remove this stress period?",
         QMessageBox::Yes | QMessageBox::No);
     
     if (reply == QMessageBox::Yes) {
-        Module::ProjectManager::instance().removeStress(stressId);
-        refreshTable();
-        emit signalStressesChanged();
+        if (stressData.removeStress(stressId)) {
+            refreshTable();
+            emit signalStressesChanged();
+            
+            // ✅ Emit signal for new current stress (StressData auto-selects another)
+            const auto* newCurrent = stressData.getCurrentStress();
+            if (newCurrent) {
+                emit signalCurrentStressChanged(newCurrent->id);
+            }
+        }
     }
 }
 
 void StressPanel::onStressSelectionChanged() {
-    auto selectedItems = tblStresses_->selectionModel()->selectedRows();
+    int row = tblStresses_->currentRow();
     
-    if (selectedItems.isEmpty()) {
-        // No selection
-        auto& stressData = Module::ProjectManager::instance().stressData();
-        stressData.setCurrentStress(-1);
-        emit signalCurrentStressChanged(-1);
+    // ✅ Prevent deselection - if nothing selected, select first row
+    if (row < 0 && tblStresses_->rowCount() > 0) {
+        tblStresses_->selectRow(0);
+        row = 0;
+    }
+    
+    // Update button states
+    bool hasSelection = (row >= 0);
+    btnEdit_->setEnabled(hasSelection);
+    btnDuplicate_->setEnabled(hasSelection);
+    
+    // ✅ Remove button enabled only if can remove
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    if (hasSelection) {
+        int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+        btnRemove_->setEnabled(stressData.canRemoveStress(stressId));
+    } else {
+        btnRemove_->setEnabled(false);
+    }
+    
+    // Update current stress and emit signal
+    if (hasSelection) {
+        int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+        stressData.setCurrentStress(stressId);
+        emit signalCurrentStressChanged(stressId);
+        
+        // Update info panel
+        updateInfoPanel(stressId);
+    }
+}
+
+void StressPanel::refreshTable() {
+    // ... existing refresh code ...
+    
+    // After refreshing, ensure a stress is selected
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    int currentStressId = stressData.getCurrentStressId();
+    
+    // Find and select the current stress row
+    bool found = false;
+    for (int row = 0; row < tblStresses_->rowCount(); ++row) {
+        int rowStressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+        if (rowStressId == currentStressId) {
+            tblStresses_->selectRow(row);
+            found = true;
+            break;
+        }
+    }
+    
+    // If current stress not found but table has rows, select first
+    if (!found && tblStresses_->rowCount() > 0) {
+        tblStresses_->selectRow(0);
+        int firstStressId = tblStresses_->item(0, 0)->data(Qt::UserRole).toInt();
+        stressData.setCurrentStress(firstStressId);
+        emit signalCurrentStressChanged(firstStressId);
+    }
+}
+
+void StressPanel::ensureStressSelected() {
+  auto& stressData = Module::ProjectManager::instance().stressData();
+
+  // If no stresses exist yet, nothing to select
+  if (stressData.getStressCount() == 0) {
+    return;
+  }
+
+  // Check if there's already a current stress
+  int currentStressId = stressData.getCurrentStressId();
+
+  // If no stress is currently selected, select the first one
+  if (currentStressId < 0) {
+    const auto& allStresses = stressData.getAllStresses();
+    if (!allStresses.empty()) {
+      int firstStressId = allStresses[0].id;
+      stressData.setCurrentStress(firstStressId);
+      currentStressId = firstStressId;
+    }
+  }
+
+  // Find and select the row in the table
+  if (currentStressId >= 0) {
+    for (int row = 0; row < tblStresses_->rowCount(); ++row) {
+      int rowStressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+      if (rowStressId == currentStressId) {
+        tblStresses_->selectRow(row);
+        emit signalCurrentStressChanged(currentStressId);
+        updateInfoPanel(currentStressId);
+        break;
+      }
+    }
+  }
+}
+
+void StressPanel::updateInfoPanel(int stressId) {
+    auto& stressData = Module::ProjectManager::instance().stressData();
+    const auto* stress = stressData.getStress(stressId);
+    
+    if (!stress) {
+        txtInfo_->setHtml("<i>No stress selected</i>");
         return;
     }
     
-    int row = selectedItems.first().row();
-    int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
+    // Build info HTML
+    QString html;
+    html += QString("<b>%1</b><br>").arg(QString::fromStdString(stress->name));
+    html += QString("Status: <span style='color:%1'>%2</span><br>")
+                .arg(stress->active ? "green" : "red")
+                .arg(stress->active ? "Active" : "Inactive");
+    html += "<br>";
     
-    // Set as current stress in ProjectManager
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    stressData.setCurrentStress(stressId);
+    // Well assignments
+    int wellCount = static_cast<int>(stress->wellAssignments.size());
+    html += QString("<b>Wells Assigned:</b> %1<br>").arg(wellCount);
     
-    // Emit signal for visualization update
-    emit signalCurrentStressChanged(stressId);
+    // BC assignments
+    int nodeCount = static_cast<int>(stress->nodeBCAssignments.size());
+    int faceCount = static_cast<int>(stress->faceBCAssignments.size());
+    html += QString("<b>BC Nodes:</b> %1<br>").arg(nodeCount);
+    html += QString("<b>BC Faces:</b> %1").arg(faceCount);
+    
+    txtInfo_->setHtml(html);
 }

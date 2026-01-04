@@ -24,8 +24,6 @@ public:
     // Update existing stress
     void updateStress(int stressId, const Stress& stress);
     
-    // Remove stress
-    void removeStress(int stressId);
     
     // Get stress by ID
     const Stress* getStress(int stressId) const;
@@ -55,6 +53,11 @@ public:
     int getCurrentStressId() const { return currentStressId_; }
     const Stress* getCurrentStress() const;
     Stress* getCurrentStress();
+    // Remove stress with validation
+    bool removeStress(int stressId);  // Changed return type to bool
+
+    // NEW: Check if stress can be removed
+    bool canRemoveStress(int stressId) const;
 
 private:
     std::vector<Stress> stresses_;

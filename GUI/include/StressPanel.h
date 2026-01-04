@@ -22,7 +22,7 @@ signals:
 
 private slots:
     void onAddStress();
-    void onEditStress();        // Combined edit & configure wells
+    void onEditStress();
     void onDuplicateStress();
     void onRemoveStress();
     void onStressSelectionChanged();
@@ -30,11 +30,13 @@ private slots:
 private:
     void setupUI();
     void refreshTable();
-    void showStressEditDialog(int stressId);  // Renamed from showWellConfigDialog
-    
+    void showStressEditDialog(int stressId);
+    void ensureStressSelected();
+    void updateInfoPanel(int stressId);
+
     QTableWidget* tblStresses_{nullptr};
     QPushButton* btnAdd_{nullptr};
-    QPushButton* btnEdit_{nullptr};       // Combined button
+    QPushButton* btnEdit_{nullptr};
     QPushButton* btnDuplicate_{nullptr};
     QPushButton* btnRemove_{nullptr};
     QTextEdit* txtInfo_{nullptr};

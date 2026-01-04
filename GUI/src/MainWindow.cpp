@@ -359,7 +359,21 @@ bool MainWindow::loadFile(const QString& fileName) {
         }
         
         file.close();
-        
+        // After loading, ensure first stress is selected
+        auto& stressData = Module::ProjectManager::instance().stressData();
+
+        if (stressData.getStressCount() > 0) {
+          // Get first stress
+          const auto& allStresses = stressData.getAllStresses();
+          if (!allStresses.empty()) {
+            int firstStressId = allStresses[0].id;
+            stressData.setCurrentStress(firstStressId);
+
+            // Notify UI
+            onCurrentStressChanged(firstStressId);
+          }
+        }
+    
         // Update UI panels
         if (gridPanel_) {
             gridPanel_->updateGridInfo();
