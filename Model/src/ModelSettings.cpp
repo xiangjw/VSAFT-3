@@ -1,4 +1,4 @@
-#include "ModelSettings.h"
+﻿#include "ModelSettings.h"
 #include <QStandardPaths>
 #include <QDir>
 
@@ -11,7 +11,7 @@ ModelSettings::ModelSettings() {
 void ModelSettings::initializeDefaults() {
     title_ = "VSAFT3 Project";
     simulationType_ = SimulationType::SteadyStateFlow;
-    isForward_ = true;
+    modelType_ = ModelType::Forward;  
     
     isPicard_ = true;
     storageScheme_ = 0;
@@ -122,90 +122,167 @@ QString ModelSettings::validationError() const {
 }
 
 QVariant ModelSettings::getSetting(const QString& key) const {
-    if (key == "Title") return title_;
-    if (key == "Simulation Type") return static_cast<int>(simulationType_);
-    if (key == "Model Type") return isForward_;
-    if (key == "Iteration Scheme") return isPicard_;
-    if (key == "Storage Scheme") return storageScheme_;
-    if (key == "Conductivity Variation") return isConstantConductivity_;
-    if (key == "Maximum Iterations") return maxIterations_;
-    if (key == "Head Tolerance") return headTolerance_;
-    if (key == "Time Step Initial") return timeStepInitial_;
-    if (key == "Time Step Maximum") return timeStepMaximum_;
-    if (key == "Time Step Multiplier") return timeStepMultiplier_;
-    if (key == "Total Time") return totalTime_;
-    if (key == "Max Time Step Reductions") return maxTimeStepReductions_;
-    if (key == "Pressure Head") return isPressureHead_;
-    if (key == "Trace Pulse") return tracePulse_;
-    if (key == "Partitioning") return partitioning_;
-    if (key == "Forward Rate") return forwardRate_;
-    if (key == "Backward Rate") return backwardRate_;
-    if (key == "Equilibrium") return equilibrium_;
-    if (key == "Decay") return decay_;
-    if (key == "Output Directory") return outputDirectory_;
-    if (key == "Save VTK") return saveVTK_;
-    if (key == "Save Tecplot") return saveTecplot_;
-    if (key == "Output Interval") return outputInterval_;
-    
-    return QVariant();
+  if (key == "Title")
+    return title_;
+  if (key == "Simulation Type")
+    return static_cast<int>(simulationType_);
+  if (key == "Model Type")
+    return static_cast<int>(modelType_);  // ✅ FIXED: Use modelType_ enum
+  if (key == "Iteration Scheme")
+    return isPicard_;
+  if (key == "Storage Scheme")
+    return storageScheme_;
+  if (key == "Conductivity Variation")
+    return isConstantConductivity_;
+  if (key == "Maximum Iterations")
+    return maxIterations_;
+  if (key == "Head Tolerance")
+    return headTolerance_;
+  if (key == "Time Step Initial")
+    return timeStepInitial_;
+  if (key == "Time Step Maximum")
+    return timeStepMaximum_;
+  if (key == "Time Step Multiplier")
+    return timeStepMultiplier_;
+  if (key == "Total Time")
+    return totalTime_;
+  if (key == "Max Time Step Reductions")
+    return maxTimeStepReductions_;
+  if (key == "Pressure Head")
+    return isPressureHead_;
+  if (key == "Trace Pulse")
+    return tracePulse_;
+  if (key == "Partitioning")
+    return partitioning_;
+  if (key == "Forward Rate")
+    return forwardRate_;
+  if (key == "Backward Rate")
+    return backwardRate_;
+  if (key == "Equilibrium")
+    return equilibrium_;
+  if (key == "Decay")
+    return decay_;
+  if (key == "Output Directory")
+    return outputDirectory_;
+  if (key == "Save VTK")
+    return saveVTK_;
+  if (key == "Save Tecplot")
+    return saveTecplot_;
+  if (key == "Output Interval")
+    return outputInterval_;
+
+  return QVariant();
 }
 
 void ModelSettings::setSetting(const QString& key, const QVariant& value) {
-    if (key == "Title") title_ = value.toString();
-    else if (key == "Simulation Type") simulationType_ = static_cast<SimulationType>(value.toInt());
-    else if (key == "Model Type") isForward_ = value.toBool();
-    else if (key == "Iteration Scheme") isPicard_ = value.toBool();
-    else if (key == "Storage Scheme") storageScheme_ = value.toInt();
-    else if (key == "Conductivity Variation") isConstantConductivity_ = value.toBool();
-    else if (key == "Maximum Iterations") maxIterations_ = value.toInt();
-    else if (key == "Head Tolerance") headTolerance_ = value.toDouble();
-    else if (key == "Time Step Initial") timeStepInitial_ = value.toDouble();
-    else if (key == "Time Step Maximum") timeStepMaximum_ = value.toDouble();
-    else if (key == "Time Step Multiplier") timeStepMultiplier_ = value.toDouble();
-    else if (key == "Total Time") totalTime_ = value.toDouble();
-    else if (key == "Max Time Step Reductions") maxTimeStepReductions_ = value.toInt();
-    else if (key == "Pressure Head") isPressureHead_ = value.toBool();
-    else if (key == "Trace Pulse") tracePulse_ = value.toBool();
-    else if (key == "Partitioning") partitioning_ = value.toDouble();
-    else if (key == "Forward Rate") forwardRate_ = value.toDouble();
-    else if (key == "Backward Rate") backwardRate_ = value.toDouble();
-    else if (key == "Equilibrium") equilibrium_ = value.toDouble();
-    else if (key == "Decay") decay_ = value.toDouble();
-    else if (key == "Output Directory") outputDirectory_ = value.toString();
-    else if (key == "Save VTK") saveVTK_ = value.toBool();
-    else if (key == "Save Tecplot") saveTecplot_ = value.toBool();
-    else if (key == "Output Interval") outputInterval_ = value.toInt();
+  if (key == "Title")
+    title_ = value.toString();
+  else if (key == "Simulation Type")
+    simulationType_ = static_cast<SimulationType>(value.toInt());
+  else if (key == "Model Type")
+    modelType_ = static_cast<ModelType>(value.toInt());  // ✅ FIXED: Use modelType_ enum
+  else if (key == "Iteration Scheme")
+    isPicard_ = value.toBool();
+  else if (key == "Storage Scheme")
+    storageScheme_ = value.toInt();
+  else if (key == "Conductivity Variation")
+    isConstantConductivity_ = value.toBool();
+  else if (key == "Maximum Iterations")
+    maxIterations_ = value.toInt();
+  else if (key == "Head Tolerance")
+    headTolerance_ = value.toDouble();
+  else if (key == "Time Step Initial")
+    timeStepInitial_ = value.toDouble();
+  else if (key == "Time Step Maximum")
+    timeStepMaximum_ = value.toDouble();
+  else if (key == "Time Step Multiplier")
+    timeStepMultiplier_ = value.toDouble();
+  else if (key == "Total Time")
+    totalTime_ = value.toDouble();
+  else if (key == "Max Time Step Reductions")
+    maxTimeStepReductions_ = value.toInt();
+  else if (key == "Pressure Head")
+    isPressureHead_ = value.toBool();
+  else if (key == "Trace Pulse")
+    tracePulse_ = value.toBool();
+  else if (key == "Partitioning")
+    partitioning_ = value.toDouble();
+  else if (key == "Forward Rate")
+    forwardRate_ = value.toDouble();
+  else if (key == "Backward Rate")
+    backwardRate_ = value.toDouble();
+  else if (key == "Equilibrium")
+    equilibrium_ = value.toDouble();
+  else if (key == "Decay")
+    decay_ = value.toDouble();
+  else if (key == "Output Directory")
+    outputDirectory_ = value.toString();
+  else if (key == "Save VTK")
+    saveVTK_ = value.toBool();
+  else if (key == "Save Tecplot")
+    saveTecplot_ = value.toBool();
+  else if (key == "Output Interval")
+    outputInterval_ = value.toInt();
 }
 
 QMap<QString, QVariant> ModelSettings::getAllSettings() const {
-    QMap<QString, QVariant> settings;
-    
-    settings["Title"] = title_;
-    settings["Simulation Type"] = static_cast<int>(simulationType_);
-    settings["Model Type"] = isForward_;
-    settings["Iteration Scheme"] = isPicard_;
-    settings["Storage Scheme"] = storageScheme_;
-    settings["Conductivity Variation"] = isConstantConductivity_;
-    settings["Maximum Iterations"] = maxIterations_;
-    settings["Head Tolerance"] = headTolerance_;
-    settings["Time Step Initial"] = timeStepInitial_;
-    settings["Time Step Maximum"] = timeStepMaximum_;
-    settings["Time Step Multiplier"] = timeStepMultiplier_;
-    settings["Total Time"] = totalTime_;
-    settings["Max Time Step Reductions"] = maxTimeStepReductions_;
-    settings["Pressure Head"] = isPressureHead_;
-    settings["Trace Pulse"] = tracePulse_;
-    settings["Partitioning"] = partitioning_;
-    settings["Forward Rate"] = forwardRate_;
-    settings["Backward Rate"] = backwardRate_;
-    settings["Equilibrium"] = equilibrium_;
-    settings["Decay"] = decay_;
-    settings["Output Directory"] = outputDirectory_;
-    settings["Save VTK"] = saveVTK_;
-    settings["Save Tecplot"] = saveTecplot_;
-    settings["Output Interval"] = outputInterval_;
-    
-    return settings;
+  QMap<QString, QVariant> settings;
+
+  settings["Title"] = title_;
+  settings["Simulation Type"] = static_cast<int>(simulationType_);
+  settings["Model Type"] = static_cast<int>(modelType_);  // ✅ FIXED: Use modelType_ enum
+  settings["Iteration Scheme"] = isPicard_;
+  settings["Storage Scheme"] = storageScheme_;
+  settings["Conductivity Variation"] = isConstantConductivity_;
+  settings["Maximum Iterations"] = maxIterations_;
+  settings["Head Tolerance"] = headTolerance_;
+  settings["Time Step Initial"] = timeStepInitial_;
+  settings["Time Step Maximum"] = timeStepMaximum_;
+  settings["Time Step Multiplier"] = timeStepMultiplier_;
+  settings["Total Time"] = totalTime_;
+  settings["Max Time Step Reductions"] = maxTimeStepReductions_;
+  settings["Pressure Head"] = isPressureHead_;
+  settings["Trace Pulse"] = tracePulse_;
+  settings["Partitioning"] = partitioning_;
+  settings["Forward Rate"] = forwardRate_;
+  settings["Backward Rate"] = backwardRate_;
+  settings["Equilibrium"] = equilibrium_;
+  settings["Decay"] = decay_;
+  settings["Output Directory"] = outputDirectory_;
+  settings["Save VTK"] = saveVTK_;
+  settings["Save Tecplot"] = saveTecplot_;
+  settings["Output Interval"] = outputInterval_;
+
+  return settings;
+}
+
+QString modelTypeToString(ModelSettings::ModelType type) {
+    switch (type) {
+        case ModelSettings::ModelType::Forward: return "Forward";
+        case ModelSettings::ModelType::Inverse: return "Inverse";
+        default: return "Unknown";
+    }
+}
+
+ModelSettings::ModelType stringToModelType(const QString& str) {
+    if (str == "Forward") return ModelSettings::ModelType::Forward;
+    if (str == "Inverse") return ModelSettings::ModelType::Inverse;
+    return ModelSettings::ModelType::Forward;  // Default
+}
+
+QString simulationTypeToString(ModelSettings::SimulationType type) {
+    switch (type) {
+        case ModelSettings::SimulationType::SteadyStateFlow: 
+            return "Steady State Flow";
+        case ModelSettings::SimulationType::TransientFlow: 
+            return "Transient Flow";
+        case ModelSettings::SimulationType::SteadyFlowTransientTransport: 
+            return "Steady Flow & Transient Transport";
+        case ModelSettings::SimulationType::TransientFlowTransientTransport: 
+            return "Transient Flow & Transient Transport";
+        default: 
+            return "Unknown";
+    }
 }
 
 } // namespace Model

@@ -263,13 +263,17 @@ void SettingsPanel::connectAutoSave() {
 void SettingsPanel::loadSettings() {
     auto& settings = Module::ProjectManager::instance().modelSettings();
     
-    // Block all signals
-    blockAllSignals(true);
+    isLoading_ = true;
     
+    // Problem Definition
     txtTitle_->setText(settings.title());
     cmbSimulationType_->setCurrentIndex(static_cast<int>(settings.simulationType()));
-    rbForward_->setChecked(settings.isForward());
-    rbInverse_->setChecked(!settings.isForward());
+    
+    // ✅ FIXED: Use radio buttons (rbForward_, rbInverse_)
+    rbForward_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Forward);
+    rbInverse_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Inverse);
+    
+    // Simulation Control
     rbPicard_->setChecked(settings.isPicard());
     rbNewtonRaphson_->setChecked(!settings.isPicard());
     cmbStorageScheme_->setCurrentIndex(settings.storageScheme());
@@ -278,14 +282,18 @@ void SettingsPanel::loadSettings() {
     spnMaxIterations_->setValue(settings.maxIterations());
     spnHeadTolerance_->setValue(settings.headTolerance());
     
+    // Time Steps
     spnTimeInitial_->setValue(settings.timeStepInitial());
     spnTimeMaximum_->setValue(settings.timeStepMaximum());
     spnTimeMultiplier_->setValue(settings.timeStepMultiplier());
     spnTimeTotal_->setValue(settings.totalTime());
     spnTimeReduction_->setValue(settings.maxTimeStepReductions());
     
+    // Head Type
     rbPressure_->setChecked(settings.isPressureHead());
     rbTotal_->setChecked(!settings.isPressureHead());
+    
+    // Solute Transport Properties
     chkTracePulse_->setChecked(settings.tracePulse());
     spnPartitioning_->setValue(settings.partitioning());
     spnForwardRate_->setValue(settings.forwardRate());
@@ -293,36 +301,50 @@ void SettingsPanel::loadSettings() {
     spnEquilibrium_->setValue(settings.equilibrium());
     spnDecay_->setValue(settings.decay());
     
-    // Unblock all signals
-    blockAllSignals(false);
+    isLoading_ = false;
 }
 
 void SettingsPanel::saveSettings() {
+    if (isLoading_) return;
+    
     auto& settings = Module::ProjectManager::instance().modelSettings();
     
+    // Problem Definition
     settings.setTitle(txtTitle_->text());
     settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(
         cmbSimulationType_->currentIndex()));
-    settings.setIsForward(rbForward_->isChecked());
+    
+    // ✅ FIXED: Use radio buttons (rbForward_)
+    settings.setModelType(rbForward_->isChecked() 
+        ? Model::ModelSettings::ModelType::Forward 
+        : Model::ModelSettings::ModelType::Inverse);
+    
+    // Simulation Control
     settings.setIsPicard(rbPicard_->isChecked());
     settings.setStorageScheme(cmbStorageScheme_->currentIndex());
     settings.setIsConstantConductivity(rbConstant_->isChecked());
     settings.setMaxIterations(spnMaxIterations_->value());
     settings.setHeadTolerance(spnHeadTolerance_->value());
     
+    // Time Steps
     settings.setTimeStepInitial(spnTimeInitial_->value());
     settings.setTimeStepMaximum(spnTimeMaximum_->value());
     settings.setTimeStepMultiplier(spnTimeMultiplier_->value());
     settings.setTotalTime(spnTimeTotal_->value());
     settings.setMaxTimeStepReductions(spnTimeReduction_->value());
     
+    // Head Type
     settings.setIsPressureHead(rbPressure_->isChecked());
+    
+    // Solute Transport Properties
     settings.setTracePulse(chkTracePulse_->isChecked());
     settings.setPartitioning(spnPartitioning_->value());
     settings.setForwardRate(spnForwardRate_->value());
     settings.setBackwardRate(spnBackwardRate_->value());
     settings.setEquilibrium(spnEquilibrium_->value());
     settings.setDecay(spnDecay_->value());
+    
+    emit signalSettingsChanged();
 }
 
 void SettingsPanel::blockAllSignals(bool block) {
@@ -359,14 +381,15 @@ void SettingsPanel::updateTransientControls() {
 }
 
 void SettingsPanel::updateTransportControls() {
-    // ✅ Use ModelSettings::hasTransport() instead of hardcoded check
-    auto& settings = Module::ProjectManager::instance().modelSettings();
+    // ✅ FIXED: Get settings from correct manager
+  auto& settings = Module::ProjectManager::instance().modelSettings();
     bool hasTransport = settings.hasTransport();
     transportGroup_->setEnabled(hasTransport);
 }
 
 bool SettingsPanel::validateSettings(QString& errorMessage) {
-    auto& settings = Module::ProjectManager::instance().modelSettings();
+    // ✅ FIXED: Get settings from correct manager
+  auto& settings = Module::ProjectManager::instance().modelSettings();
     
     if (!settings.isValid()) {
         errorMessage = settings.validationError();

@@ -492,7 +492,11 @@ void MainWindow::createLayout() {
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
     hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(hardDataPanel_);
-    
+    // Connect settings changes to update hard data panel visibility
+    connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
+
+    // Initial visibility check
+    hardDataPanel_->updateVisibility();
     settingContentLayout->addStretch();
     
     settingScrollArea->setWidget(settingContentWidget);

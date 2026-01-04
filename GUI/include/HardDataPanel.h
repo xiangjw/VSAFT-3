@@ -1,10 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
+#include <vector>
+#include "HydroProperties.h"
 
 class QTableWidget;
 class QPushButton;
-class QTextEdit;
 
 /**
  * @brief Hard data management panel
@@ -16,6 +17,9 @@ class HardDataPanel : public QWidget {
 public:
     explicit HardDataPanel(QWidget* parent = nullptr);
     ~HardDataPanel() override = default;
+
+    void refreshTable();
+    void updateVisibility();  // ✅ Public method to update based on simulation settings
 
 signals:
     void signalHardDataChanged();
@@ -30,13 +34,18 @@ private slots:
 
 private:
     void setupUI();
-    void refreshTable();
+    void updatePropertyComboBoxes();  // ✅ Update property list based on transport
+    void showEditDialog(int index);  // ✅ NEW: Unified dialog for add/edit (-1 = add new)
+
+    QTableWidget* tblHardData_;
+    QPushButton* btnAdd_;
+    QPushButton* btnEdit_;
+    QPushButton* btnRemove_;
+    QPushButton* btnImport_;
+    QPushButton* btnExport_;
     
-    QTableWidget* tblHardData_{nullptr};
-    QPushButton* btnAdd_{nullptr};
-    QPushButton* btnEdit_{nullptr};
-    QPushButton* btnRemove_{nullptr};
-    QPushButton* btnImport_{nullptr};
-    QPushButton* btnExport_{nullptr};
-    QTextEdit* txtInfo_{nullptr};
+    // ✅ REMOVED: QTextEdit* txtInfo_;
+    
+    // ✅ NEW: Track which properties should be shown
+    std::vector<Model::HydroProperty> availableProperties_;
 };

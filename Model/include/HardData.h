@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModelExport.h"
 #include <string>
@@ -8,35 +8,57 @@
 namespace Model {
 
 /**
- * @brief Measured hydrogeological property at a specific location
- * Represents field measurements of hydraulic properties
+ * @brief Single hard data point with measured hydraulic properties
  */
 struct MODEL_EXPORT HardDataPoint {
-    // Location (3D coordinates)
+    // Location
     double x{0.0};
     double y{0.0};
     double z{0.0};
     
-    // Measured properties (all optional - may not have all measurements)
-    std::optional<double> hydraulicConductivity;  // m/day
-    std::optional<double> porosity;               // dimensionless
-    std::optional<double> specificStorage;        // 1/m
-    std::optional<double> transmissivity;         // m�/day
-    std::optional<double> hydraulicHead;          // m
+    // ✅ ALL 20 HYDRAULIC PROPERTIES (optional - std::optional means "not measured")
+    // Saturated flow properties (0-4)
+    std::optional<double> hydraulicConductivityX;
+    std::optional<double> hydraulicConductivityY;
+    std::optional<double> hydraulicConductivityZ;
+    std::optional<double> porosity;
+    std::optional<double> specificStorage;
     
-    // Metadata
-    std::string name;
-    std::string description;
-    std::string source;  // e.g., "Pumping test", "Lab analysis", "Field measurement"
+    // Relative conductivity parameters (5-10)
+    std::optional<double> alphaX;
+    std::optional<double> betaX;
+    std::optional<double> alphaY;
+    std::optional<double> betaY;
+    std::optional<double> alphaZ;
+    std::optional<double> betaZ;
+    
+    // Moisture release curve parameters (11-14)
+    std::optional<double> alphaM;
+    std::optional<double> betaM;
+    std::optional<double> saturatedContent;
+    std::optional<double> residualContent;
+    
+    // Transport parameters (15-19)
+    std::optional<double> longitudinalDispersivity;
+    std::optional<double> transverseDispersivity;
+    std::optional<double> diffusionCoefficient;
+    std::optional<double> bulkDensity;
+    std::optional<double> distributionCoefficient;
+    
+    // ⚠️ DEPRECATED: Keep for backward compatibility
+    [[deprecated("Use hydraulicConductivityX instead")]]
+    std::optional<double> hydraulicConductivity;
+    
+    [[deprecated("Use specific property instead")]]
+    std::optional<double> transmissivity;
+    
+    [[deprecated("Use initial conditions instead")]]
+    std::optional<double> hydraulicHead;
     
     // Validation
     bool isValid() const;
     std::string validationMessage() const;
-    
-    // Check if any property is measured
     bool hasMeasurements() const;
-    
-    // Get measurement count
     int measurementCount() const;
 };
 

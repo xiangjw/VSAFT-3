@@ -401,24 +401,31 @@ void ProjectManager::moveStress(int stressId, int newPosition) {
 // ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
-    int index = hardData_->addDataPoint(point);
+    int index = hardData_->addDataPoint(point);  // ✅ FIXED: Use -> for unique_ptr
     markDirty();
     return index;
 }
 
-void ProjectManager::removeHardDataPoint(int index) {
-    hardData_->removeDataPoint(index);
+void ProjectManager::updateHardDataPoint(int index, const Model::HardDataPoint& point) {
+    hardData_->updateDataPoint(index, point);  // ✅ FIXED: Use -> for unique_ptr
     markDirty();
 }
 
-bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMsg) {
-    bool result = hardData_->importFromCSV(filename, errorMsg);
-    if (result) markDirty();
-    return result;
+void ProjectManager::removeHardDataPoint(int index) {
+    hardData_->removeDataPoint(index);  // ✅ FIXED: Use -> for unique_ptr
+    markDirty();
 }
 
-bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const {
-    return hardData_->exportToCSV(filename, errorMsg);
+bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
+    bool success = hardData_->importFromCSV(filename, errorMessage);  // ✅ FIXED: Use -> for unique_ptr
+    if (success) {
+        markDirty();
+    }
+    return success;
+}
+
+bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMessage) const {
+    return hardData_->exportToCSV(filename, errorMessage);  // ✅ FIXED: Use -> for unique_ptr
 }
 
 } // namespace Module

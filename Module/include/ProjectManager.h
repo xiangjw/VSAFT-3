@@ -133,7 +133,9 @@ public:
     const Model::HardData& hardData() const { return *hardData_; }
     
     int addHardDataPoint(const Model::HardDataPoint& point);
+    void updateHardDataPoint(int index, const Model::HardDataPoint& point);
     void removeHardDataPoint(int index);
+    
     bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
     bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 

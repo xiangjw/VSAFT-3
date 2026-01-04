@@ -1,15 +1,14 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 
+class QGroupBox;
+class QLineEdit;
 class QComboBox;
+class QRadioButton;
+class QCheckBox;
 class QSpinBox;
 class QDoubleSpinBox;
-class QLineEdit;
-class QCheckBox;
-class QRadioButton;
-class QPushButton;
-class QGroupBox;
 
 /**
  * @brief Settings panel for General tab
@@ -21,59 +20,58 @@ class SettingsPanel : public QWidget {
 
 public:
     explicit SettingsPanel(QWidget* parent = nullptr);
-    ~SettingsPanel() override = default;
-
-    // Public method to validate settings (called before project save)
+    
+    void loadSettings();
     bool validateSettings(QString& errorMessage);
+
+signals:
+    void signalSettingsChanged();
 
 private slots:
     void onSimulationTypeChanged(int index);
-
+    
 private:
     void setupUI();
-    void loadSettings();
     void saveSettings();
     void connectAutoSave();
     void blockAllSignals(bool block);
     void updateTransientControls();
     void updateTransportControls();
-
-    // Problem definition
-    QGroupBox* problemGroup_{nullptr};
-    QLineEdit* txtTitle_{nullptr};
-    QComboBox* cmbSimulationType_{nullptr};
-    QRadioButton* rbForward_{nullptr};
-    QRadioButton* rbInverse_{nullptr};
     
-    // Simulation control
-    QGroupBox* controlGroup_{nullptr};
-    QRadioButton* rbPicard_{nullptr};
-    QRadioButton* rbNewtonRaphson_{nullptr};
-    QComboBox* cmbStorageScheme_{nullptr};
-    QRadioButton* rbConstant_{nullptr};
-    QRadioButton* rbLinear_{nullptr};
-    QSpinBox* spnMaxIterations_{nullptr};
-    QDoubleSpinBox* spnHeadTolerance_{nullptr};
+    // UI Components
+    QGroupBox* problemGroup_;
+    QLineEdit* txtTitle_;
+    QComboBox* cmbSimulationType_;
+    QRadioButton* rbForward_;      // ✅ Radio button
+    QRadioButton* rbInverse_;      // ✅ Radio button
     
-    // Head Type (moved above time steps)
-    QGroupBox* headTypeGroup_{nullptr};
-    QRadioButton* rbPressure_{nullptr};
-    QRadioButton* rbTotal_{nullptr};
+    QGroupBox* controlGroup_;
+    QRadioButton* rbPicard_;
+    QRadioButton* rbNewtonRaphson_;
+    QComboBox* cmbStorageScheme_;
+    QRadioButton* rbConstant_;
+    QRadioButton* rbLinear_;
+    QSpinBox* spnMaxIterations_;
+    QDoubleSpinBox* spnHeadTolerance_;
     
-    // Time stepping
-    QGroupBox* timeGroup_{nullptr};
-    QDoubleSpinBox* spnTimeInitial_{nullptr};
-    QDoubleSpinBox* spnTimeMaximum_{nullptr};
-    QDoubleSpinBox* spnTimeMultiplier_{nullptr};
-    QDoubleSpinBox* spnTimeTotal_{nullptr};
-    QSpinBox* spnTimeReduction_{nullptr};
+    QGroupBox* timeGroup_;
+    QDoubleSpinBox* spnTimeInitial_;
+    QDoubleSpinBox* spnTimeMaximum_;
+    QDoubleSpinBox* spnTimeMultiplier_;
+    QDoubleSpinBox* spnTimeTotal_;
+    QSpinBox* spnTimeReduction_;
     
-    // Solute transport properties (without head type)
-    QGroupBox* transportGroup_{nullptr};
-    QCheckBox* chkTracePulse_{nullptr};
-    QDoubleSpinBox* spnPartitioning_{nullptr};
-    QDoubleSpinBox* spnForwardRate_{nullptr};
-    QDoubleSpinBox* spnBackwardRate_{nullptr};
-    QDoubleSpinBox* spnEquilibrium_{nullptr};
-    QDoubleSpinBox* spnDecay_{nullptr};
+    QGroupBox* headTypeGroup_;
+    QRadioButton* rbPressure_;
+    QRadioButton* rbTotal_;
+    
+    QGroupBox* transportGroup_;
+    QCheckBox* chkTracePulse_;
+    QDoubleSpinBox* spnPartitioning_;
+    QDoubleSpinBox* spnForwardRate_;
+    QDoubleSpinBox* spnBackwardRate_;
+    QDoubleSpinBox* spnEquilibrium_;
+    QDoubleSpinBox* spnDecay_;
+    
+    bool isLoading_{false};  // ✅ ADDED: Loading flag
 };

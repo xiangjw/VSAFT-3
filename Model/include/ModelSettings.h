@@ -16,6 +16,12 @@ public:
     ModelSettings();
     ~ModelSettings() = default;
 
+    // ✅ NEW: Model type enum
+    enum class ModelType {
+        Forward = 0,    // Forward modeling (prediction)
+        Inverse = 1     // Inverse modeling (parameter estimation)
+    };
+
     // Simulation type enum (4 types from old VSAFTGUI)
     enum class SimulationType {
         SteadyStateFlow = 0,                    // Steady State Flow
@@ -27,11 +33,21 @@ public:
     // Problem Definition
     QString title() const { return title_; }
     SimulationType simulationType() const { return simulationType_; }
-    bool isForward() const { return isForward_; }
+    ModelType modelType() const { return modelType_; }  // ✅ NEW
+    
+    // ✅ DEPRECATED: Use modelType() instead
+    [[deprecated("Use modelType() == ModelType::Forward instead")]]
+    bool isForward() const { return modelType_ == ModelType::Forward; }
     
     void setTitle(const QString& title) { title_ = title; }
     void setSimulationType(SimulationType type) { simulationType_ = type; }
-    void setIsForward(bool forward) { isForward_ = forward; }
+    void setModelType(ModelType type) { modelType_ = type; }  // ✅ NEW
+    
+    // ✅ DEPRECATED: Use setModelType() instead
+    [[deprecated("Use setModelType(ModelType::Forward) instead")]]
+    void setIsForward(bool forward) { 
+        modelType_ = forward ? ModelType::Forward : ModelType::Inverse; 
+    }
 
     // ✅ NEW: Helper methods to check simulation capabilities
     /**
@@ -50,6 +66,14 @@ public:
     bool isTransient() const {
         return simulationType_ == SimulationType::TransientFlow ||
                simulationType_ == SimulationType::TransientFlowTransientTransport;
+    }
+    
+    /**
+     * @brief Check if model is inverse (parameter estimation)
+     * @return true if model type is Inverse
+     */
+    bool isInverse() const {
+        return modelType_ == ModelType::Inverse;
     }
 
     // Simulation Control
@@ -131,7 +155,7 @@ private:
     // Problem Definition
     QString title_{"VSAFT3 Project"};
     SimulationType simulationType_{SimulationType::SteadyStateFlow};
-    bool isForward_{true};
+    ModelType modelType_{ModelType::Forward};  // ✅ NEW
 
     // Simulation Control
     bool isPicard_{true};
