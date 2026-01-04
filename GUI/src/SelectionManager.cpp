@@ -1,4 +1,4 @@
-#include "SelectionManager.h"
+﻿#include "SelectionManager.h"
 #include "MaterialDefinition.h"
 #include <vtkUnstructuredGrid.h>
 #include <vtkActor.h>
@@ -129,34 +129,65 @@ vtkSmartPointer<vtkIdTypeArray> SelectionManager::ToIdArray(const std::unordered
 }
 
 void SelectionManager::UpdateCellOverlay(vtkRenderer* renderer, vtkUnstructuredGrid* grid) {
-    auto ids = ToIdArray(pickedCells_);
+  // Remove old overlay
+  if (cellOverlayActor_) {
+    renderer->RemoveActor(cellOverlayActor_);
+    cellOverlayActor_ = nullptr;
+  }
 
-    vtkNew<vtkSelectionNode> selNode;
-    selNode->SetFieldType(vtkSelectionNode::CELL);
-    selNode->SetContentType(vtkSelectionNode::INDICES);
-    selNode->SetSelectionList(ids);
+  if (pickedCells_.empty() || !grid) {
+    return;
+  }
 
-    vtkNew<vtkSelection> sel;
-    sel->AddNode(selNode);
+  // Create ID array for selected cells
+  auto ids = ToIdArray(pickedCells_);
 
-    vtkNew<vtkExtractSelection> extract;
-    extract->SetInputData(0, grid);
-    extract->SetInputData(1, sel);
-    extract->Update();
+  vtkNew<vtkSelectionNode> selNode;
+  selNode->SetFieldType(vtkSelectionNode::CELL);
+  selNode->SetContentType(vtkSelectionNode::INDICES);
+  selNode->SetSelectionList(ids);
 
-    // Fix: Cast the output to vtkUnstructuredGrid* before passing to SetInputData
-    auto subset = vtkUnstructuredGrid::SafeDownCast(extract->GetOutput());
-    vtkNew<vtkDataSetMapper> mapper;
-    mapper->SetInputData(subset);
-    mapper->SetScalarVisibility(false);
+  vtkNew<vtkSelection> sel;
+  sel->AddNode(selNode);
 
-    if (!cellOverlayActor_) cellOverlayActor_ = vtkSmartPointer<vtkActor>::New();
-    cellOverlayActor_->SetMapper(mapper);
-    cellOverlayActor_->GetProperty()->SetColor(1.0, 0.9, 0.2);
-    cellOverlayActor_->GetProperty()->SetOpacity(0.6);
-    cellOverlayActor_->GetProperty()->SetRepresentationToSurface();
+  vtkNew<vtkExtractSelection> extract;
+  extract->SetInputData(0, grid);
+  extract->SetInputData(1, sel);
+  extract->Update();
 
-    renderer->AddActor(cellOverlayActor_);
+  // Extract the selected cells
+  auto subset = vtkUnstructuredGrid::SafeDownCast(extract->GetOutput());
+
+  // Extract surface of selected cells (shows all exterior faces)
+  vtkNew<vtkDataSetSurfaceFilter> surfaceFilter;
+  surfaceFilter->SetInputData(subset);
+  surfaceFilter->Update();
+
+  // Create mapper
+  vtkNew<vtkPolyDataMapper> mapper;
+  mapper->SetInputConnection(surfaceFilter->GetOutputPort());
+  mapper->SetScalarVisibility(false);
+
+  // ✅ CRITICAL: Polygon offset to render on top
+  mapper->SetResolveCoincidentTopologyToPolygonOffset();
+  mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
+
+  cellOverlayActor_ = vtkSmartPointer<vtkActor>::New();
+  cellOverlayActor_->SetMapper(mapper);
+
+  // ✅ CLEANER WIREFRAME: Thin, crisp lines without tubes
+  cellOverlayActor_->GetProperty()->SetRepresentationToSurface();  // Solid faces
+  cellOverlayActor_->GetProperty()->SetColor(1.0, 0.9, 0.2);       // Yellow
+  cellOverlayActor_->GetProperty()->SetOpacity(0.4);               // 40% transparent
+  cellOverlayActor_->GetProperty()->SetEdgeVisibility(true);       // Show edges
+  cellOverlayActor_->GetProperty()->SetEdgeColor(1.0, 0.5, 0.0);   // Orange edges
+  cellOverlayActor_->GetProperty()->SetLineWidth(2.5);             // Edge thickness
+  cellOverlayActor_->GetProperty()->SetAmbient(0.8);               // Fully opaque
+
+  // ✅ OPTIONAL: Anti-aliasing for smoother lines
+  cellOverlayActor_->GetProperty()->SetLineStipplePattern(0xFFFF);  // Solid line (no stipple)
+
+  renderer->AddActor(cellOverlayActor_);
 }
 
 
