@@ -576,7 +576,7 @@ void MainWindow::createLayout() {
     connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
       int bcId = bcCombo_->currentData().toInt();
 
-      // ✅ Check if there's an active stress
+      // Check if there's an active stress
       auto& stressData = Module::ProjectManager::instance().stressData();
       if (!stressData.getCurrentStress()) {
         QMessageBox::warning(this, "No Active Stress",
@@ -585,14 +585,51 @@ void MainWindow::createLayout() {
         return;
       }
 
-      if (bcId == -1) {
-        vtkView_->onRemoveBCFromSelection();
-        statusBar()->showMessage("Removed BC from selected nodes", 2000);
-      } else {
-        vtkView_->onAssignBCToSelection(bcId);
+      if (applyToAllLayers_) {
+        // ✅ FIX: Apply to ALL layers (1 to max), not just visible layers
+        // The selected node's layer will determine which relative position to propagate
+        auto& gridData = Module::ProjectManager::instance().gridData();
 
-        // ✅ Show boundary validation message
-        statusBar()->showMessage("BC assigned to boundary nodes only (surface + material interfaces)", 3000);
+        // Determine max layers based on current view direction
+        ViewDirection currentView = vtkView_->getCurrentViewDirection();
+        int maxLayers = 0;
+
+        switch (currentView) {
+          case ViewDirection::Top:
+          case ViewDirection::Bottom:
+            maxLayers = gridData.nz();  // Z-layers (cells)
+            break;
+          case ViewDirection::Front:
+          case ViewDirection::Back:
+            maxLayers = gridData.ny();  // Y-layers (cells)
+            break;
+          case ViewDirection::Left:
+          case ViewDirection::Right:
+            maxLayers = gridData.nx();  // X-layers (cells)
+            break;
+        }
+
+        // ✅ Propagate through ALL layers (from 1 to maxLayers)
+        int minLayer = 1;
+        int maxLayer = maxLayers;
+
+        if (bcId == -1) {
+          vtkView_->onRemoveBCFromSelectionAllLayers(minLayer, maxLayer);
+          statusBar()->showMessage(QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000);
+        } else {
+          vtkView_->onAssignBCToSelectionAllLayers(bcId, minLayer, maxLayer);
+          statusBar()->showMessage(QString("BC assigned to all layers (1-%1) at selected node positions").arg(maxLayer),
+                                   3000);
+        }
+      } else {
+        // Apply only to selected nodes
+        if (bcId == -1) {
+          vtkView_->onRemoveBCFromSelection();
+          statusBar()->showMessage("Removed BC from selected nodes", 2000);
+        } else {
+          vtkView_->onAssignBCToSelection(bcId);
+          statusBar()->showMessage("BC assigned to boundary nodes only (surface + material interfaces)", 3000);
+        }
       }
     });
     bcAssignLayout->addWidget(btnAssignBC);

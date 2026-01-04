@@ -105,6 +105,8 @@ public slots:
     // NEW: BC assignment methods
     void onAssignBCToSelection(int bcId);
     void onRemoveBCFromSelection();
+    void onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer);  // NEW
+    void onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer);          // NEW
     // NEW: Update visualization when current stress changes
     void onCurrentStressChanged();
 
