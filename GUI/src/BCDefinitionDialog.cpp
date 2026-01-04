@@ -34,8 +34,11 @@ void BCDefinitionDialog::setupUI() {
     nameEdit_ = new QLineEdit(this);
     basicLayout->addRow("Name:", nameEdit_);
 
-    typeCombo_ = new QComboBox(this);
+    // ✅ Type and Color on ONE LINE
+    auto* typeColorLayout = new QHBoxLayout();
     
+    typeCombo_ = new QComboBox(this);
+    typeCombo_->setMinimumWidth(150);
     // ✅ Filter BC types based on simulation type
     auto& settings = Module::ProjectManager::instance().modelSettings();
     bool hasTransport = settings.hasTransport();
@@ -54,21 +57,32 @@ void BCDefinitionDialog::setupUI() {
     
     connect(typeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &BCDefinitionDialog::onBCTypeChanged);
-    basicLayout->addRow("Type:", typeCombo_);
-
+    
+    typeColorLayout->addWidget(typeCombo_);
+    typeColorLayout->addStretch();  
+    
+    // Add "Color:" label
+    auto* colorLabel = new QLabel("Color:", this);
+    typeColorLayout->addWidget(colorLabel);
+    
     colorButton_ = new QPushButton(this);
-    colorButton_->setMaximumWidth(100);
-    colorButton_->setMinimumHeight(30);
-    colorButton_->setText("Color");
+    colorButton_->setMinimumWidth(150);
+
+    /* colorButton_->setText("Color");
     colorButton_->setStyleSheet(
         "QPushButton { "
         "  text-align: left; "
         "  padding-left: 5px; "
         "  border: 1px solid #999; "
         "}"
-    );
+    );*/
     connect(colorButton_, &QPushButton::clicked, this, &BCDefinitionDialog::onColorButtonClicked);
-    basicLayout->addRow("Color:", colorButton_);
+    
+    
+    typeColorLayout->addWidget(colorButton_);
+    
+    
+    basicLayout->addRow("Type:", typeColorLayout);
 
     mainLayout->addWidget(basicGroup);
 
