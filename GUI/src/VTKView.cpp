@@ -1296,27 +1296,162 @@ void VTKView::ensureMaterialArrays() {
 }
 
 void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer) {
-    if (!grid_ || !selection_) return;
-    
-    auto selectedCells = selection_->GetPickedCells();
-    auto& gridData = Module::ProjectManager::instance().gridData();
-    int nx = gridData.nx();
-    int ny = gridData.ny();
-    
-    for (long cellId : selectedCells) {
-        int k = cellId / (nx * ny);
-        int j = (cellId % (nx * ny)) / nx;
-        int i = cellId % nx;
-        
-        for (int layer = minLayer - 1; layer < maxLayer; ++layer) {
-            long targetCellId = i + j * nx + layer * nx * ny;
-            selection_->ApplyMaterialToCell(grid_, targetCellId, materialId);
-            selection_->ApplyMaterialPropertiesToCell(grid_, targetCellId, materialId, *materialDefs_);
-        }
+  if (!grid_ || !selection_)
+    return;
+
+  auto selectedCells = selection_->GetPickedCells();
+  auto& gridData = Module::ProjectManager::instance().gridData();
+  int nx = gridData.nx();
+  int ny = gridData.ny();
+  int nz = gridData.nz();
+
+  // ✅ Determine which axis and propagation direction based on current view
+  Axis layerAxis;
+  int maxCellLayers = 0;
+  bool propagateIncreasing = false;
+
+  switch (currentViewDirection_) {
+    case ViewDirection::Top:
+      // Looking down -Z: propagate from selected DOWN (decreasing layer numbers)
+      layerAxis = Axis::Z;
+      maxCellLayers = nz;
+      propagateIncreasing = false;  // Layer 5→4→3→2→1
+      break;
+
+    case ViewDirection::Bottom:
+      // Looking up +Z: propagate from selected UP (increasing layer numbers)
+      layerAxis = Axis::Z;
+      maxCellLayers = nz;
+      propagateIncreasing = true;  // Layer 2→3→4→5
+      break;
+
+    case ViewDirection::Front:
+      // Looking along -Y: propagate away (increasing Y)
+      layerAxis = Axis::Y;
+      maxCellLayers = ny;
+      propagateIncreasing = true;
+      break;
+
+    case ViewDirection::Back:
+      // Looking along +Y: propagate away (decreasing Y)
+      layerAxis = Axis::Y;
+      maxCellLayers = ny;
+      propagateIncreasing = false;
+      break;
+
+    case ViewDirection::Left:
+      // Looking along -X: propagate away (increasing X)
+      layerAxis = Axis::X;
+      maxCellLayers = nx;
+      propagateIncreasing = true;
+      break;
+
+    case ViewDirection::Right:
+      // Looking along +X: propagate away (decreasing X)
+      layerAxis = Axis::X;
+      maxCellLayers = nx;
+      propagateIncreasing = false;
+      break;
+  }
+
+  // Validate layer range
+  if (minLayer < 1)
+    minLayer = 1;
+  if (maxLayer > maxCellLayers)
+    maxLayer = maxCellLayers;
+  if (minLayer > maxLayer)
+    minLayer = maxLayer;
+
+  qDebug() << "=== Material Assignment All Layers ===";
+  qDebug() << "View direction:" << static_cast<int>(currentViewDirection_);
+  qDebug() << "Layer axis:" << static_cast<int>(layerAxis);
+  qDebug() << "Propagate increasing:" << propagateIncreasing;
+  qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max:" << maxCellLayers << ")";
+
+  // For each selected cell, propagate material assignment
+  for (long cellId : selectedCells) {
+    // Get the 3D cell indices (i, j, k) for this cell
+    // Cell ID = i + j*nx + k*nx*ny
+    int k = cellId / (nx * ny);
+    int j = (cellId % (nx * ny)) / nx;
+    int i = cellId % nx;
+
+    // ✅ Determine which CELL LAYER this selected cell is in (1-based)
+    int selectedCellLayer = 0;
+    switch (layerAxis) {
+      case Axis::X:
+        selectedCellLayer = i + 1;  // 1-based
+        break;
+      case Axis::Y:
+        selectedCellLayer = j + 1;  // 1-based
+        break;
+      case Axis::Z:
+        selectedCellLayer = k + 1;  // 1-based
+        break;
     }
-    
-    updateMaterialColors();
-    vtkWidget_->renderWindow()->Render();
+
+    qDebug() << "Selected cell" << cellId << "-> (i=" << i << ", j=" << j << ", k=" << k << ") is at cell layer"
+             << selectedCellLayer;
+
+    // ✅ Propagate from selected layer in the direction AWAY from viewer
+    int startCellLayer, endCellLayer;
+
+    if (propagateIncreasing) {
+      // Propagate from selected layer UP to max
+      startCellLayer = selectedCellLayer;
+      endCellLayer = maxCellLayers;
+    } else {
+      // Propagate from selected layer DOWN to 1
+      startCellLayer = 1;
+      endCellLayer = selectedCellLayer;
+    }
+
+    qDebug() << "  Propagating cell layers from" << startCellLayer << "to" << endCellLayer;
+
+    // Apply material to all cells in the propagation range
+    for (int targetCellLayer = startCellLayer; targetCellLayer <= endCellLayer; ++targetCellLayer) {
+      // Validate cell layer
+      if (targetCellLayer < 1 || targetCellLayer > maxCellLayers) {
+        continue;
+      }
+
+      long targetCellId;
+
+      switch (layerAxis) {
+        case Axis::X:
+          // Propagate through X-layers (vary i, keep j and k)
+          targetCellId = (targetCellLayer - 1) + j * nx + k * nx * ny;
+          break;
+
+        case Axis::Y:
+          // Propagate through Y-layers (vary j, keep i and k)
+          targetCellId = i + (targetCellLayer - 1) * nx + k * nx * ny;
+          break;
+
+        case Axis::Z:
+          // Propagate through Z-layers (vary k, keep i and j)
+          targetCellId = i + j * nx + (targetCellLayer - 1) * nx * ny;
+          break;
+      }
+
+      // Validate cell ID and apply material
+      if (targetCellId >= 0 && targetCellId < grid_->GetNumberOfCells()) {
+        selection_->ApplyMaterialToCell(grid_, targetCellId, materialId);
+        selection_->ApplyMaterialPropertiesToCell(grid_, targetCellId, materialId, *materialDefs_);
+
+        if (targetCellLayer <= startCellLayer + 5) {  // Debug first few
+          qDebug() << "  Cell layer" << targetCellLayer << "-> cell ID" << targetCellId;
+        }
+      } else {
+        qDebug() << "  WARNING: Invalid cell ID" << targetCellId << "for cell layer" << targetCellLayer;
+      }
+    }
+  }
+
+  qDebug() << "=== End Material Assignment ===";
+
+  updateMaterialColors();
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::onAssignBCToSelection(int bcId) {
