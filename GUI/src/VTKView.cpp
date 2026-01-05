@@ -2060,26 +2060,24 @@ void VTKView::updateBCNodeOverlay() {
 
   if (!currentStress) {
     vtkWidget_->renderWindow()->Render();
-    return;  // No active stress - nothing to show
+    return;
   }
 
-  // Get all BC-assigned nodes in current stress
   const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
 
   if (nodeBCAssignments.empty()) {
     vtkWidget_->renderWindow()->Render();
-    return;  // No BC assignments in current stress
+    return;
   }
 
-  // Calculate adaptive sphere size (smaller than selection overlay)
+  // ✅ UPDATE BC COLORS from BC type definitions
+  updateBCColors();
+
+  // Calculate adaptive sphere size
   double bounds[6];
   grid_->GetBounds(bounds);
   double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
-
-  // ✅ Make BC spheres 1.2% of max dimension (smaller than 1.5% selection overlay)
   double bcSphereRadius = maxDim * 0.012;
-
-  qDebug() << "BC sphere radius:" << bcSphereRadius << "(80% of selection sphere size)";
 
   // Create points and colors for BC-assigned nodes
   auto points = vtkSmartPointer<vtkPoints>::New();
@@ -2089,7 +2087,12 @@ void VTKView::updateBCNodeOverlay() {
 
   int validNodeCount = 0;
   for (const auto& [nodeId, bcId] : nodeBCAssignments) {
-    // Get node position
+    // ✅ CHECK VISIBILITY - skip hidden BCs
+    auto visIt = bcVisibility_.find(bcId);
+    if (visIt != bcVisibility_.end() && !visIt->second) {
+      continue;  // Skip this BC - it's hidden
+    }
+
     if (nodeId >= grid_->GetNumberOfPoints()) {
       qDebug() << "Warning: Invalid node ID" << nodeId;
       continue;
@@ -2099,11 +2102,13 @@ void VTKView::updateBCNodeOverlay() {
     grid_->GetPoint(nodeId, p);
     points->InsertNextPoint(p);
 
-    // Get BC color
-    QColor bcColor(128, 128, 128);  // Default gray if not found
+    // ✅ Get BC color from bcColors_ map (populated by updateBCColors)
+    QColor bcColor(128, 128, 128);  // Default gray
     auto colorIt = bcColors_.find(bcId);
     if (colorIt != bcColors_.end()) {
       bcColor = colorIt->second;
+    } else {
+      qDebug() << "Warning: No color found for BC ID" << bcId;
     }
 
     unsigned char color[3] = {static_cast<unsigned char>(bcColor.red()), static_cast<unsigned char>(bcColor.green()),
@@ -2125,7 +2130,7 @@ void VTKView::updateBCNodeOverlay() {
   // Create spheres at each BC-assigned node
   auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
   sphereSource->SetRadius(bcSphereRadius);
-  sphereSource->SetPhiResolution(10);  // Slightly lower quality than selection
+  sphereSource->SetPhiResolution(10);
   sphereSource->SetThetaResolution(10);
 
   auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
@@ -2143,13 +2148,13 @@ void VTKView::updateBCNodeOverlay() {
 
   bcNodeActor_ = vtkSmartPointer<vtkActor>::New();
   bcNodeActor_->SetMapper(mapper);
-  bcNodeActor_->GetProperty()->SetOpacity(0.85);  // Slightly transparent
+  bcNodeActor_->GetProperty()->SetOpacity(0.85);
 
   renderer_->AddActor(bcNodeActor_);
   vtkWidget_->renderWindow()->Render();
 
   qDebug() << "Updated BC node overlay:" << validNodeCount
-           << "nodes in stress:" << QString::fromStdString(currentStress->name);
+           << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
 }
 
 // Add this new method after onAssignBCToSelection
@@ -2744,68 +2749,13 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   }
 
 void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
-  if (!bcNodeActor_) {
-    // No BC visualization exists yet
-    return;
+    bcVisibility_[bcId] = visible;
+
+    qDebug() << "BC" << bcId << (visible ? "shown" : "hidden");
+
+    // ✅ Rebuild BC overlay with new visibility settings
+    updateBCNodeOverlay();
   }
-
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  const auto* stress = stressData.getCurrentStress();
-
-  if (!stress) {
-    return;
-  }
-
-  // Get all nodes with this BC in current stress
-  std::vector<long> targetNodes;
-  for (const auto& [nodeId, assignedBcId] : stress->nodeBCAssignments) {
-    if (assignedBcId == bcId) {
-      targetNodes.push_back(nodeId);
-    }
-  }
-
-  if (targetNodes.empty()) {
-    return;
-  }
-
-  // Get the polydata from BC node actor
-  auto mapper = vtkPolyDataMapper::SafeDownCast(bcNodeActor_->GetMapper());
-  if (!mapper) {
-    return;
-  }
-
-  auto glyph = vtkGlyph3D::SafeDownCast(mapper->GetInputAlgorithm());
-  if (!glyph) {
-    return;
-  }
-
-  auto polyData = vtkPolyData::SafeDownCast(glyph->GetInput());
-  if (!polyData) {
-    return;
-  }
-
-  auto* pointData = polyData->GetPointData();
-  vtkSmartPointer<vtkUnsignedCharArray> visibilityArray =
-      vtkUnsignedCharArray::SafeDownCast(pointData->GetArray("BCVisibility"));
-
-  if (!visibilityArray) {
-    visibilityArray = vtkSmartPointer<vtkUnsignedCharArray>::New();
-    visibilityArray->SetName("BCVisibility");
-    visibilityArray->SetNumberOfComponents(1);
-    visibilityArray->SetNumberOfTuples(polyData->GetNumberOfPoints());
-    visibilityArray->FillComponent(0, 1);  // All visible by default
-    pointData->AddArray(visibilityArray);
-  }
-
-  // Map node IDs to point indices in the BC visualization
-  // This requires rebuilding the BC overlay with visibility support
-  // For now, just hide/show the entire BC actor if all nodes match
-
-  // Simple approach: if toggling any BC, just update the whole overlay
-  updateBCNodeOverlay();
-
-  vtkWidget_->renderWindow()->Render();
-}
 
 void VTKView::setWellVisible(int wellId, bool visible) {
   if (wellVisualizer_) {

@@ -224,7 +224,7 @@ private:
     
     // BC node visualization
     vtkSmartPointer<vtkActor> bcNodeActor_;  // Colored spheres for BC-assigned nodes
-    
+    std::map<int, bool> bcVisibility_;       // tracks which BCs are visible
     void updateBCNodeOverlay();  // NEW: Visualize BC-assigned nodes
     //ADD: Track material visibility state
     std::unordered_map<int, bool> materialVisibility_;
