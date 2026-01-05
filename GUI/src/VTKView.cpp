@@ -2473,3 +2473,156 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   // Update BC visualization
   updateBCNodeOverlay();
 }
+
+
+void VTKView::setMaterialVisible(int materialId, bool visible) {
+  if (!grid_ || !volumeActor_) {
+    return;
+  }
+
+  auto& materialData = Module::ProjectManager::instance().materialData();
+
+  // Get cell data from grid
+  auto* cellData = grid_->GetCellData();
+  auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
+
+  if (!matIdArray) {
+    qDebug() << "Warning: MaterialId array not found";
+    return;
+  }
+
+  // Create or get visibility array
+  vtkSmartPointer<vtkUnsignedCharArray> visibilityArray =
+      vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("MaterialVisibility"));
+
+  if (!visibilityArray) {
+    visibilityArray = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibilityArray->SetName("MaterialVisibility");
+    visibilityArray->SetNumberOfComponents(1);
+    visibilityArray->SetNumberOfTuples(grid_->GetNumberOfCells());
+    visibilityArray->FillComponent(0, 1);  // All visible by default
+    cellData->AddArray(visibilityArray);
+  }
+
+  // Set visibility for cells with this material
+  unsigned char value = visible ? 1 : 0;
+  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+    int cellMatId = matIdArray->GetValue(cellId);
+    if (cellMatId == materialId) {
+      visibilityArray->SetValue(cellId, value);
+    }
+  }
+
+  visibilityArray->Modified();
+  cellData->Modified();
+  grid_->Modified();
+
+  vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
+  if (!bcNodeActor_) {
+    // No BC visualization exists yet
+    return;
+  }
+
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  const auto* stress = stressData.getCurrentStress();
+
+  if (!stress) {
+    return;
+  }
+
+  // Get all nodes with this BC in current stress
+  std::vector<long> targetNodes;
+  for (const auto& [nodeId, assignedBcId] : stress->nodeBCAssignments) {
+    if (assignedBcId == bcId) {
+      targetNodes.push_back(nodeId);
+    }
+  }
+
+  if (targetNodes.empty()) {
+    return;
+  }
+
+  // Get the polydata from BC node actor
+  auto mapper = vtkPolyDataMapper::SafeDownCast(bcNodeActor_->GetMapper());
+  if (!mapper) {
+    return;
+  }
+
+  auto glyph = vtkGlyph3D::SafeDownCast(mapper->GetInputAlgorithm());
+  if (!glyph) {
+    return;
+  }
+
+  auto polyData = vtkPolyData::SafeDownCast(glyph->GetInput());
+  if (!polyData) {
+    return;
+  }
+
+  auto* pointData = polyData->GetPointData();
+  vtkSmartPointer<vtkUnsignedCharArray> visibilityArray =
+      vtkUnsignedCharArray::SafeDownCast(pointData->GetArray("BCVisibility"));
+
+  if (!visibilityArray) {
+    visibilityArray = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibilityArray->SetName("BCVisibility");
+    visibilityArray->SetNumberOfComponents(1);
+    visibilityArray->SetNumberOfTuples(polyData->GetNumberOfPoints());
+    visibilityArray->FillComponent(0, 1);  // All visible by default
+    pointData->AddArray(visibilityArray);
+  }
+
+  // Map node IDs to point indices in the BC visualization
+  // This requires rebuilding the BC overlay with visibility support
+  // For now, just hide/show the entire BC actor if all nodes match
+
+  // Simple approach: if toggling any BC, just update the whole overlay
+  updateBCNodeOverlay();
+
+  vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::setWellVisible(int wellId, bool visible) {
+  if (wellVisualizer_) {
+    wellVisualizer_->setWellVisible(wellId, visible);
+    vtkWidget_->renderWindow()->Render();
+  }
+}
+
+void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
+  if (!wellVisualizer_) {
+    return;
+  }
+
+  auto& pm = Module::ProjectManager::instance();
+  const auto& wells = pm.wellData().getAllWells();
+  const auto* stress = pm.stressData().getCurrentStress();
+
+  if (!stress) {
+    return;
+  }
+
+  for (const auto& well : wells) {
+    const auto* assignment = stress->getWellAssignment(well.id());
+    if (!assignment || !assignment->isActive()) {
+      continue;
+    }
+
+    bool matches = false;
+    if (wellType == "Pumping" && assignment->hasPumping() && !assignment->isMonitoring()) {
+      matches = true;
+    } else if (wellType == "Monitoring" && assignment->isMonitoring() && !assignment->hasPumping()) {
+      matches = true;
+    } else if (wellType == "Both" && assignment->hasPumping() && assignment->isMonitoring()) {
+      matches = true;
+    }
+
+    if (matches) {
+      wellVisualizer_->setWellVisible(well.id(), visible);
+    }
+  }
+
+  vtkWidget_->renderWindow()->Render();
+}

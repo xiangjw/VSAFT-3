@@ -36,9 +36,10 @@ public:
     void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
 
 signals:
-    void signalMaterialVisibilityChanged(int materialId, bool visible);
-    void signalBCVisibilityChanged(int bcId, bool visible);
-    void signalWellTypeVisibilityChanged(int wellType, bool visible);
+    // ADD THESE: Visibility signals (for VTK view)
+    void materialVisibilityChanged(int materialId, bool visible);
+    void boundaryVisibilityChanged(int bcId, bool visible);
+    void wellVisibilityChanged(int wellId, bool visible);
     
     // ADD THIS: Forward material color change signal
     void materialColorChanged(int materialId, QColor color);

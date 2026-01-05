@@ -20,4 +20,5 @@ public:
 signals:
     void bcColorChanged(int bcId, QColor color);
     void bcVisibilityChanged(int bcId, bool visible);
+    void boundaryVisibilityChanged(int bcId, bool visible);
 };

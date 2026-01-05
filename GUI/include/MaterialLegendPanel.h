@@ -26,4 +26,7 @@ public:
 signals:
     void materialColorChanged(int materialId, QColor color);
     void materialVisibilityChanged(int materialId, bool visible);
+
+private slots : 
+    void onItemVisibilityChanged(int materialId, bool visible);
 };

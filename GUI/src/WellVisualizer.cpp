@@ -48,6 +48,14 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
             case WellType::Monitoring: monitoringCount_++; break;
             case WellType::Both: bothCount_++; break;
         }
+        
+        // ✅ Apply visibility state
+        bool isVisible = true;
+        auto visIt = wellVisibility_.find(well.id());
+        if (visIt != wellVisibility_.end()) {
+            isVisible = visIt->second;
+        }
+        wellActor.actor->SetVisibility(isVisible ? 1 : 0);
     }
 }
 
@@ -168,5 +176,15 @@ QColor WellVisualizer::getWellColor(WellType wellType) {
 void WellVisualizer::setVisibility(bool visible) {
     for (auto& [wellId, wellActor] : wellActors_) {
         wellActor.actor->SetVisibility(visible);
+    }
+}
+
+void WellVisualizer::setWellVisible(int wellId, bool visible) {
+    wellVisibility_[wellId] = visible;
+    
+    // Find and update the actor for this well
+    auto it = wellActors_.find(wellId);
+    if (it != wellActors_.end()) {
+        it->second.actor->SetVisibility(visible ? 1 : 0);
     }
 }

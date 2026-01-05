@@ -109,7 +109,11 @@ public slots:
     void onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer);          // NEW
     // NEW: Update visualization when current stress changes
     void onCurrentStressChanged();
-
+    // NEW: Visibility control
+    void setMaterialVisible(int materialId, bool visible);
+    void setBoundaryConditionVisible(int bcId, bool visible);
+    void setWellVisible(int wellId, bool visible);
+    void setWellTypeVisible(const QString& wellType, bool visible);  // "Pumping", "Monitoring", "Both"
    private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> glWindow_;

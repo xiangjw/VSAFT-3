@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 #include <QMap>
@@ -8,6 +8,7 @@
 class QVBoxLayout;
 class QScrollArea;
 class QLabel;
+class QCheckBox;
 class LegendItemWidget;
 
 /**
@@ -17,6 +18,7 @@ class LegendItemWidget;
  * - Checkboxes for visibility toggle
  * - Color swatches for color selection
  * - Labels for item names
+ * - "All" checkbox to show/hide all items
  */
 class BaseLegendPanel : public QWidget {
     Q_OBJECT
@@ -29,6 +31,9 @@ public:
     QColor getItemColor(int id) const;
     bool isItemVisible(int id) const;
     void setItemVisible(int id, bool visible);
+    
+    // ✅ Set all items visible/invisible
+    void setAllVisible(bool visible);
 
 signals:
     void itemColorChanged(int id, QColor color);
@@ -48,14 +53,19 @@ protected:
 private slots:
     void onItemColorChanged(int id, QColor color);
     void onItemToggled(int id, bool checked);
+    void onAllCheckBoxToggled(bool checked);  // ✅ NEW
 
 private:
+    void updateAllCheckBoxState();  // ✅ NEW: Update "All" checkbox based on items
+
     QString title_;
     QVBoxLayout* mainLayout_{nullptr};
     QLabel* titleLabel_{nullptr};
+    QCheckBox* allCheckBox_{nullptr};  // ✅ NEW: "All" checkbox
     QWidget* contentWidget_{nullptr};
     QVBoxLayout* contentLayout_{nullptr};
     QScrollArea* scrollArea_{nullptr};
     
     QMap<int, LegendItemWidget*> items_;
+    bool updatingAll_{false};  // ✅ NEW: Prevent recursion
 };

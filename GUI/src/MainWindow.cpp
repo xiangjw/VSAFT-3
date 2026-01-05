@@ -554,7 +554,17 @@ void MainWindow::createConnections() {
               vtkView_->updateGrid();
               setDirty(true);
             });
+    if (legendPanel_ && vtkView_) {
+      // Material visibility
+      connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
 
+      // BC visibility
+      connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
+
+      // Well visibility
+      connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
+    }
+  
     // Layer refinement - goes through GridData, then update VTKView
     connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
       auto& gridData = Module::ProjectManager::instance().gridData();

@@ -4,6 +4,7 @@
 #include <QColor>
 #include <map>
 #include <vector>
+#include <unordered_map>
 
 class vtkRenderer;
 class vtkActor;
@@ -59,6 +60,9 @@ public:
     int getMonitoringCount() const { return monitoringCount_; }
     int getBothCount() const { return bothCount_; }
 
+    // Control individual well visibility
+    void setWellVisible(int wellId, bool visible);
+
 private:
     struct WellActor {
         vtkSmartPointer<vtkActor> actor;
@@ -68,6 +72,7 @@ private:
     };
 
     std::map<int, WellActor> wellActors_;
+    std::unordered_map<int, bool> wellVisibility_;
     int notAssignedCount_{0};
     int pumpingCount_{0};
     int monitoringCount_{0};

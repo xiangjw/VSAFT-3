@@ -7,6 +7,7 @@ BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
             this, &BoundaryLegendPanel::bcColorChanged);
     connect(this, &BaseLegendPanel::itemVisibilityChanged,
             this, &BoundaryLegendPanel::bcVisibilityChanged);
+    connect(this, &BaseLegendPanel::itemVisibilityChanged, this, &BoundaryLegendPanel::boundaryVisibilityChanged);
 }
 
 void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {

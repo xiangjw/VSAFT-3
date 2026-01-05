@@ -10,9 +10,13 @@ MaterialLegendPanel::MaterialLegendPanel(QWidget* parent)
             this, &MaterialLegendPanel::materialColorChanged);
     connect(this, &BaseLegendPanel::itemVisibilityChanged, 
             this, &MaterialLegendPanel::materialVisibilityChanged);
+    connect(this, &BaseLegendPanel::itemVisibilityChanged, this, &MaterialLegendPanel::onItemVisibilityChanged);
 }
 
-void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
+void MaterialLegendPanel::onItemVisibilityChanged(int materialId, bool visible) {
+  emit materialVisibilityChanged(materialId, visible);
+}
+  void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
     clear();
     
     for (const auto& mat : materials) {

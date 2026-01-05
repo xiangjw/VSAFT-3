@@ -36,6 +36,7 @@ public:
 
 signals:
     void categoryVisibilityChanged(int category, bool visible);
+    void wellVisibilityChanged(int wellId, bool visible);
 
 private:
     QVBoxLayout* mainLayout_{nullptr};
