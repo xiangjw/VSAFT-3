@@ -140,7 +140,7 @@ void StressPanel::showStressEditDialog(int stressId) {
         
         // Get stress properties
         QString name = dialog.getStressName();
-        bool active = dialog.getStressActive();
+        // ✅ REMOVED: getStressActive() - not needed, keep existing active state
         
         // Update stress
         auto& stressData = Module::ProjectManager::instance().stressData();
@@ -148,7 +148,7 @@ void StressPanel::showStressEditDialog(int stressId) {
         if (stress) {
             Model::Stress updated = *stress;
             updated.name = name.toStdString();
-            updated.active = active;
+            // ✅ Keep existing active state (don't modify it in this dialog)
             updated.wellAssignments = assignments;
             
             Module::ProjectManager::instance().updateStress(stressId, updated);
@@ -329,9 +329,8 @@ void StressPanel::updateInfoPanel(int stressId) {
     
     // BC assignments
     int nodeCount = static_cast<int>(stress->nodeBCAssignments.size());
-    int faceCount = static_cast<int>(stress->faceBCAssignments.size());
     html += QString("<b>BC Nodes:</b> %1<br>").arg(nodeCount);
-    html += QString("<b>BC Faces:</b> %1").arg(faceCount);
+    
     
     txtInfo_->setHtml(html);
 }

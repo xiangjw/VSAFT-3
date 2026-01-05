@@ -1,4 +1,4 @@
-#include "WellVisualizer.h"
+﻿#include "WellVisualizer.h"
 #include "WellDefinition.h"
 #include "Stress.h"
 
@@ -17,54 +17,36 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
                                  const std::map<int, Model::WellStressAssignment>& wellAssignments,
                                  vtkRenderer* renderer,
                                  const double gridBounds[6]) {
-    if (!renderer) return;
-
-    // Clear existing wells
-    clearWells(renderer);
-
     // Reset counts
     notAssignedCount_ = 0;
     pumpingCount_ = 0;
     monitoringCount_ = 0;
     bothCount_ = 0;
-
+    
+    // Remove old actors
+    clearWells(renderer);
+    
     // Create actor for each well
     for (const auto& well : wells) {
-        // Find assignment for this well (may not exist)
-        const Model::WellStressAssignment* assignment = nullptr;
-        auto it = wellAssignments.find(well.id);
-        if (it != wellAssignments.end()) {
-            assignment = &(it->second);
-        }
-
-        // Determine well type based on assignment
-        WellType wellType = determineWellType(assignment);
-
-        // Create actor using well position and type
-        WellActor wellActor = createWellActor(well.x, well.y, well.bottomZ,
-                                              wellType, gridBounds);
-        wellActor.wellType = wellType;
-
-        // Add to renderer
+        // ✅ Check if well is in current stress assignments
+        auto it = wellAssignments.find(well.id());
+        const Model::WellStressAssignment* assignment = 
+            (it != wellAssignments.end()) ? &it->second : nullptr;
+        
+        // Determine type and create actor
+        WellType type = determineWellType(assignment);
+        WellActor wellActor = createWellActor(
+            well.x(), well.y(), well.z(), type, gridBounds);
+        
+        wellActors_[well.id()] = wellActor;
         renderer->AddActor(wellActor.actor);
-
-        // Store actor
-        wellActors_[well.id] = wellActor;
-
+        
         // Update counts
-        switch (wellType) {
-            case WellType::NotAssigned:
-                notAssignedCount_++;
-                break;
-            case WellType::Pumping:
-                pumpingCount_++;
-                break;
-            case WellType::Monitoring:
-                monitoringCount_++;
-                break;
-            case WellType::Both:
-                bothCount_++;
-                break;
+        switch (type) {
+            case WellType::NotAssigned: notAssignedCount_++; break;
+            case WellType::Pumping: pumpingCount_++; break;
+            case WellType::Monitoring: monitoringCount_++; break;
+            case WellType::Both: bothCount_++; break;
         }
     }
 }
@@ -142,25 +124,31 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
 }
 
 WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* assignment) {
-    // No assignment = not assigned in current stress
-    if (!assignment || !assignment->isActive()) {
+    // ✅ If not in stress assignments map = NotAssigned
+    if (!assignment) {
         return WellType::NotAssigned;
     }
-
-    // Check flags to determine type
-    bool isPumping = assignment->isPumping;
-    bool isMonitoring = assignment->isMonitoring;
-
-    if (isPumping && isMonitoring) {
+    
+    bool hasPump = assignment->hasPumping();
+    bool hasMonitor = assignment->isMonitoring();
+    
+    // ✅ Both pumping and monitoring
+    if (hasPump && hasMonitor) {
         return WellType::Both;
-    } else if (isPumping) {
-        return WellType::Pumping;
-    } else if (isMonitoring) {
-        return WellType::Monitoring;
-    } else {
-        // Assignment exists but neither flag is set
-        return WellType::NotAssigned;
     }
+    
+    // ✅ Pumping only
+    if (hasPump) {
+        return WellType::Pumping;
+    }
+    
+    // ✅ Monitoring only
+    if (hasMonitor) {
+        return WellType::Monitoring;
+    }
+    
+    // Should not happen if validation is correct
+    return WellType::NotAssigned;
 }
 
 QColor WellVisualizer::getWellColor(WellType wellType) {

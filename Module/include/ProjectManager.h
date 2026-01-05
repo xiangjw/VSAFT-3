@@ -71,7 +71,8 @@ public:
     int addBC(const Model::BoundaryCondition& bc);
     bool updateBC(int bcId, const Model::BoundaryCondition& bc);
     bool removeBC(int bcId);
-    
+    void assignBCToNodeInStress(int stressId, long nodeId, int bcId);
+    void removeBCFromNodeInStress(int stressId, long nodeId);
     // Node assignments
     bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
     void removeNodeAssignments(const std::vector<long>& nodeIds);
@@ -110,14 +111,18 @@ public:
     const Model::InitialConditionData& initialConditionData() const { 
         return initialConditionData_; 
     }
-    
+
     // Well operations
-    Model::WellData& wellData() { return *wellData_; }
-    const Model::WellData& wellData() const { return *wellData_; }
-    
+
+    Model::WellData& wellData() { return *wellData_; }  //  ADD THIS
+
+    const Model::WellData& wellData() const { return *wellData_; }  //  ADD THIS
     int addWell(const Model::WellDefinition& well);
     bool updateWell(int wellId, const Model::WellDefinition& well);
     bool removeWell(int wellId);
+
+    bool importWellsFromCSV(const std::string& filename, std::string& errorMessage);
+    bool exportWellsToCSV(const std::string& filename, std::string& errorMessage) const;
     
     // Stress scenario operations
     Model::StressData& stressData() { return *stressData_; }
@@ -139,7 +144,14 @@ public:
     bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
     bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 
-private:
+    // NEW: Well assignments in stress
+    void assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
+    void removeWellFromStress(int stressId, int wellId);
+
+    Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
+    const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
+
+   private:
     ProjectManager();
     
     // Data storage

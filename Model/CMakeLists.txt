@@ -23,6 +23,7 @@ set(MODEL_SOURCES
     src/StressData.cpp               # NEW: Stress assignment management
     src/HardData.cpp
     src/HydroProperties.cpp
+    src/WellStressAssignment.cpp
 )
 
 # Model library headers
@@ -43,6 +44,7 @@ set(MODEL_HEADERS
     include/StressData.h              # NEW: Stress assignment management
     include/HardData.h
     include/HydroProperties.h
+    include/WellStressAssignment.h
 )
 
 # Create shared library

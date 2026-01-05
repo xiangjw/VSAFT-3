@@ -58,8 +58,9 @@ public:
 
     // NEW: Check if stress can be removed
     bool canRemoveStress(int stressId) const;
+    void removeWellFromAllStresses(int wellId);
 
-private:
+   private:
     std::vector<Stress> stresses_;
     int nextStressId_{1};
     int currentStressId_{-1};  // -1 means no stress selected

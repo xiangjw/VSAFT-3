@@ -158,6 +158,13 @@ void StressData::clearAll() {
   currentStressId_ = -1;  //  Reset current stress
 }
 
+
+void StressData::removeWellFromAllStresses(int wellId) {
+  for (auto& stress : stresses_) {
+    stress.removeWellAssignment(wellId);
+  }
+}
+
 /* std::string StressData::generateNextStressName() const {
     // Find highest stress number
     int maxNum = 0;

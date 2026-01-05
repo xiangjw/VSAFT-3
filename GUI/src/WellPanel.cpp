@@ -1,333 +1,287 @@
-#include "WellPanel.h"
+﻿#include "WellPanel.h"
 #include "ProjectManager.h"
 #include "WellDefinition.h"
-#include "WellData.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QHeaderView>
 #include <QMessageBox>
+#include <QFileDialog>
 #include <QDialog>
 #include <QFormLayout>
 #include <QLineEdit>
-#include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QLabel>
 #include <QDialogButtonBox>
-#include <QGroupBox>
-#include <QCheckBox>
+#include <QLabel>
 
 WellPanel::WellPanel(QWidget* parent) : QWidget(parent) {
     setupUI();
-    loadWells();
+    refreshTable();
 }
 
 void WellPanel::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setSpacing(5);
-    mainLayout->setContentsMargins(5, 5, 5, 5);
-
-    // ========== Well Management Group ==========
-    wellGroup_ = new QGroupBox("Well Management", this);
-    auto* wellLayout = new QVBoxLayout(wellGroup_);
-    wellLayout->setSpacing(5);
-
-    // Well Table - MORE COMPACT
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(5, 5, 5, 5);
+    
+    auto* infoLabel = new QLabel(
+        "<b>Wells</b><br>"
+        "<i>Define well</i>",
+        this);
+    infoLabel->setWordWrap(true);
+    layout->addWidget(infoLabel);
+    
+    // Table with 2 columns (Name, Location)
     tblWells_ = new QTableWidget(this);
-    tblWells_->setColumnCount(3);  // Reduce from 4 to 3 columns
-    tblWells_->setHorizontalHeaderLabels({"Name", "Type", "Location"});  // Remove Elevation
+    tblWells_->setColumnCount(2);
+    tblWells_->setHorizontalHeaderLabels({"Name", "Location (x, y, z)"});
     tblWells_->setSelectionBehavior(QAbstractItemView::SelectRows);
     tblWells_->setSelectionMode(QAbstractItemView::SingleSelection);
     tblWells_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tblWells_->verticalHeader()->setVisible(false);
-    tblWells_->verticalHeader()->setDefaultSectionSize(18);
-    tblWells_->setColumnWidth(0, 60);   // Name - narrower
-    tblWells_->setColumnWidth(1, 50);   // Type - narrower
-    tblWells_->setColumnWidth(2, 80);   // Location - narrower
-    tblWells_->horizontalHeader()->setStretchLastSection(false);
+    tblWells_->horizontalHeader()->setStretchLastSection(true);
     tblWells_->setAlternatingRowColors(true);
-    tblWells_->setMaximumHeight(150);
-    tblWells_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    tblWells_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);  // ADD THIS
-    tblWells_->setStyleSheet("QTableWidget { font-size: 8pt; }");
-    wellLayout->addWidget(tblWells_);
-
-    // Buttons
-    auto* buttonLayout = new QHBoxLayout();
+    tblWells_->verticalHeader()->setVisible(false);
+    tblWells_->setColumnWidth(0, 80);
+    tblWells_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    layout->addWidget(tblWells_);
+    
+    // First button row: Add, Edit, Remove
+    auto* btnLayout = new QHBoxLayout();
     
     btnAdd_ = new QPushButton("Add", this);
-    btnAdd_->setToolTip("Create a new well");
-    btnAdd_->setMinimumWidth(60);
-    btnAdd_->setMinimumHeight(26);
-    buttonLayout->addWidget(btnAdd_);
-    
     btnEdit_ = new QPushButton("Edit", this);
-    btnEdit_->setToolTip("Edit selected well");
-    btnEdit_->setMinimumWidth(60);
-    btnEdit_->setMinimumHeight(26);
-    btnEdit_->setEnabled(false);
-    buttonLayout->addWidget(btnEdit_);
-    
     btnRemove_ = new QPushButton("Remove", this);
-    btnRemove_->setToolTip("Remove selected well");
-    btnRemove_->setMinimumWidth(60);
-    btnRemove_->setMinimumHeight(26);
-    btnRemove_->setEnabled(false);
-    buttonLayout->addWidget(btnRemove_);
     
-    buttonLayout->addStretch();
-    wellLayout->addLayout(buttonLayout);
-
-    mainLayout->addWidget(wellGroup_);
-    mainLayout->addStretch();
-
+    btnEdit_->setEnabled(false);
+    btnRemove_->setEnabled(false);
+    
+    btnLayout->addWidget(btnAdd_);
+    btnLayout->addWidget(btnEdit_);
+    btnLayout->addWidget(btnRemove_);
+    btnLayout->addStretch();
+    
+    layout->addLayout(btnLayout);
+    
+    // Second button row: Import, Export
+    auto* btnLayout2 = new QHBoxLayout();
+    
+    btnImport_ = new QPushButton("Import", this);
+    btnExport_ = new QPushButton("Export", this);
+    
+    btnLayout2->addWidget(btnImport_);
+    btnLayout2->addWidget(btnExport_);
+    btnLayout2->addStretch();
+    
+    layout->addLayout(btnLayout2);
+    
+    layout->addStretch();
+    
     // Connect signals
     connect(btnAdd_, &QPushButton::clicked, this, &WellPanel::onAddWell);
     connect(btnEdit_, &QPushButton::clicked, this, &WellPanel::onEditWell);
     connect(btnRemove_, &QPushButton::clicked, this, &WellPanel::onRemoveWell);
-    connect(tblWells_, &QTableWidget::itemSelectionChanged, this, &WellPanel::onWellSelectionChanged);
+    connect(btnImport_, &QPushButton::clicked, this, &WellPanel::onImportWells);
+    connect(btnExport_, &QPushButton::clicked, this, &WellPanel::onExportWells);
+    connect(tblWells_, &QTableWidget::itemSelectionChanged, this, &WellPanel::onSelectionChanged);
     connect(tblWells_, &QTableWidget::cellDoubleClicked, this, &WellPanel::onEditWell);
 }
 
-void WellPanel::loadWells() {
-    refreshWellTable();
-}
-
-void WellPanel::refreshWellTable() {
+void WellPanel::refreshTable() {
     tblWells_->setRowCount(0);
     
     auto& wellData = Module::ProjectManager::instance().wellData();
     const auto& wells = wellData.getAllWells();
     
-    for (const auto& well : wells) {
+    for (size_t i = 0; i < wells.size(); ++i) {
+        const auto& well = wells[i];
         int row = tblWells_->rowCount();
         tblWells_->insertRow(row);
-        tblWells_->setRowHeight(row, 18);
         
-        // Name
-        tblWells_->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(well.name)));
+        // Column 0: Name (auto-generate if empty)
+        QString name = well.name().empty() 
+            ? QString("Well%1").arg(i + 1) 
+            : QString::fromStdString(well.name());
+        tblWells_->setItem(row, 0, new QTableWidgetItem(name));
         
-        // Type - abbreviated
-        QString typeStr;
-        switch (well.type) {
-            case Model::WellType::Pumping: typeStr = "Pump"; break;
-            case Model::WellType::Monitoring: typeStr = "Mon"; break;
-        }
-        tblWells_->setItem(row, 1, new QTableWidgetItem(typeStr));
+        // Column 1: Location (x, y, z) where z is elevation
+        QString coordStr = QString("(%1, %2, %3)")
+            .arg(well.x(), 0, 'f', 1)
+            .arg(well.y(), 0, 'f', 1)
+            .arg(well.z(), 0, 'f', 1);
+        tblWells_->setItem(row, 1, new QTableWidgetItem(coordStr));
         
-        // Location (more compact format)
-        QString locStr = QString("(%1,%2)").arg(well.x, 0, 'f', 0).arg(well.y, 0, 'f', 0);  // No decimals
-        tblWells_->setItem(row, 2, new QTableWidgetItem(locStr));
-        
-        // Store well ID in first item
-        tblWells_->item(row, 0)->setData(Qt::UserRole, well.id);
-        
-        // Color code by type
-        QColor rowColor;
-        switch (well.type) {
-            case Model::WellType::Pumping: rowColor = QColor(255, 220, 220); break;
-            case Model::WellType::Monitoring: rowColor = QColor(220, 220, 255); break;
-        }
-        
-        for (int col = 0; col < tblWells_->columnCount(); ++col) {
-            tblWells_->item(row, col)->setBackground(rowColor);
-        }
+        // Store well ID for later retrieval
+        tblWells_->item(row, 0)->setData(Qt::UserRole, well.id());
     }
 }
 
 void WellPanel::onAddWell() {
-    // Create well editor dialog
+    showEditDialog(-1);  // -1 means "add new"
+}
+
+void WellPanel::onEditWell() {
+    auto items = tblWells_->selectedItems();
+    if (items.isEmpty()) return;
+    
+    int wellId = tblWells_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
+    showEditDialog(wellId);
+}
+
+void WellPanel::showEditDialog(int wellId) {
+    auto& wellData = Module::ProjectManager::instance().wellData();
+    
+    // Get existing well data if editing
+    Model::WellDefinition existingWell;
+    bool isEdit = (wellId >= 0);
+    if (isEdit) {
+        auto* well = wellData.getWell(wellId);
+        if (!well) return;
+        existingWell = *well;
+    }
+    
     QDialog dialog(this);
-    dialog.setWindowTitle("Add New Well");
-    dialog.resize(350, 220);  // Further reduced height
+    dialog.setWindowTitle(isEdit ? "Edit Well" : "Add Well");
+    dialog.resize(350, 220);
     
     auto* layout = new QFormLayout(&dialog);
     
-    // Name
+    // Name (optional - auto-generated if empty)
     auto* txtName = new QLineEdit(&dialog);
-    txtName->setText("New Well");
+    if (isEdit && !existingWell.name().empty()) {
+        txtName->setText(QString::fromStdString(existingWell.name()));
+    } else if (!isEdit) {
+        // Auto-generate well name for new wells
+        int nextNum = wellData.wellCount() + 1;
+        txtName->setText(QString("Well%1").arg(nextNum));
+    }
+    txtName->setPlaceholderText("Well name (auto-generated if empty)");
     layout->addRow("Name:", txtName);
     
-    // Type
-    auto* cmbType = new QComboBox(&dialog);
-    cmbType->addItem("Pumping", static_cast<int>(Model::WellType::Pumping));
-    cmbType->addItem("Monitoring", static_cast<int>(Model::WellType::Monitoring));
-    layout->addRow("Type:", cmbType);
-    
-    // Location
+    // X Coordinate
     auto* spnX = new QDoubleSpinBox(&dialog);
-    spnX->setRange(-10000, 10000);
+    spnX->setRange(-100000, 100000);
     spnX->setDecimals(2);
-    layout->addRow("X Coordinate:", spnX);
+    spnX->setValue(isEdit ? existingWell.x() : 0.0);
+    layout->addRow("X Coordinate (m):", spnX);
     
+    // Y Coordinate
     auto* spnY = new QDoubleSpinBox(&dialog);
-    spnY->setRange(-10000, 10000);
+    spnY->setRange(-100000, 100000);
     spnY->setDecimals(2);
-    layout->addRow("Y Coordinate:", spnY);
+    spnY->setValue(isEdit ? existingWell.y() : 0.0);
+    layout->addRow("Y Coordinate (m):", spnY);
     
-    // Elevation (bottom only)
-    auto* spnElevation = new QDoubleSpinBox(&dialog);
-    spnElevation->setRange(-1000, 1000);
-    spnElevation->setValue(-10.0);
-    spnElevation->setDecimals(2);
-    spnElevation->setToolTip("Bottom elevation of the well");
-    layout->addRow("Elevation:", spnElevation);
-    
-    // Description
-    auto* txtDesc = new QLineEdit(&dialog);
-    layout->addRow("Description:", txtDesc);
-    
-    // Active
-    auto* chkActive = new QCheckBox("Active", &dialog);
-    chkActive->setChecked(true);
-    layout->addRow("", chkActive);
-    
+    // Z Coordinate (Elevation)
+    auto* spnZ = new QDoubleSpinBox(&dialog);
+    spnZ->setRange(-1000, 10000);
+    spnZ->setDecimals(2);
+    spnZ->setValue(isEdit ? existingWell.z() : 0.0);
+    layout->addRow("Elevation (m):", spnZ);
     // Buttons
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto* buttonBox = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addRow(buttonBox);
     
     if (dialog.exec() == QDialog::Accepted) {
         Model::WellDefinition well;
-        well.name = txtName->text().toStdString();
-        well.type = static_cast<Model::WellType>(cmbType->currentData().toInt());
-        well.x = spnX->value();
-        well.y = spnY->value();
-        well.bottomZ = spnElevation->value();
-        well.description = txtDesc->text().toStdString();
-        well.active = chkActive->isChecked();
+        well.setName(txtName->text().trimmed().toStdString());
+        well.setX(spnX->value());
+        well.setY(spnY->value());
+        well.setZ(spnZ->value());
         
         if (!well.isValid()) {
-            QMessageBox::warning(this, "Invalid Well",
-                QString("Well validation failed: %1").arg(QString::fromStdString(well.validationMessage())));
+            QMessageBox::warning(this, "Invalid Data",
+                QString::fromStdString(well.validationMessage()));
             return;
         }
         
-        Module::ProjectManager::instance().addWell(well);
-        refreshWellTable();
-        emit signalWellsChanged();
-    }
-}
-
-void WellPanel::onEditWell() {
-    auto selectedItems = tblWells_->selectedItems();
-    if (selectedItems.isEmpty()) return;
-    
-    int row = selectedItems.first()->row();
-    int wellId = tblWells_->item(row, 0)->data(Qt::UserRole).toInt();
-    
-    auto& wellData = Module::ProjectManager::instance().wellData();
-    const auto* well = wellData.getWell(wellId);
-    if (!well) return;
-    
-    // Create edit dialog
-    QDialog dialog(this);
-    dialog.setWindowTitle(QString("Edit Well: %1").arg(QString::fromStdString(well->name)));
-    dialog.resize(350, 220);  // Further reduced height
-    
-    auto* layout = new QFormLayout(&dialog);
-    
-    // Name
-    auto* txtName = new QLineEdit(&dialog);
-    txtName->setText(QString::fromStdString(well->name));
-    layout->addRow("Name:", txtName);
-    
-    // Type
-    auto* cmbType = new QComboBox(&dialog);
-    cmbType->addItem("Pumping", static_cast<int>(Model::WellType::Pumping));
-    cmbType->addItem("Monitoring", static_cast<int>(Model::WellType::Monitoring));
-    cmbType->setCurrentIndex(static_cast<int>(well->type));
-    layout->addRow("Type:", cmbType);
-    
-    // Location
-    auto* spnX = new QDoubleSpinBox(&dialog);
-    spnX->setRange(-10000, 10000);
-    spnX->setDecimals(2);
-    spnX->setValue(well->x);
-    layout->addRow("X Coordinate:", spnX);
-    
-    auto* spnY = new QDoubleSpinBox(&dialog);
-    spnY->setRange(-10000, 10000);
-    spnY->setDecimals(2);
-    spnY->setValue(well->y);
-    layout->addRow("Y Coordinate:", spnY);
-    
-    // Elevation (bottom only)
-    auto* spnElevation = new QDoubleSpinBox(&dialog);
-    spnElevation->setRange(-1000, 1000);
-    spnElevation->setValue(well->bottomZ);
-    spnElevation->setDecimals(2);
-    spnElevation->setToolTip("Bottom elevation of the well");
-    layout->addRow("Elevation:", spnElevation);
-    
-    // Description
-    auto* txtDesc = new QLineEdit(&dialog);
-    txtDesc->setText(QString::fromStdString(well->description));
-    layout->addRow("Description:", txtDesc);
-    
-    // Active
-    auto* chkActive = new QCheckBox("Active", &dialog);
-    chkActive->setChecked(well->active);
-    layout->addRow("", chkActive);
-    
-    // Buttons
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addRow(buttonBox);
-    
-    if (dialog.exec() == QDialog::Accepted) {
-        Model::WellDefinition updatedWell = *well;
-        updatedWell.name = txtName->text().toStdString();
-        updatedWell.type = static_cast<Model::WellType>(cmbType->currentData().toInt());
-        updatedWell.x = spnX->value();
-        updatedWell.y = spnY->value();
-        updatedWell.bottomZ = spnElevation->value();
-        updatedWell.description = txtDesc->text().toStdString();
-        updatedWell.active = chkActive->isChecked();
-        
-        if (!updatedWell.isValid()) {
-            QMessageBox::warning(this, "Invalid Well",
-                QString("Well validation failed: %1").arg(QString::fromStdString(updatedWell.validationMessage())));
-            return;
+        if (isEdit) {
+            well.setId(wellId);  // Preserve ID
+            Module::ProjectManager::instance().updateWell(wellId, well);
+        } else {
+            Module::ProjectManager::instance().addWell(well);
         }
         
-        Module::ProjectManager::instance().updateWell(wellId, updatedWell);
-        refreshWellTable();
+        refreshTable();
         emit signalWellsChanged();
     }
 }
 
 void WellPanel::onRemoveWell() {
-    auto selectedItems = tblWells_->selectedItems();
-    if (selectedItems.isEmpty()) return;
+    auto items = tblWells_->selectedItems();
+    if (items.isEmpty()) return;
     
-    int row = selectedItems.first()->row();
-    int wellId = tblWells_->item(row, 0)->data(Qt::UserRole).toInt();
+    int wellId = tblWells_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
     
-    auto& wellData = Module::ProjectManager::instance().wellData();
-    const auto* well = wellData.getWell(wellId);
-    if (!well) return;
+    QString wellName = tblWells_->item(items.first()->row(), 0)->text();
     
     auto reply = QMessageBox::question(this, "Remove Well",
-        QString("Remove well '%1'?")
-        .arg(QString::fromStdString(well->name)),
+        QString("Remove well '%1'?\n\n"
+                "This will also remove all stress assignments for this well.")
+            .arg(wellName),
         QMessageBox::Yes | QMessageBox::No);
     
     if (reply == QMessageBox::Yes) {
         Module::ProjectManager::instance().removeWell(wellId);
-        refreshWellTable();
+        refreshTable();
         emit signalWellsChanged();
     }
 }
 
-void WellPanel::onWellSelectionChanged() {
-    auto selectedItems = tblWells_->selectedItems();
-    bool hasSelection = !selectedItems.isEmpty();
+void WellPanel::onImportWells() {
+    QString filename = QFileDialog::getOpenFileName(this,
+        "Import Wells from CSV",
+        QString(),
+        "CSV Files (*.csv);;All Files (*)");
+    
+    if (filename.isEmpty()) return;
+    
+    std::string errorMsg;
+    if (Module::ProjectManager::instance().importWellsFromCSV(filename.toStdString(), errorMsg)) {
+        refreshTable();
+        emit signalWellsChanged();
+        QMessageBox::information(this, "Import Successful",
+            QString("Imported %1 wells from:\n%2")
+                .arg(tblWells_->rowCount())
+                .arg(filename));
+    } else {
+        QMessageBox::warning(this, "Import Failed",
+            QString("Failed to import wells:\n%1").arg(QString::fromStdString(errorMsg)));
+    }
+}
+
+void WellPanel::onExportWells() {
+    if (tblWells_->rowCount() == 0) {
+        QMessageBox::information(this, "No Wells",
+            "No wells to export.");
+        return;
+    }
+    
+    QString filename = QFileDialog::getSaveFileName(this,
+        "Export Wells to CSV",
+        "wells.csv",
+        "CSV Files (*.csv);;All Files (*)");
+    
+    if (filename.isEmpty()) return;
+    
+    std::string errorMsg;
+    if (Module::ProjectManager::instance().exportWellsToCSV(filename.toStdString(), errorMsg)) {
+        QMessageBox::information(this, "Export Successful",
+            QString("Exported %1 wells to:\n%2")
+                .arg(tblWells_->rowCount())
+                .arg(filename));
+    } else {
+        QMessageBox::warning(this, "Export Failed",
+            QString("Failed to export wells:\n%1").arg(QString::fromStdString(errorMsg)));
+    }
+}
+
+void WellPanel::onSelectionChanged() {
+    auto items = tblWells_->selectedItems();
+    bool hasSelection = !items.isEmpty();
     
     btnEdit_->setEnabled(hasSelection);
     btnRemove_->setEnabled(hasSelection);
-    
 }

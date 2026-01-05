@@ -3,81 +3,75 @@
 #include <QDialog>
 #include <map>
 #include <memory>
-#include <QString>
 
 class QTableWidget;
-class QPushButton;
 class QCheckBox;
+class QPushButton;
 class QLineEdit;
 
 namespace Model {
-    struct WellStressAssignment;
+class WellStressAssignment;
 }
 
 /**
- * @brief Combined dialog for editing stress properties and configuring wells
- * Replaces separate stress edit dialog and well config dialog
+ * @brief Dialog for editing well assignments in a stress period
+ * 
+ * Allows configuring:
+ * - Which wells are assigned to this stress
+ * - Pumping/injection rates (time series)
+ * - Injection concentration (time series, if transport)
+ * - Monitoring head data (time series, if inverse)
+ * - Monitoring concentration data (time series, if inverse + transport)
  */
 class WellAssignDialog : public QDialog {
-    Q_OBJECT
+  Q_OBJECT
 
-public:
-    explicit WellAssignDialog(int stressId, QWidget* parent = nullptr);
-    ~WellAssignDialog() override;
-    
-    // Get modified data
-    const std::map<int, Model::WellStressAssignment>& getAssignments() const;
-    QString getStressName() const;
-    bool getStressActive() const;
+ public:
+  explicit WellAssignDialog(int stressId, QWidget* parent = nullptr);
+  ~WellAssignDialog();
 
-private slots:
-    void onWellSelectionChanged();
-    void onPumpingToggled(int state);
-    void onMonitoringToggled(int state);
-    void onFlowToggled(int state);
-    void onSoluteToggled(int state);
-    void onHeadToggled(int state);
-    void onConcentrationToggled(int state);
-    void onMoistureToggled(int state);
-    void onEditFlowData();
-    void onEditSoluteData();
-    void onEditHeadData();
-    void onEditConcentrationData();
-    void onEditMoistureData();
+  const std::map<int, Model::WellStressAssignment>& getAssignments() const;
+  QString getStressName() const;
 
-private:
-    void setupUI();
-    void loadStress();
-    void loadWells();
-    void updateWellView(int wellId);
-    void saveCurrentWell();
-    
-    int stressId_{-1};
-    int currentWellId_{-1};
-    
-    // PIMPL pattern to hide incomplete type from MOC
-    std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
-    
-    // Stress properties (top of dialog)
-    QLineEdit* txtName_{nullptr};
-    QCheckBox* chkActive_{nullptr};
-    
-    // Well list and config (bottom of dialog)
-    QTableWidget* tblWells_{nullptr};
-    
-    // Pumping group
-    QCheckBox* chkPumping_{nullptr};
-    QCheckBox* chkFlow_{nullptr};
-    QCheckBox* chkSolute_{nullptr};
-    QPushButton* btnFlow_{nullptr};
-    QPushButton* btnSolute_{nullptr};
-    
-    // Monitoring group
-    QCheckBox* chkMonitoring_{nullptr};
-    QCheckBox* chkHead_{nullptr};
-    QCheckBox* chkConcentration_{nullptr};
-    QCheckBox* chkMoisture_{nullptr};
-    QPushButton* btnHead_{nullptr};
-    QPushButton* btnConcentration_{nullptr};
-    QPushButton* btnMoisture_{nullptr};
+
+ private slots:
+  void onWellSelectionChanged();
+  void onPumpingToggled(bool checked);
+  void onMonitoringToggled(bool checked);
+  void onEditPumpingRates();
+  void onEditInjectionConcentration();
+  void onEditMeasuredHeads();
+  void onEditMeasuredConcentration();
+  void onActiveToggled(bool checked);
+
+ private:
+  void setupUI();
+  void loadStress();
+  void loadWells();
+  void updateWellView(int wellId);
+  void saveCurrentWell();
+  void updateWellStatus(int wellId);
+
+  int stressId_;
+  int currentWellId_{-1};
+
+  // UI components - Stress properties
+  QLineEdit* txtName_;
+
+
+  // UI components - Well list
+  QTableWidget* tblWells_;
+
+  // UI components - Well configuration
+  QCheckBox* chkActive_;  // Enable/disable this well in this stress
+  QCheckBox* chkPumping_;
+  QPushButton* btnPumpingRates_;
+  QPushButton* btnInjectionConc_;
+
+  QCheckBox* chkMonitoring_;
+  QPushButton* btnMeasuredHeads_;
+  QPushButton* btnMeasuredConc_;
+
+  // Data
+  std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
 };

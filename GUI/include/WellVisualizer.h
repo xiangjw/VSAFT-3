@@ -11,39 +11,37 @@ class vtkCylinderSource;
 class vtkPolyDataMapper;
 
 namespace Model {
-    struct WellDefinition;
-    struct WellStressAssignment;
+    class WellDefinition;
+    class WellStressAssignment;
 }
 
 /**
- * @brief Well type enumeration matching old VSAFT3
+ * @brief Well visualization type based on assignment in current stress
+ * 
+ * Determined by presence in stress's wellAssignments map:
+ * - NotAssigned: Well NOT in map (gray)
+ * - Pumping: In map, has pumping rate, not monitoring (red)
+ * - Monitoring: In map, monitoring only, no pumping (blue)
+ * - Both: In map, has both pumping and monitoring (green)
  */
 enum class WellType {
-    NotAssigned = 0,  // Gray - well exists but not assigned in this stress
-    Pumping = 1,      // Red - pumping only
-    Monitoring = 2,   // Blue - monitoring/observation only
-    Both = 3          // Green - both pumping and monitoring
+    NotAssigned = 0,  // Gray - well NOT in current stress assignments
+    Pumping = 1,      // Red - hasPumping() && !isMonitoring()
+    Monitoring = 2,   // Blue - isMonitoring() && !hasPumping()
+    Both = 3          // Green - hasPumping() && isMonitoring()
 };
 
-/**
- * @brief Manages visualization of wells as cylinders in VTK scene
- * 
- * Well types and colors (matching old VSAFT3):
- * - Not Assigned: Gray cylinders (well exists but not used in current stress)
- * - Pumping: Red cylinders
- * - Monitoring: Blue cylinders
- * - Both (Pumping & Monitoring): Green cylinders
- */
 class WellVisualizer {
 public:
     WellVisualizer();
     ~WellVisualizer();
 
     /**
-     * @brief Add or update wells in the 3D scene
-     * @param wells Vector of well definitions
-     * @param wellAssignments Well assignments for current stress (wellId -> assignment)
-     * @param renderer VTK renderer to add actors to
+     * @brief Update well visualizations based on current stress
+     * @param wells All well definitions (physical locations)
+     * @param wellAssignments Assignments for current stress (wellId -> assignment)
+     *        Wells NOT in this map will be shown as NotAssigned (gray)
+     * @param renderer VTK renderer
      * @param gridBounds Grid bounds [xmin, xmax, ymin, ymax, zmin, zmax]
      */
     void updateWells(const std::vector<Model::WellDefinition>& wells,
@@ -51,27 +49,11 @@ public:
                      vtkRenderer* renderer,
                      const double gridBounds[6]);
 
-    /**
-     * @brief Remove all well visualizations from scene
-     * @param renderer VTK renderer to remove actors from
-     */
     void clearWells(vtkRenderer* renderer);
-
-    /**
-     * @brief Get color for a well type
-     * @param wellType Type of well (0-3)
-     * @return QColor for the well type
-     */
     static QColor getWellColor(WellType wellType);
-
-    /**
-     * @brief Set visibility of all wells
-     */
     void setVisibility(bool visible);
 
-    /**
-     * @brief Get well count by type
-     */
+    // Well counts by type in current stress
     int getNotAssignedCount() const { return notAssignedCount_; }
     int getPumpingCount() const { return pumpingCount_; }
     int getMonitoringCount() const { return monitoringCount_; }
@@ -85,37 +67,23 @@ private:
         WellType wellType{WellType::NotAssigned};
     };
 
-    std::map<int, WellActor> wellActors_;  // wellId -> actor
-    
-    // Well counts by type
+    std::map<int, WellActor> wellActors_;
     int notAssignedCount_{0};
     int pumpingCount_{0};
     int monitoringCount_{0};
     int bothCount_{0};
 
-    /**
-     * @brief Create a cylinder actor for a well
-     * @param x X coordinate of well
-     * @param y Y coordinate of well
-     * @param bottomZ Bottom elevation of well
-     * @param wellType Type of well (determines color)
-     * @param gridBounds Grid bounds for scaling
-     * @return WellActor structure
-     */
-    WellActor createWellActor(double x, double y, double bottomZ,
+    WellActor createWellActor(double x, double y, double z,
                               WellType wellType,
                               const double gridBounds[6]);
 
-    /**
-     * @brief Calculate appropriate cylinder dimensions
-     */
     void calculateDimensions(const double gridBounds[6],
                             double& radius, double& length);
     
     /**
      * @brief Determine well type from stress assignment
-     * @param assignment Well assignment in current stress (or nullptr if not assigned)
-     * @return WellType based on assignment flags
+     * @param assignment Pointer to assignment (nullptr = NotAssigned)
+     * @return WellType based on assignment presence and flags
      */
     static WellType determineWellType(const Model::WellStressAssignment* assignment);
 };

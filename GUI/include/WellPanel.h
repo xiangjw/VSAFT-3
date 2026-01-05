@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 
@@ -28,17 +28,21 @@ private slots:
     void onAddWell();
     void onEditWell();
     void onRemoveWell();
-    void onWellSelectionChanged();
+    void onSelectionChanged();  //  RENAMED from onWellSelectionChanged
+    void onImportWells();       // NEW
+    void onExportWells();
 
-private:
+   private:
     void setupUI();
     void loadWells();
-    void refreshWellTable();
+    void refreshTable();              // RENAMED from refreshWellTable
+    void showEditDialog(int wellId);  // NEW: -1 for add, >=0 for edit
     
     // Well management group
-    QGroupBox* wellGroup_{nullptr};
     QTableWidget* tblWells_{nullptr};
     QPushButton* btnAdd_{nullptr};
     QPushButton* btnEdit_{nullptr};
     QPushButton* btnRemove_{nullptr};
+    QPushButton* btnImport_{nullptr};  //NEW
+    QPushButton* btnExport_{nullptr};  // NEW
 };

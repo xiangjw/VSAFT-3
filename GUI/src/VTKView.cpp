@@ -1157,31 +1157,27 @@ void VTKView::setView(ViewDirection direction) {
 }
 
 void VTKView::updateWellsVisualization() {
-    if (!grid_ || !wellVisualizer_) return;
-    
-    auto& wellData = Module::ProjectManager::instance().wellData();
-    const auto& wells = wellData.getAllWells();
-    
-    // Get well assignments from current stress (or empty if no stress)
-    std::map<int, Model::WellStressAssignment> wellAssignments;
-    
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    const Model::Stress* currentStress = stressData.getCurrentStress();
-    
-    if (currentStress) {
-        // Has active stress - get assignments
-        for (int wellId : currentStress->getAssignedWells()) {
-            const auto* assignment = currentStress->getWellAssignment(wellId);
-            if (assignment) {
-                wellAssignments[wellId] = *assignment;
-            }
-        }
-    }
-    // else: No stress selected - wellAssignments remains empty
-    //       All wells will be rendered as "not assigned" (gray)
-    
-    wellVisualizer_->updateWells(wells, wellAssignments, renderer_.GetPointer(), bounds_);
-    vtkWidget_->renderWindow()->Render();
+  if (!grid_ || !wellVisualizer_)
+    return;
+
+  auto& wellData = Module::ProjectManager::instance().wellData();
+  const auto& wells = wellData.getAllWells();
+
+  // ✅ Get well assignments from current stress (or empty if no stress)
+  std::map<int, Model::WellStressAssignment> wellAssignments;
+
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (currentStress) {
+    // ✅ FIXED: Access public member directly (not a method call)
+    wellAssignments = currentStress->wellAssignments;  // Remove ()
+  }
+  // else: No stress selected - wellAssignments remains empty
+  //       All wells will be rendered as "not assigned" (gray)
+
+  wellVisualizer_->updateWells(wells, wellAssignments, renderer_.GetPointer(), bounds_);
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::onWellsModified() {

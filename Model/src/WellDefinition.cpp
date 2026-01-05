@@ -1,29 +1,21 @@
 #include "WellDefinition.h"
+#include <cmath>
 
 namespace Model {
 
-std::string wellTypeToString(WellType type) {
-    switch (type) {
-        case WellType::Pumping: return "Pumping";
-        case WellType::Monitoring: return "Monitoring";
-        default: return "Unknown";
-    }
-}
-
-WellDefinition::WellDefinition() = default;
-
 bool WellDefinition::isValid() const {
-    if (name.empty()) {
-        return false;
-    }
+    // Check for valid coordinates
+    if (std::isnan(x_) || std::isinf(x_)) return false;
+    if (std::isnan(y_) || std::isinf(y_)) return false;
+    if (std::isnan(z_) || std::isinf(z_)) return false;
     
     return true;
 }
 
 std::string WellDefinition::validationMessage() const {
-    if (name.empty()) {
-        return "Well name cannot be empty";
-    }
+    if (std::isnan(x_) || std::isinf(x_)) return "Invalid X coordinate";
+    if (std::isnan(y_) || std::isinf(y_)) return "Invalid Y coordinate";
+    if (std::isnan(z_) || std::isinf(z_)) return "Invalid Z coordinate (elevation)";
     
     return "Valid";
 }

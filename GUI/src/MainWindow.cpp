@@ -601,45 +601,46 @@ void MainWindow::onCurrentStressChanged(int stressId) {
 }
 
 void MainWindow::updateWellLegendCounts() {
-    auto& wellData = Module::ProjectManager::instance().wellData();
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    
-    const auto& allWells = wellData.getAllWells();
-    const Model::Stress* currentStress = stressData.getCurrentStress();
-    
-    int notUsed = 0;
-    int pumpingOnly = 0;
-    int monitoringOnly = 0;
-    int both = 0;
-    
-    if (!currentStress) {
-        // NO STRESS SELECTED - all wells are "not used"
-        notUsed = static_cast<int>(allWells.size());
-    } else {
-        // Has active stress - count based on assignments
-        for (const auto& well : allWells) {
-            const auto* assignment = currentStress->getWellAssignment(well.id);
-            
-            if (!assignment || !assignment->isActive()) {
-                notUsed++;
-            } else {
-                bool pumping = assignment->isPumping;
-                bool monitoring = assignment->isMonitoring;
-                
-                if (pumping && monitoring) {
-                    both++;
-                } else if (pumping) {
-                    pumpingOnly++;
-                } else if (monitoring) {
-                    monitoringOnly++;
-                }
-            }
+  auto& wellData = Module::ProjectManager::instance().wellData();  // ✅ ADD THIS LINE
+  auto& stressData = Module::ProjectManager::instance().stressData();
+
+
+  const auto& allWells = wellData.getAllWells();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  int notUsed = 0;
+  int pumpingOnly = 0;
+  int monitoringOnly = 0;
+  int both = 0;
+
+  if (!currentStress) {
+    // NO STRESS SELECTED - all wells are "not used"
+    notUsed = static_cast<int>(allWells.size());
+  } else {
+    // Has active stress - count based on assignments
+    for (const auto& well : allWells) {
+      const auto* assignment = currentStress->getWellAssignment(well.id());  // ✅ CALL method
+
+      if (!assignment || !assignment->isActive()) {  // ✅ CALL method
+        notUsed++;
+      } else {
+        bool pumping = assignment->hasPumping();       // ✅ CALL hasPumping()
+        bool monitoring = assignment->isMonitoring();  // ✅ CALL isMonitoring()
+
+        if (pumping && monitoring) {
+          both++;
+        } else if (pumping) {
+          pumpingOnly++;
+        } else if (monitoring) {
+          monitoringOnly++;
         }
+      }
     }
-    
-    if (legendPanel_) {
-        legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
-    }
+  }
+
+  if (legendPanel_) {
+    legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
+  }
 }
 
 void MainWindow::updateMaterialComboBox() {
