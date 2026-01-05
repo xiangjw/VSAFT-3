@@ -79,84 +79,80 @@ void WellVisualizer::clearWells(vtkRenderer* renderer) {
 WellVisualizer::WellActor WellVisualizer::createWellActor(double x, double y, double bottomZ,
                                                           WellType wellType,
                                                           const double gridBounds[6]) {
-    WellActor wellActor;
+  WellActor wellActor;
 
-    // Calculate cylinder dimensions based on grid size
-    double radius, length;
-    calculateDimensions(gridBounds, radius, length);
+  // Calculate cylinder dimensions based on grid size
+  double radius, length;
+  calculateDimensions(gridBounds, radius, length);
 
-    // Create cylinder
-    wellActor.cylinder = vtkSmartPointer<vtkCylinderSource>::New();
-    wellActor.cylinder->SetRadius(radius);
-    wellActor.cylinder->SetHeight(length);
-    wellActor.cylinder->SetResolution(20);
+  // Create cylinder
+  wellActor.cylinder = vtkSmartPointer<vtkCylinderSource>::New();
+  wellActor.cylinder->SetRadius(radius);
+  wellActor.cylinder->SetHeight(length);
+  wellActor.cylinder->SetResolution(20);
 
-    // Create mapper
-    wellActor.mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-    wellActor.mapper->SetInputConnection(wellActor.cylinder->GetOutputPort());
+  // Create mapper
+  wellActor.mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  wellActor.mapper->SetInputConnection(wellActor.cylinder->GetOutputPort());
 
-    // Create actor
-    wellActor.actor = vtkSmartPointer<vtkActor>::New();
-    wellActor.actor->SetMapper(wellActor.mapper);
+  // Create actor
+  wellActor.actor = vtkSmartPointer<vtkActor>::New();
+  wellActor.actor->SetMapper(wellActor.mapper);
 
-    // Get color for well type
-    QColor color = getWellColor(wellType);
-    wellActor.actor->GetProperty()->SetColor(
-        color.redF(), color.greenF(), color.blueF()
-    );
-    wellActor.actor->GetProperty()->SetOpacity(0.8);
+  // Get color for well type
+  QColor color = getWellColor(wellType);
+  wellActor.actor->GetProperty()->SetColor(color.redF(), color.greenF(), color.blueF());
+  wellActor.actor->GetProperty()->SetOpacity(0.8);
 
-    // Position the cylinder
-    // VTK cylinder is along Y-axis by default, we need it vertical (Z-axis)
-    auto transform = vtkSmartPointer<vtkTransform>::New();
-    transform->Translate(x, y, bottomZ + length / 2.0);  // Center of cylinder
-    transform->RotateX(90.0);  // Rotate to align with Z-axis
-    wellActor.actor->SetUserTransform(transform);
+  // ✅ Position cylinder with bottom at bottomZ
+  // Cylinder center should be at bottomZ + length/2
+  auto transform = vtkSmartPointer<vtkTransform>::New();
+  transform->Translate(x, y, bottomZ + length / 2.0);  // ✅ Correct - bottom at bottomZ
+  transform->RotateX(90.0);                            // Rotate to align with Z-axis
+  wellActor.actor->SetUserTransform(transform);
 
-    return wellActor;
+  return wellActor;
 }
 
 void WellVisualizer::calculateDimensions(const double gridBounds[6],
                                         double& radius, double& length) {
-    // Calculate grid dimensions
-    double dx = gridBounds[1] - gridBounds[0];
-    double dy = gridBounds[3] - gridBounds[2];
-    double dz = gridBounds[5] - gridBounds[4];
+  // Calculate grid dimensions
+  double dx = gridBounds[1] - gridBounds[0];
+  double dy = gridBounds[3] - gridBounds[2];
+  // double dz = gridBounds[5] - gridBounds[4];  // ❌ No longer needed
 
-    // Radius: 1-2% of horizontal dimension
-    double horizontalSize = std::min(dx, dy);
-    radius = horizontalSize * 0.015;
+  // Radius: 1.5% of horizontal dimension
+  double horizontalSize = std::min(dx, dy);
+  radius = horizontalSize * 0.015;
 
-    // Length: full vertical extent
-    length = dz;
+  // ✅ NEW: Length is 2× radius (proportional cylinder)
+  length = 2.0 * radius;
 }
 
 WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* assignment) {
-    // ✅ If not in stress assignments map = NotAssigned
-    if (!assignment) {
-        return WellType::NotAssigned;
-    }
-    
-    bool hasPump = assignment->hasPumping();
-    bool hasMonitor = assignment->isMonitoring();
-    
-    // ✅ Both pumping and monitoring
-    if (hasPump && hasMonitor) {
-        return WellType::Both;
-    }
-    
-    // ✅ Pumping only
-    if (hasPump) {
-        return WellType::Pumping;
-    }
-    
-    // ✅ Monitoring only
-    if (hasMonitor) {
-        return WellType::Monitoring;
-    }
-    
-    // Should not happen if validation is correct
-    return WellType::NotAssigned;
+  if (!assignment) {
+    return WellType::NotAssigned;  // Well not in stress
+  }
+
+  // ✅ CRITICAL: Check if active BEFORE checking pumping/monitoring
+  if (!assignment->isActive()) {
+    return WellType::NotAssigned;  // Inactive = gray (same as not assigned)
+  }
+
+  // ✅ Active assignment - determine type based on flags
+  bool hasPumping = assignment->hasPumping();
+  bool hasMonitoring = assignment->isMonitoring();
+
+  if (hasPumping && hasMonitoring) {
+    return WellType::Both;
+  } else if (hasPumping) {
+    return WellType::Pumping;
+  } else if (hasMonitoring) {
+    return WellType::Monitoring;
+  }
+
+  // ✅ Edge case: Active but no pumping/monitoring data
+  return WellType::NotAssigned;  // Treat as unassigned
 }
 
 QColor WellVisualizer::getWellColor(WellType wellType) {

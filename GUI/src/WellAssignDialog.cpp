@@ -172,15 +172,23 @@ void WellAssignDialog::loadStress() {
 }
 
 void WellAssignDialog::loadWells() {
-  // Load wells from ProjectManager
+  // ✅ CRITICAL FIX: Load existing assignments from the stress FIRST
   auto& pm = Module::ProjectManager::instance();
-  const auto& wells = pm.wellData().getAllWells();  // ✅ Use getAllWells() instead of wells()
+  const auto* stress = pm.stressData().getStress(stressId_);
+
+  if (stress) {
+    // ✅ Copy existing assignments from stress
+    *assignments_ = stress->wellAssignments;
+  }
+
+  // Load wells from ProjectManager
+  const auto& wells = pm.wellData().getAllWells();
 
   tblWells_->setRowCount(static_cast<int>(wells.size()));
 
   int row = 0;
-  for (const auto& well : wells) {  // ✅ Changed from [id, well] to just well
-    int id = well.id();             // ✅ Get the ID from the well object
+  for (const auto& well : wells) {
+    int id = well.id();
     auto* nameItem = new QTableWidgetItem(QString::fromStdString(well.name()));
     nameItem->setData(Qt::UserRole, id);
     tblWells_->setItem(row, 0, nameItem);
@@ -188,11 +196,11 @@ void WellAssignDialog::loadWells() {
     auto* statusItem = new QTableWidgetItem("Inactive");
     tblWells_->setItem(row, 1, statusItem);
 
-    // Initialize assignment if not exists
+    // ✅ ONLY initialize NEW wells (not in stress) as inactive
     if (assignments_->find(id) == assignments_->end()) {
       Model::WellStressAssignment assign;
       assign.setWellId(id);
-      assign.setActive(false);
+      assign.setActive(false);  // New wells default to inactive
       (*assignments_)[id] = assign;
     }
 

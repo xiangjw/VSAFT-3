@@ -577,6 +577,16 @@ void MainWindow::createConnections() {
       setDirty(true);
     });
   }
+  //ADD: Connect WellPanel signals
+  if (controlPanel_ && vtkView_) {
+    
+    connect(controlPanel_, &ControlPanel::signalWellsChanged, vtkView_, &VTKView::updateWellsVisualization);
+
+    connect(controlPanel_, &ControlPanel::signalWellsChanged, this, &MainWindow::updateWellLegendCounts);
+
+    connect(controlPanel_, &ControlPanel::signalWellsChanged, this, [this]() { setDirty(true); });
+  }
+  
   if (bcPanel_ && legendPanel_) {
     connect(bcPanel_, &BCManagerPanel::bcDataChanged, this, [this]() { updateBCLegend(); });
   }
@@ -611,45 +621,53 @@ void MainWindow::onCurrentStressChanged(int stressId) {
 }
 
 void MainWindow::updateWellLegendCounts() {
-  auto& wellData = Module::ProjectManager::instance().wellData();  // ✅ ADD THIS LINE
+  auto& wellData = Module::ProjectManager::instance().wellData();
   auto& stressData = Module::ProjectManager::instance().stressData();
-
 
   const auto& allWells = wellData.getAllWells();
   const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  int notUsed = 0;
-  int pumpingOnly = 0;
-  int monitoringOnly = 0;
-  int both = 0;
+  int notAssigned = 0;     // ✅ Wells NOT in stress OR inactive
+  int pumpingOnly = 0;     // ✅ Active + pumping only
+  int monitoringOnly = 0;  // ✅ Active + monitoring only
+  int both = 0;            // ✅ Active + both pumping and monitoring
 
   if (!currentStress) {
-    // NO STRESS SELECTED - all wells are "not used"
-    notUsed = static_cast<int>(allWells.size());
+    // NO STRESS SELECTED - all wells are "not assigned"
+    notAssigned = static_cast<int>(allWells.size());
   } else {
     // Has active stress - count based on assignments
     for (const auto& well : allWells) {
-      const auto* assignment = currentStress->getWellAssignment(well.id());  // ✅ CALL method
+      const auto* assignment = currentStress->getWellAssignment(well.id());
 
-      if (!assignment || !assignment->isActive()) {  // ✅ CALL method
-        notUsed++;
+      // ✅ NOT ASSIGNED if:
+      // 1. Well not in stress's wellAssignments map, OR
+      // 2. Well is in map but NOT active (inactive = user keeping data for later)
+      if (!assignment || !assignment->isActive()) {
+        notAssigned++;
+        continue;
+      }
+
+      // ✅ ASSIGNED = Well is ACTIVE AND has pumping/monitoring data
+      bool hasPumping = assignment->hasPumping();
+      bool hasMonitoring = assignment->isMonitoring();
+
+      if (hasPumping && hasMonitoring) {
+        both++;
+      } else if (hasPumping) {
+        pumpingOnly++;
+      } else if (hasMonitoring) {
+        monitoringOnly++;
       } else {
-        bool pumping = assignment->hasPumping();       // ✅ CALL hasPumping()
-        bool monitoring = assignment->isMonitoring();  // ✅ CALL isMonitoring()
-
-        if (pumping && monitoring) {
-          both++;
-        } else if (pumping) {
-          pumpingOnly++;
-        } else if (monitoring) {
-          monitoringOnly++;
-        }
+        // ✅ Edge case: Active but no pumping/monitoring data
+        // Treat as "not assigned" (shouldn't happen in normal usage)
+        notAssigned++;
       }
     }
   }
 
   if (legendPanel_) {
-    legendPanel_->updateWellCounts(notUsed, pumpingOnly, monitoringOnly, both);
+    legendPanel_->updateWellCounts(notAssigned, pumpingOnly, monitoringOnly, both);
   }
 }
 

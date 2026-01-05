@@ -127,7 +127,6 @@ private:
     InfoPanel* infoPanel_{nullptr};
     SettingsPanel* settingsPanel_{nullptr};
     InitialConditionPanel* initialConditionPanel_{nullptr};
-    WellPanel* wellPanel_{nullptr};
     StressPanel* stressPanel_{nullptr};
     HardDataPanel* hardDataPanel_{nullptr};
     ControlPanel* controlPanel_{nullptr};
