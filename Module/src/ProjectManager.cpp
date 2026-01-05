@@ -499,4 +499,18 @@ const Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressI
 
   return stress->getWellAssignment(wellId);
 }
+
+void ProjectManager::initializeDefaultData() {
+
+
+  // ✅ CREATE DEFAULT STRESS PERIOD
+  Model::Stress defaultStress;
+  defaultStress.name = "Stress01";
+  defaultStress.active = true;
+  defaultStress.id = 1;
+
+  stressData_->addStress(defaultStress);
+  stressData_->setCurrentStress(1);  // Select the first stress
+}
+
 }  // namespace Module

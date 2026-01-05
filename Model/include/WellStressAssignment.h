@@ -14,7 +14,11 @@ struct TimeValue {
     double value{0.0};  // Value at this time
     
     TimeValue() = default;
+
     TimeValue(double t, double v) : time(t), value(v) {}
+
+    // Enable sorting
+    bool operator<(const TimeValue& other) const { return time < other.time; }
 };
 
 /**
@@ -47,8 +51,20 @@ public:
     bool hasPumping() const { return !pumpingRates_.empty(); }
     
     const std::vector<TimeValue>& pumpingRates() const { return pumpingRates_; }
-    void setPumpingRates(const std::vector<TimeValue>& rates) { pumpingRates_ = rates; }
-    void addPumpingRate(double time, double rate) { pumpingRates_.push_back({time, rate}); }
+
+    void setPumpingRates(const std::vector<TimeValue>& rates) {
+      pumpingRates_ = rates;
+      std::sort(pumpingRates_.begin(), pumpingRates_.end());
+    }
+
+    void addPumpingRate(double time, double rate) {
+      pumpingRates_.push_back({time, rate});
+      std::sort(pumpingRates_.begin(), pumpingRates_.end());
+      // Or use binary search + insert for better performance:
+      // auto it = std::lower_bound(pumpingRates_.begin(), pumpingRates_.end(),
+      //                            TimeValue{time, rate});
+      // pumpingRates_.insert(it, {time, rate});
+    }
     void clearPumping() { pumpingRates_.clear(); injectionConcentrations_.clear(); }
     
     // Injection concentration (only if pumping rate < 0 and transport enabled)

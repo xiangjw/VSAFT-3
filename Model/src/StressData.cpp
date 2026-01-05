@@ -103,38 +103,30 @@ std::vector<Stress>::const_iterator StressData::findStress(int stressId) const {
 }
 
 bool StressData::canRemoveStress(int stressId) const {
-  // ✅ Cannot remove if it's the only stress
+  return stresses_.size() > 1;
+}
+
+bool StressData::removeStress(int stressId) {
   if (stresses_.size() <= 1) {
     return false;
   }
 
-  // Can remove if stress exists
-  return findStress(stressId) != stresses_.end();
-}
+  auto it =
+      std::find_if(stresses_.begin(), stresses_.end(), [stressId](const Model::Stress& s) { return s.id == stressId; });
 
-bool StressData::removeStress(int stressId) {
-  // ✅ Check if removal is allowed
-  if (!canRemoveStress(stressId)) {
-    return false;
-  }
-
-  auto it = findStress(stressId);
   if (it == stresses_.end()) {
     return false;
   }
 
-  // If removing current stress, select another one
-  if (stressId == currentStressId_) {
-    // Select the first remaining stress (that's not being removed)
-    for (const auto& stress : stresses_) {
-      if (stress.id != stressId) {
-        currentStressId_ = stress.id;
-        break;
-      }
+  stresses_.erase(it);
+
+  // If we removed the current stress, select another
+  if (currentStressId_ == stressId) {
+    if (!stresses_.empty()) {
+      currentStressId_ = stresses_[0].id;
     }
   }
 
-  stresses_.erase(it);
   return true;
 }
 
