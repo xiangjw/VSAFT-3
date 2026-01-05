@@ -30,7 +30,6 @@ public:
     double getDZ() const { return spinDZ_->value(); }
 
 signals:
-    void signalGridCreated(int nx, int ny, int nz);
     void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void signalUpdateSpacing(char direction, const std::vector<double>& spacing);
     void signalRefineLayer(char direction, int layer, unsigned char level);

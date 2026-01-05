@@ -487,7 +487,6 @@ void MainWindow::createLayout() {
     initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
     initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     settingContentLayout->addWidget(initialConditionPanel_);
-    connect(gridPanel_, &GridPanel::signalGridCreated, initialConditionPanel_, &InitialConditionPanel::onGridChanged);
 
     hardDataPanel_ = new HardDataPanel(settingContentWidget);
     hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
@@ -789,13 +788,6 @@ void MainWindow::createLayout() {
                 2000);
         });
     
-    // Connect GridPanel's grid creation to update layer range
-    connect(gridPanel_, &GridPanel::signalGridCreated, this, [this](int nx, int ny, int nz) {
-        // Update layer range based on initial view direction (default is Top)
-        viewPanel_->updateLayerRange(nz);  // Top view shows Z-layers
-        // FIXED: Use plain 'x' character instead of Unicode multiplication sign
-        statusBar()->showMessage(QString("Grid created: %1x%2x%3").arg(nx).arg(ny).arg(nz), 3000);
-    });
 
     // Connect ViewPanel display signals to VTKView
     if (viewPanel_ && vtkView_) {

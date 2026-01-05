@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModuleExport.h"
 #include "GridData.h"
@@ -16,6 +16,7 @@
 #include <vector>
 #include <string>
 #include <unordered_map>
+#include <QObject> 
 
 namespace Module {
 
@@ -28,8 +29,9 @@ using DataChangeCallback = std::function<void()>;
  * @brief Central business logic coordinator
  * Manages all domain logic and coordinates between data and presentation
  */
-class MODULE_API ProjectManager {
-public:
+class MODULE_API ProjectManager : public QObject {
+  Q_OBJECT
+ public:
     static ProjectManager& instance();
     
     // Prevent copying
@@ -150,7 +152,9 @@ public:
 
     Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
     const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
-
+   signals:
+    void materialAssignmentsChanged();  // ✅ ADD THIS
+    void bcAssignmentsChanged();        // ✅ ADD THIS (for BC counts)
    private:
     ProjectManager();
     

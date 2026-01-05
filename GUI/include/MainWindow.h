@@ -158,6 +158,7 @@ private:
     QString simulationDirectory_;  // Store last used simulation directory
 
     void showNewGridDialog();
+    void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
     void loadStyleSheet(const QString& resourcePath);
     void updateWellLegendCounts();
 

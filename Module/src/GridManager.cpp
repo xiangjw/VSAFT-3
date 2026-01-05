@@ -54,7 +54,7 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
     notifyGridChanged();
     notifyMaterialChanged();
     notifyBCChanged();
-    
+    emit materialAssignmentsChanged();
     markDirty();
     return true;
 }
@@ -108,7 +108,7 @@ bool ProjectManager::createVariableGrid(
     notifyGridChanged();
     notifyMaterialChanged();
     notifyBCChanged();
-    
+    emit materialAssignmentsChanged();
     markDirty();
     return true;
 }
@@ -166,7 +166,7 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
     notifyGridChanged();
     notifyMaterialChanged();
     notifyBCChanged();
-    
+    emit materialAssignmentsChanged();
     markDirty();
     return true;
 }

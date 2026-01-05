@@ -61,7 +61,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
 
   // Perform assignment
   materialData_->assignMaterialToCells(cellIds, materialId);
-
+  emit materialAssignmentsChanged();  // ✅ Emit signal after change
   notifyMaterialChanged();
   markDirty();
   return true;

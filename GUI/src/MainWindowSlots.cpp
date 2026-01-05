@@ -16,6 +16,8 @@
 #include <QApplication>
 #include <QSettings>
 #include <QVector3D>
+#include "InitialConditionPanel.h"
+#include "GridPanel.h"
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -105,48 +107,55 @@ void MainWindow::onOpenRecentFile() {
 
 void MainWindow::showNewGridDialog() {
     GridDialog dialog(this);
-    
     if (dialog.exec() == QDialog::Accepted) {
-        if (dialog.getGridType() == GridDialog::Uniform) {
-            bool success = Module::ProjectManager::instance().createNewGrid(
-                dialog.getNX(), dialog.getNY(), dialog.getNZ(),
-                dialog.getDX(), dialog.getDY(), dialog.getDZ()
-            );
-            
-            if (success) {
-                vtkView_->buildGrid(
-                    dialog.getNX(), dialog.getNY(), dialog.getNZ(),
-                    dialog.getDX(), dialog.getDY(), dialog.getDZ()
-                );
-                
-                // Update materials panel
-                if (materialsPanel_) {
-                    materialsPanel_->updateMaterialsList();
-                    
-                    auto& materialData = Module::ProjectManager::instance().materialData();
-                    materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
-                }
-                
-                // Update material combo box
-                updateMaterialComboBox();
-                
-                // Update legend panel
-                updateMaterialLegend();
-                
-                updateMenuState();
-                updateSaveState();
-                setDirty(true);
-                statusBar()->showMessage("Grid created");
-            } else {
-                QMessageBox::warning(this, "Error", "Failed to create grid");
-            }
-        } else if (dialog.getGridType() == GridDialog::Variable) {
-            QMessageBox::information(this, "Variable Grid",
-                "Variable grid support coming soon!");
-            return;
-        }
+      if (dialog.getGridType() == GridDialog::Uniform) {
+        createUniformGrid(dialog.getNX(), dialog.getNY(), dialog.getNZ(), dialog.getDX(), dialog.getDY(),
+                          dialog.getDZ());
+      };
     }
 }
+
+void MainWindow::createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
+  // 1. Create grid in ProjectManager
+  bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
+
+  if (success) {
+    // 2. Build grid in VTKView
+    if (vtkView_) {
+      vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
+    }
+
+    // 3. Update materials panel
+    if (materialsPanel_) {
+      materialsPanel_->updateMaterialsList();
+      auto& materialData = Module::ProjectManager::instance().materialData();
+      materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
+    }
+
+    // 4. Update material combo box
+    updateMaterialComboBox();
+
+    // 5. Update legend panel
+    updateMaterialLegend();
+    if (viewPanel_) {
+      viewPanel_->updateLayerRange(nz);  // Top view shows Z-layers
+    }
+    if (initialConditionPanel_) {
+      initialConditionPanel_->onGridChanged();
+    }
+    if (gridPanel_) {
+      gridPanel_->updateGridInfo();
+    }
+    // 6. Update menu state, save state, dirty flag, status bar
+    updateMenuState();
+    updateSaveState();
+    setDirty(true);
+    statusBar()->showMessage("Grid created");
+  } else {
+    QMessageBox::warning(this, "Error", "Failed to create grid");
+  }
+}
+
 
 // ============ Edit Menu Slots ============
 

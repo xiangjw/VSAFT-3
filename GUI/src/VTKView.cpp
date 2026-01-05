@@ -841,10 +841,16 @@ void VTKView::onMaterialsModified() {
 }
 
 void VTKView::onAssignMaterialToSelection(int materialId) {
-    selection_->ApplyMaterialToPickedCells(grid_, materialId);
-    selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
-    updateMaterialColors();
-    vtkWidget_->renderWindow()->Render();
+  if(!grid_ || !selection_) return;
+
+  const auto& pickedCells = selection_->GetPickedCells();
+  auto& pm = Module::ProjectManager::instance();
+  pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
+
+  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
+  ensureMaterialArrays();
+  updateMaterialColors();
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::onSelectCellLayers(Axis axis, bool fromMin, int layers) { selection_->SelectCellLayers(axis, fromMin, layers); selection_->UpdateCellOverlay(renderer_, grid_); vtkWidget_->renderWindow()->Render(); }
