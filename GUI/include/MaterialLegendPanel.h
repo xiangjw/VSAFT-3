@@ -21,7 +21,7 @@ public:
      * @brief Update material usage counts from cell assignments
      * @param cellMaterialMap Map of cell ID -> material ID
      */
-    void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
+    //void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
 
 signals:
     void materialColorChanged(int materialId, QColor color);

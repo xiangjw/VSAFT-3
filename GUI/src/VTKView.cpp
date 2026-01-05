@@ -9,6 +9,7 @@
 #include <QVector3D>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
+#include <QTimer>
 #include <vtkUnsignedIntArray.h>
 #include <vtkIdTypeArray.h>
 #include <vtkGenericOpenGLRenderWindow.h>
@@ -2476,49 +2477,246 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
 
 
 void VTKView::setMaterialVisible(int materialId, bool visible) {
-  if (!grid_ || !volumeActor_) {
+  if (!grid_ || !volumeActor_ || !renderer_) {
+    qDebug() << "Cannot set material visibility: grid or actors not ready";
     return;
   }
 
-  auto& materialData = Module::ProjectManager::instance().materialData();
+  // Track visibility state
+  materialVisibility_[materialId] = visible;
 
   // Get cell data from grid
   auto* cellData = grid_->GetCellData();
-  auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
+  if (!cellData) {
+    qDebug() << "Warning: No cell data";
+    return;
+  }
 
+  auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
   if (!matIdArray) {
     qDebug() << "Warning: MaterialId array not found";
     return;
   }
 
-  // Create or get visibility array
+  // Create or update visibility array
   vtkSmartPointer<vtkUnsignedCharArray> visibilityArray =
-      vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("MaterialVisibility"));
+      vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
 
   if (!visibilityArray) {
     visibilityArray = vtkSmartPointer<vtkUnsignedCharArray>::New();
-    visibilityArray->SetName("MaterialVisibility");
+    visibilityArray->SetName("CellVisibility");
     visibilityArray->SetNumberOfComponents(1);
     visibilityArray->SetNumberOfTuples(grid_->GetNumberOfCells());
-    visibilityArray->FillComponent(0, 1);  // All visible by default
     cellData->AddArray(visibilityArray);
   }
 
-  // Set visibility for cells with this material
-  unsigned char value = visible ? 1 : 0;
+  // Update visibility for ALL cells
   for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
     int cellMatId = matIdArray->GetValue(cellId);
-    if (cellMatId == materialId) {
-      visibilityArray->SetValue(cellId, value);
+
+    bool matVisible = true;
+    auto it = materialVisibility_.find(cellMatId);
+    if (it != materialVisibility_.end()) {
+      matVisible = it->second;
     }
+
+    visibilityArray->SetValue(cellId, matVisible ? 1 : 0);
   }
 
   visibilityArray->Modified();
   cellData->Modified();
   grid_->Modified();
 
-  vtkWidget_->renderWindow()->Render();
+  // ✅ DEBOUNCE: Only rebuild if not already scheduled
+  if (!rebuildScheduled_) {
+    rebuildScheduled_ = true;
+    QTimer::singleShot(50, this, [this]() {
+      rebuildActorsWithVisibilityFilter();
+      rebuildScheduled_ = false;
+    });
+  }
+
+  qDebug() << "Material" << materialId << (visible ? "shown" : "hidden");
 }
+
+//  NEW: Rebuild actors using threshold filter for visibility
+void VTKView::rebuildActorsWithVisibilityFilter() {
+  // ✅ CRITICAL: Prevent recursion
+  if (isRebuildingActors_) {
+    qDebug() << "Already rebuilding actors, skipping...";
+    return;
+  }
+
+  if (!grid_ || !renderer_) {
+    qDebug() << "Cannot rebuild: grid or renderer not ready";
+    return;
+  }
+
+  isRebuildingActors_ = true;
+
+  auto* cellData = grid_->GetCellData();
+  if (!cellData) {
+    qDebug() << "No cell data available";
+    isRebuildingActors_ = false;
+    return;
+  }
+
+  auto* visArray = vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
+
+  // ✅ Save current camera position
+  vtkCamera* camera = renderer_->GetActiveCamera();
+  double camPos[3], camFocal[3], camViewUp[3];
+  if (camera) {
+    camera->GetPosition(camPos);
+    camera->GetFocalPoint(camFocal);
+    camera->GetViewUp(camViewUp);
+  }
+
+  // Remove old actors safely
+  if (surfaceActor_) {
+    renderer_->RemoveActor(surfaceActor_);
+    surfaceActor_ = nullptr;
+  }
+  if (volumeActor_) {
+    renderer_->RemoveActor(volumeActor_);
+    volumeActor_ = nullptr;
+  }
+
+  // ✅ CRITICAL FIX: Always rebuild from scratch
+  vtkSmartPointer<vtkUnstructuredGrid> workingGrid;
+
+  // Start with clipped grid if clipping is enabled
+  if (clipZ_) {
+    clipZ_->Update();  // ✅ Ensure clip is updated
+    auto clipOutput = clipZ_->GetOutput();
+    if (!clipOutput) {
+      qDebug() << "ERROR: clipZ output is null";
+      isRebuildingActors_ = false;
+      return;
+    }
+    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    workingGrid->ShallowCopy(clipOutput);
+  } else if (clipY_) {
+    clipY_->Update();
+    auto clipOutput = clipY_->GetOutput();
+    if (!clipOutput) {
+      qDebug() << "ERROR: clipY output is null";
+      isRebuildingActors_ = false;
+      return;
+    }
+    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    workingGrid->ShallowCopy(clipOutput);
+  } else if (clipX_) {
+    clipX_->Update();
+    auto clipOutput = clipX_->GetOutput();
+    if (!clipOutput) {
+      qDebug() << "ERROR: clipX output is null";
+      isRebuildingActors_ = false;
+      return;
+    }
+    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    workingGrid->ShallowCopy(clipOutput);
+  } else {
+    workingGrid = grid_;
+  }
+
+  // ✅ Apply threshold for visibility if needed
+  vtkSmartPointer<vtkDataSet> finalDataSet;
+
+  if (visArray) {
+    auto threshold = vtkSmartPointer<vtkThreshold>::New();
+    threshold->SetInputData(workingGrid);
+    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "CellVisibility");
+    threshold->SetLowerThreshold(1);
+    threshold->SetUpperThreshold(1);
+
+    // ✅ CRITICAL: Update and check for errors
+    threshold->Update();
+
+    auto thresholdOutput = threshold->GetOutput();
+    if (!thresholdOutput) {
+      qDebug() << "ERROR: Threshold output is null";
+      isRebuildingActors_ = false;
+      return;
+    }
+
+    if (thresholdOutput->GetNumberOfCells() == 0) {
+      qDebug() << "WARNING: Threshold resulted in 0 cells (all materials hidden?)";
+      // Still create actors, just with empty data
+    }
+
+    finalDataSet = thresholdOutput;
+  } else {
+    finalDataSet = workingGrid;
+  }
+
+  // ✅ Rebuild surface actor
+  auto newSurfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+  newSurfFilter->SetInputData(finalDataSet);
+  newSurfFilter->PassThroughCellIdsOn();
+  newSurfFilter->PassThroughPointIdsOn();
+  newSurfFilter->Update();
+
+  surfFilter_ = newSurfFilter;
+
+  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
+  surfMapper->SetScalarModeToUseCellData();
+
+  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
+  surfaceActor_->SetMapper(surfMapper);
+  surfaceActor_->GetProperty()->SetOpacity(1.0);
+  renderer_->AddActor(surfaceActor_);
+
+  // ✅ Rebuild volume actor
+  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
+  volMapper->SetInputData(finalDataSet);
+  volMapper->SetScalarModeToUseCellData();
+
+  volumeActor_ = vtkSmartPointer<vtkActor>::New();
+  volumeActor_->SetMapper(volMapper);
+  volumeActor_->GetProperty()->SetOpacity(1.0);
+  renderer_->AddActor(volumeActor_);
+
+  // ✅ Restore camera position
+  if (camera) {
+    camera->SetPosition(camPos);
+    camera->SetFocalPoint(camFocal);
+    camera->SetViewUp(camViewUp);
+    renderer_->ResetCameraClippingRange();
+  }
+
+  // Reapply material coloring
+  if (volumeActor_ && surfaceActor_) {
+    setMaterialColoring();
+  }
+
+  // Restore cell boundaries
+  if (cellBoundariesVisible_) {
+    if (surfaceActor_) {
+      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+    if (volumeActor_) {
+      volumeActor_->GetProperty()->SetEdgeVisibility(true);
+      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+  }
+
+  // Re-add axes
+  if (worldAxes_) {
+    renderer_->AddActor(worldAxes_);
+  }
+
+  // ✅ Render the changes
+  if (vtkWidget_ && vtkWidget_->renderWindow()) {
+    vtkWidget_->renderWindow()->Render();
+  }
+
+  isRebuildingActors_ = false;
+
+  qDebug() << "Actors rebuilt with visibility filter";
+  }
 
 void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
   if (!bcNodeActor_) {

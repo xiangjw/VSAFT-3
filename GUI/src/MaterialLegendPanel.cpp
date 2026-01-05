@@ -1,4 +1,5 @@
 #include "MaterialLegendPanel.h"
+#include "LegendItemWidget.h"
 #include <unordered_map>
 #include "LegendItemWidget.h"
 
@@ -26,28 +27,3 @@ void MaterialLegendPanel::onItemVisibilityChanged(int materialId, bool visible) 
     }
 }
 
-void MaterialLegendPanel::updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) {
-  // Count cells for each material (including ID 0 "Not Used")
-  std::unordered_map<int, int> materialCellCount;
-
-  for (const auto& [cellId, materialId] : cellMaterialMap) {
-    materialCellCount[materialId]++;
-  }
-
-  // Update counts in legend items using protected accessor
-  for (int materialId : getAllItemIds()) {
-    LegendItemWidget* item = getItem(materialId);
-    if (!item)
-      continue;
-
-    int count = materialCellCount[materialId];
-    item->updateCount(count);
-
-    // Optionally gray out unused materials (except "Not Used" which shows unassigned cells)
-    if (materialId != 0 && count == 0) {
-      item->setEnabled(false);  // Visually indicate unused
-    } else {
-      item->setEnabled(true);
-    }
-  }
-}

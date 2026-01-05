@@ -53,6 +53,6 @@ private:
     QCheckBox* checkBox_{nullptr};
     QPushButton* colorButton_{nullptr};
     QLabel* nameLabel_{nullptr};
-    QLabel* countLabel_{nullptr};  // NEW: For showing count
+    //QLabel* countLabel_{nullptr};  // NEW: For showing count
     QHBoxLayout* layout_{nullptr};
 };

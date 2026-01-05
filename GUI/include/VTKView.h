@@ -114,7 +114,7 @@ public slots:
     void setBoundaryConditionVisible(int bcId, bool visible);
     void setWellVisible(int wellId, bool visible);
     void setWellTypeVisible(const QString& wellType, bool visible);  // "Pumping", "Monitoring", "Both"
-   private:
+private:
     QVTKOpenGLNativeWidget* vtkWidget_{};
     vtkSmartPointer<vtkGenericOpenGLRenderWindow> glWindow_;
     vtkSmartPointer<vtkRenderer> renderer_;
@@ -226,4 +226,11 @@ public slots:
     vtkSmartPointer<vtkActor> bcNodeActor_;  // Colored spheres for BC-assigned nodes
     
     void updateBCNodeOverlay();  // NEW: Visualize BC-assigned nodes
+    //ADD: Track material visibility state
+    std::unordered_map<int, bool> materialVisibility_;
+    bool isRebuildingActors_{false};
+    bool rebuildScheduled_{false};  // ✅ ADD THIS
+    //ADD: Rebuild actors with visibility filtering
+    void rebuildActorsWithVisibilityFilter();
+    
 };

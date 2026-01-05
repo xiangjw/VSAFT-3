@@ -11,11 +11,14 @@ LegendItemWidget::LegendItemWidget(int id, const QString& name, const QColor& co
 {
     layout_ = new QHBoxLayout(this);
     layout_->setContentsMargins(2, 2, 2, 2);
-    layout_->setSpacing(5);
+    layout_->setSpacing(4);
     
     // Checkbox
     checkBox_ = new QCheckBox(this);
     checkBox_->setChecked(checked);
+    checkBox_->setFixedSize(20, 20);
+    checkBox_->setCursor(Qt::PointingHandCursor);
+    checkBox_->setStyleSheet(""); 
     connect(checkBox_, &QCheckBox::toggled, this, &LegendItemWidget::onCheckBoxToggled);
     
     // Color button
@@ -28,13 +31,13 @@ LegendItemWidget::LegendItemWidget(int id, const QString& name, const QColor& co
     nameLabel_ = new QLabel(name, this);
     
     // Count label (initially hidden or showing 0)
-    countLabel_ = new QLabel("(0)", this);
-    countLabel_->setStyleSheet("QLabel { color: gray; font-size: 9pt; }");
+    //countLabel_ = new QLabel("(0)", this);
+    //countLabel_->setStyleSheet("QLabel { color: gray; font-size: 9pt; }");
     
     layout_->addWidget(checkBox_);
     layout_->addWidget(colorButton_);
     layout_->addWidget(nameLabel_);
-    layout_->addWidget(countLabel_);
+    //layout_->addWidget(countLabel_);
     layout_->addStretch();
 }
 
@@ -62,9 +65,10 @@ void LegendItemWidget::setChecked(bool checked) {
 }
 
 void LegendItemWidget::updateCount(int count) {
-    if (countLabel_) {
+  Q_UNUSED(count);
+  /* if (countLabel_) {
         countLabel_->setText(QString("(%1)").arg(count));
-    }
+    }*/
 }
 
 void LegendItemWidget::updateColorButtonStyle() {
