@@ -2823,14 +2823,33 @@ void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
   const auto& wells = pm.wellData().getAllWells();
   const auto* stress = pm.stressData().getCurrentStress();
 
-  if (!stress) {
+  // ✅ Handle "NotAssigned" case (wells not in stress or inactive)
+  if (wellType == "NotAssigned") {
+    for (const auto& well : wells) {
+      if (!stress) {
+        // No stress - all wells are not assigned
+        wellVisualizer_->setWellVisible(well.id(), visible);
+      } else {
+        const auto* assignment = stress->getWellAssignment(well.id());
+        // Not assigned if: not in stress OR inactive
+        if (!assignment || !assignment->isActive()) {
+          wellVisualizer_->setWellVisible(well.id(), visible);
+        }
+      }
+    }
+    vtkWidget_->renderWindow()->Render();
     return;
+  }
+
+  // ✅ Handle assigned well types (requires active stress)
+  if (!stress) {
+    return;  // No stress - no assigned wells to show/hide
   }
 
   for (const auto& well : wells) {
     const auto* assignment = stress->getWellAssignment(well.id());
     if (!assignment || !assignment->isActive()) {
-      continue;
+      continue;  // Skip not assigned wells
     }
 
     bool matches = false;

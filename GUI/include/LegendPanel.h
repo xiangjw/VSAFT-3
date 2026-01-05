@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QWidget>
 #include "Types.h"
@@ -36,12 +36,13 @@ public:
     void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
 
 signals:
-    // ADD THESE: Visibility signals (for VTK view)
+    // Visibility signals (for VTK view)
     void materialVisibilityChanged(int materialId, bool visible);
     void boundaryVisibilityChanged(int bcId, bool visible);
     void wellVisibilityChanged(int wellId, bool visible);
+    void wellTypeVisibilityChanged(const QString& wellType, bool visible);  // ✅ ADD: Well type visibility
     
-    // ADD THIS: Forward material color change signal
+    // Forward material color change signal
     void materialColorChanged(int materialId, QColor color);
 
 private:

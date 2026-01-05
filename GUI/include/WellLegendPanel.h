@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BaseLegendPanel.h"
 #include <QWidget>
@@ -9,15 +9,7 @@
 
 class QVBoxLayout;
 
-/**
- * @brief Well legend panel showing assignment status in current stress
- * 
- * Shows 4 categories:
- * - Pumping Wells
- * - Monitoring Wells  
- * - Pumping & Monitoring Wells (both)
- * - Not Used (defined but not assigned)
- */
+
 class WellLegendPanel : public QWidget {
     Q_OBJECT
 
@@ -37,10 +29,12 @@ public:
 signals:
     void categoryVisibilityChanged(int category, bool visible);
     void wellVisibilityChanged(int wellId, bool visible);
+    void wellTypeVisibilityChanged(const QString& wellType, bool visible);
 
 private:
     QVBoxLayout* mainLayout_{nullptr};
     QLabel* titleLabel_{nullptr};
+    QCheckBox* allCheckbox_{nullptr};  // ✅ ADD: "All Wells" checkbox
     
     // Legend items for each category
     QWidget* createLegendItem(const QString& name, const QColor& color, int category);
@@ -66,5 +60,7 @@ private:
     void setupUI();
     void updateCategoryCount(int category, int count);
     QString getCategoryName(int category) const;
+    QString getCategoryTypeName(int category) const;  // ✅ ADD: Get type name for signals
     QColor getDefaultColor(int category) const;
+    void updateAllCheckboxState();  // ✅ ADD: Update "All" checkbox based on individual states
 };

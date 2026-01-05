@@ -1,4 +1,4 @@
-#include "LegendPanel.h"
+﻿#include "LegendPanel.h"
 #include "MaterialLegendPanel.h"
 #include "BoundaryLegendPanel.h"
 #include "WellLegendPanel.h"
@@ -28,7 +28,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     
     mainLayout->addWidget(splitter);
     
-       connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
+    connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
             &LegendPanel::materialVisibilityChanged);
 
     connect(materialLegend_, &MaterialLegendPanel::materialColorChanged, this, &LegendPanel::materialColorChanged);
@@ -36,6 +36,9 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
     connect(bcLegend_, &BoundaryLegendPanel::boundaryVisibilityChanged, this, &LegendPanel::boundaryVisibilityChanged);
 
     connect(wellLegend_, &WellLegendPanel::wellVisibilityChanged, this, &LegendPanel::wellVisibilityChanged);
+    
+    // ✅ ADD: Forward well type visibility changes
+    connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
     
     // ADD THIS: Forward material color changes
     connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,

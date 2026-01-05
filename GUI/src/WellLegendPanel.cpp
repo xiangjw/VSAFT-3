@@ -1,4 +1,4 @@
-#include "WellLegendPanel.h"
+﻿#include "WellLegendPanel.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -26,6 +26,31 @@ void WellLegendPanel::setupUI() {
     separator->setFrameShape(QFrame::HLine);
     separator->setFrameShadow(QFrame::Sunken);
     mainLayout_->addWidget(separator);
+    
+    // ✅ ADD "ALL" CHECKBOX AT THE TOP
+    auto* allLayout = new QHBoxLayout();
+    allLayout->setSpacing(5);
+    
+    allCheckbox_ = new QCheckBox(this);
+    allCheckbox_->setChecked(true);
+    allCheckbox_->setFixedWidth(20);
+    allCheckbox_->setToolTip("Toggle all wells visibility");
+    
+    auto* allLabel = new QLabel("<b>All</b>", this);
+    
+    allLayout->addWidget(allCheckbox_);
+    allLayout->addWidget(allLabel, 1);
+    
+    mainLayout_->addLayout(allLayout);
+    
+    
+    // Connect "All" checkbox
+    connect(allCheckbox_, &QCheckBox::toggled, this, [this](bool checked) {
+        // Update all category checkboxes
+        for (int i = 0; i < 4; ++i) {
+            items_[i].checkbox->setChecked(checked);
+        }
+    });
     
     // Create legend items for each category
     for (int i = 0; i < 4; ++i) {
@@ -68,9 +93,14 @@ void WellLegendPanel::setupUI() {
         
         mainLayout_->addLayout(itemLayout);
         
-        // Connect checkbox
+        // ✅ FIXED: Connect checkbox to emit wellTypeVisibilityChanged with correct type name
         connect(items_[i].checkbox, &QCheckBox::toggled, this, [this, i](bool checked) {
-            emit categoryVisibilityChanged(i, checked);
+            // Emit signal with well type name (matches VTKView expectations)
+            QString typeName = getCategoryTypeName(i);
+            emit wellTypeVisibilityChanged(typeName, checked);
+            
+            // ✅ Update "All" checkbox state based on individual checkboxes
+            updateAllCheckboxState();
         });
     }
     
@@ -99,9 +129,24 @@ QString WellLegendPanel::getCategoryName(int category) const {
         case Both:
             return "Pumping & Monitoring";
         case NotUsed:
-            return "Not Used";
+            return "Not Assigned";  // ✅ CHANGED: Display name to match semantics
         default:
             return "Unknown";
+    }
+}
+
+QString WellLegendPanel::getCategoryTypeName(int category) const {
+    switch (category) {
+        case PumpingOnly:
+            return "Pumping";
+        case MonitoringOnly:
+            return "Monitoring";
+        case Both:
+            return "Both";
+        case NotUsed:
+            return "NotAssigned";  // ✅ CRITICAL FIX: Must match VTKView logic
+        default:
+            return "";
     }
 }
 
@@ -114,8 +159,28 @@ QColor WellLegendPanel::getDefaultColor(int category) const {
         case Both:
             return QColor(255, 128, 0);    // Orange - both
         case NotUsed:
-            return QColor(128, 128, 128);  // Gray - not used
+            return QColor(128, 128, 128);  // Gray - not assigned
         default:
             return QColor(0, 0, 0);
     }
+}
+
+void WellLegendPanel::updateAllCheckboxState() {
+    // ✅ Update "All" checkbox based on individual checkboxes
+    // If all are checked, "All" should be checked
+    // If none are checked, "All" should be unchecked
+    // If some are checked, "All" should be unchecked
+    
+    bool allChecked = true;
+    for (int i = 0; i < 4; ++i) {
+        if (!items_[i].checkbox->isChecked()) {
+            allChecked = false;
+            break;
+        }
+    }
+    
+    // Block signals to avoid recursion
+    allCheckbox_->blockSignals(true);
+    allCheckbox_->setChecked(allChecked);
+    allCheckbox_->blockSignals(false);
 }
