@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ModelExport.h"
 #include <vector>
@@ -60,23 +60,27 @@ public:
     void addPumpingRate(double time, double rate) {
       pumpingRates_.push_back({time, rate});
       std::sort(pumpingRates_.begin(), pumpingRates_.end());
-      // Or use binary search + insert for better performance:
-      // auto it = std::lower_bound(pumpingRates_.begin(), pumpingRates_.end(),
-      //                            TimeValue{time, rate});
-      // pumpingRates_.insert(it, {time, rate});
     }
-    void clearPumping() { pumpingRates_.clear(); injectionConcentrations_.clear(); }
+    
+    void clearPumping() { 
+      pumpingRates_.clear(); 
+      injectionConcentrations_.clear(); 
+    }
     
     // Injection concentration (only if pumping rate < 0 and transport enabled)
     bool hasInjectionConcentration() const { return !injectionConcentrations_.empty(); }
     const std::vector<TimeValue>& injectionConcentrations() const { return injectionConcentrations_; }
-    void setInjectionConcentrations(const std::vector<TimeValue>& concs) { injectionConcentrations_ = concs; }
+    void setInjectionConcentrations(const std::vector<TimeValue>& concs) { 
+      injectionConcentrations_ = concs; 
+      std::sort(injectionConcentrations_.begin(), injectionConcentrations_.end());
+    }
     void addInjectionConcentration(double time, double concentration) { 
-        injectionConcentrations_.push_back({time, concentration}); 
+      injectionConcentrations_.push_back({time, concentration}); 
+      std::sort(injectionConcentrations_.begin(), injectionConcentrations_.end());
     }
     void clearInjectionConcentration() { injectionConcentrations_.clear(); }
 
-    // ========== Monitoring ==========
+    // ========== Monitoring ========= =
     
     bool isMonitoring() const { return isMonitoring_; }
     void setMonitoring(bool monitoring) { isMonitoring_ = monitoring; }
@@ -84,16 +88,26 @@ public:
     // Measured head data (for inverse problems)
     bool hasMeasuredHead() const { return !measuredHeads_.empty(); }
     const std::vector<TimeValue>& measuredHeads() const { return measuredHeads_; }
-    void setMeasuredHeads(const std::vector<TimeValue>& heads) { measuredHeads_ = heads; }
-    void addMeasuredHead(double time, double head) { measuredHeads_.push_back({time, head}); }
+    void setMeasuredHeads(const std::vector<TimeValue>& heads) { 
+      measuredHeads_ = heads; 
+      std::sort(measuredHeads_.begin(), measuredHeads_.end());
+    }
+    void addMeasuredHead(double time, double head) { 
+      measuredHeads_.push_back({time, head}); 
+      std::sort(measuredHeads_.begin(), measuredHeads_.end());
+    }
     void clearMeasuredHeads() { measuredHeads_.clear(); }
     
     // Measured concentration data (for inverse + transport problems)
     bool hasMeasuredConcentration() const { return !measuredConcentrations_.empty(); }
     const std::vector<TimeValue>& measuredConcentrations() const { return measuredConcentrations_; }
-    void setMeasuredConcentrations(const std::vector<TimeValue>& concs) { measuredConcentrations_ = concs; }
+    void setMeasuredConcentrations(const std::vector<TimeValue>& concs) { 
+      measuredConcentrations_ = concs; 
+      std::sort(measuredConcentrations_.begin(), measuredConcentrations_.end());
+    }
     void addMeasuredConcentration(double time, double concentration) { 
-        measuredConcentrations_.push_back({time, concentration}); 
+      measuredConcentrations_.push_back({time, concentration}); 
+      std::sort(measuredConcentrations_.begin(), measuredConcentrations_.end());
     }
     void clearMeasuredConcentrations() { measuredConcentrations_.clear(); }
 
@@ -114,11 +128,13 @@ private:
     bool isActive_{true};  // Can disable temporarily
     
     // Pumping/Injection (positive = extraction, negative = injection)
-    std::vector<TimeValue> pumpingRates_;           // Time series of pumping rates (m�/day)
-    std::vector<TimeValue> injectionConcentrations_; // Concentration of injected fluid (mg/L) - only if injection
+    // ✅ Initialize with default (0,0) so hasPumping() returns true immediately
+    std::vector<TimeValue> pumpingRates_{{0.0, 0.0}};           // Time series of pumping rates (m³/day)
+    std::vector<TimeValue> injectionConcentrations_{{0.0, 0.0}}; // Concentration of injected fluid (mg/L) - only if injection
     
     // Monitoring
     bool isMonitoring_{false};
+    // ✅ Leave empty by default - measurements may not exist (inverse problems)
     std::vector<TimeValue> measuredHeads_;           // Measured head data (m) - for inverse
     std::vector<TimeValue> measuredConcentrations_;  // Measured concentration (mg/L) - for inverse + transport
 };

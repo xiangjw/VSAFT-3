@@ -57,7 +57,7 @@ void StressPanel::setupUI() {
     
     btnAdd_ = new QPushButton("Add", this);      // Full word
     btnEdit_ = new QPushButton("Edit", this);    // Full word
-    btnDuplicate_ = new QPushButton("Duplicate", this);  // Full word
+    btnDuplicate_ = new QPushButton("Copy", this);  // Full word
     btnRemove_ = new QPushButton("Remove", this);  // Full word
     
     btnEdit_->setEnabled(false);
