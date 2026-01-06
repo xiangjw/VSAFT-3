@@ -177,46 +177,74 @@ void VTKView::disablePickingMode() {
 
 void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
     // ===== NODE PICKING MODE =====
-    int* pos = vtkWidget_->interactor()->GetEventPosition();
+  int* pos = vtkWidget_->interactor()->GetEventPosition();
 
-    // ===== NODE PICKING MODE =====
-    if (mode_ == SelectionMode::Node) {
-      pointPicker_->InitializePickList();
-      pointPicker_->AddPickList(surfaceActor_);  // Pick from surface
-      pointPicker_->PickFromListOn();
+  // ===== NODE PICKING MODE =====
+  if (mode_ == SelectionMode::Node) {
+    // ✅ USE CELL PICKER for better depth handling
+    cellPicker_->InitializePickList();
+    cellPicker_->AddPickList(surfaceActor_);
+    cellPicker_->PickFromListOn();
 
-      if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-        vtkIdType surfaceNodeId = pointPicker_->GetPointId();
+    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
+      // Get the picked position (on the visible surface)
+      double* pickPos = cellPicker_->GetPickPosition();
 
-        if (surfaceNodeId >= 0) {
-          // ✅ Map surface point ID to volume grid point ID
-          auto surfOutput = surfFilter_->GetOutput();
-          if (!surfOutput) {
-            qDebug() << "Warning: No surface output available";
-            return;
-          }
+      // Find the closest surface node to this position
+      auto surfOutput = surfFilter_->GetOutput();
+      if (!surfOutput) {
+        qDebug() << "Warning: No surface output available";
+        return;
+      }
 
-          auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+      // Find closest point in surface mesh
+      vtkIdType closestSurfNodeId = -1;
+      double minDist = VTK_DOUBLE_MAX;
 
-          if (origPointIds && surfaceNodeId < origPointIds->GetNumberOfTuples()) {
-            vtkIdType volumeNodeId = origPointIds->GetValue(surfaceNodeId);
+      for (vtkIdType i = 0; i < surfOutput->GetNumberOfPoints(); ++i) {
+        double p[3];
+        surfOutput->GetPoint(i, p);
 
-            // Toggle selection
-            toggleNodeSelection(volumeNodeId);
-            updateNodeSelectionOverlay();
+        double dx = p[0] - pickPos[0];
+        double dy = p[1] - pickPos[1];
+        double dz = p[2] - pickPos[2];
+        double dist = dx * dx + dy * dy + dz * dz;
 
-            double* pickPos = pointPicker_->GetPickPosition();
-            emit signalNodePicked(volumeNodeId, pickPos[0], pickPos[1], pickPos[2]);
-
-            qDebug() << "Surface node" << surfaceNodeId << "-> Volume node" << volumeNodeId
-                     << "Total selected:" << selectedNodes_.size();
-          } else {
-            qDebug() << "Warning: Could not map surface node to volume node";
-          }
+        if (dist < minDist) {
+          minDist = dist;
+          closestSurfNodeId = i;
         }
       }
-      return;
+
+      if (closestSurfNodeId >= 0) {
+        // Map surface node to volume node
+        auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+
+        if (!origPointIds) {
+          qDebug() << "ERROR: vtkOriginalPointIds not found";
+          return;
+        }
+
+        vtkIdType volumeNodeId = origPointIds->GetValue(closestSurfNodeId);
+
+        if (volumeNodeId < 0 || volumeNodeId >= grid_->GetNumberOfPoints()) {
+          qDebug() << "ERROR: Invalid volume node ID" << volumeNodeId;
+          return;
+        }
+
+        // Toggle selection
+        toggleNodeSelection(volumeNodeId);
+        updateNodeSelectionOverlay();
+
+        emit signalNodePicked(volumeNodeId, pickPos[0], pickPos[1], pickPos[2]);
+
+        qDebug() << "Picked surface node" << closestSurfNodeId << "→ Volume node" << volumeNodeId
+                 << "(closest to pick position, dist:" << sqrt(minDist) << ")"
+                 << "Total selected:" << selectedNodes_.size();
+      }
     }
+    return;
+  }
     
     
     // ===== CELL PICKING MODE =====
@@ -647,9 +675,21 @@ void VTKView::rebuildClipPipeline() {
     else     surfFilter_->SetInputData(grid_);
     surfFilter_->PassThroughCellIdsOn();
     surfFilter_->PassThroughPointIdsOn();
-    // IMPORTANT: Make sure cell data is passed through
     surfFilter_->SetNonlinearSubdivisionLevel(0);
+
+    // ✅ Force update to ensure arrays are created
     surfFilter_->Update();
+
+    // ✅ DEBUG: Verify the array exists
+    auto surfOutput = surfFilter_->GetOutput();
+    if (surfOutput) {
+      auto origPointIds = surfOutput->GetPointData()->GetArray("vtkOriginalPointIds");
+      if (origPointIds) {
+        qDebug() << "✓ vtkOriginalPointIds array created with" << origPointIds->GetNumberOfTuples() << "entries";
+      } else {
+        qDebug() << "✗ WARNING: vtkOriginalPointIds array NOT created!";
+      }
+    }
 }
 
 void VTKView::rebuildSurfaceAndVolumeActors() {
@@ -2521,7 +2561,7 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
 
   // Start with clipped grid if clipping is enabled
   if (clipZ_) {
-    clipZ_->Update();  // ✅ Ensure clip is updated
+    clipZ_->Update();
     auto clipOutput = clipZ_->GetOutput();
     if (!clipOutput) {
       qDebug() << "ERROR: clipZ output is null";
@@ -2563,8 +2603,6 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
     threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "CellVisibility");
     threshold->SetLowerThreshold(1);
     threshold->SetUpperThreshold(1);
-
-    // ✅ CRITICAL: Update and check for errors
     threshold->Update();
 
     auto thresholdOutput = threshold->GetOutput();
@@ -2576,7 +2614,6 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
 
     if (thresholdOutput->GetNumberOfCells() == 0) {
       qDebug() << "WARNING: Threshold resulted in 0 cells (all materials hidden?)";
-      // Still create actors, just with empty data
     }
 
     finalDataSet = thresholdOutput;
@@ -2584,14 +2621,14 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
     finalDataSet = workingGrid;
   }
 
-  // ✅ Rebuild surface actor
+  // ✅ CRITICAL: Rebuild surface actor with PassThroughPointIdsOn
   auto newSurfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
   newSurfFilter->SetInputData(finalDataSet);
   newSurfFilter->PassThroughCellIdsOn();
-  newSurfFilter->PassThroughPointIdsOn();
+  newSurfFilter->PassThroughPointIdsOn();  // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
   newSurfFilter->Update();
 
-  surfFilter_ = newSurfFilter;
+  surfFilter_ = newSurfFilter;  // ✅ Update the member variable so node picking uses the new filter
 
   auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
   surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
