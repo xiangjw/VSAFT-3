@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <vtkSmartPointer.h>
 #include <QColor>
@@ -62,6 +62,9 @@ public:
 
     // Control individual well visibility
     void setWellVisible(int wellId, bool visible);
+
+    // NEW: Get well ID from picked actor (for hover detection)
+    int getWellIdFromActor(vtkActor* actor) const;
 
 private:
     struct WellActor {

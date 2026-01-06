@@ -178,9 +178,21 @@ void WellVisualizer::setVisibility(bool visible) {
 void WellVisualizer::setWellVisible(int wellId, bool visible) {
     wellVisibility_[wellId] = visible;
     
-    // Find and update the actor for this well
     auto it = wellActors_.find(wellId);
-    if (it != wellActors_.end()) {
-        it->second.actor->SetVisibility(visible ? 1 : 0);
+    if (it != wellActors_.end() && it->second.actor) {
+        it->second.actor->SetVisibility(visible);
     }
+}
+
+// NEW: Find well ID from picked actor
+int WellVisualizer::getWellIdFromActor(vtkActor* actor) const {
+    if (!actor) return -1;
+    
+    for (const auto& [wellId, wellActor] : wellActors_) {
+        if (wellActor.actor == actor) {
+            return wellId;
+        }
+    }
+    
+    return -1;  // Not found
 }

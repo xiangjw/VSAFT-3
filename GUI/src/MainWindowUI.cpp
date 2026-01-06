@@ -691,7 +691,6 @@ void MainWindow::createLayout() {
                 }
             }
             
-            // FIXED: Use %1, %2, %3, %4, %5 instead of %.2f
             QString html = QString(
                 "<b>Cell ID:</b> %1<br>"
                 "<b>Position:</b> (%2, %3, %4)<br>"
@@ -705,6 +704,38 @@ void MainWindow::createLayout() {
             infoPanel_->setInfo(html);
         }
     });
+    
+    // NEW: BC node hover
+    connect(vtkView_, &VTKView::signalNodeHovered, this,
+            [this](vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z) {
+              QString html = QString(
+                                 "<b>BC Node:</b> %1<br>"
+                                 "<b>Position:</b> (%2, %3, %4)<br>"
+                                 "<b>BC Type:</b> %5")
+                                 .arg(nodeId)
+                                 .arg(x, 0, 'f', 2)
+                                 .arg(y, 0, 'f', 2)
+                                 .arg(z, 0, 'f', 2)
+                                 .arg(bcType);
+
+              infoPanel_->setInfo(html);
+            });
+
+    // NEW: Well hover
+    connect(vtkView_, &VTKView::signalWellHovered, this,
+            [this](int wellId, const QString& wellName, const QString& wellType, double x, double y, double z) {
+              QString html = QString(
+                                 "<b>Well:</b> %1<br>"
+                                 "<b>Type:</b> %2<br>"
+                                 "<b>Coordinates:</b> (%3, %4, %5)")
+                                 .arg(wellName)
+                                 .arg(wellType)
+                                 .arg(x, 0, 'f', 2)
+                                 .arg(y, 0, 'f', 2)
+                                 .arg(z, 0, 'f', 2);
+
+              infoPanel_->setInfo(html);
+            });
     
     connect(vtkView_, &VTKView::signalCellPicked, this, [this](long cellId, double x, double y, double z) {
         // Get material info for the cell

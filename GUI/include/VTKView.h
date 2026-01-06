@@ -75,8 +75,11 @@ signals:
     void signalCellHovered(long cellId, double x, double y, double z);
     void signalNodePicked(vtkIdType nodeId, double x, double y, double z);  // ✅ ADD THIS
     void signalPickingModeChanged(const QString& modeDescription);  // ✅ NEW: Status bar message
+    void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z);  // ✅ NEW
+    void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
+                           double z);  // ✅ NEW
 
-public slots:
+   public slots:
     void enableNodePicking();
     void enableCellPicking();
     void disablePickingMode();
