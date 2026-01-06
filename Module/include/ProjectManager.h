@@ -38,6 +38,7 @@ class MODULE_API ProjectManager : public QObject {
     ProjectManager(const ProjectManager&) = delete;
     ProjectManager& operator=(const ProjectManager&) = delete;
     void initializeDefaultData();
+    bool exportSimulationFiles(const std::string& directory, std::string& errorMessage) const;
     // Data accessors (read-only for presentation layer)
     const Model::GridData& gridData() const { return *gridData_; }
     const Model::MaterialData& materialData() const { return *materialData_; }

@@ -299,43 +299,20 @@ bool MainWindow::selectSimulationDirectory() {
 }
 
 void MainWindow::generateSimulationFiles() {
-    // TODO: Implement data export based on your Model/Module classes
-    // This needs to create the input files that SLE3D expects
-    
-    // Save current directory
-    QString originalDir = QDir::currentPath();
-    
-    // Change to simulation directory
-    if (!QDir::setCurrent(simulationDirectory_)) {
-        throw std::runtime_error("Cannot change to simulation directory");
+  try {
+    auto& pm = Module::ProjectManager::instance();
+    std::string errorMsg;
+
+    // All the work is done in ProjectManager, which delegates to each data class
+    if (!pm.exportSimulationFiles(simulationDirectory_.toStdString(), errorMsg)) {
+      throw std::runtime_error(errorMsg);
     }
-    
-    try {
-        // Example: Export grid data
-        // auto& gridData = Module::ProjectManager::instance().gridData();
-        // gridData.exportToFile("grid.dat");
-        
-        // Example: Export boundary conditions
-        // auto& bcData = Module::ProjectManager::instance().boundaryConditionData();
-        // bcData.exportToFile("bc.dat");
-        
-        // Example: Export material properties
-        // auto& matData = Module::ProjectManager::instance().materialData();
-        // matData.exportToFile("materials.dat");
-        
-        // Example: Write control file
-        // writeControlFile("vsaft3.con");
-        
-        statusBar()->showMessage("Input files created in: " + simulationDirectory_, 3000);
-    }
-    catch (...) {
-        // Restore directory before rethrowing
-        QDir::setCurrent(originalDir);
-        throw;
-    }
-    
-    // Restore original directory
-    QDir::setCurrent(originalDir);
+
+    statusBar()->showMessage("Simulation files generated successfully", 3000);
+
+  } catch (const std::exception& e) {
+    throw;  // Re-throw to be caught by caller
+  }
 }
 
 // ============ Result Menu Slots - Forward ============

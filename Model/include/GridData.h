@@ -104,8 +104,9 @@ public:
     // Get total refined cells (considering refinement)
     int totalRefinedCells() const;
     int totalRefinedNodes() const;
-
-private:
+    bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
+    bool exportNodeFile(const std::string& filepath, std::string& errorMessage) const;
+   private:
     // Base grid dimensions
     int nx_{0};
     int ny_{0};

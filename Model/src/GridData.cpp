@@ -7,6 +7,10 @@
 #include <numeric>
 #include <cmath>
 #include <stdexcept>
+#include <QFile>
+#include <QTextStream>
+#include <QString>
+#include <vtkPoints.h>
 
 namespace Model {
 
@@ -337,6 +341,44 @@ void GridData::initializeRefinement() {
     zRefinement_.assign(nz_, 0);
 }
 
+bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create grid.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << totalCells() << "\n";
+  out << totalNodes() << "\n";
+
+  return true;
+}
+
+bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMessage) const {
+  if (!grid_) {
+    errorMessage = "Grid not initialized";
+    return false;
+  }
+
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create node.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  vtkPoints* points = grid_->GetPoints();
+
+  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
+    double p[3];
+    points->GetPoint(i, p);
+    out << QString::number(p[0], 'G', 8).rightJustified(15) << QString::number(p[1], 'G', 8).rightJustified(15)
+        << QString::number(p[2], 'G', 8).rightJustified(15) << "\n";
+  }
+
+  return true;
+}
 
 
 } // namespace Model

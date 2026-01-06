@@ -30,24 +30,18 @@ public:
         TransientFlowTransientTransport = 3     // Transient Flow & Transient Transport
     };
 
+    bool exportProblemFile(const std::string& filepath, std::string& errorMessage) const;
+    bool exportSimulationFile(const std::string& filepath, std::string& errorMessage) const;
     // Problem Definition
     QString title() const { return title_; }
     SimulationType simulationType() const { return simulationType_; }
     ModelType modelType() const { return modelType_; }  // ✅ NEW
     
-    // ✅ DEPRECATED: Use modelType() instead
-    [[deprecated("Use modelType() == ModelType::Forward instead")]]
-    bool isForward() const { return modelType_ == ModelType::Forward; }
-    
     void setTitle(const QString& title) { title_ = title; }
     void setSimulationType(SimulationType type) { simulationType_ = type; }
     void setModelType(ModelType type) { modelType_ = type; }  // ✅ NEW
     
-    // ✅ DEPRECATED: Use setModelType() instead
-    [[deprecated("Use setModelType(ModelType::Forward) instead")]]
-    void setIsForward(bool forward) { 
-        modelType_ = forward ? ModelType::Forward : ModelType::Inverse; 
-    }
+ 
 
     // ✅ NEW: Helper methods to check simulation capabilities
     /**

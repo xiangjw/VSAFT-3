@@ -54,8 +54,9 @@ class MODEL_EXPORT TimeStepData {  // CHANGED: MODEL_API → MODEL_EXPORT
 
     SerializedData serialize() const;
     void deserialize(const SerializedData& data);
+    bool exportToFile(const std::string& filepath, bool isTransient, std::string& errorMessage) const;
 
-private:
+   private:
     double initialTimeStep_{0.01};        // Initial time step (days)
     double maximumTimeStep_{5.0};         // Maximum time step (days)
     double timeStepMultiplier_{1.01};     // Time step multiplier

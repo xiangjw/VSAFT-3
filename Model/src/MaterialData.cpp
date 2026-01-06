@@ -2,7 +2,11 @@
 #include <algorithm>
 #include <sstream>  // ✅ ADD THIS - needed for std::istream/std::ostream
 #include <Qdebug>
-
+#include <QFile>
+#include <QTextStream>
+#include <QString>
+#include <vtkCell.h>
+#include <vtkIdList.h>
 namespace Model {
 
 // ========== MaterialData Implementation ==========
@@ -273,16 +277,71 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     }
 }
 
-// ========== REMOVED: Helper Functions ==========
-// DELETE THESE - they are already in MaterialDefinition.cpp:/
-/*
-std::string constitutiveModelToString(ConstitutiveModel model) {
-    // ... REMOVED
+bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,
+                                     std::string& errorMessage) const {
+  if (!grid) {
+    errorMessage = "Grid not initialized";
+    return false;
+  }
+
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create element.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+
+  for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
+    vtkCell* cell = grid->GetCell(cellId);
+    vtkIdList* pointIds = cell->GetPointIds();
+
+    // Get material ID (default to 1 if not assigned)
+    int matId = 1;
+    auto it = cellMaterialAssignments_.find(cellId);
+    if (it != cellMaterialAssignments_.end()) {
+      matId = it->second;
+    }
+
+    // Write 8 node IDs (1-based) + material ID
+    for (vtkIdType i = 0; i < 8; ++i) {
+      out << QString::number(pointIds->GetId(i) + 1).rightJustified(8);
+    }
+    out << QString::number(matId).rightJustified(8) << "\n";
+  }
+
+  return true;
 }
 
-ConstitutiveModel constitutiveModelFromString(const std::string& str) {
-    // ... REMOVED
+bool MaterialData::exportMaterialFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create material.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << materials_.size() << "\n";
+
+  for (const auto& mat : materials_) {
+    out << QString::number(mat.Kx(), 'E', 5).rightJustified(15) << "\n";
+    out << QString::number(mat.Ky(), 'E', 5).rightJustified(15) << "\n";
+    out << QString::number(mat.Kz(), 'E', 5).rightJustified(15) << "\n";
+    out << QString::number(mat.specificStorage(), 'E', 5).rightJustified(15) << "\n";
+    out << QString::number(mat.porosity(), 'E', 5).rightJustified(15) << "\n";
+  }
+
+  // Transport parameters
+  if (hasTransport) {
+    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n";  // Partitioning
+    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n";  // Forward Rate
+    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n";  // Backward Rate
+    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n";  // Equilibrium
+    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n";  // Decay
+  }
+
+  return true;
 }
-*/
+
 
 } // namespace Model

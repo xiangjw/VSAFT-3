@@ -8,6 +8,7 @@
 #include "Stress.h"
 #include "HardData.h"
 #include <algorithm>
+#include <Qfile>
 
 using Model::GridData;
 using Model::MaterialData;
@@ -520,4 +521,62 @@ void ProjectManager::initializeDefaultData() {
   stressData_->setCurrentStress(1);  // Select the first stress
 }
 
+bool ProjectManager::exportSimulationFiles(const std::string& directory, std::string& errorMessage) const {
+  // Validate first
+  if (!canRunSimulation()) {
+    errorMessage = "Project validation failed";
+    return false;
+  }
+
+  const bool isForward = modelSettings_.modelType() == Model::ModelSettings::ModelType::Forward;
+  const bool hasTransport = modelSettings_.hasTransport();
+  const bool isTransient = modelSettings_.isTransient();
+
+  // 1. Control file
+  {
+    QFile file(QString::fromStdString(directory + "/vsaft3.con"));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      errorMessage = "Cannot create vsaft3.con";
+      return false;
+    }
+    QTextStream out(&file);
+    out << (isForward ? 0 : 1) << "\n";
+    out << "grid.dat\nproblem.dat\nsimulation.dat\nsources.dat\ntime.dat\n";
+    out << "material.dat\nobwell.dat\nnode.dat\nelement.dat\nboundary.dat\n";
+    out << "bc.dat\noutput.dat\nplot.dat\n";
+  }
+
+  // 2. Each data class exports itself
+  if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage))
+    return false;
+  if (!gridData_->exportNodeFile(directory + "/node.dat", errorMessage))
+    return false;
+  if (!materialData_->exportElementFile(directory + "/element.dat", gridData_->grid(), errorMessage))
+    return false;
+  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, errorMessage))
+    return false;
+  if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
+    return false;
+  if (!modelSettings_.exportSimulationFile(directory + "/simulation.dat", errorMessage))
+    return false;
+  if (!stressData_->exportBoundaryFile(directory + "/boundary.dat", errorMessage))
+    return false;
+  if (!bcData_->exportToFile(directory + "/bc.dat", hasTransport, errorMessage))
+    return false;
+  if (!wellData_->exportToFile(directory + "/wells.dat", errorMessage))
+    return false;
+  if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient, errorMessage))
+    return false;
+  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, hasTransport, errorMessage))
+    return false;
+  if (!stressData_->exportObservationFile(directory + "/obwell.dat", *wellData_, hasTransport, errorMessage))
+    return false;
+
+  // 3. Inverse mode files
+  if (!isForward) {
+    // TODO: Add inverse file exports when implemented
+  }
+
+  return true;
+}
 }  // namespace Module

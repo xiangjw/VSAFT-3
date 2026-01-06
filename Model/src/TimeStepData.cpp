@@ -1,6 +1,8 @@
 #include "TimeStepData.h"
 #include <algorithm>
-
+#include <QFile>
+#include <QTextStream>
+#include <QString>
 namespace Model {
 
 TimeStepData::TimeStepData() {
@@ -109,6 +111,39 @@ void TimeStepData::deserialize(const SerializedData& data) {
     totalSimulationTime_ = data.totalSimulationTime;
     reductionFactor_ = data.reductionFactor;
     outputTimes_ = data.outputTimes;
+}
+
+bool TimeStepData::exportToFile(const std::string& filepath, bool isTransient, std::string& errorMessage) const {
+  if (!isTransient) {
+    // No time file needed for steady-state
+    return true;
+  }
+
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create time.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << initialTimeStep_ << "\n";
+  out << maximumTimeStep_ << "\n";
+  out << timeStepMultiplier_ << "\n";
+  out << totalSimulationTime_ << "\n";
+  out << reductionFactor_ << "\n";
+
+  if (outputTimes_.empty()) {
+    out << "0\n";
+  } else if (outputTimes_.size() == 1) {
+    out << outputTimes_[0] << "\n";
+  } else {
+    out << "-" << outputTimes_.size() << "\n";
+    for (double t : outputTimes_) {
+      out << t << "\n";
+    }
+  }
+
+  return true;
 }
 
 } // namespace Model

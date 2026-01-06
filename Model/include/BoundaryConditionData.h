@@ -91,7 +91,8 @@ public:
     void serialize(std::ostream& out) const;
     bool deserialize(std::istream& in);
     
-private:
+
+   private:
     int id_{0};
     std::string name_;
     BCType type_{BCType::Head};
@@ -151,8 +152,9 @@ public:
     
     // ========== Clear Operations ==========
     void clearAll();
-    
-private:
+    bool exportToFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
+
+   private:
     std::vector<BoundaryCondition> boundaryConditions_;
     int nextBCId_{1};
 };

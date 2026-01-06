@@ -4,7 +4,9 @@
 #include <limits>
 #include <fstream>
 #include <sstream>
-
+#include <QFile>
+#include <QTextStream>
+#include <QString>
 namespace Model {
 
 WellData::WellData() = default;
@@ -260,6 +262,26 @@ double WellData::distanceSquared(double x1, double y1, double x2, double y2) con
     double dx = x2 - x1;
     double dy = y2 - y1;
     return dx * dx + dy * dy;
+}
+
+bool WellData::exportToFile(const std::string& filepath, std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create wells.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << wells_.size() << "\n";
+
+  for (const auto& well : wells_) {
+    long nodeId = well.id();  // Changed from getNodeId()
+    out << QString::number(nodeId + 1).rightJustified(8) << "     \""
+        << QString::fromStdString(well.name())  // Changed from getName()
+        << "\"\n";
+  }
+
+  return true;
 }
 
 } // namespace Model

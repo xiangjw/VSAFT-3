@@ -5,7 +5,7 @@
 #include <vector>
 #include <unordered_map>
 #include <string>
-
+#include <vtkUnstructuredGrid.h>
 namespace Model {
 
 /**
@@ -90,8 +90,10 @@ public:
      * @param numCells Total number of cells in grid
      */
     void initializeWithDefaultMaterial(int numCells);
-    
-private:
+    bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, std::string& errorMessage) const;
+    bool exportMaterialFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
+
+   private:
     std::vector<MaterialDefinition> materials_;
     std::unordered_map<long, int> cellMaterialAssignments_;  // cellId -> materialId
     int nextMaterialId_{1};  // ID 0 is reserved for "Not Used"

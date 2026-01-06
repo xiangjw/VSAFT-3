@@ -1,7 +1,9 @@
 ﻿#include "ModelSettings.h"
 #include <QStandardPaths>
 #include <QDir>
-
+#include <QFile>
+#include <QTextStream>
+#include <QString>
 namespace Model {
 
 ModelSettings::ModelSettings() {
@@ -283,6 +285,38 @@ QString simulationTypeToString(ModelSettings::SimulationType type) {
         default: 
             return "Unknown";
     }
+}
+
+bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create problem.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << title_ << "\n";
+  out << static_cast<int>(simulationType_) << "\n";
+
+  return true;
+}
+
+bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create simulation.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  // TODO: Add these as member variables when solver settings are implemented
+  out << "0\n";        // Iteration scheme (0=Picard)
+  out << "0\n";        // Storage scheme
+  out << "0\n";        // Conductivity variation
+  out << "100\n";      // Maximum iterations
+  out << "0.00001\n";  // Head tolerance
+
+  return true;
 }
 
 } // namespace Model

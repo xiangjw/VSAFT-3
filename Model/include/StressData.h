@@ -4,7 +4,7 @@
 #include "Stress.h"
 #include <vector>
 #include <string>
-
+#include "WellData.h"
 namespace Model {
 
 /**
@@ -24,7 +24,11 @@ public:
     // Update existing stress
     void updateStress(int stressId, const Stress& stress);
     
-    
+    bool exportBoundaryFile(const std::string& filepath, std::string& errorMessage) const;
+    bool exportSourcesFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                           std::string& errorMessage) const;
+    bool exportObservationFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                               std::string& errorMessage) const;
     // Get stress by ID
     const Stress* getStress(int stressId) const;
     Stress* getStress(int stressId);
