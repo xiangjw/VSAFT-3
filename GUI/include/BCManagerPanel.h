@@ -32,8 +32,8 @@ public:
 
     // Refresh display from ProjectManager data
     void refreshBCList();
-
-signals:
+    void updateBCUsage(const std::map<long, int>& nodeBCMap);
+   signals:
     void bcSelectionChanged(int bcId);
     void assignBCRequested(int bcId);
     void bcDataChanged();

@@ -73,11 +73,9 @@ class MODULE_API ProjectManager : public QObject {
     int addBC(const Model::BoundaryCondition& bc);
     bool updateBC(int bcId, const Model::BoundaryCondition& bc);
     bool removeBC(int bcId);
-    void assignBCToNodeInStress(int stressId, long nodeId, int bcId);
-    void removeBCFromNodeInStress(int stressId, long nodeId);
-    // Node assignments
     bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
     void removeNodeAssignments(const std::vector<long>& nodeIds);
+  
     
     // ========== Time Step Operations ==========
     bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier, 
@@ -152,9 +150,11 @@ class MODULE_API ProjectManager : public QObject {
 
     Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
     const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
+   
    signals:
     void materialAssignmentsChanged();  // ✅ ADD THIS
     void bcAssignmentsChanged();        // ✅ ADD THIS (for BC counts)
+
    private:
     ProjectManager();
     
@@ -170,7 +170,8 @@ class MODULE_API ProjectManager : public QObject {
     // Project state
     std::string projectFilename_;
     bool isDirty_{false};
-    
+    void notifyBCChanged();
+    void markDirty();
     // Observers
     std::vector<DataChangeCallback> gridObservers_;
     std::vector<DataChangeCallback> materialObservers_;
@@ -180,9 +181,9 @@ class MODULE_API ProjectManager : public QObject {
     // Helper methods for notifications
     void notifyGridChanged();
     void notifyMaterialChanged();
-    void notifyBCChanged();
+    
     void notifyTimeStepChanged();
-    void markDirty();
+   
     
     // Helper methods for grid refinement
     std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(

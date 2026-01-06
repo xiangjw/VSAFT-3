@@ -23,7 +23,7 @@ public:
     std::map<long, int> nodeBCAssignments;
     
  
-    
+    void removeBCFromAllNodes(int bcId);
     // Assign BC to nodes/faces in this stress
     void assignBCToNode(long nodeId, int bcDefinitionId);
     void removeBCFromNode(long nodeId);

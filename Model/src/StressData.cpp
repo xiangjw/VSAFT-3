@@ -24,10 +24,21 @@ void StressData::updateStress(int stressId, const Stress& stress) {
     }
 }
 
+void StressData::removeBCFromAllStresses(int bcId) {
+  for (auto& stress : stresses_) {
+    stress.removeBCFromAllNodes(bcId);
+  }
+}
 
 const Stress* StressData::getStress(int stressId) const {
     auto it = findStress(stressId);
     return (it != stresses_.end()) ? &(*it) : nullptr;
+}
+
+void StressData::clearAllBCAssignments() {
+  for (auto& stress : stresses_) {
+    stress.nodeBCAssignments.clear();
+  }
 }
 
 Stress* StressData::getStress(int stressId) {

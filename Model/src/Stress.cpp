@@ -19,7 +19,16 @@ void Stress::removeBCFromNode(long nodeId) {
     nodeBCAssignments.erase(nodeId);
 }
 
-
+void Stress::removeBCFromAllNodes(int bcId) {
+  // Remove all node assignments for this BC
+  for (auto it = nodeBCAssignments.begin(); it != nodeBCAssignments.end();) {
+    if (it->second == bcId) {
+      it = nodeBCAssignments.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
 
 void Stress::clearBCAssignments() {
   nodeBCAssignments.clear();

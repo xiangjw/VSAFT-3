@@ -48,7 +48,7 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
     }
     
     // Clear BC node assignments when new grid is created
-    bcData_->clearNodeAssignments();
+    stressData_->clearAllBCAssignments();
     
     // Notify observers
     notifyGridChanged();
@@ -103,7 +103,8 @@ bool ProjectManager::createVariableGrid(
     
     // Clear existing assignments
     materialData_->clearCellAssignments();
-    bcData_->clearNodeAssignments();
+    stressData_->clearAllBCAssignments();
+    
     
     notifyGridChanged();
     notifyMaterialChanged();
@@ -160,8 +161,8 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
     
     // Note: Node BC assignments may need to be cleared or remapped
     // For now, clear them as grid topology has changed
-    bcData_->clearNodeAssignments();
-    
+    stressData_->clearAllBCAssignments();
+        
     // Notify observers
     notifyGridChanged();
     notifyMaterialChanged();

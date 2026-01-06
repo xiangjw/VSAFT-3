@@ -47,7 +47,8 @@ public:
     // ========== Clear ==========
     
     void clearAll();
-
+    // Clear BC assignments from all stresses
+    void clearAllBCAssignments();
     // Current stress management
     void setCurrentStress(int stressId);
     int getCurrentStressId() const { return currentStressId_; }
@@ -59,7 +60,7 @@ public:
     // NEW: Check if stress can be removed
     bool canRemoveStress(int stressId) const;
     void removeWellFromAllStresses(int wellId);
-
+    void removeBCFromAllStresses(int bcId);
    private:
     std::vector<Stress> stresses_;
     int nextStressId_{1};

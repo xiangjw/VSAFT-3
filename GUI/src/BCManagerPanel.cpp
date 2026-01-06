@@ -1,4 +1,4 @@
-#include "BCManagerPanel.h"
+﻿#include "BCManagerPanel.h"
 #include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
@@ -86,6 +86,10 @@ void BCManagerPanel::updateBCTable() {
     const auto& bcData = pm.bcData();
     const auto& allBCs = bcData.getAllBCs();
 
+    // Get current stress for node counts
+    const auto& stressData = pm.stressData();
+    const Model::Stress* currentStress = stressData.getCurrentStress();
+
     bcTable_->setRowCount(static_cast<int>(allBCs.size()));
 
     for (size_t i = 0; i < allBCs.size(); ++i) {
@@ -98,7 +102,6 @@ void BCManagerPanel::updateBCTable() {
         bc.getColor(r, g, b);
         QColor color(r, g, b);
         nameItem->setBackground(color);
-        // Set text color based on brightness
         int brightness = (r * 299 + g * 587 + b * 114) / 1000;
         nameItem->setForeground(brightness > 128 ? Qt::black : Qt::white);
         bcTable_->setItem(row, COL_NAME, nameItem);
@@ -108,8 +111,11 @@ void BCManagerPanel::updateBCTable() {
             QString::fromStdString(Model::bcTypeToString(bc.getType())));
         bcTable_->setItem(row, COL_TYPE, typeItem);
 
-        // Nodes column (count)
-        int nodeCount = bcData.countNodesWithBC(bc.getId());
+        // Nodes column (count from current stress)
+        int nodeCount = 0;
+        if (currentStress) {
+            nodeCount = bcData.countNodesWithBC(bc.getId(), currentStress->nodeBCAssignments);
+        }
         auto* nodesItem = new QTableWidgetItem(QString::number(nodeCount));
         nodesItem->setTextAlignment(Qt::AlignCenter);
         bcTable_->setItem(row, COL_NODES, nodesItem);
@@ -148,38 +154,45 @@ void BCManagerPanel::onEditBCClicked() {
 }
 
 void BCManagerPanel::onDeleteBCClicked() {
-    int bcId = getSelectedBCId();
-    if (bcId < 0) {
-        return;
+  int bcId = getSelectedBCId();
+  if (bcId < 0) {
+    return;
+  }
+
+  auto& pm = Module::ProjectManager::instance();
+  const auto* bc = pm.bcData().getBC(bcId);
+  if (!bc) {
+    return;
+  }
+
+  QString bcName = QString::fromStdString(bc->getName());
+
+  // ✅ Count nodes across all stresses
+  int nodeCount = 0;
+  const auto& allStresses = pm.stressData().getAllStresses();
+  for (const auto& stress : allStresses) {
+    for (const auto& [nodeId, assignedBcId] : stress.nodeBCAssignments) {
+      if (assignedBcId == bcId) {
+        nodeCount++;
+      }
     }
+  }
 
-    auto& pm = Module::ProjectManager::instance();
-    const auto* bc = pm.bcData().getBC(bcId);
-    if (!bc) {
-        return;
+  QString message = QString("Delete BC '%1'?").arg(bcName);
+  if (nodeCount > 0) {
+    message += QString("\n\nThis will remove BC assignments from %1 node(s) across all stresses.").arg(nodeCount);
+  }
+
+  auto reply = QMessageBox::question(this, "Delete BC", message, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+
+  if (reply == QMessageBox::Yes) {
+    if (pm.removeBC(bcId)) {
+      refreshBCList();
+      emit bcDataChanged();
+    } else {
+      QMessageBox::warning(this, "Delete Failed", "Failed to delete boundary condition.");
     }
-
-    QString bcName = QString::fromStdString(bc->getName());
-    int nodeCount = pm.bcData().countNodesWithBC(bcId);
-
-    QString message = QString("Delete BC '%1'?").arg(bcName);
-    if (nodeCount > 0) {
-        message += QString("\n\nThis will remove BC assignments from %1 node(s).").arg(nodeCount);
-    }
-
-    auto reply = QMessageBox::question(this, "Delete BC", message,
-                                      QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::No);
-
-    if (reply == QMessageBox::Yes) {
-        if (pm.removeBC(bcId)) {
-            refreshBCList();
-            emit bcDataChanged();
-        } else {
-            QMessageBox::warning(this, "Delete Failed",
-                               "Failed to delete boundary condition.");
-        }
-    }
+  }
 }
 
 void BCManagerPanel::onAssignToNodesClicked() {
@@ -220,4 +233,29 @@ void BCManagerPanel::showBCDialog(int bcId) {
     }
 
     dialog->deleteLater();
+}
+
+void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) {
+  // Count nodes for each BC
+  std::unordered_map<int, int> bcNodeCount;
+  for (const auto& [nodeId, bcId] : nodeBCMap) {
+    bcNodeCount[bcId]++;
+  }
+
+  // Update the table
+  for (int row = 0; row < bcTable_->rowCount(); ++row) {
+    int bcId = bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
+    int nodeCount = bcNodeCount[bcId];
+
+    // Update node count
+    bcTable_->item(row, COL_NODES)->setText(QString::number(nodeCount));
+
+    // Optionally gray out unused BCs
+    for (int col = 0; col < bcTable_->columnCount(); ++col) {
+      auto* item = bcTable_->item(row, col);
+      if (item) {
+        item->setForeground(nodeCount == 0 ? QColor(150, 150, 150) : Qt::black);
+      }
+    }
+  }
 }

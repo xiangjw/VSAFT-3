@@ -1333,49 +1333,38 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // ✅ Determine which axis and propagation direction based on current view
+  // Determine axis and propagation direction based on current view
   Axis layerAxis;
   int maxCellLayers = 0;
   bool propagateIncreasing = false;
 
   switch (currentViewDirection_) {
     case ViewDirection::Top:
-      // Looking down -Z: propagate from selected DOWN (decreasing layer numbers)
       layerAxis = Axis::Z;
       maxCellLayers = nz;
-      propagateIncreasing = false;  // Layer 5→4→3→2→1
+      propagateIncreasing = false;
       break;
-
     case ViewDirection::Bottom:
-      // Looking up +Z: propagate from selected UP (increasing layer numbers)
       layerAxis = Axis::Z;
       maxCellLayers = nz;
-      propagateIncreasing = true;  // Layer 2→3→4→5
+      propagateIncreasing = true;
       break;
-
     case ViewDirection::Front:
-      // Looking along -Y: propagate away (increasing Y)
       layerAxis = Axis::Y;
       maxCellLayers = ny;
       propagateIncreasing = true;
       break;
-
     case ViewDirection::Back:
-      // Looking along +Y: propagate away (decreasing Y)
       layerAxis = Axis::Y;
       maxCellLayers = ny;
       propagateIncreasing = false;
       break;
-
     case ViewDirection::Left:
-      // Looking along -X: propagate away (increasing X)
       layerAxis = Axis::X;
       maxCellLayers = nx;
       propagateIncreasing = true;
       break;
-
     case ViewDirection::Right:
-      // Looking along +X: propagate away (decreasing X)
       layerAxis = Axis::X;
       maxCellLayers = nx;
       propagateIncreasing = false;
@@ -1390,94 +1379,64 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   if (minLayer > maxLayer)
     minLayer = maxLayer;
 
-  qDebug() << "=== Material Assignment All Layers ===";
-  qDebug() << "View direction:" << static_cast<int>(currentViewDirection_);
-  qDebug() << "Layer axis:" << static_cast<int>(layerAxis);
-  qDebug() << "Propagate increasing:" << propagateIncreasing;
-  qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max:" << maxCellLayers << ")";
+  // Collect all target cell IDs to assign
+  std::vector<long> allTargetCellIds;
 
-  // For each selected cell, propagate material assignment
   for (long cellId : selectedCells) {
-    // Get the 3D cell indices (i, j, k) for this cell
-    // Cell ID = i + j*nx + k*nx*ny
     int k = cellId / (nx * ny);
     int j = (cellId % (nx * ny)) / nx;
     int i = cellId % nx;
 
-    // ✅ Determine which CELL LAYER this selected cell is in (1-based)
     int selectedCellLayer = 0;
     switch (layerAxis) {
       case Axis::X:
-        selectedCellLayer = i + 1;  // 1-based
+        selectedCellLayer = i + 1;
         break;
       case Axis::Y:
-        selectedCellLayer = j + 1;  // 1-based
+        selectedCellLayer = j + 1;
         break;
       case Axis::Z:
-        selectedCellLayer = k + 1;  // 1-based
+        selectedCellLayer = k + 1;
         break;
     }
 
-    qDebug() << "Selected cell" << cellId << "-> (i=" << i << ", j=" << j << ", k=" << k << ") is at cell layer"
-             << selectedCellLayer;
-
-    // ✅ Propagate from selected layer in the direction AWAY from viewer
     int startCellLayer, endCellLayer;
-
     if (propagateIncreasing) {
-      // Propagate from selected layer UP to max
       startCellLayer = selectedCellLayer;
       endCellLayer = maxCellLayers;
     } else {
-      // Propagate from selected layer DOWN to 1
       startCellLayer = 1;
       endCellLayer = selectedCellLayer;
     }
 
-    qDebug() << "  Propagating cell layers from" << startCellLayer << "to" << endCellLayer;
-
-    // Apply material to all cells in the propagation range
     for (int targetCellLayer = startCellLayer; targetCellLayer <= endCellLayer; ++targetCellLayer) {
-      // Validate cell layer
-      if (targetCellLayer < 1 || targetCellLayer > maxCellLayers) {
+      if (targetCellLayer < 1 || targetCellLayer > maxCellLayers)
         continue;
-      }
-
       long targetCellId;
-
       switch (layerAxis) {
         case Axis::X:
-          // Propagate through X-layers (vary i, keep j and k)
           targetCellId = (targetCellLayer - 1) + j * nx + k * nx * ny;
           break;
-
         case Axis::Y:
-          // Propagate through Y-layers (vary j, keep i and k)
           targetCellId = i + (targetCellLayer - 1) * nx + k * nx * ny;
           break;
-
         case Axis::Z:
-          // Propagate through Z-layers (vary k, keep i and j)
           targetCellId = i + j * nx + (targetCellLayer - 1) * nx * ny;
           break;
       }
-
-      // Validate cell ID and apply material
       if (targetCellId >= 0 && targetCellId < grid_->GetNumberOfCells()) {
-        selection_->ApplyMaterialToCell(grid_, targetCellId, materialId);
-        selection_->ApplyMaterialPropertiesToCell(grid_, targetCellId, materialId, *materialDefs_);
-
-        if (targetCellLayer <= startCellLayer + 5) {  // Debug first few
-          qDebug() << "  Cell layer" << targetCellLayer << "-> cell ID" << targetCellId;
-        }
-      } else {
-        qDebug() << "  WARNING: Invalid cell ID" << targetCellId << "for cell layer" << targetCellLayer;
+        allTargetCellIds.push_back(targetCellId);
       }
     }
   }
 
-  qDebug() << "=== End Material Assignment ===";
+  // Assign material to all collected cells using ProjectManager
+  auto& pm = Module::ProjectManager::instance();
+  pm.assignMaterialToCells(allTargetCellIds, materialId);
 
+  // Update VTK arrays and visualization
+  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
+  ensureMaterialArrays();
   updateMaterialColors();
   vtkWidget_->renderWindow()->Render();
 }
@@ -1493,41 +1452,30 @@ void VTKView::onAssignBCToSelection(int bcId) {
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the selected nodes are on the boundary";
-    qDebug() << "BC can only be assigned to:";
-    qDebug() << "  - Nodes on model surface (top/bottom/sides)";
-    qDebug() << "  - Nodes on interface between active and Not_Used cells";
-
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  // Get CURRENT STRESS from StressData
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  Model::Stress* currentStress = stressData.getCurrentStress();
+  auto& pm = Module::ProjectManager::instance();
 
-  if (!currentStress) {
+  // Check if there's a current stress
+  if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period. Please create a stress first.";
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  // Assign BC to boundary nodes in current stress
-  int assignedCount = 0;
-  for (vtkIdType nodeId : boundaryNodes) {
-    currentStress->assignBCToNode(nodeId, bcId);
-    assignedCount++;
-  }
+  // Assign BC to boundary nodes - single call handles everything
+  std::vector<long> boundaryNodesVTK(boundaryNodes.begin(), boundaryNodes.end());
+  pm.assignBCToNodes(bcId, boundaryNodesVTK);
 
-  qDebug() << "Assigned BC" << bcId << "to" << assignedCount << "boundary nodes (out of" << selectedNodes_.size()
-           << "selected) in stress:" << QString::fromStdString(currentStress->name);
+  qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes";
 
   // Clear selection and update overlays
   selectedNodes_.clear();
   updateNodeSelectionOverlay();
-
-  // ✅ UPDATE BC VISUALIZATION
   updateBCNodeOverlay();
 }
 
@@ -1537,31 +1485,29 @@ void VTKView::onRemoveBCFromSelection() {
     return;
   }
 
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  Model::Stress* currentStress = stressData.getCurrentStress();
+  auto& pm = Module::ProjectManager::instance();
 
-  if (!currentStress) {
+  if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period";
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  // Remove BC assignments from nodes in current stress
-  for (vtkIdType nodeId : selectedNodes_) {
-    currentStress->removeBCFromNode(nodeId);
-  }
+  // Convert set to vector
+  std::vector<long> nodeList(selectedNodes_.begin(), selectedNodes_.end());
 
-  qDebug() << "Removed BC from" << selectedNodes_.size()
-           << "nodes in stress:" << QString::fromStdString(currentStress->name);
+  // Remove BC assignments - single call handles everything
+  pm.removeNodeAssignments(nodeList);
+
+  qDebug() << "Removed BC from" << nodeList.size() << "nodes";
 
   // Clear selection and update overlays
   selectedNodes_.clear();
   updateNodeSelectionOverlay();
-
-  // ✅ UPDATE BC VISUALIZATION
   updateBCNodeOverlay();
 }
+
 
 void VTKView::setupDefaultPipeline() {
     renderer_->SetBackground(0.1, 0.1, 0.15);
@@ -2171,64 +2117,52 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
     return;
   }
 
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  Model::Stress* currentStress = stressData.getCurrentStress();
+  auto& pm = Module::ProjectManager::instance();
 
-  if (!currentStress) {
+  if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period. Please create a stress first.";
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  auto& gridData = Module::ProjectManager::instance().gridData();
+  auto& gridData = pm.gridData();
   int nx = gridData.nx();
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // Determine which axis direction based on current view
+  // ✅ CRITICAL: Determine which axis direction based on current view
   Axis layerAxis;
   int maxCellLayers = 0;
-  bool propagateIncreasing = false;  // ✅ Direction to propagate
+  bool propagateIncreasing = false;
 
   switch (currentViewDirection_) {
     case ViewDirection::Top:
-      // Looking down -Z: propagate from selected DOWN (decreasing layer numbers)
       layerAxis = Axis::Z;
       maxCellLayers = nz;
-      propagateIncreasing = false;  // 6→5→4→3→2→1
+      propagateIncreasing = false;
       break;
-
     case ViewDirection::Bottom:
-      // Looking up +Z: propagate from selected UP (increasing layer numbers)
       layerAxis = Axis::Z;
       maxCellLayers = nz;
-      propagateIncreasing = true;  // 2→3→4→5→6
+      propagateIncreasing = true;
       break;
-
     case ViewDirection::Front:
-      // Looking along -Y: propagate away (increasing Y)
       layerAxis = Axis::Y;
       maxCellLayers = ny;
       propagateIncreasing = true;
       break;
-
     case ViewDirection::Back:
-      // Looking along +Y: propagate away (decreasing Y)
       layerAxis = Axis::Y;
       maxCellLayers = ny;
       propagateIncreasing = false;
       break;
-
     case ViewDirection::Left:
-      // Looking along -X: propagate away (increasing X)
       layerAxis = Axis::X;
       maxCellLayers = nx;
       propagateIncreasing = true;
       break;
-
     case ViewDirection::Right:
-      // Looking along +X: propagate away (decreasing X)
       layerAxis = Axis::X;
       maxCellLayers = nx;
       propagateIncreasing = false;
@@ -2248,9 +2182,8 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
   qDebug() << "Layer axis:" << static_cast<int>(layerAxis);
   qDebug() << "Propagate increasing:" << propagateIncreasing;
   qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max cell layers:" << maxCellLayers << ")";
-  qDebug() << "Grid dimensions: nx=" << nx << "ny=" << ny << "nz=" << nz;
 
-  // For each selected node, find corresponding nodes in all layers along view direction
+  // Collect all nodes across layers
   std::unordered_set<vtkIdType> allLayerNodes;
 
   for (vtkIdType nodeId : selectedNodes_) {
@@ -2261,7 +2194,7 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
     int j = remainder / (nx + 1);
     int i = remainder % (nx + 1);
 
-    // ✅ Determine which NODE LAYER this selected node is in (1-based)
+    // Determine which NODE LAYER this selected node is in (1-based)
     int selectedNodeLayer = 0;
     switch (layerAxis) {
       case Axis::X:
@@ -2275,27 +2208,19 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
         break;
     }
 
-    qDebug() << "Original node" << nodeId << "-> (i=" << i << ", j=" << j << ", k=" << k << ") is at node layer"
-             << selectedNodeLayer;
-
-    // ✅ CORRECTED: Propagate from selected layer in the direction AWAY from viewer
+    // Propagate from selected layer in the direction AWAY from viewer
     int startNodeLayer, endNodeLayer;
 
     if (propagateIncreasing) {
-      // Propagate from selected layer UP to max
       startNodeLayer = selectedNodeLayer;
-      endNodeLayer = maxCellLayers + 1;  // +1 because there are (maxCellLayers + 1) node layers
+      endNodeLayer = maxCellLayers + 1;
     } else {
-      // Propagate from selected layer DOWN to 1
       startNodeLayer = 1;
       endNodeLayer = selectedNodeLayer;
     }
 
-    qDebug() << "  Propagating node layers from" << startNodeLayer << "to" << endNodeLayer;
-
     // Add all nodes in the propagation range
     for (int targetNodeLayer = startNodeLayer; targetNodeLayer <= endNodeLayer; ++targetNodeLayer) {
-      // Validate node layer
       if (targetNodeLayer < 1 || targetNodeLayer > maxCellLayers + 1) {
         continue;
       }
@@ -2306,25 +2231,16 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
         case Axis::X:
           targetNodeId = (targetNodeLayer - 1) + j * (nx + 1) + k * (nx + 1) * (ny + 1);
           break;
-
         case Axis::Y:
           targetNodeId = i + (targetNodeLayer - 1) * (nx + 1) + k * (nx + 1) * (ny + 1);
           break;
-
         case Axis::Z:
           targetNodeId = i + j * (nx + 1) + (targetNodeLayer - 1) * (nx + 1) * (ny + 1);
           break;
       }
 
-      // Validate node ID
       if (targetNodeId >= 0 && targetNodeId < grid_->GetNumberOfPoints()) {
         allLayerNodes.insert(targetNodeId);
-
-        if (allLayerNodes.size() <= 20) {
-          qDebug() << "  Node layer" << targetNodeLayer << "-> node ID" << targetNodeId;
-        }
-      } else {
-        qDebug() << "  WARNING: Invalid node ID" << targetNodeId << "for node layer" << targetNodeLayer;
       }
     }
   }
@@ -2338,31 +2254,20 @@ void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLaye
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the propagated nodes are on the boundary";
-    qDebug() << "BC can only be assigned to:";
-    qDebug() << "  - Nodes on model surface (top/bottom/sides)";
-    qDebug() << "  - Nodes on interface between active and Not_Used cells";
-
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  // Assign BC to boundary nodes in current stress
-  int assignedCount = 0;
-  for (vtkIdType nodeId : boundaryNodes) {
-    currentStress->assignBCToNode(nodeId, bcId);
-    assignedCount++;
-  }
+  // ✅ FIXED: Use assignBCToNodes instead of assignBCToNodeInStress
+  std::vector<long> boundaryNodesVTK(boundaryNodes.begin(), boundaryNodes.end());
+  pm.assignBCToNodes(bcId, boundaryNodesVTK);
 
-  qDebug() << "Assigned BC" << bcId << "to" << assignedCount << "boundary nodes (out of" << allLayerNodes.size()
-           << "propagated) in stress:" << QString::fromStdString(currentStress->name);
-  qDebug() << "=== End BC Assignment ===";
+  qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes across layers";
 
   // Clear selection and update overlays
   selectedNodes_.clear();
   updateNodeSelectionOverlay();
-
-  // Update BC visualization
   updateBCNodeOverlay();
 }
 
@@ -2372,22 +2277,21 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
     return;
   }
 
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  Model::Stress* currentStress = stressData.getCurrentStress();
+  auto& pm = Module::ProjectManager::instance();
 
-  if (!currentStress) {
+  if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period";
     selectedNodes_.clear();
     updateNodeSelectionOverlay();
     return;
   }
 
-  auto& gridData = Module::ProjectManager::instance().gridData();
+  auto& gridData = pm.gridData();
   int nx = gridData.nx();
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // Determine which axis direction based on current view
+  // ✅ CRITICAL: Determine which axis direction based on current view
   Axis layerAxis;
   int maxCellLayers = 0;
   bool propagateIncreasing = false;
@@ -2403,7 +2307,6 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
       maxCellLayers = nz;
       propagateIncreasing = true;
       break;
-
     case ViewDirection::Front:
       layerAxis = Axis::Y;
       maxCellLayers = ny;
@@ -2414,7 +2317,6 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
       maxCellLayers = ny;
       propagateIncreasing = false;
       break;
-
     case ViewDirection::Left:
       layerAxis = Axis::X;
       maxCellLayers = nx;
@@ -2445,7 +2347,6 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
     int j = remainder / (nx + 1);
     int i = remainder % (nx + 1);
 
-    // ✅ Determine selected node layer
     int selectedNodeLayer = 0;
     switch (layerAxis) {
       case Axis::X:
@@ -2459,7 +2360,6 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
         break;
     }
 
-    // ✅ CORRECTED: Same logic as assign
     int startNodeLayer, endNodeLayer;
 
     if (propagateIncreasing) {
@@ -2495,19 +2395,17 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
     }
   }
 
-  // Remove BC from all propagated nodes
-  for (vtkIdType nodeId : allLayerNodes) {
-    currentStress->removeBCFromNode(nodeId);
-  }
+  // Convert set to vector
+  std::vector<long> nodeList(allLayerNodes.begin(), allLayerNodes.end());
 
-  qDebug() << "Removed BC from" << allLayerNodes.size() << "nodes across cell layers" << minLayer << "-" << maxLayer
-           << "in stress:" << QString::fromStdString(currentStress->name);
+  // ✅ FIXED: Use removeNodeAssignments instead of removeBCFromNodeInStress
+  pm.removeNodeAssignments(nodeList);
+
+  qDebug() << "Removed BC from" << nodeList.size() << "nodes across layers";
 
   // Clear selection and update overlays
   selectedNodes_.clear();
   updateNodeSelectionOverlay();
-
-  // Update BC visualization
   updateBCNodeOverlay();
 }
 

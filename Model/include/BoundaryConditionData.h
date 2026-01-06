@@ -53,7 +53,7 @@ struct MODEL_EXPORT BCDefinition {
     void clear();
 };
 
-/**
+ /**
  * @brief Complete boundary condition entry
  */
 class MODEL_EXPORT BoundaryCondition {
@@ -102,11 +102,9 @@ private:
 };
 
 /**
- * @brief Boundary condition database and node assignment manager
+ * @brief Boundary condition database manager
  * 
- * Manages:
- * - Collection of BC definitions
- * - Node-to-BC assignments
+ * Manages only BC definitions. Node assignments are managed per-stress in Stress class.
  */
 class MODEL_EXPORT BoundaryConditionData {
 public:
@@ -118,7 +116,7 @@ public:
     // Add new BC (returns assigned ID)
     int addBC(const BoundaryCondition& bc);
     
-    // Remove BC (nodes assigned to it become unassigned)
+    // Remove BC (caller must handle removing assignments from stresses)
     bool removeBC(int bcId);
     
     // Get BC by ID
@@ -138,38 +136,10 @@ public:
     // Generate next BC name (BC1, BC2, BC3...)
     std::string generateNextBCName() const;
     
-    // ========== Node Assignment ==========
+    // ========== Statistics (requires current stress) ==========
     
-    // Assign BC to node
-    void assignBCToNode(long nodeId, int bcId);
-    
-    // Assign BC to multiple nodes
-    void assignBCToNodes(const std::vector<long>& nodeIds, int bcId);
-    
-    // Get BC ID for node (returns -1 if not assigned)
-    int getNodeBCId(long nodeId) const;
-    
-    // Get all node assignments
-    const std::unordered_map<long, int>& getAllNodeAssignments() const {
-        return nodeAssignments_;
-    }
-    
-    // Clear node assignments
-    void clearNodeAssignments();
-    
-    // Remove assignment for specific node
-    void removeNodeAssignment(long nodeId);
-    
-    // ========== Statistics ==========
-    
-    // Get number of nodes assigned to each BC
-    std::unordered_map<int, int> getBCUsageStatistics() const;
-    
-    // Get nodes assigned to specific BC
-    std::vector<long> getNodesWithBC(int bcId) const;
-    
-    // Count nodes with specific BC
-    int countNodesWithBC(int bcId) const;
+    // Count nodes with specific BC in given stress
+    int countNodesWithBC(int bcId, const std::map<long, int>& nodeAssignments) const;
     
     // ========== Validation ==========
     bool isValid() const;
@@ -184,7 +154,6 @@ public:
     
 private:
     std::vector<BoundaryCondition> boundaryConditions_;
-    std::unordered_map<long, int> nodeAssignments_;  // nodeId -> bcId
     int nextBCId_{1};
 };
 

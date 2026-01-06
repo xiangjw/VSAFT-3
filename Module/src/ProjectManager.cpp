@@ -149,8 +149,12 @@ bool ProjectManager::removeBC(int bcId) {
   if (bcId <= 0) {
     return false;
   }
+  // FIRST: Remove BC assignments from ALL stresses
+  stressData_->removeBCFromAllStresses(bcId);
 
+  // THEN: Remove the BC definition
   bool result = bcData_->removeBC(bcId);
+  
   if (result) {
     notifyBCChanged();
     markDirty();
@@ -158,9 +162,16 @@ bool ProjectManager::removeBC(int bcId) {
   return result;
 }
 
-bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
+ bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
+  // Check if BC exists
   if (!bcData_->getBC(bcId)) {
     return false;
+  }
+
+  // Get current stress
+  auto* currentStress = stressData_->getCurrentStress();
+  if (!currentStress) {
+    return false;  // No active stress
   }
 
   // Validate node IDs
@@ -171,17 +182,30 @@ bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds)
     }
   }
 
-  bcData_->assignBCToNodes(nodeIds, bcId);
+  // Assign BC to nodes in current stress
+  for (long nodeId : nodeIds) {
+    currentStress->assignBCToNode(nodeId, bcId);
+  }
+
+  emit bcAssignmentsChanged();
   notifyBCChanged();
   markDirty();
   return true;
 }
 
 void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
-  for (long nodeId : nodeIds) {
-    bcData_->removeNodeAssignment(nodeId);
+  // Get current stress
+  auto* currentStress = stressData_->getCurrentStress();
+  if (!currentStress) {
+    return;  // No active stress
   }
 
+  // Remove BC assignments from nodes in current stress
+  for (long nodeId : nodeIds) {
+    currentStress->removeBCFromNode(nodeId);
+  }
+
+  emit bcAssignmentsChanged();
   notifyBCChanged();
   markDirty();
 }
@@ -250,7 +274,7 @@ bool ProjectManager::validateProject(std::string& errorMessage) const {
 
 bool ProjectManager::canRunSimulation() const {
   // Business rule: Need valid grid, at least one material, and at least one BC
-  return gridData_->isValid() && materialData_->materialCount() > 0 && bcData_->getAllNodeAssignments().size() > 0;
+  return gridData_->isValid() && materialData_->materialCount() > 0;
 }
 
 // ========== Observers ==========
@@ -373,23 +397,6 @@ void ProjectManager::moveStress(int stressId, int newPosition) {
   markDirty();
 }
 
-void ProjectManager::assignBCToNodeInStress(int stressId, long nodeId, int bcId) {
-  auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
-
-  stress->assignBCToNode(nodeId, bcId);
-  markDirty();
-}
-
-void ProjectManager::removeBCFromNodeInStress(int stressId, long nodeId) {
-  auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
-
-  stress->removeBCFromNode(nodeId);
-  markDirty();
-}
 
 // ========== Hard Data Operations ==========
 

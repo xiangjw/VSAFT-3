@@ -386,7 +386,11 @@ bool MainWindow::loadFile(const QString& fileName) {
             auto cellAssignments = materialData.getAllCellAssignments();
             materialsPanel_->updateMaterialUsage(cellAssignments);
         }
-        
+        if (bcPanel_) {
+          auto& bcData = Module::ProjectManager::instance().bcData();
+          const Model::Stress* currentStress = stressData.getCurrentStress();
+          bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
+        }
         if (bcPanel_) {
             // FIXED: BCManagerPanel has refreshBCList() method, call it directly
             bcPanel_->refreshBCList();
@@ -614,6 +618,14 @@ void MainWindow::createConnections() {
       if (materialsPanel_) {
         auto& materialData = Module::ProjectManager::instance().materialData();
         materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
+      }
+      setDirty(true);
+    });
+    connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, [this]() {
+      if (bcPanel_) {
+        auto& stressData = Module::ProjectManager::instance().stressData();
+        const Model::Stress* currentStress = stressData.getCurrentStress();
+        bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
       }
       setDirty(true);
     });

@@ -214,16 +214,7 @@ bool BoundaryConditionData::removeBC(int bcId) {
     if (it == boundaryConditions_.end()) {
         return false;
     }
-    
-    // Remove all node assignments for this BC
-    for (auto nodeIt = nodeAssignments_.begin(); nodeIt != nodeAssignments_.end(); ) {
-        if (nodeIt->second == bcId) {
-            nodeIt = nodeAssignments_.erase(nodeIt);
-        } else {
-            ++nodeIt;
-        }
-    }
-    
+ 
     boundaryConditions_.erase(it);
     return true;
 }
@@ -244,7 +235,6 @@ const BoundaryCondition* BoundaryConditionData::getBC(int id) const {
 
 void BoundaryConditionData::clearBCs() {
     boundaryConditions_.clear();
-    nodeAssignments_.clear();
     nextBCId_ = 1;
 }
 
@@ -267,62 +257,16 @@ std::string BoundaryConditionData::generateNextBCName() const {
     return "BC" + std::to_string(maxNumber + 1);
 }
 
-void BoundaryConditionData::assignBCToNode(long nodeId, int bcId) {
-    nodeAssignments_[nodeId] = bcId;
-}
-
-void BoundaryConditionData::assignBCToNodes(const std::vector<long>& nodeIds, int bcId) {
-    for (long nodeId : nodeIds) {
-        nodeAssignments_[nodeId] = bcId;
+int BoundaryConditionData::countNodesWithBC(int bcId, const std::map<long, int>& nodeAssignments) const {
+  int count = 0;
+  for (const auto& [nodeId, assignedBcId] : nodeAssignments) {
+    if (assignedBcId == bcId) {
+      count++;
     }
+  }
+  return count;
 }
 
-int BoundaryConditionData::getNodeBCId(long nodeId) const {
-    auto it = nodeAssignments_.find(nodeId);
-    return (it != nodeAssignments_.end()) ? it->second : -1;
-}
-
-void BoundaryConditionData::clearNodeAssignments() {
-    nodeAssignments_.clear();
-}
-
-void BoundaryConditionData::removeNodeAssignment(long nodeId) {
-    nodeAssignments_.erase(nodeId);
-}
-
-std::unordered_map<int, int> BoundaryConditionData::getBCUsageStatistics() const {
-    std::unordered_map<int, int> stats;
-    
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        stats[bcId]++;
-    }
-    
-    return stats;
-}
-
-std::vector<long> BoundaryConditionData::getNodesWithBC(int bcId) const {
-    std::vector<long> nodes;
-    
-    for (const auto& [nodeId, assignedBcId] : nodeAssignments_) {
-        if (assignedBcId == bcId) {
-            nodes.push_back(nodeId);
-        }
-    }
-    
-    return nodes;
-}
-
-int BoundaryConditionData::countNodesWithBC(int bcId) const {
-    int count = 0;
-    
-    for (const auto& [nodeId, assignedBcId] : nodeAssignments_) {
-        if (assignedBcId == bcId) {
-            count++;
-        }
-    }
-    
-    return count;
-}
 
 bool BoundaryConditionData::isValid() const {
     // All BCs must be valid
@@ -332,13 +276,7 @@ bool BoundaryConditionData::isValid() const {
         }
     }
     
-    // All node assignments must reference existing BCs
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        if (!getBC(bcId)) {
-            return false;
-        }
-    }
-    
+        
     return true;
 }
 
@@ -346,12 +284,6 @@ std::string BoundaryConditionData::getValidationMessage() const {
     for (const auto& bc : boundaryConditions_) {
         if (!bc.isValid()) {
             return "BC '" + bc.getName() + "': " + bc.getValidationMessage();
-        }
-    }
-    
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        if (!getBC(bcId)) {
-            return "Node " + std::to_string(nodeId) + " assigned to non-existent BC " + std::to_string(bcId);
         }
     }
     
@@ -365,12 +297,6 @@ void BoundaryConditionData::serialize(std::ostream& out) const {
     // Write each BC
     for (const auto& bc : boundaryConditions_) {
         bc.serialize(out);
-    }
-    
-    // Write node assignments
-    out << nodeAssignments_.size() << "\n";
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        out << nodeId << " " << bcId << "\n";
     }
     
     out << nextBCId_ << "\n";
@@ -391,19 +317,6 @@ bool BoundaryConditionData::deserialize(std::istream& in) {
             return false;
         }
         boundaryConditions_.push_back(bc);
-    }
-    
-    // Read node assignments
-    size_t assignmentCount;
-    in >> assignmentCount;
-    if (!in) return false;
-    
-    for (size_t i = 0; i < assignmentCount; ++i) {
-        long nodeId;
-        int bcId;
-        in >> nodeId >> bcId;
-        if (!in) return false;
-        nodeAssignments_[nodeId] = bcId;
     }
     
     in >> nextBCId_;
