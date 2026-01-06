@@ -34,3 +34,4 @@
 /build
 CMakeUserPresets.json
 /old
+randwom3d.cpp

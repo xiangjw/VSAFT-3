@@ -187,4 +187,22 @@ bool MaterialDefinition::deserialize(std::istream& in) {
     return true;
 }
 
+bool MaterialDefinition::isPropertyEstimated(HydroProperty property) const {
+  auto it = estimationFlags_.find(property);
+  return it != estimationFlags_.end() ? it->second : false;
+}
+
+void MaterialDefinition::setPropertyEstimation(HydroProperty property, bool estimate) {
+  estimationFlags_[property] = estimate;
+}
+
+std::vector<HydroProperty> MaterialDefinition::getEstimatedProperties() const {
+  std::vector<HydroProperty> result;
+  for (const auto& [property, estimate] : estimationFlags_) {
+    if (estimate) {
+      result.push_back(property);
+    }
+  }
+  return result;
+}
 } // namespace Model

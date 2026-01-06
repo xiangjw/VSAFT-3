@@ -67,7 +67,22 @@ public:
     // Get all properties
     const std::map<HydroProperty, RandomValue>& properties() const { return properties_; }
     void setProperties(const std::map<HydroProperty, RandomValue>& props) { properties_ = props; }
-    
+
+    // ========== Parameter Estimation (Inverse Modeling) ==========
+
+    // Check if property should be estimated
+    bool isPropertyEstimated(HydroProperty property) const;
+
+    // Set whether property should be estimated
+    void setPropertyEstimation(HydroProperty property, bool estimate);
+
+    // Get all properties marked for estimation
+    std::vector<HydroProperty> getEstimatedProperties() const;
+
+    // Get estimation flags for all properties
+    const std::map<HydroProperty, bool>& getEstimationFlags() const { return estimationFlags_; }
+
+    void setEstimationFlags(const std::map<HydroProperty, bool>& flags) { estimationFlags_ = flags; }
     // ========== Quick Access to Common Properties ==========
     
     // Hydraulic conductivity (m/s)
@@ -103,7 +118,7 @@ private:
     
     // Property storage
     std::map<HydroProperty, RandomValue> properties_;
-    
+    std::map<HydroProperty, bool> estimationFlags_;  // New: separate estimation flags
     // Initialize default properties
     void initializeDefaultProperties();
     

@@ -33,8 +33,8 @@ void MaterialsPanel::setupUI() {
 
   // Table with compact columns
   tblMaterials_ = new QTableWidget(this);
-  tblMaterials_->setColumnCount(5);
-  tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homo", "Model", "Cells"});
+  tblMaterials_->setColumnCount(4);
+  tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homo",  "Cells"});
   tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
   tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
   tblMaterials_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
@@ -43,16 +43,15 @@ void MaterialsPanel::setupUI() {
   tblMaterials_->verticalHeader()->setVisible(false);
 
   // Set COMPACT column widths to fit without scrolling
-  tblMaterials_->setColumnWidth(0, 60);  // Name (shortened)
-  tblMaterials_->setColumnWidth(1, 40);  // Color (narrower)
-  tblMaterials_->setColumnWidth(2, 45);  // Homo (abbreviated header, narrower)
-  tblMaterials_->setColumnWidth(3, 90);  // Model (shortened)
-  tblMaterials_->setColumnWidth(4, 40);  // Cells (narrower)
+  tblMaterials_->setColumnWidth(0, 100);  // Name (shortened)
+  tblMaterials_->setColumnWidth(1, 50);  // Color (narrower)
+  tblMaterials_->setColumnWidth(2, 50);  // Homo (abbreviated header, narrower)
+  tblMaterials_->setColumnWidth(3, 50);  // Cells (narrower)
 
   // Total width: 70+40+45+95+40 = 290px (fits in 300px panel)
 
   // Set all columns to fixed size (no resizing)
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < 4; ++i) {
     tblMaterials_->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Fixed);
   }
 
@@ -151,24 +150,16 @@ void MaterialsPanel::updateMaterialsList() {
         itemHomogeneous->setFlags(itemHomogeneous->flags() & ~Qt::ItemIsEditable);
         tblMaterials_->setItem(row, 2, itemHomogeneous);
         
-        // Constitutive Model column
-        QString modelText = QString::fromStdString(
-            Model::constitutiveModelToString(mat.constitutiveModel())
-        );
-        auto* itemModel = new QTableWidgetItem(modelText);
-        itemModel->setFlags(itemModel->flags() & ~Qt::ItemIsEditable);
-        tblMaterials_->setItem(row, 3, itemModel);
-        
         // Assigned cells
         int cellCount = Module::ProjectManager::instance().materialData().countCellsWithMaterial(mat.id());
         auto* itemCells = new QTableWidgetItem(QString::number(cellCount));
         itemCells->setTextAlignment(Qt::AlignCenter);
         itemCells->setFlags(itemCells->flags() & ~Qt::ItemIsEditable);
-        tblMaterials_->setItem(row, 4, itemCells);
+        tblMaterials_->setItem(row, 3, itemCells);
         
         // Gray out unused materials
         if (cellCount == 0) {
-            for (int col = 0; col < 5; ++col) {
+            for (int col = 0; col < 4; ++col) {
                 if (col != 1) {  // Don't gray out color column
                     tblMaterials_->item(row, col)->setForeground(QColor(150, 150, 150));
                 }
@@ -369,17 +360,17 @@ void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& ce
         int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
         int cellCount = materialCellCount[materialId];
         
-        tblMaterials_->item(row, 4)->setText(QString::number(cellCount));
+        tblMaterials_->item(row, 3)->setText(QString::number(cellCount));
         
         // Highlight unused materials (gray them out)
         if (cellCount == 0) {
-            for (int col = 0; col < 5; ++col) {
+            for (int col = 0; col < 4; ++col) {
                 if (col != 1) {  // Don't gray out color column
                     tblMaterials_->item(row, col)->setForeground(QColor(150, 150, 150));
                 }
             }
         } else {
-            for (int col = 0; col < 5; ++col) {
+            for (int col = 0; col < 4; ++col) {
                 tblMaterials_->item(row, col)->setForeground(Qt::black);
             }
         }

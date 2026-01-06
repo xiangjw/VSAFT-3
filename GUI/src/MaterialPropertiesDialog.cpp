@@ -36,7 +36,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
                                                  double maxValue,
                                                  int decimals,
                                                  int propertyIndex) {
-    // Main property row: Label | Value | Random | Mean(ln) label | Mean(ln) value
+    // Main property row: Label | Value | Random | Estimate | Mean(ln) label | Mean(ln) value
     layout->addWidget(new QLabel(labelText), row, 0);
     
     PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
@@ -56,10 +56,15 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
             });
     layout->addWidget(widgets.chkRandom, row, 2);
     
-    // Mean(ln) - same row as main property, initially hidden
+    // Estimate checkbox for inverse modeling - MOVED to separate column
+    widgets.chkEstimate = new QCheckBox("Estimate", this);
+    widgets.chkEstimate->setToolTip("Estimate this parameter during inverse modeling");
+    layout->addWidget(widgets.chkEstimate, row, 3);
+    
+    // Mean(ln) - same row as main property, initially hidden - MOVED to column 4
     widgets.lblMeanLn = new QLabel("Mean(ln):", this);
     widgets.lblMeanLn->setVisible(false);
-    layout->addWidget(widgets.lblMeanLn, row, 3);
+    layout->addWidget(widgets.lblMeanLn, row, 4);
     
     widgets.spinMeanLn = new QDoubleSpinBox(this);
     widgets.spinMeanLn->setRange(-1e10, 1e10);
@@ -69,10 +74,10 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinMeanLn->setMinimumWidth(120);
     widgets.spinMeanLn->setMaximumWidth(120);
     widgets.spinMeanLn->setVisible(false);
-    layout->addWidget(widgets.spinMeanLn, row, 4);
+    layout->addWidget(widgets.spinMeanLn, row, 5);
     row++;
     
-    // Row 2: Variance label | Variance | | Variance(ln) label | Variance(ln)
+    // Row 2: Variance label | Variance | | | Variance(ln) label | Variance(ln)
     widgets.lblVariance = new QLabel("  └─ Variance:", this);
     widgets.lblVariance->setVisible(false);
     layout->addWidget(widgets.lblVariance, row, 0);
@@ -101,7 +106,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     
     widgets.lblVarianceLn = new QLabel("Variance(ln):", this);
     widgets.lblVarianceLn->setVisible(false);
-    layout->addWidget(widgets.lblVarianceLn, row, 3);
+    layout->addWidget(widgets.lblVarianceLn, row, 4);
     
     widgets.spinVarianceLn = new QDoubleSpinBox(this);
     widgets.spinVarianceLn->setRange(0.0, 1e10);
@@ -111,10 +116,10 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinVarianceLn->setMinimumWidth(120);
     widgets.spinVarianceLn->setMaximumWidth(120);
     widgets.spinVarianceLn->setVisible(false);
-    layout->addWidget(widgets.spinVarianceLn, row, 4);
+    layout->addWidget(widgets.spinVarianceLn, row, 5);
     row++;
     
-    // Row 3: Covariance Type label | Cov Type | | Seed label | Seed
+    // Row 3: Covariance Type label | Cov Type | | | Seed label | Seed
     widgets.lblCovType = new QLabel("  └─ Cov. Type:", this);
     widgets.lblCovType->setVisible(false);
     layout->addWidget(widgets.lblCovType, row, 0);
@@ -131,7 +136,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     
     widgets.lblSeed = new QLabel("Seed:", this);
     widgets.lblSeed->setVisible(false);
-    layout->addWidget(widgets.lblSeed, row, 3);
+    layout->addWidget(widgets.lblSeed, row, 4);
     
     widgets.spinSeed = new QSpinBox(this);
     widgets.spinSeed->setRange(1, 999999);
@@ -139,13 +144,13 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinSeed->setMinimumWidth(120);
     widgets.spinSeed->setMaximumWidth(120);
     widgets.spinSeed->setVisible(false);
-    layout->addWidget(widgets.spinSeed, row, 4);
+    layout->addWidget(widgets.spinSeed, row, 5);
     row++;
     
     // Row 4: Correlation scales - X, Y, Z all in one row
     // Create a horizontal layout for correlation inputs to keep them tight
     auto* corrLayout = new QHBoxLayout();
-    corrLayout->setSpacing(5);  // Tight spacing between label and input
+    corrLayout->setSpacing(5);
     
     widgets.lblCorrX = new QLabel("  └─ X Corr:", this);
     widgets.lblCorrX->setVisible(false);
@@ -160,7 +165,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinCorrX->setVisible(false);
     corrLayout->addWidget(widgets.spinCorrX);
     
-    corrLayout->addSpacing(15);  // Space between X and Y
+    corrLayout->addSpacing(15);
     
     widgets.lblCorrY = new QLabel("Y Corr:", this);
     widgets.lblCorrY->setVisible(false);
@@ -175,7 +180,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinCorrY->setVisible(false);
     corrLayout->addWidget(widgets.spinCorrY);
     
-    corrLayout->addSpacing(15);  // Space between Y and Z
+    corrLayout->addSpacing(15);
     
     widgets.lblCorrZ = new QLabel("Z Corr:", this);
     widgets.lblCorrZ->setVisible(false);
@@ -190,10 +195,10 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
     widgets.spinCorrZ->setVisible(false);
     corrLayout->addWidget(widgets.spinCorrZ);
     
-    corrLayout->addStretch();  // Push everything to the left
+    corrLayout->addStretch();
     
-    // Add the horizontal layout spanning multiple columns
-    layout->addLayout(corrLayout, row, 0, 1, 5);  // Span columns 0-4
+    // Span columns 0-5 (6 columns total now)
+    layout->addLayout(corrLayout, row, 0, 1, 6);
     row++;
 }
 
@@ -225,7 +230,7 @@ void MaterialPropertiesDialog::onRandomCheckboxChanged(int propertyIndex, bool c
 void MaterialPropertiesDialog::setupUI() {
     auto* mainLayout = new QVBoxLayout(this);
 
-    // ========== HEADER SECTION (unchanged) ==========
+    // ========== HEADER SECTION ==========
     auto* headerGroup = new QGroupBox("Material Definition", this);
     auto* headerLayout = new QHBoxLayout(headerGroup);
 
@@ -276,12 +281,13 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 1: Saturated Flow Properties ==========
     auto* saturatedGroup = new QGroupBox("Saturated Flow Properties", this);
     auto* saturatedLayout = new QGridLayout(saturatedGroup);
-    // IMPORTANT: All groups use same column stretch settings (0 = fixed width)
-    saturatedLayout->setColumnStretch(0, 0);  // Label column - fixed
-    saturatedLayout->setColumnStretch(1, 0);  // Value column - fixed (120px)
-    saturatedLayout->setColumnStretch(2, 0);  // Random checkbox - fixed
-    saturatedLayout->setColumnStretch(3, 0);  // Secondary label - fixed
-    saturatedLayout->setColumnStretch(4, 0);  // Secondary value - fixed (120px)
+    // Updated column stretch settings for 6 columns
+    saturatedLayout->setColumnStretch(0, 0);  // Label column
+    saturatedLayout->setColumnStretch(1, 0);  // Value column
+    saturatedLayout->setColumnStretch(2, 0);  // Random checkbox
+    saturatedLayout->setColumnStretch(3, 0);  // Estimate checkbox
+    saturatedLayout->setColumnStretch(4, 0);  // Secondary label
+    saturatedLayout->setColumnStretch(5, 0);  // Secondary value
     int row = 0;
     
     createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", 1.0e-5, 1e-15, 1e10, 10, 0);
@@ -295,12 +301,12 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 2: Relative Conductivity Parameters ==========
     auto* relativeKGroup = new QGroupBox("Relative Conductivity Parameters", this);
     auto* relativeKLayout = new QGridLayout(relativeKGroup);
-    // SAME column stretch settings as Saturated group
     relativeKLayout->setColumnStretch(0, 0);
     relativeKLayout->setColumnStretch(1, 0);
     relativeKLayout->setColumnStretch(2, 0);
     relativeKLayout->setColumnStretch(3, 0);
     relativeKLayout->setColumnStretch(4, 0);
+    relativeKLayout->setColumnStretch(5, 0);
     row = 0;
 
     createPropertyRow(relativeKLayout, row, "Alpha X:", 1.0, 0.0, 1000.0, 4, 5);
@@ -315,12 +321,12 @@ void MaterialPropertiesDialog::setupUI() {
     // ========== GROUP 3: Moisture Release Curve Parameters ==========
     auto* moistureGroup = new QGroupBox("Moisture Release Curve Parameters", this);
     auto* moistureLayout = new QGridLayout(moistureGroup);
-    // SAME column stretch settings
     moistureLayout->setColumnStretch(0, 0);
     moistureLayout->setColumnStretch(1, 0);
     moistureLayout->setColumnStretch(2, 0);
     moistureLayout->setColumnStretch(3, 0);
     moistureLayout->setColumnStretch(4, 0);
+    moistureLayout->setColumnStretch(5, 0);
     row = 0;
 
     createPropertyRow(moistureLayout, row, "Alpha M:", 1.0, 0.0, 1000.0, 4, 11);
@@ -331,15 +337,14 @@ void MaterialPropertiesDialog::setupUI() {
     scrollLayout->addWidget(moistureGroup);
 
     // ========== GROUP 4: Transport Parameters ==========
-    // ✅ Store as member variable so we can hide/show it
     transportGroup_ = new QGroupBox("Transport Parameters", this);
     auto* transportLayout = new QGridLayout(transportGroup_);
-    // SAME column stretch settings
     transportLayout->setColumnStretch(0, 0);
     transportLayout->setColumnStretch(1, 0);
     transportLayout->setColumnStretch(2, 0);
     transportLayout->setColumnStretch(3, 0);
     transportLayout->setColumnStretch(4, 0);
+    transportLayout->setColumnStretch(5, 0);
     row = 0;
 
     createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", 1.0, 0.0, 1000.0, 4, 15);
@@ -350,7 +355,6 @@ void MaterialPropertiesDialog::setupUI() {
 
     scrollLayout->addWidget(transportGroup_);
     
-    // ✅ Check if transport should be visible
     auto& settings = Module::ProjectManager::instance().modelSettings();
     transportGroup_->setVisible(settings.hasTransport());
     
@@ -363,7 +367,9 @@ void MaterialPropertiesDialog::setupUI() {
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     mainLayout->addWidget(buttonBox);
 
-    setMinimumSize(900, 600);
+    setMinimumSize(1000, 600);
+    
+    updateEstimateCheckboxVisibility();
 }
 
 void MaterialPropertiesDialog::loadMaterialData() {
@@ -400,6 +406,7 @@ void MaterialPropertiesDialog::loadMaterialData() {
         
         widgets.spinMean->setValue(rv.mean);
         widgets.chkRandom->setChecked(rv.isRandom);
+        widgets.chkEstimate->setChecked(material_.isPropertyEstimated(props[i]));  // Separate from RandomValue
         widgets.spinVariance->setValue(rv.variance);
         widgets.spinSeed->setValue(static_cast<int>(rv.seed));
         
@@ -447,6 +454,19 @@ void MaterialPropertiesDialog::updateRandomCheckboxVisibility() {
     }
 }
 
+void MaterialPropertiesDialog::updateEstimateCheckboxVisibility() {
+  // Check if we're in inverse model mode
+  auto& settings = Module::ProjectManager::instance().modelSettings();
+  bool isInverse = settings.isInverse();
+
+  for (size_t i = 0; i < propertyWidgets_.size(); ++i) {
+    PropertyWidgets& widgets = propertyWidgets_[i];
+    if (widgets.chkEstimate) {
+      widgets.chkEstimate->setVisible(isInverse);
+    }
+  }
+}
+
 void MaterialPropertiesDialog::onAccept() {
     QString name = editName_->text().trimmed();
     if (name.isEmpty()) {
@@ -488,6 +508,8 @@ void MaterialPropertiesDialog::onAccept() {
         rv.correlationScaleZ = widgets.spinCorrZ->value();
         
         material_.setProperty(props[i], rv);
+        // Save estimation flag separately
+        material_.setPropertyEstimation(props[i], widgets.chkEstimate->isChecked());
     }
 
     accept();

@@ -34,6 +34,7 @@ private:
     void setupUI();
     void loadMaterialData();
     void updateRandomCheckboxVisibility();
+    void updateEstimateCheckboxVisibility();
     void createPropertyRow(QGridLayout* layout, int& row,
                           const QString& labelText,
                           double defaultValue,
@@ -55,7 +56,7 @@ private:
     struct PropertyWidgets {
         QDoubleSpinBox* spinMean{nullptr};
         QCheckBox* chkRandom{nullptr};
-        
+        QCheckBox* chkEstimate{nullptr};  // New: for inverse modeling
         // Extended random field parameters
         QLabel* lblVariance{nullptr};
         QDoubleSpinBox* spinVariance{nullptr};
