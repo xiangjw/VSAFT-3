@@ -34,8 +34,15 @@ public:
     void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
     
     void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
+    QMap<int, bool> getMaterialVisibilityStates() const;
+    void setMaterialVisibilityStates(const QMap<int, bool>& states);
 
-signals:
+    QMap<int, bool> getBCVisibilityStates() const;
+    void setBCVisibilityStates(const QMap<int, bool>& states);
+
+    QMap<QString, bool> getWellTypeVisibilityStates() const;
+    void setWellTypeVisibilityStates(const QMap<QString, bool>& states);
+   signals:
     // Visibility signals (for VTK view)
     void materialVisibilityChanged(int materialId, bool visible);
     void boundaryVisibilityChanged(int bcId, bool visible);

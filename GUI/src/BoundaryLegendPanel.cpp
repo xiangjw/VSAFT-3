@@ -1,5 +1,5 @@
-#include "BoundaryLegendPanel.h"
-
+﻿#include "BoundaryLegendPanel.h"
+#include "LegendItemWidget.h"
 BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
     : BaseLegendPanel("Boundary Conditions", parent)
 {
@@ -26,4 +26,34 @@ void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::Boundar
         // Add to legend
         addLegendItem(bc.getId(), displayName, color, true);
     }
+}
+
+// ✅ ADD: Get visibility states
+QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
+  QMap<int, bool> states;
+
+  const auto& items = getItems();
+  for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
+    int bcId = it.key();
+    LegendItemWidget* item = it.value();
+    if (item) {
+      states[bcId] = item->isChecked();
+    }
+  }
+  return states;
+}
+
+// ✅ ADD: Set visibility states
+void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
+  const auto& items = getItems();
+
+  for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
+    int bcId = it.key();
+    LegendItemWidget* item = it.value();
+    if (item && states.contains(bcId)) {
+      item->blockSignals(true);
+      item->setChecked(states[bcId]);
+      item->blockSignals(false);
+    }
+  }
 }

@@ -664,6 +664,13 @@ void MainWindow::onSaveView() {
         showCellBoundaries = viewPanel_->getShowCellBoundaries();
     }
     out << showCellBoundaries;
+    if (legendPanel_) {
+      out << legendPanel_->getMaterialVisibilityStates();
+      out << legendPanel_->getBCVisibilityStates();
+      out << legendPanel_->getWellTypeVisibilityStates();
+    } else {
+      out << QMap<int, bool>() << QMap<int, bool>() << QMap<QString, bool>();
+    }
     
     file.close();
     
@@ -727,7 +734,14 @@ void MainWindow::onLoadView() {
         // Read display settings
         bool showCellBoundaries;
         in >> showCellBoundaries;
-        
+        QMap<int, bool> materialStates;
+        QMap<int, bool> bcStates;
+        QMap<QString, bool> wellStates;
+
+        if (!in.atEnd()) {  // Check if there's more data to read
+          in >> materialStates >> bcStates >> wellStates;
+        }
+    
         file.close();
         
         // Apply the loaded settings
@@ -744,7 +758,11 @@ void MainWindow::onLoadView() {
             // Apply display settings
             vtkView_->onToggleCellBoundaries(showCellBoundaries);
         }
-        
+        if (legendPanel_ && !materialStates.isEmpty()) {
+          legendPanel_->setMaterialVisibilityStates(materialStates);
+          legendPanel_->setBCVisibilityStates(bcStates);
+          legendPanel_->setWellTypeVisibilityStates(wellStates);
+        }
         if (viewPanel_) {
             // Update view direction in panel
             viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));

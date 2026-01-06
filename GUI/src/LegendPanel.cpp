@@ -56,3 +56,50 @@ void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditi
 void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring, int both) {
     wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
+
+// Add at the end of the file:
+
+// ✅ ADD: Get material visibility states
+QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
+  if (materialLegend_) {
+    return materialLegend_->getVisibilityStates();
+  }
+  return QMap<int, bool>();
+}
+
+// ✅ ADD: Set material visibility states
+void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) {
+  if (materialLegend_) {
+    materialLegend_->setVisibilityStates(states);
+  }
+}
+
+// ✅ ADD: Get BC visibility states
+QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
+  if (bcLegend_) {
+    return bcLegend_->getVisibilityStates();
+  }
+  return QMap<int, bool>();
+}
+
+// ✅ ADD: Set BC visibility states
+void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) {
+  if (bcLegend_) {
+    bcLegend_->setVisibilityStates(states);
+  }
+}
+
+// ✅ ADD: Get well type visibility states
+QMap<QString, bool> LegendPanel::getWellTypeVisibilityStates() const {
+  if (wellLegend_) {
+    return wellLegend_->getVisibilityStates();
+  }
+  return QMap<QString, bool>();
+}
+
+// ✅ ADD: Set well type visibility states
+void LegendPanel::setWellTypeVisibilityStates(const QMap<QString, bool>& states) {
+  if (wellLegend_) {
+    wellLegend_->setVisibilityStates(states);
+  }
+}

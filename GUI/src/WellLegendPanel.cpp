@@ -184,3 +184,48 @@ void WellLegendPanel::updateAllCheckboxState() {
     allCheckbox_->setChecked(allChecked);
     allCheckbox_->blockSignals(false);
 }
+
+// ✅ ADD: Get visibility states
+QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
+  QMap<QString, bool> states;
+
+  states["NotAssigned"] = items_[NotUsed].checkbox ? items_[NotUsed].checkbox->isChecked() : true;
+  states["Pumping"] = items_[PumpingOnly].checkbox ? items_[PumpingOnly].checkbox->isChecked() : true;
+  states["Monitoring"] = items_[MonitoringOnly].checkbox ? items_[MonitoringOnly].checkbox->isChecked() : true;
+  states["Both"] = items_[Both].checkbox ? items_[Both].checkbox->isChecked() : true;
+
+  return states;
+}
+
+// ✅ ADD: Set visibility states
+void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) {
+  // Block signals
+  for (int i = 0; i < 4; ++i) {
+    if (items_[i].checkbox) {
+      items_[i].checkbox->blockSignals(true);
+    }
+  }
+
+  // Set states
+  if (items_[NotUsed].checkbox && states.contains("NotAssigned")) {
+    items_[NotUsed].checkbox->setChecked(states["NotAssigned"]);
+  }
+  if (items_[PumpingOnly].checkbox && states.contains("Pumping")) {
+    items_[PumpingOnly].checkbox->setChecked(states["Pumping"]);
+  }
+  if (items_[MonitoringOnly].checkbox && states.contains("Monitoring")) {
+    items_[MonitoringOnly].checkbox->setChecked(states["Monitoring"]);
+  }
+  if (items_[Both].checkbox && states.contains("Both")) {
+    items_[Both].checkbox->setChecked(states["Both"]);
+  }
+
+  // Unblock signals
+  for (int i = 0; i < 4; ++i) {
+    if (items_[i].checkbox) {
+      items_[i].checkbox->blockSignals(false);
+    }
+  }
+
+  updateAllCheckboxState();
+}

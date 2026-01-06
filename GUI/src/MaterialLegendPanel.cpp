@@ -1,4 +1,4 @@
-#include "MaterialLegendPanel.h"
+﻿#include "MaterialLegendPanel.h"
 #include "LegendItemWidget.h"
 #include <unordered_map>
 #include "LegendItemWidget.h"
@@ -27,3 +27,31 @@ void MaterialLegendPanel::onItemVisibilityChanged(int materialId, bool visible) 
     }
 }
 
+QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
+  QMap<int, bool> states;
+
+  const auto& items = getItems();
+  for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
+    int materialId = it.key();
+    LegendItemWidget* item = it.value();
+    if (item) {
+      states[materialId] = item->isChecked();
+    }
+  }
+  return states;
+}
+
+// ✅ ADD: Set visibility states
+void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
+  const auto& items = getItems();
+
+  for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
+    int materialId = it.key();
+    LegendItemWidget* item = it.value();
+    if (item && states.contains(materialId)) {
+      item->blockSignals(true);
+      item->setChecked(states[materialId]);
+      item->blockSignals(false);
+    }
+  }
+}

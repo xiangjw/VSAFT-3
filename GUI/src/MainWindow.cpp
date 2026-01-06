@@ -357,7 +357,14 @@ bool MainWindow::loadFile(const QString& fileName) {
             vtkView_->onToggleCellBoundaries(showEdges);
             // TODO: Add grid lines toggle if VTKView supports it
         }
-        
+        QMap<int, bool> materialStates;
+        QMap<int, bool> bcStates;
+        QMap<QString, bool> wellStates;
+
+        if (!ds.atEnd()) {
+          ds >> materialStates >> bcStates >> wellStates;
+        }
+    
         file.close();
         // After loading, ensure first stress is selected
         auto& stressData = Module::ProjectManager::instance().stressData();
@@ -378,7 +385,11 @@ bool MainWindow::loadFile(const QString& fileName) {
         if (gridPanel_) {
             gridPanel_->updateGridInfo();
         }
-        
+        if (legendPanel_ && !materialStates.isEmpty()) {
+          legendPanel_->setMaterialVisibilityStates(materialStates);
+          legendPanel_->setBCVisibilityStates(bcStates);
+          legendPanel_->setWellTypeVisibilityStates(wellStates);
+        }
         if (materialsPanel_) {
             // MaterialsPanel updates automatically through signals
             // Just trigger an update of material usage statistics
@@ -470,7 +481,14 @@ bool MainWindow::saveFile(const QString& fileName) {
         }
         
         ds << viewMode << minSection << maxSection << showLines << showEdges;
-        
+        if (legendPanel_) {
+          ds << legendPanel_->getMaterialVisibilityStates();
+          ds << legendPanel_->getBCVisibilityStates();
+          ds << legendPanel_->getWellTypeVisibilityStates();
+        } else {
+          ds << QMap<int, bool>() << QMap<int, bool>() << QMap<QString, bool>();
+        }
+
         file.close();
         
         QApplication::restoreOverrideCursor();

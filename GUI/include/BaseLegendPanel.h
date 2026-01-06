@@ -43,7 +43,8 @@ protected:
     void addLegendItem(int id, const QString& name, const QColor& color, bool visible = true);
     void updateLegendItem(int id, const QString& name, const QColor& color);
     void removeLegendItem(int id);
-    
+
+    const QMap<int, LegendItemWidget*>& getItems() const { return items_; }
     // Protected access to items for derived classes
     LegendItemWidget* getItem(int id) const { return items_.value(id, nullptr); }
     QList<int> getAllItemIds() const { return items_.keys(); }
