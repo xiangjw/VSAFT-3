@@ -10,7 +10,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <QString>
-#include <vtkPoints.h>
+
 
 namespace Model {
 
@@ -219,6 +219,61 @@ double GridData::extentZ() const {
     return std::accumulate(zSpacing_.begin(), zSpacing_.end(), 0.0);
 }
 
+// ========== Spatial Queries ==========
+
+int GridData::getCellID(double x, double y, double z) const {
+  if (nx_ <= 0 || ny_ <= 0 || nz_ <= 0) {
+    return -1;
+  }
+
+  int i = findIndexInDirection(x, originX_, xSpacing_);
+  int j = findIndexInDirection(y, originY_, ySpacing_);
+  int k = findIndexInDirection(z, originZ_, zSpacing_);
+
+  // Check if point is within grid bounds
+  if (i < 0 || i >= nx_ || j < 0 || j >= ny_ || k < 0 || k >= nz_) {
+    return -1;
+  }
+
+  return k * (nx_ * ny_) + j * nx_ + i;
+}
+
+int GridData::getNodeID(double x, double y, double z) const {
+  if (nx_ <= 0 || ny_ <= 0 || nz_ <= 0) {
+    return -1;
+  }
+
+  // Find the cell containing or nearest to the point
+  int cellI = findIndexInDirection(x, originX_, xSpacing_);
+  int cellJ = findIndexInDirection(y, originY_, ySpacing_);
+  int cellK = findIndexInDirection(z, originZ_, zSpacing_);
+
+  // Clamp to valid cell range
+  cellI = std::clamp(cellI, 0, nx_ - 1);
+  cellJ = std::clamp(cellJ, 0, ny_ - 1);
+  cellK = std::clamp(cellK, 0, nz_ - 1);
+
+  // Find which node of the cell is closest
+  double x0 = getXCoordinate(cellI);
+  double x1 = getXCoordinate(cellI + 1);
+  double y0 = getYCoordinate(cellJ);
+  double y1 = getYCoordinate(cellJ + 1);
+  double z0 = getZCoordinate(cellK);
+  double z1 = getZCoordinate(cellK + 1);
+
+  // Determine closest node index in each direction
+  int i = (std::abs(x - x0) <= std::abs(x - x1)) ? cellI : cellI + 1;
+  int j = (std::abs(y - y0) <= std::abs(y - y1)) ? cellJ : cellJ + 1;
+  int k = (std::abs(z - z0) <= std::abs(z - z1)) ? cellK : cellK + 1;
+
+  // Clamp to valid node range
+  i = std::clamp(i, 0, nx_);
+  j = std::clamp(j, 0, ny_);
+  k = std::clamp(k, 0, nz_);
+
+  return k * ((nx_ + 1) * (ny_ + 1)) + j * (nx_ + 1) + i;
+}
+
 // ========== VTK Grid ==========
 
 void GridData::setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid) {
@@ -378,6 +433,25 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   }
 
   return true;
+}
+
+int GridData::findIndexInDirection(double coord, double origin, const std::vector<double>& spacing) const {
+  double relativeCoord = coord - origin;
+
+  if (relativeCoord < 0.0) {
+    return -1;
+  }
+
+  double accumulated = 0.0;
+  for (size_t i = 0; i < spacing.size(); ++i) {
+    accumulated += spacing[i];
+    if (relativeCoord < accumulated) {
+      return static_cast<int>(i);
+    }
+  }
+
+  // Point is beyond the grid
+  return static_cast<int>(spacing.size());
 }
 
 

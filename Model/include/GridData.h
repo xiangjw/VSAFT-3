@@ -126,7 +126,12 @@ public:
     std::vector<unsigned char> xRefinement_;  // Refinement level for each X cell
     std::vector<unsigned char> yRefinement_;  // Refinement level for each Y cell
     std::vector<unsigned char> zRefinement_;  // Refinement level for each Z cell
-    
+    // ========== Spatial Queries ==========
+    // Get linear cell ID for the cell containing the given point (-1 if outside bounds)
+    int getCellID(double x, double y, double z) const;
+
+    // Get linear node ID for the closest node to the given point (-1 if grid invalid)
+    int getNodeID(double x, double y, double z) const;
     // VTK grid representation
     vtkSmartPointer<vtkUnstructuredGrid> grid_;
     double bounds_[6]{0,0,0,0,0,0};
@@ -138,6 +143,8 @@ public:
     void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const;
     
     void initializeRefinement();
+    // Helper: Find index in a direction given a coordinate
+    int findIndexInDirection(double coord, double origin, const std::vector<double>& spacing) const;
 };
 
 } // namespace Model
