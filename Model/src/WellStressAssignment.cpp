@@ -18,83 +18,43 @@ bool WellStressAssignment::isValid() const {
         return false;
     }
     
-    // Validate pumping rate time series
-    if (hasPumping()) {
-        // Check for valid values
-        for (const auto& tv : pumpingRates_) {
+    // Helper lambda to validate time series
+    auto validateTimeSeries = [](const std::vector<TimeValue>& series, bool allowNegative = true) -> bool {
+        for (const auto& tv : series) {
             if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
                 return false;
             }
             if (std::isnan(tv.value) || std::isinf(tv.value)) {
                 return false;
             }
-        }
-        
-        // Times should be in ascending order
-        for (size_t i = 1; i < pumpingRates_.size(); ++i) {
-            if (pumpingRates_[i].time <= pumpingRates_[i-1].time) {
+            if (!allowNegative && tv.value < 0.0) {
                 return false;
-            }
-        }
-    }
-    
-    // Validate injection concentration (should only exist if pumping)
-    if (hasInjectionConcentration()) {
-        if (!hasPumping()) {
-            return false;  // Can't have injection conc without pumping
-        }
-        
-        for (const auto& tv : injectionConcentrations_) {
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return false;
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value) || tv.value < 0.0) {
-                return false;  // Concentration must be non-negative
             }
         }
         
         // Times should be in ascending order
-        for (size_t i = 1; i < injectionConcentrations_.size(); ++i) {
-            if (injectionConcentrations_[i].time <= injectionConcentrations_[i-1].time) {
+        for (size_t i = 1; i < series.size(); ++i) {
+            if (series[i].time <= series[i-1].time) {
                 return false;
             }
         }
-    }
+        return true;
+    };
     
-    // Validate measured head data
-    if (hasMeasuredHead()) {
-        for (const auto& tv : measuredHeads_) {
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return false;
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value)) {
-                return false;
-            }
-        }
-        
-        for (size_t i = 1; i < measuredHeads_.size(); ++i) {
-            if (measuredHeads_[i].time <= measuredHeads_[i-1].time) {
-                return false;
-            }
-        }
-    }
+    // Validate all time series
+    if (hasPumping() && !validateTimeSeries(pumpingRates_)) return false;
+    if (hasInjectionConcentration() && !validateTimeSeries(injectionConcentrations_, false)) return false;
+    if (hasMeasuredHead() && !validateTimeSeries(measuredHeads_)) return false;
+    if (hasMeasuredFluxX() && !validateTimeSeries(measuredFluxX_)) return false;
+    if (hasMeasuredFluxY() && !validateTimeSeries(measuredFluxY_)) return false;
+    if (hasMeasuredFluxZ() && !validateTimeSeries(measuredFluxZ_)) return false;
+    if (hasMeasuredMoisture() && !validateTimeSeries(measuredMoisture_, false)) return false;
+    if (hasMeasuredConcentration() && !validateTimeSeries(measuredConcentrations_, false)) return false;
+    if (hasMeasuredConcentrationFlux() && !validateTimeSeries(measuredConcentrationFlux_)) return false;
     
-    // Validate measured concentration data
-    if (hasMeasuredConcentration()) {
-        for (const auto& tv : measuredConcentrations_) {
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return false;
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value) || tv.value < 0.0) {
-                return false;
-            }
-        }
-        
-        for (size_t i = 1; i < measuredConcentrations_.size(); ++i) {
-            if (measuredConcentrations_[i].time <= measuredConcentrations_[i-1].time) {
-                return false;
-            }
-        }
+    // Injection concentration should only exist if pumping
+    if (hasInjectionConcentration() && !hasPumping()) {
+        return false;
     }
     
     return true;
@@ -105,84 +65,79 @@ std::string WellStressAssignment::validationMessage() const {
         return "Well assignment must have pumping rate or monitoring enabled";
     }
     
-    // Validate pumping rates
-    if (hasPumping()) {
-        for (size_t i = 0; i < pumpingRates_.size(); ++i) {
-            const auto& tv = pumpingRates_[i];
+    // Helper lambda to validate and report time series errors
+    auto validateTimeSeries = [](const std::vector<TimeValue>& series, const std::string& name, 
+                                   bool allowNegative = true) -> std::string {
+        for (size_t i = 0; i < series.size(); ++i) {
+            const auto& tv = series[i];
             if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return "Invalid time in pumping rate series at index " + std::to_string(i);
+                return "Invalid time in " + name + " series at index " + std::to_string(i);
             }
             if (std::isnan(tv.value) || std::isinf(tv.value)) {
-                return "Invalid pumping rate value at index " + std::to_string(i);
+                return "Invalid value in " + name + " series at index " + std::to_string(i);
+            }
+            if (!allowNegative && tv.value < 0.0) {
+                return "Negative value not allowed in " + name + " series at index " + std::to_string(i);
             }
         }
         
-        for (size_t i = 1; i < pumpingRates_.size(); ++i) {
-            if (pumpingRates_[i].time <= pumpingRates_[i-1].time) {
-                return "Pumping rate times must be in ascending order";
+        for (size_t i = 1; i < series.size(); ++i) {
+            if (series[i].time <= series[i-1].time) {
+                return name + " times must be in ascending order";
             }
         }
+        return "";
+    };
+    
+    // Validate all time series
+    std::string error;
+    
+    if (hasPumping()) {
+        error = validateTimeSeries(pumpingRates_, "pumping rate");
+        if (!error.empty()) return error;
     }
     
-    // Validate injection concentration
     if (hasInjectionConcentration()) {
         if (!hasPumping()) {
             return "Cannot have injection concentration without pumping rates";
         }
-        
-        for (size_t i = 0; i < injectionConcentrations_.size(); ++i) {
-            const auto& tv = injectionConcentrations_[i];
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return "Invalid time in injection concentration series at index " + std::to_string(i);
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value) || tv.value < 0.0) {
-                return "Invalid injection concentration value at index " + std::to_string(i);
-            }
-        }
-        
-        for (size_t i = 1; i < injectionConcentrations_.size(); ++i) {
-            if (injectionConcentrations_[i].time <= injectionConcentrations_[i-1].time) {
-                return "Injection concentration times must be in ascending order";
-            }
-        }
+        error = validateTimeSeries(injectionConcentrations_, "injection concentration", false);
+        if (!error.empty()) return error;
     }
     
-    // Validate measured heads
     if (hasMeasuredHead()) {
-        for (size_t i = 0; i < measuredHeads_.size(); ++i) {
-            const auto& tv = measuredHeads_[i];
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return "Invalid time in measured head series at index " + std::to_string(i);
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value)) {
-                return "Invalid measured head value at index " + std::to_string(i);
-            }
-        }
-        
-        for (size_t i = 1; i < measuredHeads_.size(); ++i) {
-            if (measuredHeads_[i].time <= measuredHeads_[i-1].time) {
-                return "Measured head times must be in ascending order";
-            }
-        }
+        error = validateTimeSeries(measuredHeads_, "measured head");
+        if (!error.empty()) return error;
     }
     
-    // Validate measured concentrations
+    if (hasMeasuredFluxX()) {
+        error = validateTimeSeries(measuredFluxX_, "measured flux X");
+        if (!error.empty()) return error;
+    }
+    
+    if (hasMeasuredFluxY()) {
+        error = validateTimeSeries(measuredFluxY_, "measured flux Y");
+        if (!error.empty()) return error;
+    }
+    
+    if (hasMeasuredFluxZ()) {
+        error = validateTimeSeries(measuredFluxZ_, "measured flux Z");
+        if (!error.empty()) return error;
+    }
+    
+    if (hasMeasuredMoisture()) {
+        error = validateTimeSeries(measuredMoisture_, "measured moisture", false);
+        if (!error.empty()) return error;
+    }
+    
     if (hasMeasuredConcentration()) {
-        for (size_t i = 0; i < measuredConcentrations_.size(); ++i) {
-            const auto& tv = measuredConcentrations_[i];
-            if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
-                return "Invalid time in measured concentration series at index " + std::to_string(i);
-            }
-            if (std::isnan(tv.value) || std::isinf(tv.value) || tv.value < 0.0) {
-                return "Invalid measured concentration value at index " + std::to_string(i);
-            }
-        }
-        
-        for (size_t i = 1; i < measuredConcentrations_.size(); ++i) {
-            if (measuredConcentrations_[i].time <= measuredConcentrations_[i-1].time) {
-                return "Measured concentration times must be in ascending order";
-            }
-        }
+        error = validateTimeSeries(measuredConcentrations_, "measured concentration", false);
+        if (!error.empty()) return error;
+    }
+    
+    if (hasMeasuredConcentrationFlux()) {
+        error = validateTimeSeries(measuredConcentrationFlux_, "measured concentration flux");
+        if (!error.empty()) return error;
     }
     
     return "Valid";

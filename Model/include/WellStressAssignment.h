@@ -27,9 +27,11 @@ struct TimeValue {
  * Well can be:
  * - Pumping/Injection: Has pumping rate time series (positive=extraction, negative=injection)
  *   - For transport: Can have concentration time series for injected fluid
- * - Monitoring: Observes head (and concentration if transport)
+ * - Monitoring: Observes multiple variables depending on simulation type
+ *   - Flow-related: head, flux_x, flux_y, flux_z, moisture
+ *   - Transport-related: concentration, concentration_flux
  *   - Forward: No measurement data (just marks well as observation point)
- *   - Inverse: Has measured head time series (and concentration if transport)
+ *   - Inverse: Has measured data time series
  * - Both: Has both pumping and monitoring data
  * - Active flag: Can temporarily disable without removing assignment
  */
@@ -46,7 +48,7 @@ public:
     bool isActive() const { return isActive_; }
     void setActive(bool active) { isActive_ = active; }
 
-    // ========== Pumping/Injection ==========
+    // ========== Pumping/Injection ========= =
     
     bool hasPumping() const { return !pumpingRates_.empty(); }
     
@@ -80,41 +82,93 @@ public:
     }
     void clearInjectionConcentration() { injectionConcentrations_.clear(); }
 
-    // ========== Monitoring ========= =
+    // ========== Monitoring/Observation ========= =
     
     bool isMonitoring() const { return isMonitoring_; }
     void setMonitoring(bool monitoring) { isMonitoring_ = monitoring; }
     
-    // Measured head data (for inverse problems)
+    // ========== Flow-Related Measurements (for inverse problems) ========= =
+    
+    // Measured head data (m)
     bool hasMeasuredHead() const { return !measuredHeads_.empty(); }
     const std::vector<TimeValue>& measuredHeads() const { return measuredHeads_; }
     void setMeasuredHeads(const std::vector<TimeValue>& heads) { 
       measuredHeads_ = heads; 
       std::sort(measuredHeads_.begin(), measuredHeads_.end());
     }
-    void addMeasuredHead(double time, double head) { 
-      measuredHeads_.push_back({time, head}); 
-      std::sort(measuredHeads_.begin(), measuredHeads_.end());
-    }
     void clearMeasuredHeads() { measuredHeads_.clear(); }
     
-    // Measured concentration data (for inverse + transport problems)
+    // Measured flux in X direction (m³/day or m/day)
+    bool hasMeasuredFluxX() const { return !measuredFluxX_.empty(); }
+    const std::vector<TimeValue>& measuredFluxX() const { return measuredFluxX_; }
+    void setMeasuredFluxX(const std::vector<TimeValue>& flux) { 
+      measuredFluxX_ = flux; 
+      std::sort(measuredFluxX_.begin(), measuredFluxX_.end());
+    }
+    void clearMeasuredFluxX() { measuredFluxX_.clear(); }
+    
+    // Measured flux in Y direction (m³/day or m/day)
+    bool hasMeasuredFluxY() const { return !measuredFluxY_.empty(); }
+    const std::vector<TimeValue>& measuredFluxY() const { return measuredFluxY_; }
+    void setMeasuredFluxY(const std::vector<TimeValue>& flux) { 
+      measuredFluxY_ = flux; 
+      std::sort(measuredFluxY_.begin(), measuredFluxY_.end());
+    }
+    void clearMeasuredFluxY() { measuredFluxY_.clear(); }
+    
+    // Measured flux in Z direction (m³/day or m/day)
+    bool hasMeasuredFluxZ() const { return !measuredFluxZ_.empty(); }
+    const std::vector<TimeValue>& measuredFluxZ() const { return measuredFluxZ_; }
+    void setMeasuredFluxZ(const std::vector<TimeValue>& flux) { 
+      measuredFluxZ_ = flux; 
+      std::sort(measuredFluxZ_.begin(), measuredFluxZ_.end());
+    }
+    void clearMeasuredFluxZ() { measuredFluxZ_.clear(); }
+    
+    // Measured moisture content (-)
+    bool hasMeasuredMoisture() const { return !measuredMoisture_.empty(); }
+    const std::vector<TimeValue>& measuredMoisture() const { return measuredMoisture_; }
+    void setMeasuredMoisture(const std::vector<TimeValue>& moisture) { 
+      measuredMoisture_ = moisture; 
+      std::sort(measuredMoisture_.begin(), measuredMoisture_.end());
+    }
+    void clearMeasuredMoisture() { measuredMoisture_.clear(); }
+    
+    // ========== Transport-Related Measurements (for inverse + transport problems) ========= =
+    
+    // Measured concentration (mg/L)
     bool hasMeasuredConcentration() const { return !measuredConcentrations_.empty(); }
     const std::vector<TimeValue>& measuredConcentrations() const { return measuredConcentrations_; }
     void setMeasuredConcentrations(const std::vector<TimeValue>& concs) { 
       measuredConcentrations_ = concs; 
       std::sort(measuredConcentrations_.begin(), measuredConcentrations_.end());
     }
-    void addMeasuredConcentration(double time, double concentration) { 
-      measuredConcentrations_.push_back({time, concentration}); 
-      std::sort(measuredConcentrations_.begin(), measuredConcentrations_.end());
-    }
     void clearMeasuredConcentrations() { measuredConcentrations_.clear(); }
+    
+    // Measured concentration flux (mg/day or mg/m²/day)
+    bool hasMeasuredConcentrationFlux() const { return !measuredConcentrationFlux_.empty(); }
+    const std::vector<TimeValue>& measuredConcentrationFlux() const { return measuredConcentrationFlux_; }
+    void setMeasuredConcentrationFlux(const std::vector<TimeValue>& flux) { 
+      measuredConcentrationFlux_ = flux; 
+      std::sort(measuredConcentrationFlux_.begin(), measuredConcentrationFlux_.end());
+    }
+    void clearMeasuredConcentrationFlux() { measuredConcentrationFlux_.clear(); }
 
     // ========== Convenience ==========
     
     // Has any function assigned (pumping or monitoring)
     bool hasFunction() const { return hasPumping() || isMonitoring_; }
+    
+    // Has any flow-related measurements
+    bool hasFlowMeasurements() const {
+      return hasMeasuredHead() || hasMeasuredFluxX() || hasMeasuredFluxY() || 
+             hasMeasuredFluxZ() || hasMeasuredMoisture();
+    }
+    
+    // Has any transport-related measurements
+    bool hasTransportMeasurements() const {
+      return hasMeasuredConcentration() || hasMeasuredConcentrationFlux();
+    }
     
     // Is this an injection well? (has negative pumping rates)
     bool isInjection() const;
@@ -128,15 +182,22 @@ private:
     bool isActive_{true};  // Can disable temporarily
     
     // Pumping/Injection (positive = extraction, negative = injection)
-    // ✅ Initialize with default (0,0) so hasPumping() returns true immediately
     std::vector<TimeValue> pumpingRates_{{0.0, 0.0}};           // Time series of pumping rates (m³/day)
     std::vector<TimeValue> injectionConcentrations_{{0.0, 0.0}}; // Concentration of injected fluid (mg/L) - only if injection
     
     // Monitoring
     bool isMonitoring_{false};
-    // ✅ Leave empty by default - measurements may not exist (inverse problems)
-    std::vector<TimeValue> measuredHeads_;           // Measured head data (m) - for inverse
-    std::vector<TimeValue> measuredConcentrations_;  // Measured concentration (mg/L) - for inverse + transport
+    
+    // Flow-related measurements (for inverse problems)
+    std::vector<TimeValue> measuredHeads_;           // Measured head (m)
+    std::vector<TimeValue> measuredFluxX_;           // Measured flux in X direction
+    std::vector<TimeValue> measuredFluxY_;           // Measured flux in Y direction
+    std::vector<TimeValue> measuredFluxZ_;           // Measured flux in Z direction
+    std::vector<TimeValue> measuredMoisture_;        // Measured moisture content
+    
+    // Transport-related measurements (for inverse + transport problems)
+    std::vector<TimeValue> measuredConcentrations_;      // Measured concentration (mg/L)
+    std::vector<TimeValue> measuredConcentrationFlux_;   // Measured concentration flux
 };
 
 } // namespace Model

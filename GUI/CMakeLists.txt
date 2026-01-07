@@ -9,7 +9,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/SelectionManager.cpp
-    src/WellVisualizer.cpp           # ADD THIS
+    src/WellVisualizer.cpp
     src/GridDialog.cpp
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
@@ -42,7 +42,7 @@ set(GUI_HEADERS
     include/MainWindow.h
     include/VTKView.h
     include/SelectionManager.h
-    include/WellVisualizer.h         # ADD THIS
+    include/WellVisualizer.h
     include/GridDialog.h
     include/BCManagerPanel.h
     include/MaterialsPanel.h

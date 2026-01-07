@@ -1,23 +1,21 @@
 ﻿#pragma once
 
-#include <QAbstractTableModel>
 #include <QDialog>
+#include <QTableWidget>
+#include <QLineEdit>
+#include <QCheckBox>
+#include <QPushButton>
+#include <QTableView>
+#include <QWidget>
+#include <QAbstractTableModel>
+#include <QTabWidget>
 #include <QtCharts>
+#include <map>
 #include <memory>
-#include <vector>
-#include "WellStressAssignment.h" 
-class QTableWidget;
-class QTableView;
-class QCheckBox;
-class QPushButton;
-class QLineEdit;
-class QWidget;
-
-
+#include "WellStressAssignment.h"
 
 /**
- * @brief Model for time series data (time -> value pairs)
- * Uses std::vector<TimeValue> for consistency with Model layer
+ * @brief Model for time series data editing
  */
 class TimeSeriesModel : public QAbstractTableModel {
   Q_OBJECT
@@ -27,8 +25,8 @@ class TimeSeriesModel : public QAbstractTableModel {
 
   int rowCount(const QModelIndex& parent = QModelIndex()) const override;
   int columnCount(const QModelIndex& parent = QModelIndex()) const override;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
+  QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+  QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
@@ -46,14 +44,14 @@ class TimeSeriesModel : public QAbstractTableModel {
 };
 
 /**
- * @brief Dialog for editing well assignments in a stress period
+ * @brief Dialog for assigning wells to a stress period
  */
 class WellAssignDialog : public QDialog {
   Q_OBJECT
 
  public:
   explicit WellAssignDialog(int stressId, QWidget* parent = nullptr);
-  ~WellAssignDialog();
+  ~WellAssignDialog() override;
 
   const std::map<int, Model::WellStressAssignment>& getAssignments() const;
   QString getStressName() const;
@@ -63,67 +61,73 @@ class WellAssignDialog : public QDialog {
   void onActiveToggled(bool checked);
   void onPumpingToggled(bool checked);
   void onMonitoringToggled(bool checked);
-  void onEditPumpingRates();
-  void onEditInjectionConcentration();
-  void onEditMeasuredHeads();
-  void onEditMeasuredConcentration();
 
-  // Time series editor slots
-  void onAddTimePoint();
-  void onRemoveTimePoint();
-  void onImportTimeSeries();
-  void onExportTimeSeries();
-  void onTimeSeriesDataChanged();
+  // Tab-specific handlers
+  void onCurrentTabChanged(int index);
+  void onAddPoint();
+  void onRemovePoint();
+  void onImportData();
+  void onExportData();
+  void onTimeSeriesChanged();
 
  private:
   void setupUI();
   void loadStress();
   void loadWells();
   void updateWellView(int wellId);
-  void saveCurrentWell();
   void updateWellStatus(int wellId);
+  void saveCurrentWell();
 
-  // Time series editor methods
-  void showTimeSeriesEditor(const QString& title, std::vector<Model::TimeValue>& data);
-  void hideTimeSeriesEditor();
-  void updateTimeSeriesChart();
+  // Editor management
+  void updateEditorTabs();
+  void createPumpingTab();
+  void createInjectionConcentrationTab();
+  void createFlowMeasurementTabs();
+  void createTransportMeasurementTabs();
+  void clearEditorTabs();
+
+  void loadTabData(const QString& tabName);
+  void saveTabData(const QString& tabName);
+  void updateChart(const QString& tabName);
+
+  // Tab structure
+  struct EditorTab {
+    QString name;
+    QString unit;
+    QWidget* widget;
+    TimeSeriesModel* model;
+    QTableView* tableView;
+    QChart* chart;
+    QLineSeries* series;
+    QValueAxis* axisX;
+    QValueAxis* axisY;
+    QChartView* chartView;
+  };
 
   int stressId_;
   int currentWellId_{-1};
+  std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
 
-  // UI components - Stress properties
+  // UI Components - Stress Info
   QLineEdit* txtName_;
 
-  // UI components - Well list
+  // UI Components - Well List
   QTableWidget* tblWells_;
 
-  // UI components - Well configuration
+  // UI Components - Well Configuration (Left Panel)
   QCheckBox* chkActive_;
   QCheckBox* chkPumping_;
-  QPushButton* btnPumpingRates_;
-  QPushButton* btnInjectionConc_;
-
   QCheckBox* chkMonitoring_;
-  QPushButton* btnMeasuredHeads_;
-  QPushButton* btnMeasuredConc_;
 
-  // UI components - Time series editor (shown/hidden as needed)
-  QWidget* timeSeriesPanel_;
-  QTableView* tblTimeSeries_;
-  TimeSeriesModel* timeSeriesModel_;
+  // UI Components - Editor Tabs (Right Panel)
+  QTabWidget* editorTabs_;
+  std::map<QString, EditorTab> tabs_;
+
+  // Editor controls (shared across tabs)
   QPushButton* btnAddPoint_;
   QPushButton* btnRemovePoint_;
   QPushButton* btnImport_;
   QPushButton* btnExport_;
-  QChartView* chartView_;
-  QChart* chart_;
-  QLineSeries* series_;
-  QValueAxis* axisX_;
-  QValueAxis* axisY_;
 
-  // Current time series being edited
-  std::vector<Model::TimeValue>* currentTimeSeries_{nullptr};
-
-  // Data
-  std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
+  QString currentTabName_;
 };
