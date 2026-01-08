@@ -69,6 +69,13 @@ public:
       injectionConcentrations_.clear(); 
     }
     
+    // Initialize pumping with default zero rate
+    void enablePumping() {
+      if (pumpingRates_.empty()) {
+        pumpingRates_.push_back({0.0, 0.0});
+      }
+    }
+    
     // Injection concentration (only if pumping rate < 0 and transport enabled)
     bool hasInjectionConcentration() const { return !injectionConcentrations_.empty(); }
     const std::vector<TimeValue>& injectionConcentrations() const { return injectionConcentrations_; }
@@ -81,6 +88,13 @@ public:
       std::sort(injectionConcentrations_.begin(), injectionConcentrations_.end());
     }
     void clearInjectionConcentration() { injectionConcentrations_.clear(); }
+    
+    // Initialize injection concentration with default zero
+    void enableInjectionConcentration() {
+      if (injectionConcentrations_.empty()) {
+        injectionConcentrations_.push_back({0.0, 0.0});
+      }
+    }
 
     // ========== Monitoring/Observation ========= =
     
@@ -182,8 +196,9 @@ private:
     bool isActive_{true};  // Can disable temporarily
     
     // Pumping/Injection (positive = extraction, negative = injection)
-    std::vector<TimeValue> pumpingRates_{{0.0, 0.0}};           // Time series of pumping rates (m³/day)
-    std::vector<TimeValue> injectionConcentrations_{{0.0, 0.0}}; // Concentration of injected fluid (mg/L) - only if injection
+    // ✅ START EMPTY - user must explicitly enable pumping
+    std::vector<TimeValue> pumpingRates_;           // Time series of pumping rates (m³/day)
+    std::vector<TimeValue> injectionConcentrations_; // Concentration of injected fluid (mg/L) - only if injection
     
     // Monitoring
     bool isMonitoring_{false};

@@ -815,7 +815,11 @@ void WellAssignDialog::onPumpingToggled(bool checked) {
   if (currentWellId_ < 0) return;
   
   auto& assign = (*assignments_)[currentWellId_];
-  if (!checked) {
+  if (checked) {
+    // Enable pumping - initialize with default zero rate if empty
+    assign.enablePumping();
+  } else {
+    // Disable pumping - clear all data
     assign.clearPumping();
   }
   updateWellView(currentWellId_);
@@ -830,6 +834,8 @@ void WellAssignDialog::onMonitoringToggled(bool checked) {
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
 }
+
+
 
 
 
