@@ -205,7 +205,6 @@ void InitialConditionPanel::onApplyUniform() {
     uniformState.setFlux(spnUniformFlux_->value());
     uniformState.setConcentration(spnConstantConc_->value());
     uniformState.setSoluteFlux(spnUniformSoluteFlux_->value());
-    uniformState.setStatus(Model::State::Status::Initial);
 
     // Apply to all nodes
     int totalNodes = gridData.totalNodes();
@@ -292,7 +291,6 @@ void InitialConditionPanel::onImport() {
         state.setFlux(flux);
         state.setConcentration(conc);
         state.setSoluteFlux(sFlux);
-        state.setStatus(Model::State::Status::Initial);
 
         icData.setNodeState(nodeId, state);
         importedCount++;

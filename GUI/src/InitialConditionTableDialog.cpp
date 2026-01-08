@@ -178,7 +178,6 @@ void InitialConditionTableDialog::saveTable() {
             if (ok) state.setSoluteFlux(soluteFlux);
         }
 
-        state.setStatus(Model::State::Status::Initial);
         icData.setNodeState(nodeId, state);
     }
 }

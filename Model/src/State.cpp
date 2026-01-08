@@ -4,9 +4,7 @@
 
 namespace Model {
 
-double State::Velocity::magnitude() const {
-    return std::sqrt(vx * vx + vy * vy + vz * vz);
-}
+
 
 bool State::isValid() const {
     // Check for NaN or infinity in all values
@@ -30,12 +28,7 @@ bool State::isValid() const {
         if (*waterContent_ < 0 || *waterContent_ > 1) return false;
     }
     
-    // Check velocity
-    if (velocity_.has_value()) {
-        if (std::isnan(velocity_->vx) || std::isinf(velocity_->vx)) return false;
-        if (std::isnan(velocity_->vy) || std::isinf(velocity_->vy)) return false;
-        if (std::isnan(velocity_->vz) || std::isinf(velocity_->vz)) return false;
-    }
+   
     
     return true;
 }
@@ -69,18 +62,14 @@ void State::clear() {
     waterContent_.reset();
     concentration_.reset();
     soluteFlux_.reset();
-    velocity_.reset();
-    status_ = Status::Uninitialized;
+    
+    
 }
 
 bool State::isEmpty() const {
-    return !head_.has_value() &&
-           !flux_.has_value() &&
-           !pressureHead_.has_value() &&
-           !waterContent_.has_value() &&
-           !concentration_.has_value() &&
-           !soluteFlux_.has_value() &&
-           !velocity_.has_value();
+  return !head_.has_value() && !flux_.has_value() && !pressureHead_.has_value() && !waterContent_.has_value() &&
+         !concentration_.has_value() && !soluteFlux_.has_value(); 
+           
 }
 
 void State::copyHydraulic(const State& other) {
@@ -88,7 +77,7 @@ void State::copyHydraulic(const State& other) {
     flux_ = other.flux_;
     pressureHead_ = other.pressureHead_;
     waterContent_ = other.waterContent_;
-    velocity_ = other.velocity_;
+    
 }
 
 void State::copyTransport(const State& other) {
@@ -96,15 +85,6 @@ void State::copyTransport(const State& other) {
     soluteFlux_ = other.soluteFlux_;
 }
 
-std::string statusToString(State::Status status) {
-    switch (status) {
-        case State::Status::Uninitialized: return "Uninitialized";
-        case State::Status::Initial: return "Initial Condition";
-        case State::Status::Converged: return "Converged";
-        case State::Status::NotConverged: return "Not Converged";
-        case State::Status::BCApplied: return "BC Applied";
-        default: return "Unknown";
-    }
-}
+
 
 } // namespace Model

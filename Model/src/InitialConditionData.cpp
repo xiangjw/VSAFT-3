@@ -13,14 +13,12 @@ void InitialConditionData::setNodeState(long nodeId, const State& state) {
 void InitialConditionData::setNodeHead(long nodeId, double head) {
     State state = getNodeState(nodeId);
     state.setHead(head);
-    state.setStatus(State::Status::Initial);
     nodeStates_[nodeId] = state;
 }
 
 void InitialConditionData::setNodeConcentration(long nodeId, double concentration) {
     State state = getNodeState(nodeId);
     state.setConcentration(concentration);
-    state.setStatus(State::Status::Initial);
     nodeStates_[nodeId] = state;
 }
 
@@ -34,7 +32,6 @@ State InitialConditionData::getNodeState(long nodeId) const {
     State state;
     state.setHead(uniformHead_);
     state.setConcentration(uniformConcentration_);
-    state.setStatus(State::Status::Initial);
     return state;
 }
 
