@@ -5,7 +5,11 @@
 #include <vector>
 #include <string>
 #include "WellData.h"
+
 namespace Model {
+
+// Forward declaration
+class GridData;
 
 /**
  * @brief Container for stress scenario management
@@ -27,7 +31,10 @@ public:
     bool exportBoundaryFile(const std::string& filepath, std::string& errorMessage) const;
     bool exportSourcesFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
                            std::string& errorMessage) const;
-    bool exportObservationFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+    bool exportMonitoringFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                              std::string& errorMessage) const;
+    bool exportObservationFile(const std::string& filepath, const WellData& wellData, 
+                               const GridData& gridData, bool hasTransport,
                                std::string& errorMessage) const;
     // Get stress by ID
     const Stress* getStress(int stressId) const;

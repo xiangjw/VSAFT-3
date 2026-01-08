@@ -399,7 +399,7 @@ void ProjectManager::moveStress(int stressId, int newPosition) {
 }
 
 
-// ========== Hard Data Operations ==========
+ // ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
   int index = hardData_->addDataPoint(point);  // ✅ FIXED: Use -> for unique_ptr
@@ -569,12 +569,16 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
     return false;
   if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, hasTransport, errorMessage))
     return false;
-  if (!stressData_->exportObservationFile(directory + "/obwell.dat", *wellData_, hasTransport, errorMessage))
-    return false;
-
-  // 3. Inverse mode files
-  if (!isForward) {
-    // TODO: Add inverse file exports when implemented
+    
+  // 3. Export observation file based on problem type
+  if (isForward) {
+    // Forward problem: export obwell.dat (monitoring wells)
+    if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, hasTransport, errorMessage))
+      return false;
+  } else {
+    // Inverse problem: export invobs.dat (observation data for calibration)
+    if (!stressData_->exportObservationFile(directory + "/invobs.dat", *wellData_, *gridData_, hasTransport, errorMessage))
+      return false;
   }
 
   return true;

@@ -106,6 +106,11 @@ public:
     int totalRefinedNodes() const;
     bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
     bool exportNodeFile(const std::string& filepath, std::string& errorMessage) const;
+    // Get linear cell ID for the cell containing the given point (-1 if outside bounds)
+    int getCellID(double x, double y, double z) const;
+
+    // Get linear node ID for the closest node to the given point (-1 if grid invalid)
+    int getNodeID(double x, double y, double z) const;
    private:
     // Base grid dimensions
     int nx_{0};
@@ -127,11 +132,8 @@ public:
     std::vector<unsigned char> yRefinement_;  // Refinement level for each Y cell
     std::vector<unsigned char> zRefinement_;  // Refinement level for each Z cell
     // ========== Spatial Queries ==========
-    // Get linear cell ID for the cell containing the given point (-1 if outside bounds)
-    int getCellID(double x, double y, double z) const;
-
-    // Get linear node ID for the closest node to the given point (-1 if grid invalid)
-    int getNodeID(double x, double y, double z) const;
+   
+    
     // VTK grid representation
     vtkSmartPointer<vtkUnstructuredGrid> grid_;
     double bounds_[6]{0,0,0,0,0,0};

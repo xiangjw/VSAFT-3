@@ -1,10 +1,13 @@
 ﻿#include "StressData.h"
+#include "GridData.h"
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <set>
 #include <QFile>
 #include <QTextStream>
 #include <QString>
+
 namespace Model {
 
 StressData::StressData() {
@@ -247,8 +250,8 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
   return true;
 }
 
-bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
-                                       std::string& errorMessage) const {
+bool StressData::exportMonitoringFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                                      std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create obwell.dat";
@@ -272,13 +275,220 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
       if (assignment.isMonitoring() && assignment.isActive()) {
         obCount++;
         obStream << "\"" << QString::fromStdString(well->name()) << "\"\n";
-      }
 
-      out << obCount << "\n";
-      out << obDataStr;
+        // Count number of time series to output
+        int numSeries = 0;
+        if (assignment.hasMeasuredHead()) numSeries++;
+        if (assignment.hasMeasuredMoisture()) numSeries++;
+        if (hasTransport && assignment.hasMeasuredConcentration()) numSeries++;
+        
+        obStream << numSeries << "\n";
+
+        // Output head measurements (series type 0)
+        if (assignment.hasMeasuredHead()) {
+          obStream << "0\n";
+          obStream << assignment.measuredHeads().size() << "\n";
+          for (const auto& tv : assignment.measuredHeads()) {
+            obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
+                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+          }
+        }
+
+        // Output moisture measurements (series type 1)
+        if (assignment.hasMeasuredMoisture()) {
+          obStream << "1\n";
+          obStream << assignment.measuredMoisture().size() << "\n";
+          for (const auto& tv : assignment.measuredMoisture()) {
+            obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
+                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+          }
+        }
+
+        // Output concentration measurements (series type 2)
+        if (hasTransport && assignment.hasMeasuredConcentration()) {
+          obStream << "2\n";
+          obStream << assignment.measuredConcentrations().size() << "\n";
+          for (const auto& tv : assignment.measuredConcentrations()) {
+            obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
+                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+          }
+        }
+      }
     }
 
-    return true;
+    out << obCount << "\n";
+    out << obDataStr;
   }
+
+  return true;
 }
+
+bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData, 
+                                       const GridData& gridData, bool hasTransport,
+                                       std::string& errorMessage) const {
+  QFile file(QString::fromStdString(filepath));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create invobs.dat";
+    return false;
+  }
+
+  QTextStream out(&file);
+  out << stresses_.size() << "\n";
+
+  for (const auto& stress : stresses_) {
+    // Collect all observation records for this stress
+    std::vector<QString> records;
+
+    const auto& wellAssignments = stress.wellAssignments;
+    for (const auto& [wellId, assignment] : wellAssignments) {
+      const auto* well = wellData.getWell(wellId);
+      if (!well)
+        continue;
+
+      if (!assignment.isMonitoring() || !assignment.isActive())
+        continue;
+
+      // Get the element ID (cell) for this well location
+      int elementId = gridData.getCellID(well->x(), well->y(), well->z());
+      if (elementId < 0)
+        continue;  // Well is outside grid bounds
+
+      QString wellName = QString::fromStdString(well->name());
+
+      // Process head measurements
+      if (assignment.hasMeasuredHead()) {
+        for (const auto& tv : assignment.measuredHeads()) {
+          QString record;
+          QTextStream rs(&record);
+          rs << QString::number(elementId + 1).rightJustified(8)  // Element ID (1-based)
+             << " \"" << wellName << "\""
+             << QString::number(tv.time, 'G', 5).rightJustified(15)
+             << QString::number(tv.value, 'G', 5).rightJustified(15)  // head
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
+             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+          records.push_back(record);
+        }
+      }
+
+      // Process flux measurements
+      if (assignment.hasMeasuredFluxX() || assignment.hasMeasuredFluxY() || assignment.hasMeasuredFluxZ()) {
+        // Find all unique time points across all flux measurements
+        std::set<double> uniqueTimes;
+        if (assignment.hasMeasuredFluxX()) {
+          for (const auto& tv : assignment.measuredFluxX())
+            uniqueTimes.insert(tv.time);
+        }
+        if (assignment.hasMeasuredFluxY()) {
+          for (const auto& tv : assignment.measuredFluxY())
+            uniqueTimes.insert(tv.time);
+        }
+        if (assignment.hasMeasuredFluxZ()) {
+          for (const auto& tv : assignment.measuredFluxZ())
+            uniqueTimes.insert(tv.time);
+        }
+
+        // Create records for each unique time
+        for (double time : uniqueTimes) {
+          auto findValue = [time](const std::vector<TimeValue>& series) -> double {
+            auto it = std::find_if(series.begin(), series.end(), 
+                                   [time](const TimeValue& tv) { return std::abs(tv.time - time) < 1e-9; });
+            return (it != series.end()) ? it->value : 0.0;
+          };
+
+          double fluxX = assignment.hasMeasuredFluxX() ? findValue(assignment.measuredFluxX()) : 0.0;
+          double fluxY = assignment.hasMeasuredFluxY() ? findValue(assignment.measuredFluxY()) : 0.0;
+          double fluxZ = assignment.hasMeasuredFluxZ() ? findValue(assignment.measuredFluxZ()) : 0.0;
+
+          QString record;
+          QTextStream rs(&record);
+          rs << QString::number(elementId + 1).rightJustified(8)
+             << " \"" << wellName << "\""
+             << QString::number(time, 'G', 5).rightJustified(15)
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
+             << QString::number(fluxX, 'G', 5).rightJustified(15)
+             << QString::number(fluxY, 'G', 5).rightJustified(15)
+             << QString::number(fluxZ, 'G', 5).rightJustified(15)
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
+             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+          records.push_back(record);
+        }
+      }
+
+      // Process moisture measurements
+      if (assignment.hasMeasuredMoisture()) {
+        for (const auto& tv : assignment.measuredMoisture()) {
+          QString record;
+          QTextStream rs(&record);
+          rs << QString::number(elementId + 1).rightJustified(8)
+             << " \"" << wellName << "\""
+             << QString::number(tv.time, 'G', 5).rightJustified(15)
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
+             << QString::number(tv.value, 'G', 5).rightJustified(15)  // moisture
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
+             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+          records.push_back(record);
+        }
+      }
+
+      // Process concentration measurements (if transport is enabled)
+      if (hasTransport && assignment.hasMeasuredConcentration()) {
+        for (const auto& tv : assignment.measuredConcentrations()) {
+          QString record;
+          QTextStream rs(&record);
+          rs << QString::number(elementId + 1).rightJustified(8)
+             << " \"" << wellName << "\""
+             << QString::number(tv.time, 'G', 5).rightJustified(15)
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
+             << QString::number(tv.value, 'G', 5).rightJustified(15)  // concentration
+             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+          records.push_back(record);
+        }
+      }
+
+      // Process concentration flux measurements (if transport is enabled)
+      if (hasTransport && assignment.hasMeasuredConcentrationFlux()) {
+        for (const auto& tv : assignment.measuredConcentrationFlux()) {
+          QString record;
+          QTextStream rs(&record);
+          rs << QString::number(elementId + 1).rightJustified(8)
+             << " \"" << wellName << "\""
+             << QString::number(tv.time, 'G', 5).rightJustified(15)
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
+             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
+             << QString::number(tv.value, 'G', 5).rightJustified(15); // concentration flux
+          records.push_back(record);
+        }
+      }
+    }
+
+    // Write stress ID and number of records
+    out << stress.id << " " << records.size() << "\n";
+    
+    // Write all records
+    for (const auto& record : records) {
+      out << record << "\n";
+    }
+  }
+
+  return true;
+}
+
+
+
 }  // namespace Model
