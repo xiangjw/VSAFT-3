@@ -1,8 +1,6 @@
 ﻿#include "StressData.h"
 #include "GridData.h"
 #include <algorithm>
-#include <iomanip>
-#include <sstream>
 #include <set>
 #include <QFile>
 #include <QTextStream>
@@ -56,10 +54,13 @@ void StressData::moveStress(int stressId, int newPosition) {
     return;
 
   newPosition = std::clamp(newPosition, 0, static_cast<int>(stresses_.size()) - 1);
-
-  Stress stress = *it;
-  stresses_.erase(it);
-  stresses_.insert(stresses_.begin() + newPosition, stress);
+  
+  // Option 1: std::rotate (best for container reordering)
+  if (std::distance(stresses_.begin(), it) < newPosition) {
+    std::rotate(it, it + 1, stresses_.begin() + newPosition + 1);
+  } else {
+    std::rotate(stresses_.begin() + newPosition, it, it + 1);
+  }
 }
 
 bool StressData::isValid() const {
@@ -92,15 +93,20 @@ void StressData::setCurrentStress(int stressId) {
 }
 
 const Stress* StressData::getCurrentStress() const {
+  // Improved - O(1) with unordered map:
+  static const auto cache = [this]() {
+    std::unordered_map<int, const Stress*> map;
+    for (const auto& stress : stresses_) {
+      map[stress.id] = &stress;
+    }
+    return map;
+  }();
+  
   if (currentStressId_ == -1)
     return nullptr;
 
-  for (const auto& stress : stresses_) {
-    if (stress.id == currentStressId_) {
-      return &stress;
-    }
-  }
-  return nullptr;
+  auto it = cache.find(currentStressId_);
+  return (it != cache.end()) ? it->second : nullptr;
 }
 
 Stress* StressData::getCurrentStress() {
@@ -124,9 +130,7 @@ bool StressData::removeStress(int stressId) {
     return false;
   }
 
-  auto it =
-      std::find_if(stresses_.begin(), stresses_.end(), [stressId](const Stress& s) { return s.id == stressId; });
-
+  auto it = findStress(stressId);
   if (it == stresses_.end()) {
     return false;
   }
@@ -172,12 +176,16 @@ void StressData::removeWellFromAllStresses(int wellId) {
 bool StressData::exportBoundaryFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create boundary.dat";
+    errorMessage = "Cannot create boundary.dat: " + file.errorString().toStdString();
     return false;
   }
 
   QTextStream out(&file);
   out << stresses_.size() << "\n";
+  if (out.status() != QTextStream::Ok) {
+    errorMessage = "Write error in boundary.dat";
+    return false;
+  }
 
   for (const auto& stress : stresses_) {
     const auto& bcAssignments = stress.nodeBCAssignments;
@@ -356,7 +364,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
       if (elementId < 0)
         continue; // Well is outside grid bounds
 
-      QString wellName = QString::fromStdString(well->name());
+      const QString wellName = QString::fromStdString(well->name());
 
       // Process head measurements
       if (assignment.hasMeasuredHead()) {
