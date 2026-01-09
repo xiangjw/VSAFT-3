@@ -29,14 +29,11 @@ bool HardDataPoint::isValid() const {
     return true;
   };
 
-  if (!checkOptional(hydraulicConductivity))
-    return false;
   if (!checkOptional(porosity))
     return false;
   if (!checkOptional(specificStorage))
     return false;
-  if (!checkOptional(transmissivity))
-    return false;
+
 
   // Porosity must be between 0 and 1
   if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
@@ -53,37 +50,25 @@ std::string HardDataPoint::validationMessage() const {
   if (std::isnan(z) || std::isinf(z))
     return "Invalid Z coordinate";
 
-  if (hydraulicConductivity.has_value() && (*hydraulicConductivity < 0.0))
-    return "Hydraulic conductivity cannot be negative";
+  
   if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
     return "Porosity must be between 0 and 1";
   if (specificStorage.has_value() && (*specificStorage < 0.0))
     return "Specific storage cannot be negative";
-  if (transmissivity.has_value() && (*transmissivity < 0.0))
-    return "Transmissivity cannot be negative";
-
+  
   return "Valid";
 }
 
 bool HardDataPoint::hasMeasurements() const {
-  return hydraulicConductivity.has_value() ||
-         porosity.has_value() ||
-         specificStorage.has_value() ||
-         transmissivity.has_value() ||
-         hydraulicHead.has_value();
+  return porosity.has_value() ||
+         specificStorage.has_value() ;
 }
 
 int HardDataPoint::measurementCount() const {
   int count = 0;
-  if (hydraulicConductivity.has_value())
-    ++count;
   if (porosity.has_value())
     ++count;
   if (specificStorage.has_value())
-    ++count;
-  if (transmissivity.has_value())
-    ++count;
-  if (hydraulicHead.has_value())
     ++count;
   return count;
 }
@@ -164,15 +149,7 @@ int HardData::findClosest(double x, double y, double z) const {
   return closest;
 }
 
-std::vector<int> HardData::getPointsWithHydraulicConductivity() const {
-  std::vector<int> result;
-  for (int i = 0; i < static_cast<int>(dataPoints_.size()); ++i) {
-    if (dataPoints_[i].hydraulicConductivity.has_value()) {
-      result.push_back(i);
-    }
-  }
-  return result;
-}
+
 
 std::vector<int> HardData::getPointsWithPorosity() const {
   std::vector<int> result;
@@ -194,25 +171,7 @@ std::vector<int> HardData::getPointsWithSpecificStorage() const {
   return result;
 }
 
-std::vector<int> HardData::getPointsWithTransmissivity() const {
-  std::vector<int> result;
-  for (int i = 0; i < static_cast<int>(dataPoints_.size()); ++i) {
-    if (dataPoints_[i].transmissivity.has_value()) {
-      result.push_back(i);
-    }
-  }
-  return result;
-}
 
-std::vector<int> HardData::getPointsWithHydraulicHead() const {
-  std::vector<int> result;
-  for (int i = 0; i < static_cast<int>(dataPoints_.size()); ++i) {
-    if (dataPoints_[i].hydraulicHead.has_value()) {
-      result.push_back(i);
-    }
-  }
-  return result;
-}
 
 std::optional<HardData::Statistics> HardData::getStatistics(
     std::optional<double> HardDataPoint::* property) const {
@@ -280,22 +239,14 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     point.z = std::stod(token);
 
     // Optional properties
-    if (std::getline(iss, token, ',') && !token.empty()) {
-      point.hydraulicConductivity = std::stod(token);
-    }
+   
     if (std::getline(iss, token, ',') && !token.empty()) {
       point.porosity = std::stod(token);
     }
     if (std::getline(iss, token, ',') && !token.empty()) {
       point.specificStorage = std::stod(token);
     }
-    if (std::getline(iss, token, ',') && !token.empty()) {
-      point.transmissivity = std::stod(token);
-    }
-    if (std::getline(iss, token, ',') && !token.empty()) {
-      point.hydraulicHead = std::stod(token);
-    }
-
+   
     if (point.isValid()) {
       addDataPoint(point);
     }
@@ -320,10 +271,6 @@ bool HardData::exportToCSV(const std::string& filename, std::string& errorMessag
         << point.y << ","
         << point.z << ",";
 
-    if (point.hydraulicConductivity.has_value())
-      file << *point.hydraulicConductivity;
-    file << ",";
-
     if (point.porosity.has_value())
       file << *point.porosity;
     file << ",";
@@ -332,12 +279,7 @@ bool HardData::exportToCSV(const std::string& filename, std::string& errorMessag
       file << *point.specificStorage;
     file << ",";
 
-    if (point.transmissivity.has_value())
-      file << *point.transmissivity;
-    file << ",";
-
-    if (point.hydraulicHead.has_value())
-      file << *point.hydraulicHead;
+   
 
     file << "\n";
   }

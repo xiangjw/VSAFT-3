@@ -121,7 +121,7 @@ std::vector<Stress>::const_iterator StressData::findStress(int stressId) const {
   return std::find_if(stresses_.begin(), stresses_.end(), [stressId](const Stress& s) { return s.id == stressId; });
 }
 
-bool StressData::canRemoveStress(int stressId) const {
+bool StressData::canRemoveStress( [[maybe_unused]] int stressId) const {
   return stresses_.size() > 1;
 }
 

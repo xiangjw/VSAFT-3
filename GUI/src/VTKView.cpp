@@ -43,7 +43,7 @@
 #include <vtkProperty2D.h>
 #include <vtkProp3DCollection.h>
 #include <vtkPolyDataMapper2D.h>
-#include <vtkUnsignedCharArray.h>  /
+#include <vtkUnsignedCharArray.h>  
 #include <algorithm>
 #include <unordered_map>
 #include <vtkSphereSource.h>
@@ -420,7 +420,7 @@ void VTKView::drawPolygonFeedback() {
   mapper->SetInputData(polyData);
 
   if (polygonActor_) {
-    renderer_->RemoveActor2D(polygonActor_);
+    renderer_->RemoveViewProp(polygonActor_);
   }
 
   polygonActor_ = vtkSmartPointer<vtkActor2D>::New();
@@ -428,13 +428,13 @@ void VTKView::drawPolygonFeedback() {
   polygonActor_->GetProperty()->SetColor(1.0, 1.0, 0.0); // Yellow
   polygonActor_->GetProperty()->SetLineWidth(2.0);
 
-  renderer_->AddActor2D(polygonActor_);
+  renderer_->AddViewProp(polygonActor_);
   vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::clearPolygonFeedback() {
   if (polygonActor_) {
-    renderer_->RemoveActor2D(polygonActor_);
+    renderer_->RemoveViewProp(polygonActor_);
     polygonActor_ = nullptr;
     vtkWidget_->renderWindow()->Render();
   }
@@ -1691,7 +1691,7 @@ void VTKView::onAssignBCToSelection(int bcId) {
   }
 
   // Filter to only boundary nodes
-  std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(selectedNodes_);
+  const std::vector<vtkIdType>& boundaryNodes = filterBoundaryNodes(selectedNodes_);
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the selected nodes are on the boundary";
@@ -2052,7 +2052,10 @@ void VTKView::selectNodesInPolygon() {
     for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
       double worldPos[3];
       grid_->GetPoint(nodeId, worldPos);
-
+      if (!renderer_) {
+        qDebug() << "ERROR: Renderer is null";
+        return;
+      }
       renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
       renderer_->WorldToDisplay();
 

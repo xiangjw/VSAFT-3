@@ -45,16 +45,7 @@ struct MODEL_EXPORT HardDataPoint {
   std::optional<double> bulkDensity;
   std::optional<double> distributionCoefficient;
 
-  // ⚠️ DEPRECATED: Keep for backward compatibility
-  [[deprecated("Use hydraulicConductivityX instead")]]
-  std::optional<double> hydraulicConductivity;
-
-  [[deprecated("Use specific property instead")]]
-  std::optional<double> transmissivity;
-
-  [[deprecated("Use initial conditions instead")]]
-  std::optional<double> hydraulicHead;
-
+  
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
@@ -103,12 +94,10 @@ public:
   // ========== Filtering ==========
 
   // Get data points with specific property measured
-  std::vector<int> getPointsWithHydraulicConductivity() const;
+  
   std::vector<int> getPointsWithPorosity() const;
   std::vector<int> getPointsWithSpecificStorage() const;
-  std::vector<int> getPointsWithTransmissivity() const;
-  std::vector<int> getPointsWithHydraulicHead() const;
-
+  
   // ========== Statistics ==========
 
   int count() const { return static_cast<int>(dataPoints_.size()); }

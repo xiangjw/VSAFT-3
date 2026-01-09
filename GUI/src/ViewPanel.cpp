@@ -239,8 +239,8 @@ void ViewPanel::updateLayerRange(int maxLayers) {
   spinMaxLayer_->blockSignals(true);
 
   // Store current values
-  int currentMin = spinMinLayer_->value();
-  int currentMax = spinMaxLayer_->value();
+  //int currentMin = spinMinLayer_->value();
+  //int currentMax = spinMaxLayer_->value();
 
   // Update ranges
   spinMinLayer_->setMinimum(1);

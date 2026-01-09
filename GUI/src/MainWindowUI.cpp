@@ -705,7 +705,7 @@ void MainWindow::createLayout() {
 
   // NEW: BC node hover
   connect(vtkView_, &VTKView::signalNodeHovered, this,
-          [this](vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z) {
+          [this](vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, double x, double y, double z) {
             QString html = QString(
                                "<b>BC Node:</b> %1<br>"
                                "<b>Position:</b> (%2, %3, %4)<br>"
@@ -721,7 +721,8 @@ void MainWindow::createLayout() {
 
   // NEW: Well hover
   connect(vtkView_, &VTKView::signalWellHovered, this,
-          [this](int wellId, const QString& wellName, const QString& wellType, double x, double y, double z) {
+          [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, double x, double y,
+                 double z) {
             QString html = QString(
                                "<b>Well:</b> %1<br>"
                                "<b>Type:</b> %2<br>"

@@ -88,7 +88,7 @@ void BCDefinitionDialog::setupUI() {
 
   flowActiveCheck_ = new QCheckBox("Active", this);
   flowActiveCheck_->setChecked(true);
-  connect(flowActiveCheck_, &QCheckBox::stateChanged,
+  connect(flowActiveCheck_, &QCheckBox::checkStateChanged,
           this, &BCDefinitionDialog::onFlowActiveChanged);
   flowLayout->addWidget(flowActiveCheck_);
 
@@ -115,7 +115,7 @@ void BCDefinitionDialog::setupUI() {
   auto* transportLayout = new QVBoxLayout(transportGroup_);
 
   transportActiveCheck_ = new QCheckBox("Active", this);
-  connect(transportActiveCheck_, &QCheckBox::stateChanged,
+  connect(transportActiveCheck_, &QCheckBox::checkStateChanged,
           this, &BCDefinitionDialog::onTransportActiveChanged);
   transportLayout->addWidget(transportActiveCheck_);
 

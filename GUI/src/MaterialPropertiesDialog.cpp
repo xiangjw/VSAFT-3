@@ -436,7 +436,7 @@ void MaterialPropertiesDialog::onConstitutiveModelChanged(int index) {
   Q_UNUSED(index);
 }
 
-void MaterialPropertiesDialog::onHomogeneousChanged(bool checked) {
+void MaterialPropertiesDialog::onHomogeneousChanged([[maybe_unused]] bool checked) {
   updateRandomCheckboxVisibility();
 }
 

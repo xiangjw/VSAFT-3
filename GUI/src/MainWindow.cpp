@@ -402,7 +402,7 @@ bool MainWindow::loadFile(const QString& fileName) {
       materialsPanel_->updateMaterialUsage(cellAssignments);
     }
     if (bcPanel_) {
-      auto& bcData = Module::ProjectManager::instance().bcData();
+      //auto& bcData = Module::ProjectManager::instance().bcData();
       const Model::Stress* currentStress = stressData.getCurrentStress();
       bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
     }

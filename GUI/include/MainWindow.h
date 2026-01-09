@@ -6,7 +6,7 @@
 #include <vector>
 
 namespace Model {
-struct MaterialDefinition;
+class MaterialDefinition;
 }
 
 
