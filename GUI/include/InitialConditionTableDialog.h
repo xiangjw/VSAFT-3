@@ -8,17 +8,17 @@ class QTableWidget;
  * @brief Dialog for viewing and editing initial conditions table
  */
 class InitialConditionTableDialog : public QDialog {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit InitialConditionTableDialog(QWidget* parent = nullptr);
+  explicit InitialConditionTableDialog(QWidget* parent = nullptr);
 
-    void loadTable();
-    void saveTable();
+  void loadTable();
+  void saveTable();
 
 private:
-    void setupUI();
+  void setupUI();
 
-    QTableWidget* tableNodes_{nullptr};
-    bool isLoading_{false};
+  QTableWidget* tableNodes_{nullptr};
+  bool isLoading_{false};
 };

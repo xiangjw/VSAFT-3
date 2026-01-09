@@ -10,8 +10,8 @@ class QVBoxLayout;
 class QHBoxLayout;
 
 namespace Model {
-    class BoundaryCondition;
-    enum class BCType;
+class BoundaryCondition;
+enum class BCType;
 }
 
 /**
@@ -24,43 +24,43 @@ namespace Model {
  * - Color customization for visualization
  */
 class BCManagerPanel : public QWidget {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit BCManagerPanel(QWidget* parent = nullptr);
-    ~BCManagerPanel() override = default;
+  explicit BCManagerPanel(QWidget* parent = nullptr);
+  ~BCManagerPanel() override = default;
 
-    // Refresh display from ProjectManager data
-    void refreshBCList();
-    void updateBCUsage(const std::map<long, int>& nodeBCMap);
-   signals:
-    void bcSelectionChanged(int bcId);
-    void assignBCRequested(int bcId);
-    void bcDataChanged();
+  // Refresh display from ProjectManager data
+  void refreshBCList();
+  void updateBCUsage(const std::map<long, int>& nodeBCMap);
+signals:
+  void bcSelectionChanged(int bcId);
+  void assignBCRequested(int bcId);
+  void bcDataChanged();
 
 private slots:
-    void onAddBCClicked();
-    void onEditBCClicked();
-    void onDeleteBCClicked();
-    void onAssignToNodesClicked();
-    void onBCTableSelectionChanged();
-    void onBCTableCellDoubleClicked(int row, int column);
+  void onAddBCClicked();
+  void onEditBCClicked();
+  void onDeleteBCClicked();
+  void onAssignToNodesClicked();
+  void onBCTableSelectionChanged();
+  void onBCTableCellDoubleClicked(int row, int column);
 
 private:
-    void setupUI();
-    void updateBCTable();
-    int getSelectedBCId() const;
-    void showBCDialog(int bcId = -1);  // -1 for new BC
+  void setupUI();
+  void updateBCTable();
+  int getSelectedBCId() const;
+  void showBCDialog(int bcId = -1); // -1 for new BC
 
-    // UI Components
-    QTableWidget* bcTable_;
-    QPushButton* addButton_;
-    QPushButton* editButton_;
-    QPushButton* deleteButton_;
-    QPushButton* assignButton_;
+  // UI Components
+  QTableWidget* bcTable_;
+  QPushButton* addButton_;
+  QPushButton* editButton_;
+  QPushButton* deleteButton_;
+  QPushButton* assignButton_;
 
-    // Constants
-    static constexpr int COL_NAME = 0;
-    static constexpr int COL_TYPE = 1;
-    static constexpr int COL_NODES = 2;
+  // Constants
+  static constexpr int COL_NAME = 0;
+  static constexpr int COL_TYPE = 1;
+  static constexpr int COL_NODES = 2;
 };

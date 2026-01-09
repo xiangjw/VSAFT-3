@@ -9,148 +9,147 @@
 #include <QLabel>
 
 BCManagerPanel::BCManagerPanel(QWidget* parent)
-    : QWidget(parent)
-{
-    setupUI();
-    refreshBCList();
+  : QWidget(parent) {
+  setupUI();
+  refreshBCList();
 }
 
 void BCManagerPanel::setupUI() {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(5, 5, 5, 5);
-    mainLayout->setSpacing(5);
+  auto* mainLayout = new QVBoxLayout(this);
+  mainLayout->setContentsMargins(5, 5, 5, 5);
+  mainLayout->setSpacing(5);
 
-    // Title
-    auto* titleLabel = new QLabel("Boundary Conditions", this);
-    QFont titleFont = titleLabel->font();
-    titleFont.setPointSize(10);
-    titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    mainLayout->addWidget(titleLabel);
+  // Title
+  auto* titleLabel = new QLabel("Boundary Conditions", this);
+  QFont titleFont = titleLabel->font();
+  titleFont.setPointSize(10);
+  titleFont.setBold(true);
+  titleLabel->setFont(titleFont);
+  mainLayout->addWidget(titleLabel);
 
-    // BC Table
-    bcTable_ = new QTableWidget(this);
-    bcTable_->setColumnCount(3);
-    bcTable_->setHorizontalHeaderLabels({"Name", "Type", "Nodes"});
-    bcTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    bcTable_->setSelectionMode(QAbstractItemView::SingleSelection);
-    bcTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    bcTable_->horizontalHeader()->setStretchLastSection(true);
-    bcTable_->horizontalHeader()->setSectionResizeMode(COL_NAME, QHeaderView::Interactive);
-    bcTable_->horizontalHeader()->setSectionResizeMode(COL_TYPE, QHeaderView::Interactive);
-    bcTable_->setAlternatingRowColors(true);
-    
-    connect(bcTable_, &QTableWidget::itemSelectionChanged,
-            this, &BCManagerPanel::onBCTableSelectionChanged);
-    connect(bcTable_, &QTableWidget::cellDoubleClicked,
-            this, &BCManagerPanel::onBCTableCellDoubleClicked);
+  // BC Table
+  bcTable_ = new QTableWidget(this);
+  bcTable_->setColumnCount(3);
+  bcTable_->setHorizontalHeaderLabels({"Name", "Type", "Nodes"});
+  bcTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  bcTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+  bcTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  bcTable_->horizontalHeader()->setStretchLastSection(true);
+  bcTable_->horizontalHeader()->setSectionResizeMode(COL_NAME, QHeaderView::Interactive);
+  bcTable_->horizontalHeader()->setSectionResizeMode(COL_TYPE, QHeaderView::Interactive);
+  bcTable_->setAlternatingRowColors(true);
 
-    mainLayout->addWidget(bcTable_);
+  connect(bcTable_, &QTableWidget::itemSelectionChanged,
+          this, &BCManagerPanel::onBCTableSelectionChanged);
+  connect(bcTable_, &QTableWidget::cellDoubleClicked,
+          this, &BCManagerPanel::onBCTableCellDoubleClicked);
 
-    // Button Layout
-    auto* buttonLayout = new QHBoxLayout();
-    buttonLayout->setSpacing(5);
+  mainLayout->addWidget(bcTable_);
 
-    addButton_ = new QPushButton("Add", this);
-    editButton_ = new QPushButton("Edit", this);
-    deleteButton_ = new QPushButton("Delete", this);
-    assignButton_ = new QPushButton("Assign", this);
+  // Button Layout
+  auto* buttonLayout = new QHBoxLayout();
+  buttonLayout->setSpacing(5);
 
-    connect(addButton_, &QPushButton::clicked, this, &BCManagerPanel::onAddBCClicked);
-    connect(editButton_, &QPushButton::clicked, this, &BCManagerPanel::onEditBCClicked);
-    connect(deleteButton_, &QPushButton::clicked, this, &BCManagerPanel::onDeleteBCClicked);
-    connect(assignButton_, &QPushButton::clicked, this, &BCManagerPanel::onAssignToNodesClicked);
+  addButton_ = new QPushButton("Add", this);
+  editButton_ = new QPushButton("Edit", this);
+  deleteButton_ = new QPushButton("Delete", this);
+  assignButton_ = new QPushButton("Assign", this);
 
-    buttonLayout->addWidget(addButton_);
-    buttonLayout->addWidget(editButton_);
-    buttonLayout->addWidget(deleteButton_);
-    buttonLayout->addWidget(assignButton_);
+  connect(addButton_, &QPushButton::clicked, this, &BCManagerPanel::onAddBCClicked);
+  connect(editButton_, &QPushButton::clicked, this, &BCManagerPanel::onEditBCClicked);
+  connect(deleteButton_, &QPushButton::clicked, this, &BCManagerPanel::onDeleteBCClicked);
+  connect(assignButton_, &QPushButton::clicked, this, &BCManagerPanel::onAssignToNodesClicked);
 
-    mainLayout->addLayout(buttonLayout);
+  buttonLayout->addWidget(addButton_);
+  buttonLayout->addWidget(editButton_);
+  buttonLayout->addWidget(deleteButton_);
+  buttonLayout->addWidget(assignButton_);
 
-    // Initial button states
-    editButton_->setEnabled(false);
-    deleteButton_->setEnabled(false);
-    assignButton_->setEnabled(false);
+  mainLayout->addLayout(buttonLayout);
+
+  // Initial button states
+  editButton_->setEnabled(false);
+  deleteButton_->setEnabled(false);
+  assignButton_->setEnabled(false);
 }
 
 void BCManagerPanel::refreshBCList() {
-    updateBCTable();
+  updateBCTable();
 }
 
 void BCManagerPanel::updateBCTable() {
-    bcTable_->clearContents();
-    bcTable_->setRowCount(0);
+  bcTable_->clearContents();
+  bcTable_->setRowCount(0);
 
-    auto& pm = Module::ProjectManager::instance();
-    const auto& bcData = pm.bcData();
-    const auto& allBCs = bcData.getAllBCs();
+  auto& pm = Module::ProjectManager::instance();
+  const auto& bcData = pm.bcData();
+  const auto& allBCs = bcData.getAllBCs();
 
-    // Get current stress for node counts
-    const auto& stressData = pm.stressData();
-    const Model::Stress* currentStress = stressData.getCurrentStress();
+  // Get current stress for node counts
+  const auto& stressData = pm.stressData();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-    bcTable_->setRowCount(static_cast<int>(allBCs.size()));
+  bcTable_->setRowCount(static_cast<int>(allBCs.size()));
 
-    for (size_t i = 0; i < allBCs.size(); ++i) {
-        const auto& bc = allBCs[i];
-        int row = static_cast<int>(i);
+  for (size_t i = 0; i < allBCs.size(); ++i) {
+    const auto& bc = allBCs[i];
+    int row = static_cast<int>(i);
 
-        // Name column with color indicator
-        auto* nameItem = new QTableWidgetItem(QString::fromStdString(bc.getName()));
-        unsigned char r, g, b;
-        bc.getColor(r, g, b);
-        QColor color(r, g, b);
-        nameItem->setBackground(color);
-        int brightness = (r * 299 + g * 587 + b * 114) / 1000;
-        nameItem->setForeground(brightness > 128 ? Qt::black : Qt::white);
-        bcTable_->setItem(row, COL_NAME, nameItem);
+    // Name column with color indicator
+    auto* nameItem = new QTableWidgetItem(QString::fromStdString(bc.getName()));
+    unsigned char r, g, b;
+    bc.getColor(r, g, b);
+    QColor color(r, g, b);
+    nameItem->setBackground(color);
+    int brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    nameItem->setForeground(brightness > 128 ? Qt::black : Qt::white);
+    bcTable_->setItem(row, COL_NAME, nameItem);
 
-        // Type column
-        auto* typeItem = new QTableWidgetItem(
-            QString::fromStdString(Model::bcTypeToString(bc.getType())));
-        bcTable_->setItem(row, COL_TYPE, typeItem);
+    // Type column
+    auto* typeItem = new QTableWidgetItem(
+        QString::fromStdString(Model::bcTypeToString(bc.getType())));
+    bcTable_->setItem(row, COL_TYPE, typeItem);
 
-        // Nodes column (count from current stress)
-        int nodeCount = 0;
-        if (currentStress) {
-            nodeCount = bcData.countNodesWithBC(bc.getId(), currentStress->nodeBCAssignments);
-        }
-        auto* nodesItem = new QTableWidgetItem(QString::number(nodeCount));
-        nodesItem->setTextAlignment(Qt::AlignCenter);
-        bcTable_->setItem(row, COL_NODES, nodesItem);
-
-        // Store BC ID in row data
-        bcTable_->item(row, COL_NAME)->setData(Qt::UserRole, bc.getId());
+    // Nodes column (count from current stress)
+    int nodeCount = 0;
+    if (currentStress) {
+      nodeCount = bcData.countNodesWithBC(bc.getId(), currentStress->nodeBCAssignments);
     }
+    auto* nodesItem = new QTableWidgetItem(QString::number(nodeCount));
+    nodesItem->setTextAlignment(Qt::AlignCenter);
+    bcTable_->setItem(row, COL_NODES, nodesItem);
 
-    // Adjust column widths
-    bcTable_->resizeColumnToContents(COL_NAME);
-    bcTable_->resizeColumnToContents(COL_TYPE);
-    bcTable_->setColumnWidth(COL_NODES, 60);
+    // Store BC ID in row data
+    bcTable_->item(row, COL_NAME)->setData(Qt::UserRole, bc.getId());
+  }
+
+  // Adjust column widths
+  bcTable_->resizeColumnToContents(COL_NAME);
+  bcTable_->resizeColumnToContents(COL_TYPE);
+  bcTable_->setColumnWidth(COL_NODES, 60);
 }
 
 int BCManagerPanel::getSelectedBCId() const {
-    auto selectedItems = bcTable_->selectedItems();
-    if (selectedItems.isEmpty()) {
-        return -1;
-    }
+  auto selectedItems = bcTable_->selectedItems();
+  if (selectedItems.isEmpty()) {
+    return -1;
+  }
 
-    int row = selectedItems.first()->row();
-    return bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
+  int row = selectedItems.first()->row();
+  return bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
 }
 
 void BCManagerPanel::onAddBCClicked() {
-    showBCDialog(-1);
+  showBCDialog(-1);
 }
 
 void BCManagerPanel::onEditBCClicked() {
-    int bcId = getSelectedBCId();
-    if (bcId < 0) {
-        return;
-    }
+  int bcId = getSelectedBCId();
+  if (bcId < 0) {
+    return;
+  }
 
-    showBCDialog(bcId);
+  showBCDialog(bcId);
 }
 
 void BCManagerPanel::onDeleteBCClicked() {
@@ -196,43 +195,43 @@ void BCManagerPanel::onDeleteBCClicked() {
 }
 
 void BCManagerPanel::onAssignToNodesClicked() {
-    int bcId = getSelectedBCId();
-    if (bcId < 0) {
-        return;
-    }
+  int bcId = getSelectedBCId();
+  if (bcId < 0) {
+    return;
+  }
 
-    emit assignBCRequested(bcId);
+  emit assignBCRequested(bcId);
 }
 
 void BCManagerPanel::onBCTableSelectionChanged() {
-    int bcId = getSelectedBCId();
-    bool hasSelection = (bcId >= 0);
+  int bcId = getSelectedBCId();
+  bool hasSelection = (bcId >= 0);
 
-    editButton_->setEnabled(hasSelection);
-    deleteButton_->setEnabled(hasSelection);
-    assignButton_->setEnabled(hasSelection);
+  editButton_->setEnabled(hasSelection);
+  deleteButton_->setEnabled(hasSelection);
+  assignButton_->setEnabled(hasSelection);
 
-    if (hasSelection) {
-        emit bcSelectionChanged(bcId);
-    }
+  if (hasSelection) {
+    emit bcSelectionChanged(bcId);
+  }
 }
 
 void BCManagerPanel::onBCTableCellDoubleClicked(int row, int column) {
-    Q_UNUSED(column);
-    
-    int bcId = bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
-    showBCDialog(bcId);
+  Q_UNUSED(column);
+
+  int bcId = bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
+  showBCDialog(bcId);
 }
 
 void BCManagerPanel::showBCDialog(int bcId) {
-    auto* dialog = new BCDefinitionDialog(bcId, this);
-    
-    if (dialog->exec() == QDialog::Accepted) {
-        refreshBCList();
-        emit bcDataChanged();
-    }
+  auto* dialog = new BCDefinitionDialog(bcId, this);
 
-    dialog->deleteLater();
+  if (dialog->exec() == QDialog::Accepted) {
+    refreshBCList();
+    emit bcDataChanged();
+  }
+
+  dialog->deleteLater();
 }
 
 void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) {

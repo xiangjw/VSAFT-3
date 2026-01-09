@@ -4,57 +4,57 @@
 #include "WellLegendPanel.h"
 #include <QVBoxLayout>
 #include <QSplitter>
-#include "MaterialDefinition.h"  
+#include "MaterialDefinition.h"
 
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
-    auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->setSpacing(0);
-    
-    // Use splitter to allow resizing between legend sections
-    auto* splitter = new QSplitter(Qt::Vertical, this);
-    
-    // Create legend panels
-    materialLegend_ = new MaterialLegendPanel(this);
-    bcLegend_ = new BoundaryLegendPanel(this);
-    wellLegend_ = new WellLegendPanel(this);
-    
-    splitter->addWidget(materialLegend_);
-    splitter->addWidget(bcLegend_);
-    splitter->addWidget(wellLegend_);
-    
-    // Set initial sizes (equal distribution)
-    splitter->setSizes({100, 100, 100});
-    
-    mainLayout->addWidget(splitter);
-    
-    connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
-            &LegendPanel::materialVisibilityChanged);
+  auto* mainLayout = new QVBoxLayout(this);
+  mainLayout->setContentsMargins(0, 0, 0, 0);
+  mainLayout->setSpacing(0);
 
-    connect(materialLegend_, &MaterialLegendPanel::materialColorChanged, this, &LegendPanel::materialColorChanged);
+  // Use splitter to allow resizing between legend sections
+  auto* splitter = new QSplitter(Qt::Vertical, this);
 
-    connect(bcLegend_, &BoundaryLegendPanel::boundaryVisibilityChanged, this, &LegendPanel::boundaryVisibilityChanged);
+  // Create legend panels
+  materialLegend_ = new MaterialLegendPanel(this);
+  bcLegend_ = new BoundaryLegendPanel(this);
+  wellLegend_ = new WellLegendPanel(this);
 
-    connect(wellLegend_, &WellLegendPanel::wellVisibilityChanged, this, &LegendPanel::wellVisibilityChanged);
-    
-    // ✅ ADD: Forward well type visibility changes
-    connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
-    
-    // ADD THIS: Forward material color changes
-    connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,
-            this, &LegendPanel::materialColorChanged);
+  splitter->addWidget(materialLegend_);
+  splitter->addWidget(bcLegend_);
+  splitter->addWidget(wellLegend_);
+
+  // Set initial sizes (equal distribution)
+  splitter->setSizes({100, 100, 100});
+
+  mainLayout->addWidget(splitter);
+
+  connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
+          &LegendPanel::materialVisibilityChanged);
+
+  connect(materialLegend_, &MaterialLegendPanel::materialColorChanged, this, &LegendPanel::materialColorChanged);
+
+  connect(bcLegend_, &BoundaryLegendPanel::boundaryVisibilityChanged, this, &LegendPanel::boundaryVisibilityChanged);
+
+  connect(wellLegend_, &WellLegendPanel::wellVisibilityChanged, this, &LegendPanel::wellVisibilityChanged);
+
+  // ✅ ADD: Forward well type visibility changes
+  connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
+
+  // ADD THIS: Forward material color changes
+  connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,
+          this, &LegendPanel::materialColorChanged);
 }
 
 void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
-    materialLegend_->setMaterials(materials);
+  materialLegend_->setMaterials(materials);
 }
 
 void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
-    bcLegend_->setBoundaryConditions(bcs);
+  bcLegend_->setBoundaryConditions(bcs);
 }
 
 void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring, int both) {
-    wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
+  wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
 
 // Add at the end of the file:

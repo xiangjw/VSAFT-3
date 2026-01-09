@@ -15,26 +15,26 @@ class QLabel;
 class InitialConditionPanel : public QWidget {
   Q_OBJECT
 
- public:
+public:
   explicit InitialConditionPanel(QWidget* parent = nullptr);
 
   void loadInitialConditions();
 
- public slots:
-  void onGridChanged();  // ✅ NEW: Public slot to refresh when grid changes
+public slots:
+  void onGridChanged(); // ✅ NEW: Public slot to refresh when grid changes
   void saveInitialConditions();
 
- signals:
+signals:
   void signalInitialConditionsChanged();
 
- private slots:
+private slots:
   void onUniformValueChanged();
   void onApplyUniform();
   void onEditTable();
   void onImport();
   void onExport();
 
- private:
+private:
   void setupUI();
 
   // Single group box for all initial conditions

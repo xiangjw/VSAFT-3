@@ -15,45 +15,45 @@ class WellLegendPanel;
  * Contains sub-panels for materials, boundary conditions, and wells
  */
 class LegendPanel : public QWidget {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit LegendPanel(QWidget* parent = nullptr);
-    ~LegendPanel() override = default;
+  explicit LegendPanel(QWidget* parent = nullptr);
+  ~LegendPanel() override = default;
 
-    /**
-     * @brief Update material legend items
-     * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
-     */
-    void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
-    
-    /**
-     * @brief Update boundary condition legend items
-     * @param bcs Boundary condition definitions from Model namespace
-     */
-    void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
-    
-    void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
-    QMap<int, bool> getMaterialVisibilityStates() const;
-    void setMaterialVisibilityStates(const QMap<int, bool>& states);
+  /**
+   * @brief Update material legend items
+   * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
+   */
+  void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
 
-    QMap<int, bool> getBCVisibilityStates() const;
-    void setBCVisibilityStates(const QMap<int, bool>& states);
+  /**
+   * @brief Update boundary condition legend items
+   * @param bcs Boundary condition definitions from Model namespace
+   */
+  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
 
-    QMap<QString, bool> getWellTypeVisibilityStates() const;
-    void setWellTypeVisibilityStates(const QMap<QString, bool>& states);
-   signals:
-    // Visibility signals (for VTK view)
-    void materialVisibilityChanged(int materialId, bool visible);
-    void boundaryVisibilityChanged(int bcId, bool visible);
-    void wellVisibilityChanged(int wellId, bool visible);
-    void wellTypeVisibilityChanged(const QString& wellType, bool visible);  // ✅ ADD: Well type visibility
-    
-    // Forward material color change signal
-    void materialColorChanged(int materialId, QColor color);
+  void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
+  QMap<int, bool> getMaterialVisibilityStates() const;
+  void setMaterialVisibilityStates(const QMap<int, bool>& states);
+
+  QMap<int, bool> getBCVisibilityStates() const;
+  void setBCVisibilityStates(const QMap<int, bool>& states);
+
+  QMap<QString, bool> getWellTypeVisibilityStates() const;
+  void setWellTypeVisibilityStates(const QMap<QString, bool>& states);
+signals:
+  // Visibility signals (for VTK view)
+  void materialVisibilityChanged(int materialId, bool visible);
+  void boundaryVisibilityChanged(int bcId, bool visible);
+  void wellVisibilityChanged(int wellId, bool visible);
+  void wellTypeVisibilityChanged(const QString& wellType, bool visible); // ✅ ADD: Well type visibility
+
+  // Forward material color change signal
+  void materialColorChanged(int materialId, QColor color);
 
 private:
-    MaterialLegendPanel* materialLegend_{nullptr};
-    BoundaryLegendPanel* bcLegend_{nullptr};
-    WellLegendPanel* wellLegend_{nullptr};
+  MaterialLegendPanel* materialLegend_{nullptr};
+  BoundaryLegendPanel* bcLegend_{nullptr};
+  WellLegendPanel* wellLegend_{nullptr};
 };

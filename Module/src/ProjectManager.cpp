@@ -1,5 +1,5 @@
 ﻿#include "ProjectManager.h"
-#include "GridBuilder.h" 
+#include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
@@ -28,15 +28,15 @@ ProjectManager& ProjectManager::instance() {
 }
 
 ProjectManager::ProjectManager()
-    : gridData_(std::make_unique<Model::GridData>()),
-      materialData_(std::make_unique<Model::MaterialData>()),
-      bcData_(std::make_unique<Model::BoundaryConditionData>()),
-      timeStepData_(std::make_unique<Model::TimeStepData>()),
-      wellData_(std::make_unique<Model::WellData>()),
-      stressData_(std::make_unique<Model::StressData>()),
-      hardData_(std::make_unique<Model::HardData>()) {
+  : gridData_(std::make_unique<GridData>()),
+    materialData_(std::make_unique<MaterialData>()),
+    bcData_(std::make_unique<BoundaryConditionData>()),
+    timeStepData_(std::make_unique<TimeStepData>()),
+    wellData_(std::make_unique<Model::WellData>()),
+    stressData_(std::make_unique<Model::StressData>()),
+    hardData_(std::make_unique<Model::HardData>()) {
   // Initialize with default materials immediately (before any grid exists)
-  materialData_->initializeWithDefaultMaterial(0);  // 0 cells initially
+  materialData_->initializeWithDefaultMaterial(0); // 0 cells initially
 
   // Note: NO default BCs are created (per requirements)
 }
@@ -62,13 +62,13 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
 
   // Perform assignment
   materialData_->assignMaterialToCells(cellIds, materialId);
-  emit materialAssignmentsChanged();  // ✅ Emit signal after change
+  emit materialAssignmentsChanged(); // ✅ Emit signal after change
   notifyMaterialChanged();
   markDirty();
   return true;
 }
 
-int ProjectManager::addMaterial(const Model::MaterialDefinition& material) {
+int ProjectManager::addMaterial(const MaterialDefinition& material) {
   if (!material.isValid()) {
     return -1;
   }
@@ -80,7 +80,7 @@ int ProjectManager::addMaterial(const Model::MaterialDefinition& material) {
   return newId;
 }
 
-bool ProjectManager::updateMaterial(int materialId, const Model::MaterialDefinition& material) {
+bool ProjectManager::updateMaterial(int materialId, const MaterialDefinition& material) {
   if (!material.isValid()) {
     return false;
   }
@@ -92,7 +92,7 @@ bool ProjectManager::updateMaterial(int materialId, const Model::MaterialDefinit
   }
 
   *mat = material;
-  mat->setId(materialId);  // Preserve the ID
+  mat->setId(materialId); // Preserve the ID
 
   notifyMaterialChanged();
   markDirty();
@@ -115,7 +115,7 @@ bool ProjectManager::removeMaterial(int materialId) {
 
 // ========== Boundary Condition Operations ==========
 
-int ProjectManager::addBC(const Model::BoundaryCondition& bc) {
+int ProjectManager::addBC(const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return -1;
   }
@@ -126,7 +126,7 @@ int ProjectManager::addBC(const Model::BoundaryCondition& bc) {
   return newId;
 }
 
-bool ProjectManager::updateBC(int bcId, const Model::BoundaryCondition& bc) {
+bool ProjectManager::updateBC(int bcId, const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return false;
   }
@@ -139,7 +139,7 @@ bool ProjectManager::updateBC(int bcId, const Model::BoundaryCondition& bc) {
   // Get the BC and update it
   auto* existingBC = bcData_->getBC(bcId);
   *existingBC = bc;
-  existingBC->setId(bcId);  // Preserve the ID
+  existingBC->setId(bcId); // Preserve the ID
 
   notifyBCChanged();
   markDirty();
@@ -155,7 +155,7 @@ bool ProjectManager::removeBC(int bcId) {
 
   // THEN: Remove the BC definition
   bool result = bcData_->removeBC(bcId);
-  
+
   if (result) {
     notifyBCChanged();
     markDirty();
@@ -163,7 +163,7 @@ bool ProjectManager::removeBC(int bcId) {
   return result;
 }
 
- bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
+bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
   // Check if BC exists
   if (!bcData_->getBC(bcId)) {
     return false;
@@ -172,7 +172,7 @@ bool ProjectManager::removeBC(int bcId) {
   // Get current stress
   auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
-    return false;  // No active stress
+    return false; // No active stress
   }
 
   // Validate node IDs
@@ -198,7 +198,7 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
   // Get current stress
   auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
-    return;  // No active stress
+    return; // No active stress
   }
 
   // Remove BC assignments from nodes in current stress
@@ -300,7 +300,7 @@ void ProjectManager::registerTimeStepChangeObserver(const DataChangeCallback& ca
 
 void ProjectManager::newProject() {
   // Reset all data
-  gridData_ = std::make_unique<Model::GridData>();
+  gridData_ = std::make_unique<GridData>();
 
   // Clear materials and reinitialize
   materialData_->clearMaterials();
@@ -308,9 +308,9 @@ void ProjectManager::newProject() {
   materialData_->initializeWithDefaultMaterial(0);
 
   // Reset BCs (starts empty - no default BCs per requirements)
-  bcData_ = std::make_unique<Model::BoundaryConditionData>();
+  bcData_ = std::make_unique<BoundaryConditionData>();
 
-  timeStepData_ = std::make_unique<Model::TimeStepData>();
+  timeStepData_ = std::make_unique<TimeStepData>();
   wellData_ = std::make_unique<Model::WellData>();
   stressData_ = std::make_unique<Model::StressData>();
   hardData_ = std::make_unique<Model::HardData>();
@@ -399,26 +399,26 @@ void ProjectManager::moveStress(int stressId, int newPosition) {
 }
 
 
- // ========== Hard Data Operations ==========
+// ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
-  int index = hardData_->addDataPoint(point);  // ✅ FIXED: Use -> for unique_ptr
+  int index = hardData_->addDataPoint(point); // ✅ FIXED: Use -> for unique_ptr
   markDirty();
   return index;
 }
 
 void ProjectManager::updateHardDataPoint(int index, const Model::HardDataPoint& point) {
-  hardData_->updateDataPoint(index, point);  // ✅ FIXED: Use -> for unique_ptr
+  hardData_->updateDataPoint(index, point); // ✅ FIXED: Use -> for unique_ptr
   markDirty();
 }
 
 void ProjectManager::removeHardDataPoint(int index) {
-  hardData_->removeDataPoint(index);  // ✅ FIXED: Use -> for unique_ptr
+  hardData_->removeDataPoint(index); // ✅ FIXED: Use -> for unique_ptr
   markDirty();
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
-  bool success = hardData_->importFromCSV(filename, errorMessage);  // ✅ FIXED: Use -> for unique_ptr
+  bool success = hardData_->importFromCSV(filename, errorMessage); // ✅ FIXED: Use -> for unique_ptr
   if (success) {
     markDirty();
   }
@@ -426,7 +426,7 @@ bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::str
 }
 
 bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMessage) const {
-  return hardData_->exportToCSV(filename, errorMessage);  // ✅ FIXED: Use -> for unique_ptr
+  return hardData_->exportToCSV(filename, errorMessage); // ✅ FIXED: Use -> for unique_ptr
 }
 
 int ProjectManager::addWell(const Model::WellDefinition& well) {
@@ -510,7 +510,6 @@ const Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressI
 
 void ProjectManager::initializeDefaultData() {
 
-
   // ✅ CREATE DEFAULT STRESS PERIOD
   Model::Stress defaultStress;
   defaultStress.name = "Stress01";
@@ -518,7 +517,7 @@ void ProjectManager::initializeDefaultData() {
   defaultStress.id = 1;
 
   stressData_->addStress(defaultStress);
-  stressData_->setCurrentStress(1);  // Select the first stress
+  stressData_->setCurrentStress(1); // Select the first stress
 }
 
 bool ProjectManager::exportSimulationFiles(const std::string& directory, std::string& errorMessage) const {
@@ -569,7 +568,7 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
     return false;
   if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, hasTransport, errorMessage))
     return false;
-    
+
   // 3. Export observation file based on problem type
   if (isForward) {
     // Forward problem: export obwell.dat (monitoring wells)
@@ -577,10 +576,11 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
       return false;
   } else {
     // Inverse problem: export invobs.dat (observation data for calibration)
-    if (!stressData_->exportObservationFile(directory + "/invobs.dat", *wellData_, *gridData_, hasTransport, errorMessage))
+    if (!stressData_->exportObservationFile(directory + "/invobs.dat", *wellData_, *gridData_, hasTransport,
+                                            errorMessage))
       return false;
   }
 
   return true;
 }
-}  // namespace Module
+} // namespace Module

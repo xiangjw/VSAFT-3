@@ -5,15 +5,15 @@
 class QTextBrowser;
 
 class InfoPanel : public QWidget {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit InfoPanel(QWidget* parent = nullptr);
-    ~InfoPanel() override = default;
+  explicit InfoPanel(QWidget* parent = nullptr);
+  ~InfoPanel() override = default;
 
-    void setInfo(const QString& html);
-    void clearInfo();
+  void setInfo(const QString& html);
+  void clearInfo();
 
 private:
-    QTextBrowser* browser_{nullptr};
+  QTextBrowser* browser_{nullptr};
 };

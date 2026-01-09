@@ -12,8 +12,8 @@ class vtkCylinderSource;
 class vtkPolyDataMapper;
 
 namespace Model {
-    class WellDefinition;
-    class WellStressAssignment;
+class WellDefinition;
+class WellStressAssignment;
 }
 
 /**
@@ -26,72 +26,72 @@ namespace Model {
  * - Both: In map, has both pumping and monitoring (green)
  */
 enum class WellType {
-    NotAssigned = 0,  // Gray - well NOT in current stress assignments
-    Pumping = 1,      // Red - hasPumping() && !isMonitoring()
-    Monitoring = 2,   // Blue - isMonitoring() && !hasPumping()
-    Both = 3          // Green - hasPumping() && isMonitoring()
+  NotAssigned = 0, // Gray - well NOT in current stress assignments
+  Pumping = 1, // Red - hasPumping() && !isMonitoring()
+  Monitoring = 2, // Blue - isMonitoring() && !hasPumping()
+  Both = 3 // Green - hasPumping() && isMonitoring()
 };
 
 class WellVisualizer {
 public:
-    WellVisualizer();
-    ~WellVisualizer();
+  WellVisualizer();
+  ~WellVisualizer();
 
-    /**
-     * @brief Update well visualizations based on current stress
-     * @param wells All well definitions (physical locations)
-     * @param wellAssignments Assignments for current stress (wellId -> assignment)
-     *        Wells NOT in this map will be shown as NotAssigned (gray)
-     * @param renderer VTK renderer
-     * @param gridBounds Grid bounds [xmin, xmax, ymin, ymax, zmin, zmax]
-     */
-    void updateWells(const std::vector<Model::WellDefinition>& wells,
-                     const std::map<int, Model::WellStressAssignment>& wellAssignments,
-                     vtkRenderer* renderer,
-                     const double gridBounds[6]);
+  /**
+   * @brief Update well visualizations based on current stress
+   * @param wells All well definitions (physical locations)
+   * @param wellAssignments Assignments for current stress (wellId -> assignment)
+   *        Wells NOT in this map will be shown as NotAssigned (gray)
+   * @param renderer VTK renderer
+   * @param gridBounds Grid bounds [xmin, xmax, ymin, ymax, zmin, zmax]
+   */
+  void updateWells(const std::vector<Model::WellDefinition>& wells,
+                   const std::map<int, Model::WellStressAssignment>& wellAssignments,
+                   vtkRenderer* renderer,
+                   const double gridBounds[6]);
 
-    void clearWells(vtkRenderer* renderer);
-    static QColor getWellColor(WellType wellType);
-    void setVisibility(bool visible);
+  void clearWells(vtkRenderer* renderer);
+  static QColor getWellColor(WellType wellType);
+  void setVisibility(bool visible);
 
-    // Well counts by type in current stress
-    int getNotAssignedCount() const { return notAssignedCount_; }
-    int getPumpingCount() const { return pumpingCount_; }
-    int getMonitoringCount() const { return monitoringCount_; }
-    int getBothCount() const { return bothCount_; }
+  // Well counts by type in current stress
+  int getNotAssignedCount() const { return notAssignedCount_; }
+  int getPumpingCount() const { return pumpingCount_; }
+  int getMonitoringCount() const { return monitoringCount_; }
+  int getBothCount() const { return bothCount_; }
 
-    // Control individual well visibility
-    void setWellVisible(int wellId, bool visible);
+  // Control individual well visibility
+  void setWellVisible(int wellId, bool visible);
 
-    // NEW: Get well ID from picked actor (for hover detection)
-    int getWellIdFromActor(vtkActor* actor) const;
+  // NEW: Get well ID from picked actor (for hover detection)
+  int getWellIdFromActor(vtkActor* actor) const;
 
 private:
-    struct WellActor {
-        vtkSmartPointer<vtkActor> actor;
-        vtkSmartPointer<vtkCylinderSource> cylinder;
-        vtkSmartPointer<vtkPolyDataMapper> mapper;
-        WellType wellType{WellType::NotAssigned};
-    };
+  struct WellActor {
+    vtkSmartPointer<vtkActor> actor;
+    vtkSmartPointer<vtkCylinderSource> cylinder;
+    vtkSmartPointer<vtkPolyDataMapper> mapper;
+    WellType wellType{WellType::NotAssigned};
+  };
 
-    std::map<int, WellActor> wellActors_;
-    std::unordered_map<int, bool> wellVisibility_;
-    int notAssignedCount_{0};
-    int pumpingCount_{0};
-    int monitoringCount_{0};
-    int bothCount_{0};
+  std::map<int, WellActor> wellActors_;
+  std::unordered_map<int, bool> wellVisibility_;
+  int notAssignedCount_{0};
+  int pumpingCount_{0};
+  int monitoringCount_{0};
+  int bothCount_{0};
 
-    WellActor createWellActor(double x, double y, double z,
-                              WellType wellType,
-                              const double gridBounds[6]);
+  WellActor createWellActor(double x, double y, double z,
+                            WellType wellType,
+                            const double gridBounds[6]);
 
-    void calculateDimensions(const double gridBounds[6],
-                            double& radius, double& length);
-    
-    /**
-     * @brief Determine well type from stress assignment
-     * @param assignment Pointer to assignment (nullptr = NotAssigned)
-     * @return WellType based on assignment presence and flags
-     */
-    static WellType determineWellType(const Model::WellStressAssignment* assignment);
+  void calculateDimensions(const double gridBounds[6],
+                           double& radius, double& length);
+
+  /**
+   * @brief Determine well type from stress assignment
+   * @param assignment Pointer to assignment (nullptr = NotAssigned)
+   * @return WellType based on assignment presence and flags
+   */
+  static WellType determineWellType(const Model::WellStressAssignment* assignment);
 };

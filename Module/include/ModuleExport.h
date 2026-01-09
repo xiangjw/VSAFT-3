@@ -6,11 +6,11 @@
  */
 
 #if defined(_WIN32) || defined(_WIN64)
-    #ifdef MODULE_EXPORTS
-        #define MODULE_API __declspec(dllexport)
-    #else
-        #define MODULE_API __declspec(dllimport)
-    #endif
+#ifdef MODULE_EXPORTS
+#define MODULE_API __declspec(dllexport)
 #else
-    #define MODULE_API
+#define MODULE_API __declspec(dllimport)
+#endif
+#else
+#define MODULE_API
 #endif

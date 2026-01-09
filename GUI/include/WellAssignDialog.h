@@ -20,7 +20,7 @@
 class TimeSeriesModel : public QAbstractTableModel {
   Q_OBJECT
 
- public:
+public:
   explicit TimeSeriesModel(QObject* parent = nullptr);
 
   int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -36,10 +36,10 @@ class TimeSeriesModel : public QAbstractTableModel {
   void removePoint(int row);
   void clear();
 
- signals:
+signals:
   void timeSeriesChanged();
 
- private:
+private:
   std::vector<Model::TimeValue> timeSeries_;
 };
 
@@ -49,14 +49,14 @@ class TimeSeriesModel : public QAbstractTableModel {
 class WellAssignDialog : public QDialog {
   Q_OBJECT
 
- public:
+public:
   explicit WellAssignDialog(int stressId, QWidget* parent = nullptr);
   ~WellAssignDialog() override;
 
   const std::map<int, Model::WellStressAssignment>& getAssignments() const;
   QString getStressName() const;
 
- private slots:
+private slots:
   void onWellSelectionChanged();
   void onActiveToggled(bool checked);
   void onPumpingToggled(bool checked);
@@ -70,7 +70,7 @@ class WellAssignDialog : public QDialog {
   void onExportData();
   void onTimeSeriesChanged();
 
- private:
+private:
   void setupUI();
   void loadStress();
   void loadWells();

@@ -14,29 +14,29 @@ class QDialogButtonBox;
  * Loads SLE3D.dll dynamically and executes slemain() in background thread
  */
 class SLE3DWorker : public QObject {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit SLE3DWorker(const QString& dllPath,
-        const QString& workingDir,
-        QAtomicInt* abortFlag);
-    ~SLE3DWorker() override = default;
+  explicit SLE3DWorker(const QString& dllPath,
+                       const QString& workingDir,
+                       QAtomicInt* abortFlag);
+  ~SLE3DWorker() override = default;
 
 public slots:
-    void run();
+  void run();
 
 signals:
-    void finished(bool success);
-    void error(const QString& message);
-    void progress(const QString& message);
+  void finished(bool success);
+  void error(const QString& message);
+  void progress(const QString& message);
 
 private:
-    static void messageCallback(const char* msg);
-    static SLE3DWorker* instance_;
+  static void messageCallback(const char* msg);
+  static SLE3DWorker* instance_;
 
-    QString dllPath_;
-    QString workingDir_;
-    QAtomicInt* abortFlag_;
+  QString dllPath_;
+  QString workingDir_;
+  QAtomicInt* abortFlag_;
 };
 
 /**
@@ -44,36 +44,36 @@ private:
  * Shows real-time progress and allows user abort
  */
 class SimulationRunner : public QDialog {
-    Q_OBJECT
+  Q_OBJECT
 
 public:
-    explicit SimulationRunner(const QString& workingDirectory,
-        QWidget* parent = nullptr);
-    ~SimulationRunner() override;
+  explicit SimulationRunner(const QString& workingDirectory,
+                            QWidget* parent = nullptr);
+  ~SimulationRunner() override;
 
-    bool wasSuccessful() const { return success_; }
+  bool wasSuccessful() const { return success_; }
 
 signals:
-    void simulationCompleted(bool success);
+  void simulationCompleted(bool success);
 
 private slots:
-    void onAbort();
-    void onFinished(bool success);
-    void onError(const QString& error);
-    void onProgress(const QString& message);
+  void onAbort();
+  void onFinished(bool success);
+  void onError(const QString& error);
+  void onProgress(const QString& message);
 
 private:
-    void startSimulation();
-    void cleanup();
+  void startSimulation();
+  void cleanup();
 
-    QTextBrowser* outputBrowser_;
-    QDialogButtonBox* buttonBox_;
-    QString workingDir_;
+  QTextBrowser* outputBrowser_;
+  QDialogButtonBox* buttonBox_;
+  QString workingDir_;
 
-    std::unique_ptr<QLibrary> sle3dLibrary_;
-    std::unique_ptr<QThread> workerThread_;
-    SLE3DWorker* worker_{ nullptr };
-    QAtomicInt abortFlag_;
-    bool success_{ false };
-    bool running_{ false };
+  std::unique_ptr<QLibrary> sle3dLibrary_;
+  std::unique_ptr<QThread> workerThread_;
+  SLE3DWorker* worker_{nullptr};
+  QAtomicInt abortFlag_;
+  bool success_{false};
+  bool running_{false};
 };

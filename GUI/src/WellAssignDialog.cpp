@@ -29,7 +29,7 @@ int TimeSeriesModel::rowCount(const QModelIndex& parent) const {
 }
 
 int TimeSeriesModel::columnCount(const QModelIndex& parent) const {
-  return parent.isValid() ? 0 : 2;  // Time, Value
+  return parent.isValid() ? 0 : 2; // Time, Value
 }
 
 QVariant TimeSeriesModel::data(const QModelIndex& index, int role) const {
@@ -40,9 +40,8 @@ QVariant TimeSeriesModel::data(const QModelIndex& index, int role) const {
     const auto& tv = timeSeries_[index.row()];
     if (index.column() == 0) {
       return tv.time;
-    } else {
-      return tv.value;
     }
+    return tv.value;
   }
 
   return QVariant();
@@ -106,14 +105,14 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
 
 void TimeSeriesModel::addPoint(double time, double value) {
   // Insert in sorted position
-  auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(), 
-                              Model::TimeValue{time, value});
+  auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
+                             Model::TimeValue{time, value});
   int row = static_cast<int>(std::distance(timeSeries_.begin(), it));
-  
+
   beginInsertRows(QModelIndex(), row, row);
   timeSeries_.insert(it, Model::TimeValue{time, value});
   endInsertRows();
-  
+
   emit timeSeriesChanged();
 }
 
@@ -124,7 +123,7 @@ void TimeSeriesModel::removePoint(int row) {
   beginRemoveRows(QModelIndex(), row, row);
   timeSeries_.erase(timeSeries_.begin() + row);
   endRemoveRows();
-  
+
   emit timeSeriesChanged();
 }
 
@@ -137,13 +136,13 @@ void TimeSeriesModel::clear() {
 // ========== WellAssignDialog Implementation ==========
 
 WellAssignDialog::WellAssignDialog(int stressId, QWidget* parent)
-    : QDialog(parent)
+  : QDialog(parent)
     , stressId_(stressId)
     , assignments_(std::make_unique<std::map<int, Model::WellStressAssignment>>()) {
-  
+
   setWindowTitle("Well Assignments - Stress Period");
-  resize(1400, 800);  // Wider to accommodate tabs
-  
+  resize(1400, 800); // Wider to accommodate tabs
+
   setupUI();
   loadStress();
   loadWells();
@@ -219,7 +218,7 @@ void WellAssignDialog::setupUI() {
 
   // ========== Right Side: Editor Tabs ==========
   auto* editorLayout = new QVBoxLayout();
-  
+
   editorTabs_ = new QTabWidget(this);
   editorLayout->addWidget(editorTabs_);
 
@@ -229,15 +228,15 @@ void WellAssignDialog::setupUI() {
   btnRemovePoint_ = new QPushButton("Remove Point", this);
   btnImport_ = new QPushButton("Import CSV", this);
   btnExport_ = new QPushButton("Export CSV", this);
-  
+
   toolbarLayout->addWidget(btnAddPoint_);
   toolbarLayout->addWidget(btnRemovePoint_);
   toolbarLayout->addWidget(btnImport_);
   toolbarLayout->addWidget(btnExport_);
   toolbarLayout->addStretch();
-  
+
   editorLayout->addLayout(toolbarLayout);
-  hLayout->addLayout(editorLayout, 1);  // Give editor more space
+  hLayout->addLayout(editorLayout, 1); // Give editor more space
 
   wellGroupLayout->addLayout(hLayout);
   mainLayout->addWidget(wellGroup);
@@ -256,7 +255,7 @@ void WellAssignDialog::setupUI() {
   connect(chkActive_, &QCheckBox::toggled, this, &WellAssignDialog::onActiveToggled);
   connect(chkPumping_, &QCheckBox::toggled, this, &WellAssignDialog::onPumpingToggled);
   connect(chkMonitoring_, &QCheckBox::toggled, this, &WellAssignDialog::onMonitoringToggled);
-  
+
   connect(editorTabs_, &QTabWidget::currentChanged, this, &WellAssignDialog::onCurrentTabChanged);
   connect(btnAddPoint_, &QPushButton::clicked, this, &WellAssignDialog::onAddPoint);
   connect(btnRemovePoint_, &QPushButton::clicked, this, &WellAssignDialog::onRemovePoint);
@@ -265,7 +264,7 @@ void WellAssignDialog::setupUI() {
 }
 
 void WellAssignDialog::updateWellView(int wellId) {
-  if (wellId < 0 || assignments_->find(wellId) == assignments_->end()) {
+  if (wellId < 0 || !assignments_->contains(wellId)) {
     chkActive_->setEnabled(false);
     chkPumping_->setEnabled(false);
     chkMonitoring_->setEnabled(false);
@@ -274,16 +273,16 @@ void WellAssignDialog::updateWellView(int wellId) {
   }
 
   const auto& assign = (*assignments_)[wellId];
-  
+
   chkActive_->setEnabled(true);
   chkActive_->setChecked(assign.isActive());
-  
+
   chkPumping_->setEnabled(assign.isActive());
   chkPumping_->setChecked(assign.hasPumping());
-  
+
   chkMonitoring_->setEnabled(assign.isActive());
   chkMonitoring_->setChecked(assign.isMonitoring());
-  
+
   updateEditorTabs();
 }
 
@@ -299,13 +298,13 @@ void WellAssignDialog::updateEditorTabs() {
   const auto& settings = pm.modelSettings();
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
-  
+
   const auto& assign = (*assignments_)[currentWellId_];
 
   // Add pumping tab if pumping is enabled
   if (assign.hasPumping()) {
     createPumpingTab();
-    
+
     // Add injection concentration tab if transport enabled
     if (hasTransport) {
       createInjectionConcentrationTab();
@@ -315,7 +314,7 @@ void WellAssignDialog::updateEditorTabs() {
   // Add monitoring tabs if monitoring is enabled and inverse problem
   if (assign.isMonitoring() && isInverse) {
     createFlowMeasurementTabs();
-    
+
     if (hasTransport) {
       createTransportMeasurementTabs();
     }
@@ -332,39 +331,39 @@ void WellAssignDialog::createPumpingTab() {
   tab.name = "Pumping Rates";
   tab.unit = "m³/day";
   tab.widget = new QWidget(this);
-  
+
   auto* layout = new QHBoxLayout(tab.widget);
-  
+
   // Table
   tab.tableView = new QTableView(this);
   tab.model = new TimeSeriesModel(this);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
-  
+
   // Chart
   tab.chart = new QChart();
   tab.series = new QLineSeries();
   tab.chart->addSeries(tab.series);
   tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
   tab.chart->legend()->hide();
-  
+
   tab.axisX = new QValueAxis();
   tab.axisX->setTitleText("Time (days)");
   tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
   tab.series->attachAxis(tab.axisX);
-  
+
   tab.axisY = new QValueAxis();
   tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
   tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
   tab.series->attachAxis(tab.axisY);
-  
+
   tab.chartView = new QChartView(tab.chart);
   tab.chartView->setRenderHint(QPainter::Antialiasing);
   layout->addWidget(tab.chartView);
-  
+
   connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-  
+
   tabs_[tab.name] = tab;
   editorTabs_->addTab(tab.widget, tab.name);
 }
@@ -374,81 +373,82 @@ void WellAssignDialog::createInjectionConcentrationTab() {
   tab.name = "Injection Concentration";
   tab.unit = "mg/L";
   tab.widget = new QWidget(this);
-  
+
   auto* layout = new QHBoxLayout(tab.widget);
-  
+
   tab.tableView = new QTableView(this);
   tab.model = new TimeSeriesModel(this);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
-  
+
   tab.chart = new QChart();
   tab.series = new QLineSeries();
   tab.chart->addSeries(tab.series);
   tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
   tab.chart->legend()->hide();
-  
+
   tab.axisX = new QValueAxis();
   tab.axisX->setTitleText("Time (days)");
   tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
   tab.series->attachAxis(tab.axisX);
-  
+
   tab.axisY = new QValueAxis();
   tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
   tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
   tab.series->attachAxis(tab.axisY);
-  
+
   tab.chartView = new QChartView(tab.chart);
   tab.chartView->setRenderHint(QPainter::Antialiasing);
   layout->addWidget(tab.chartView);
-  
+
   connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-  
+
   tabs_[tab.name] = tab;
   editorTabs_->addTab(tab.widget, tab.name);
 }
 
 void WellAssignDialog::createFlowMeasurementTabs() {
-  QStringList varNames = {"Measured Head", "Measured Flux X", "Measured Flux Y", "Measured Flux Z", "Measured Moisture"};
+  QStringList varNames = {"Measured Head", "Measured Flux X", "Measured Flux Y", "Measured Flux Z",
+                          "Measured Moisture"};
   QStringList varUnits = {"m", "m³/day", "m³/day", "m³/day", "-"};
-  
+
   for (int i = 0; i < varNames.size(); ++i) {
     EditorTab tab;
     tab.name = varNames[i];
     tab.unit = varUnits[i];
     tab.widget = new QWidget(this);
-    
+
     auto* layout = new QHBoxLayout(tab.widget);
-    
+
     tab.tableView = new QTableView(this);
     tab.model = new TimeSeriesModel(this);
     tab.tableView->setModel(tab.model);
     tab.tableView->setMaximumWidth(250);
     layout->addWidget(tab.tableView);
-    
+
     tab.chart = new QChart();
     tab.series = new QLineSeries();
     tab.chart->addSeries(tab.series);
     tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
     tab.chart->legend()->hide();
-    
+
     tab.axisX = new QValueAxis();
     tab.axisX->setTitleText("Time (days)");
     tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
     tab.series->attachAxis(tab.axisX);
-    
+
     tab.axisY = new QValueAxis();
     tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
     tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
     tab.series->attachAxis(tab.axisY);
-    
+
     tab.chartView = new QChartView(tab.chart);
     tab.chartView->setRenderHint(QPainter::Antialiasing);
     layout->addWidget(tab.chartView);
-    
+
     connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-    
+
     tabs_[tab.name] = tab;
     editorTabs_->addTab(tab.widget, tab.name);
   }
@@ -457,43 +457,43 @@ void WellAssignDialog::createFlowMeasurementTabs() {
 void WellAssignDialog::createTransportMeasurementTabs() {
   QStringList varNames = {"Measured Concentration", "Measured Concentration Flux"};
   QStringList varUnits = {"mg/L", "mg/day"};
-  
+
   for (int i = 0; i < varNames.size(); ++i) {
     EditorTab tab;
     tab.name = varNames[i];
     tab.unit = varUnits[i];
     tab.widget = new QWidget(this);
-    
+
     auto* layout = new QHBoxLayout(tab.widget);
-    
+
     tab.tableView = new QTableView(this);
     tab.model = new TimeSeriesModel(this);
     tab.tableView->setModel(tab.model);
     tab.tableView->setMaximumWidth(250);
     layout->addWidget(tab.tableView);
-    
+
     tab.chart = new QChart();
     tab.series = new QLineSeries();
     tab.chart->addSeries(tab.series);
     tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
     tab.chart->legend()->hide();
-    
+
     tab.axisX = new QValueAxis();
     tab.axisX->setTitleText("Time (days)");
     tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
     tab.series->attachAxis(tab.axisX);
-    
+
     tab.axisY = new QValueAxis();
     tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
     tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
     tab.series->attachAxis(tab.axisY);
-    
+
     tab.chartView = new QChartView(tab.chart);
     tab.chartView->setRenderHint(QPainter::Antialiasing);
     layout->addWidget(tab.chartView);
-    
+
     connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-    
+
     tabs_[tab.name] = tab;
     editorTabs_->addTab(tab.widget, tab.name);
   }
@@ -504,7 +504,7 @@ void WellAssignDialog::clearEditorTabs() {
   for (auto& [name, tab] : tabs_) {
     disconnect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
   }
-  
+
   tabs_.clear();
   editorTabs_->clear();
   currentTabName_.clear();
@@ -515,12 +515,12 @@ void WellAssignDialog::onCurrentTabChanged(int index) {
     currentTabName_.clear();
     return;
   }
-  
+
   // Save previous tab data
   if (!currentTabName_.isEmpty()) {
     saveTabData(currentTabName_);
   }
-  
+
   // Load new tab data
   currentTabName_ = editorTabs_->tabText(index);
   loadTabData(currentTabName_);
@@ -530,10 +530,10 @@ void WellAssignDialog::onCurrentTabChanged(int index) {
 void WellAssignDialog::loadTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
-    
+
   auto& tab = tabs_[tabName];
   auto& assign = (*assignments_)[currentWellId_];
-  
+
   if (tabName == "Pumping Rates") {
     tab.model->setData(assign.pumpingRates());
   } else if (tabName == "Injection Concentration") {
@@ -558,10 +558,10 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
 void WellAssignDialog::saveTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
-    
+
   auto& tab = tabs_[tabName];
   auto& assign = (*assignments_)[currentWellId_];
-  
+
   if (tabName == "Pumping Rates") {
     assign.setPumpingRates(tab.model->getData());
   } else if (tabName == "Injection Concentration") {
@@ -586,20 +586,20 @@ void WellAssignDialog::saveTabData(const QString& tabName) {
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
     return;
-    
+
   auto& tab = tabs_[tabName];
   tab.series->clear();
-  
+
   auto data = tab.model->getData();
   for (const auto& tv : data) {
     tab.series->append(tv.time, tv.value);
   }
-  
+
   if (!data.empty()) {
     double minTime = data.front().time;
     double maxTime = data.back().time;
     tab.axisX->setRange(minTime, maxTime);
-    
+
     auto minmax = std::minmax_element(data.begin(), data.end(),
                                       [](const Model::TimeValue& a, const Model::TimeValue& b) {
                                         return a.value < b.value;
@@ -607,7 +607,8 @@ void WellAssignDialog::updateChart(const QString& tabName) {
     double minVal = minmax.first->value;
     double maxVal = minmax.second->value;
     double range = maxVal - minVal;
-    if (range < 1e-10) range = 1.0;
+    if (range < 1e-10)
+      range = 1.0;
     tab.axisY->setRange(minVal - range * 0.1, maxVal + range * 0.1);
   }
 }
@@ -615,52 +616,52 @@ void WellAssignDialog::updateChart(const QString& tabName) {
 void WellAssignDialog::onAddPoint() {
   if (!tabs_.contains(currentTabName_))
     return;
-    
+
   auto& tab = tabs_[currentTabName_];
-  
+
   double time = 0.0;
   double value = 0.0;
-  
+
   auto data = tab.model->getData();
   if (!data.empty()) {
     time = data.back().time + 1.0;
   }
-  
+
   tab.model->addPoint(time, value);
 }
 
 void WellAssignDialog::onRemovePoint() {
   if (!tabs_.contains(currentTabName_))
     return;
-    
+
   auto& tab = tabs_[currentTabName_];
   auto selected = tab.tableView->selectionModel()->selectedRows();
   if (selected.isEmpty())
     return;
-    
+
   tab.model->removePoint(selected.first().row());
 }
 
 void WellAssignDialog::onImportData() {
   if (!tabs_.contains(currentTabName_))
     return;
-    
+
   auto& tab = tabs_[currentTabName_];
-  
-  QString filename = QFileDialog::getOpenFileName(this, QString("Import %1 Data").arg(currentTabName_), 
-                                                   "", "CSV Files (*.csv)");
+
+  QString filename = QFileDialog::getOpenFileName(this, QString("Import %1 Data").arg(currentTabName_),
+                                                  "", "CSV Files (*.csv)");
   if (filename.isEmpty())
     return;
-    
+
   QFile file(filename);
   if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
     QMessageBox::warning(this, "Import Failed", "Could not open file");
     return;
   }
-  
+
   QTextStream in(&file);
   std::vector<Model::TimeValue> data;
-  
+
   while (!in.atEnd()) {
     QString line = in.readLine();
     QStringList parts = line.split(',');
@@ -673,31 +674,31 @@ void WellAssignDialog::onImportData() {
       }
     }
   }
-  
+
   tab.model->setData(data);
 }
 
 void WellAssignDialog::onExportData() {
   if (!tabs_.contains(currentTabName_))
     return;
-    
+
   auto& tab = tabs_[currentTabName_];
-  
-  QString filename = QFileDialog::getSaveFileName(this, QString("Export %1 Data").arg(currentTabName_), 
-                                                   QString("%1.csv").arg(currentTabName_.toLower().replace(" ", "_")), 
-                                                   "CSV Files (*.csv)");
+
+  QString filename = QFileDialog::getSaveFileName(this, QString("Export %1 Data").arg(currentTabName_),
+                                                  QString("%1.csv").arg(currentTabName_.toLower().replace(" ", "_")),
+                                                  "CSV Files (*.csv)");
   if (filename.isEmpty())
     return;
-    
+
   QFile file(filename);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     QMessageBox::warning(this, "Export Failed", "Could not write file");
     return;
   }
-  
+
   QTextStream out(&file);
   auto data = tab.model->getData();
-  
+
   for (const auto& tv : data) {
     out << tv.time << "," << tv.value << "\n";
   }
@@ -751,10 +752,10 @@ void WellAssignDialog::loadWells() {
     tblWells_->setItem(row, 1, statusItem);
 
     // ONLY initialize NEW wells (not in stress) as inactive
-    if (assignments_->find(id) == assignments_->end()) {
+    if (!assignments_->contains(id)) {
       Model::WellStressAssignment assign;
       assign.setWellId(id);
-      assign.setActive(false);  // New wells default to inactive
+      assign.setActive(false); // New wells default to inactive
       (*assignments_)[id] = assign;
     }
 
@@ -764,12 +765,12 @@ void WellAssignDialog::loadWells() {
 }
 
 void WellAssignDialog::updateWellStatus(int wellId) {
-  if (assignments_->find(wellId) == assignments_->end()) {
+  if (!assignments_->contains(wellId)) {
     return;
   }
 
   const auto& assign = (*assignments_)[wellId];
-  
+
   // Find the row for this well
   for (int row = 0; row < tblWells_->rowCount(); ++row) {
     auto* item = tblWells_->item(row, 0);
@@ -777,8 +778,10 @@ void WellAssignDialog::updateWellStatus(int wellId) {
       QString status = "Inactive";
       if (assign.isActive()) {
         QStringList parts;
-        if (assign.hasPumping()) parts << "Pumping";
-        if (assign.isMonitoring()) parts << "Monitoring";
+        if (assign.hasPumping())
+          parts << "Pumping";
+        if (assign.isMonitoring())
+          parts << "Monitoring";
         status = parts.isEmpty() ? "Active" : parts.join(", ");
       }
       tblWells_->item(row, 1)->setText(status);
@@ -803,8 +806,9 @@ void WellAssignDialog::onWellSelectionChanged() {
 }
 
 void WellAssignDialog::onActiveToggled(bool checked) {
-  if (currentWellId_ < 0) return;
-  
+  if (currentWellId_ < 0)
+    return;
+
   auto& assign = (*assignments_)[currentWellId_];
   assign.setActive(checked);
   updateWellView(currentWellId_);
@@ -812,8 +816,9 @@ void WellAssignDialog::onActiveToggled(bool checked) {
 }
 
 void WellAssignDialog::onPumpingToggled(bool checked) {
-  if (currentWellId_ < 0) return;
-  
+  if (currentWellId_ < 0)
+    return;
+
   auto& assign = (*assignments_)[currentWellId_];
   if (checked) {
     // Enable pumping - initialize with default zero rate if empty
@@ -827,16 +832,11 @@ void WellAssignDialog::onPumpingToggled(bool checked) {
 }
 
 void WellAssignDialog::onMonitoringToggled(bool checked) {
-  if (currentWellId_ < 0) return;
-  
+  if (currentWellId_ < 0)
+    return;
+
   auto& assign = (*assignments_)[currentWellId_];
   assign.setMonitoring(checked);
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
 }
-
-
-
-
-
-
