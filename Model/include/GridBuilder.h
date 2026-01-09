@@ -12,7 +12,7 @@ namespace Model {
  * Supports both uniform and variable spacing
  */
 class MODEL_EXPORT GridBuilder {
- public:
+public:
   /**
      * @brief Build a structured hexahedral grid with uniform spacing
      * @param nx Number of cells in X direction
@@ -68,8 +68,8 @@ class MODEL_EXPORT GridBuilder {
       double originY = 0.0,
       double originZ = 0.0);
 
- private:
-  GridBuilder() = delete;  // Static class, no instantiation
+private:
+  GridBuilder() = delete; // Static class, no instantiation
 
   // Helper: Compute node coordinates from spacing
   static void ComputeCoordinates(const std::vector<double>& spacing,
@@ -83,4 +83,4 @@ class MODEL_EXPORT GridBuilder {
       double origin,
       std::vector<double>& coords);
 };
-}  // namespace Model
+} // namespace Model

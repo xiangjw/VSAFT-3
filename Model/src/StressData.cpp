@@ -23,7 +23,7 @@ void StressData::updateStress(int stressId, const Stress& stress) {
   auto it = findStress(stressId);
   if (it != stresses_.end()) {
     Stress updated = stress;
-    updated.id = stressId;  // Preserve ID
+    updated.id = stressId; // Preserve ID
     *it = updated;
   }
 }
@@ -125,7 +125,7 @@ bool StressData::removeStress(int stressId) {
   }
 
   auto it =
-      std::find_if(stresses_.begin(), stresses_.end(), [stressId](const Model::Stress& s) { return s.id == stressId; });
+      std::find_if(stresses_.begin(), stresses_.end(), [stressId](const Stress& s) { return s.id == stressId; });
 
   if (it == stresses_.end()) {
     return false;
@@ -160,7 +160,7 @@ int StressData::addStress(const Stress& stress) {
 void StressData::clearAll() {
   stresses_.clear();
   nextStressId_ = 1;
-  currentStressId_ = -1;  //  Reset current stress
+  currentStressId_ = -1; //  Reset current stress
 }
 
 void StressData::removeWellFromAllStresses(int wellId) {
@@ -228,7 +228,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
         wellStream << assignment.pumpingRates().size() << "\n";
         for (const auto& TimeValue : assignment.pumpingRates()) {
           wellStream << QString::number(TimeValue.time, 'G', 5).rightJustified(15)
-                     << QString::number(TimeValue.value, 'G', 5).rightJustified(15) << "\n";
+              << QString::number(TimeValue.value, 'G', 5).rightJustified(15) << "\n";
         }
 
         // Concentration data
@@ -237,7 +237,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
           wellStream << assignment.injectionConcentrations().size() << "\n";
           for (const auto& TimeValue : assignment.injectionConcentrations()) {
             wellStream << QString::number(TimeValue.time, 'G', 5).rightJustified(15)
-                       << QString::number(TimeValue.value, 'G', 5).rightJustified(15) << "\n";
+                << QString::number(TimeValue.value, 'G', 5).rightJustified(15) << "\n";
           }
         }
       }
@@ -278,10 +278,13 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
 
         // Count number of time series to output
         int numSeries = 0;
-        if (assignment.hasMeasuredHead()) numSeries++;
-        if (assignment.hasMeasuredMoisture()) numSeries++;
-        if (hasTransport && assignment.hasMeasuredConcentration()) numSeries++;
-        
+        if (assignment.hasMeasuredHead())
+          numSeries++;
+        if (assignment.hasMeasuredMoisture())
+          numSeries++;
+        if (hasTransport && assignment.hasMeasuredConcentration())
+          numSeries++;
+
         obStream << numSeries << "\n";
 
         // Output head measurements (series type 0)
@@ -290,7 +293,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
           obStream << assignment.measuredHeads().size() << "\n";
           for (const auto& tv : assignment.measuredHeads()) {
             obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
-                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+                << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
           }
         }
 
@@ -300,7 +303,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
           obStream << assignment.measuredMoisture().size() << "\n";
           for (const auto& tv : assignment.measuredMoisture()) {
             obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
-                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+                << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
           }
         }
 
@@ -310,7 +313,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
           obStream << assignment.measuredConcentrations().size() << "\n";
           for (const auto& tv : assignment.measuredConcentrations()) {
             obStream << QString::number(tv.time, 'G', 5).rightJustified(15)
-                    << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
+                << QString::number(tv.value, 'G', 5).rightJustified(15) << "\n";
           }
         }
       }
@@ -323,7 +326,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
   return true;
 }
 
-bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData, 
+bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData,
                                        const GridData& gridData, bool hasTransport,
                                        std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
@@ -351,7 +354,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
       // Get the element ID (cell) for this well location
       int elementId = gridData.getCellID(well->x(), well->y(), well->z());
       if (elementId < 0)
-        continue;  // Well is outside grid bounds
+        continue; // Well is outside grid bounds
 
       QString wellName = QString::fromStdString(well->name());
 
@@ -360,16 +363,16 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
         for (const auto& tv : assignment.measuredHeads()) {
           QString record;
           QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8)  // Element ID (1-based)
-             << " \"" << wellName << "\""
-             << QString::number(tv.time, 'G', 5).rightJustified(15)
-             << QString::number(tv.value, 'G', 5).rightJustified(15)  // head
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
-             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+          rs << QString::number(elementId + 1).rightJustified(8) // Element ID (1-based)
+              << " \"" << wellName << "\""
+              << QString::number(tv.time, 'G', 5).rightJustified(15)
+              << QString::number(tv.value, 'G', 5).rightJustified(15) // head
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
+              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
+              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
+              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
           records.push_back(record);
         }
       }
@@ -394,7 +397,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
         // Create records for each unique time
         for (double time : uniqueTimes) {
           auto findValue = [time](const std::vector<TimeValue>& series) -> double {
-            auto it = std::find_if(series.begin(), series.end(), 
+            auto it = std::find_if(series.begin(), series.end(),
                                    [time](const TimeValue& tv) { return std::abs(tv.time - time) < 1e-9; });
             return (it != series.end()) ? it->value : 0.0;
           };
@@ -406,15 +409,15 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
           QString record;
           QTextStream rs(&record);
           rs << QString::number(elementId + 1).rightJustified(8)
-             << " \"" << wellName << "\""
-             << QString::number(time, 'G', 5).rightJustified(15)
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
-             << QString::number(fluxX, 'G', 5).rightJustified(15)
-             << QString::number(fluxY, 'G', 5).rightJustified(15)
-             << QString::number(fluxZ, 'G', 5).rightJustified(15)
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
-             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+              << " \"" << wellName << "\""
+              << QString::number(time, 'G', 5).rightJustified(15)
+              << QString::number(0.0, 'G', 5).rightJustified(15) // head
+              << QString::number(fluxX, 'G', 5).rightJustified(15)
+              << QString::number(fluxY, 'G', 5).rightJustified(15)
+              << QString::number(fluxZ, 'G', 5).rightJustified(15)
+              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
+              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
+              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
           records.push_back(record);
         }
       }
@@ -425,15 +428,15 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
           QString record;
           QTextStream rs(&record);
           rs << QString::number(elementId + 1).rightJustified(8)
-             << " \"" << wellName << "\""
-             << QString::number(tv.time, 'G', 5).rightJustified(15)
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
-             << QString::number(tv.value, 'G', 5).rightJustified(15)  // moisture
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
-             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+              << " \"" << wellName << "\""
+              << QString::number(tv.time, 'G', 5).rightJustified(15)
+              << QString::number(0.0, 'G', 5).rightJustified(15) // head
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
+              << QString::number(tv.value, 'G', 5).rightJustified(15) // moisture
+              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
+              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
           records.push_back(record);
         }
       }
@@ -444,15 +447,15 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
           QString record;
           QTextStream rs(&record);
           rs << QString::number(elementId + 1).rightJustified(8)
-             << " \"" << wellName << "\""
-             << QString::number(tv.time, 'G', 5).rightJustified(15)
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
-             << QString::number(tv.value, 'G', 5).rightJustified(15)  // concentration
-             << QString::number(0.0, 'G', 5).rightJustified(15);      // concentration flux
+              << " \"" << wellName << "\""
+              << QString::number(tv.time, 'G', 5).rightJustified(15)
+              << QString::number(0.0, 'G', 5).rightJustified(15) // head
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
+              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
+              << QString::number(tv.value, 'G', 5).rightJustified(15) // concentration
+              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
           records.push_back(record);
         }
       }
@@ -463,15 +466,15 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
           QString record;
           QTextStream rs(&record);
           rs << QString::number(elementId + 1).rightJustified(8)
-             << " \"" << wellName << "\""
-             << QString::number(tv.time, 'G', 5).rightJustified(15)
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // head
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-x
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-y
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // flux-z
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // moisture
-             << QString::number(0.0, 'G', 5).rightJustified(15)       // concentration
-             << QString::number(tv.value, 'G', 5).rightJustified(15); // concentration flux
+              << " \"" << wellName << "\""
+              << QString::number(tv.time, 'G', 5).rightJustified(15)
+              << QString::number(0.0, 'G', 5).rightJustified(15) // head
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
+              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
+              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
+              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
+              << QString::number(tv.value, 'G', 5).rightJustified(15); // concentration flux
           records.push_back(record);
         }
       }
@@ -479,7 +482,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
 
     // Write stress ID and number of records
     out << stress.id << " " << records.size() << "\n";
-    
+
     // Write all records
     for (const auto& record : records) {
       out << record << "\n";
@@ -490,5 +493,4 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
 }
 
 
-
-}  // namespace Model
+} // namespace Model

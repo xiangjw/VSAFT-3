@@ -18,7 +18,7 @@ namespace Model {
  * - Modern C++20 features
  */
 class MODEL_EXPORT State {
- public:
+public:
   State() = default;
   ~State() = default;
 
@@ -89,7 +89,7 @@ class MODEL_EXPORT State {
   // Copy only transport variables
   void copyTransport(const State& other);
 
- private:
+private:
   // Hydraulic
   std::optional<double> head_;
   std::optional<double> flux_;
@@ -101,4 +101,4 @@ class MODEL_EXPORT State {
   std::optional<double> soluteFlux_;
 
 };
-}  // namespace Model
+} // namespace Model

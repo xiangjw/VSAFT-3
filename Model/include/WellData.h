@@ -16,40 +16,40 @@ namespace Model {
  */
 class MODEL_EXPORT WellData {
 public:
-    WellData();
-    ~WellData() = default;
+  WellData();
+  ~WellData() = default;
 
-    // Well management
-    int addWell(const WellDefinition& well);
-    void updateWell(int wellId, const WellDefinition& well);
-    void removeWell(int wellId);
-    void clear();
-    bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
-    // Access
-    WellDefinition* getWell(int wellId);
-    const WellDefinition* getWell(int wellId) const;
-    const std::vector<WellDefinition>& getAllWells() const { return wells_; }
-    int wellCount() const { return static_cast<int>(wells_.size()); }
+  // Well management
+  int addWell(const WellDefinition& well);
+  void updateWell(int wellId, const WellDefinition& well);
+  void removeWell(int wellId);
+  void clear();
+  bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
+  // Access
+  WellDefinition* getWell(int wellId);
+  const WellDefinition* getWell(int wellId) const;
+  const std::vector<WellDefinition>& getAllWells() const { return wells_; }
+  int wellCount() const { return static_cast<int>(wells_.size()); }
 
-    // Search
-    int findWellByName(const std::string& name) const;
-    std::vector<int> findWellsNear(double x, double y, double radius) const;
-    int findClosestWell(double x, double y) const;
+  // Search
+  int findWellByName(const std::string& name) const;
+  std::vector<int> findWellsNear(double x, double y, double radius) const;
+  int findClosestWell(double x, double y) const;
 
-    // Validation
-    bool isValid() const;
-    std::string validationMessage() const;
+  // Validation
+  bool isValid() const;
+  std::string validationMessage() const;
 
-    // Import/Export
-    bool importFromCSV(const std::string& filename, std::string& errorMessage);
-    bool exportToCSV(const std::string& filename, std::string& errorMessage) const;
+  // Import/Export
+  bool importFromCSV(const std::string& filename, std::string& errorMessage);
+  bool exportToCSV(const std::string& filename, std::string& errorMessage) const;
 
 private:
-    std::vector<WellDefinition> wells_;
-    int nextId_{1};
+  std::vector<WellDefinition> wells_;
+  int nextId_{1};
 
-    int findWellIndex(int wellId) const;
-    double distanceSquared(double x1, double y1, double x2, double y2) const;
+  int findWellIndex(int wellId) const;
+  double distanceSquared(double x1, double y1, double x2, double y2) const;
 };
 
 } // namespace Model

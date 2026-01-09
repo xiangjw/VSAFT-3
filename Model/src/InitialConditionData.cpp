@@ -7,133 +7,137 @@ namespace Model {
 InitialConditionData::InitialConditionData() = default;
 
 void InitialConditionData::setNodeState(long nodeId, const State& state) {
-    nodeStates_[nodeId] = state;
+  nodeStates_[nodeId] = state;
 }
 
 void InitialConditionData::setNodeHead(long nodeId, double head) {
-    State state = getNodeState(nodeId);
-    state.setHead(head);
-    nodeStates_[nodeId] = state;
+  State state = getNodeState(nodeId);
+  state.setHead(head);
+  nodeStates_[nodeId] = state;
 }
 
 void InitialConditionData::setNodeConcentration(long nodeId, double concentration) {
-    State state = getNodeState(nodeId);
-    state.setConcentration(concentration);
-    nodeStates_[nodeId] = state;
+  State state = getNodeState(nodeId);
+  state.setConcentration(concentration);
+  nodeStates_[nodeId] = state;
 }
 
 State InitialConditionData::getNodeState(long nodeId) const {
-    auto it = nodeStates_.find(nodeId);
-    if (it != nodeStates_.end()) {
-        return it->second;
-    }
-    
-    // Return uniform state
-    State state;
-    state.setHead(uniformHead_);
-    state.setConcentration(uniformConcentration_);
-    return state;
+  auto it = nodeStates_.find(nodeId);
+  if (it != nodeStates_.end()) {
+    return it->second;
+  }
+
+  // Return uniform state
+  State state;
+  state.setHead(uniformHead_);
+  state.setConcentration(uniformConcentration_);
+  return state;
 }
 
 double InitialConditionData::getNodeHead(long nodeId) const {
-    auto it = nodeStates_.find(nodeId);
-    if (it != nodeStates_.end() && it->second.hasHead()) {
-        return *it->second.head();
-    }
-    return uniformHead_;
+  auto it = nodeStates_.find(nodeId);
+  if (it != nodeStates_.end() && it->second.hasHead()) {
+    return *it->second.head();
+  }
+  return uniformHead_;
 }
 
 double InitialConditionData::getNodeConcentration(long nodeId) const {
-    auto it = nodeStates_.find(nodeId);
-    if (it != nodeStates_.end() && it->second.hasConcentration()) {
-        return *it->second.concentration();
-    }
-    return uniformConcentration_;
+  auto it = nodeStates_.find(nodeId);
+  if (it != nodeStates_.end() && it->second.hasConcentration()) {
+    return *it->second.concentration();
+  }
+  return uniformConcentration_;
 }
 
 bool InitialConditionData::hasNodeOverride(long nodeId) const {
-    return nodeStates_.contains(nodeId);
+  return nodeStates_.contains(nodeId);
 }
 
 void InitialConditionData::removeNodeOverride(long nodeId) {
-    nodeStates_.erase(nodeId);
+  nodeStates_.erase(nodeId);
 }
 
 void InitialConditionData::clearAllOverrides() {
-    nodeStates_.clear();
+  nodeStates_.clear();
 }
 
 void InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, double head) {
-    for (long nodeId : nodeIds) {
-        setNodeHead(nodeId, head);
-    }
+  for (long nodeId : nodeIds) {
+    setNodeHead(nodeId, head);
+  }
 }
 
 void InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, double concentration) {
-    for (long nodeId : nodeIds) {
-        setNodeConcentration(nodeId, concentration);
-    }
+  for (long nodeId : nodeIds) {
+    setNodeConcentration(nodeId, concentration);
+  }
 }
 
 void InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const State& state) {
-    for (long nodeId : nodeIds) {
-        nodeStates_[nodeId] = state;
-    }
+  for (long nodeId : nodeIds) {
+    nodeStates_[nodeId] = state;
+  }
 }
 
 std::vector<long> InitialConditionData::nodesWithOverrides() const {
-    std::vector<long> result;
-    result.reserve(nodeStates_.size());
-    for (const auto& [nodeId, _] : nodeStates_) {
-        result.push_back(nodeId);
-    }
-    return result;
+  std::vector<long> result;
+  result.reserve(nodeStates_.size());
+  for (const auto& [nodeId, _] : nodeStates_) {
+    result.push_back(nodeId);
+  }
+  return result;
 }
 
 bool InitialConditionData::isValid() const {
-    if (std::isnan(uniformHead_) || std::isinf(uniformHead_)) return false;
-    if (std::isnan(uniformConcentration_) || std::isinf(uniformConcentration_)) return false;
-    if (uniformConcentration_ < 0) return false;
-    
-    for (const auto& [_, state] : nodeStates_) {
-        if (!state.isValid()) return false;
-    }
-    
-    return true;
+  if (std::isnan(uniformHead_) || std::isinf(uniformHead_))
+    return false;
+  if (std::isnan(uniformConcentration_) || std::isinf(uniformConcentration_))
+    return false;
+  if (uniformConcentration_ < 0)
+    return false;
+
+  for (const auto& [_, state] : nodeStates_) {
+    if (!state.isValid())
+      return false;
+  }
+
+  return true;
 }
 
 std::string InitialConditionData::validationMessage() const {
-    if (std::isnan(uniformHead_) || std::isinf(uniformHead_)) {
-        return "Uniform head is invalid";
+  if (std::isnan(uniformHead_) || std::isinf(uniformHead_)) {
+    return "Uniform head is invalid";
+  }
+  if (std::isnan(uniformConcentration_) || std::isinf(uniformConcentration_)) {
+    return "Uniform concentration is invalid";
+  }
+  if (uniformConcentration_ < 0) {
+    return "Concentration cannot be negative";
+  }
+
+  for (const auto& [nodeId, state] : nodeStates_) {
+    if (!state.isValid()) {
+      return "Invalid state for node " + std::to_string(nodeId) + ": " + state.validationMessage();
     }
-    if (std::isnan(uniformConcentration_) || std::isinf(uniformConcentration_)) {
-        return "Uniform concentration is invalid";
-    }
-    if (uniformConcentration_ < 0) {
-        return "Concentration cannot be negative";
-    }
-    
-    for (const auto& [nodeId, state] : nodeStates_) {
-        if (!state.isValid()) {
-            return "Invalid state for node " + std::to_string(nodeId) + ": " + state.validationMessage();
-        }
-    }
-    
-    return "Valid";
+  }
+
+  return "Valid";
 }
 
 InitialConditionData::SerializedData InitialConditionData::serialize() const {
-    return SerializedData{
-        uniformHead_,
-        uniformConcentration_,
-        nodeStates_
-    };
+  return SerializedData{
+      uniformHead_,
+      uniformConcentration_,
+      nodeStates_
+  };
 }
 
 void InitialConditionData::deserialize(const SerializedData& data) {
-    uniformHead_ = data.uniformHead;
-    uniformConcentration_ = data.uniformConcentration;
-    nodeStates_ = data.nodeOverrides;
+  uniformHead_ = data.uniformHead;
+  uniformConcentration_ = data.uniformConcentration;
+  nodeStates_ = data.nodeOverrides;
 }
 
 } // namespace Model

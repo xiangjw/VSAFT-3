@@ -4,123 +4,124 @@
 #include <QFile>
 #include <QTextStream>
 #include <QString>
+
 namespace Model {
 
 ModelSettings::ModelSettings() {
-    initializeDefaults();
+  initializeDefaults();
 }
 
 void ModelSettings::initializeDefaults() {
-    title_ = "VSAFT3 Project";
-    simulationType_ = SimulationType::SteadyStateFlow;
-    modelType_ = ModelType::Forward;  
-    
-    isPicard_ = true;
-    storageScheme_ = 0;
-    isConstantConductivity_ = true;
-    maxIterations_ = 1000;
-    headTolerance_ = 1e-6;
-    
-    timeStepInitial_ = 1.0;
-    timeStepMaximum_ = 100.0;
-    timeStepMultiplier_ = 1.2;
-    totalTime_ = 1000.0;
-    maxTimeStepReductions_ = 5;
-    
-    isPressureHead_ = true;
-    tracePulse_ = false;
-    partitioning_ = 0.0;
-    forwardRate_ = 0.0;
-    backwardRate_ = 0.0;
-    equilibrium_ = 0.0;
-    decay_ = 0.0;
-    
-    outputDirectory_ = "";
-    saveVTK_ = true;
-    saveTecplot_ = false;
-    outputInterval_ = 10;
+  title_ = "VSAFT3 Project";
+  simulationType_ = SimulationType::SteadyStateFlow;
+  modelType_ = ModelType::Forward;
+
+  isPicard_ = true;
+  storageScheme_ = 0;
+  isConstantConductivity_ = true;
+  maxIterations_ = 1000;
+  headTolerance_ = 1e-6;
+
+  timeStepInitial_ = 1.0;
+  timeStepMaximum_ = 100.0;
+  timeStepMultiplier_ = 1.2;
+  totalTime_ = 1000.0;
+  maxTimeStepReductions_ = 5;
+
+  isPressureHead_ = true;
+  tracePulse_ = false;
+  partitioning_ = 0.0;
+  forwardRate_ = 0.0;
+  backwardRate_ = 0.0;
+  equilibrium_ = 0.0;
+  decay_ = 0.0;
+
+  outputDirectory_ = "";
+  saveVTK_ = true;
+  saveTecplot_ = false;
+  outputInterval_ = 10;
 }
 
 void ModelSettings::resetToDefaults() {
-    initializeDefaults();
+  initializeDefaults();
 }
 
 bool ModelSettings::isValid() const {
-    if (title_.trimmed().isEmpty()) {
-        return false;
+  if (title_.trimmed().isEmpty()) {
+    return false;
+  }
+
+  if (maxIterations_ < 1) {
+    return false;
+  }
+
+  if (headTolerance_ <= 0.0) {
+    return false;
+  }
+
+  // Validate time stepping for transient simulations
+  if (simulationType_ == SimulationType::TransientFlow ||
+      simulationType_ == SimulationType::TransientFlowTransientTransport) {
+
+    if (timeStepInitial_ <= 0.0 || timeStepMaximum_ <= 0.0) {
+      return false;
     }
-    
-    if (maxIterations_ < 1) {
-        return false;
+
+    if (timeStepMultiplier_ < 1.0) {
+      return false;
     }
-    
-    if (headTolerance_ <= 0.0) {
-        return false;
+
+    if (totalTime_ <= 0.0) {
+      return false;
     }
-    
-    // Validate time stepping for transient simulations
-    if (simulationType_ == SimulationType::TransientFlow || 
-        simulationType_ == SimulationType::TransientFlowTransientTransport) {
-        
-        if (timeStepInitial_ <= 0.0 || timeStepMaximum_ <= 0.0) {
-            return false;
-        }
-        
-        if (timeStepMultiplier_ < 1.0) {
-            return false;
-        }
-        
-        if (totalTime_ <= 0.0) {
-            return false;
-        }
-    }
-    
-    if (outputInterval_ < 1) {
-        return false;
-    }
-    
-    return true;
+  }
+
+  if (outputInterval_ < 1) {
+    return false;
+  }
+
+  return true;
 }
 
 QString ModelSettings::validationError() const {
-    if (title_.trimmed().isEmpty()) {
-        return "Project title cannot be empty";
+  if (title_.trimmed().isEmpty()) {
+    return "Project title cannot be empty";
+  }
+
+  if (maxIterations_ < 1) {
+    return "Maximum iterations must be at least 1";
+  }
+
+  if (headTolerance_ <= 0.0) {
+    return "Head tolerance must be greater than 0";
+  }
+
+  // Validate time stepping for transient simulations
+  if (simulationType_ == SimulationType::TransientFlow ||
+      simulationType_ == SimulationType::TransientFlowTransientTransport) {
+
+    if (timeStepInitial_ <= 0.0) {
+      return "Initial time step must be greater than 0";
     }
-    
-    if (maxIterations_ < 1) {
-        return "Maximum iterations must be at least 1";
+
+    if (timeStepMaximum_ <= 0.0) {
+      return "Maximum time step must be greater than 0";
     }
-    
-    if (headTolerance_ <= 0.0) {
-        return "Head tolerance must be greater than 0";
+
+    if (timeStepMultiplier_ < 1.0) {
+      return "Time step multiplier must be at least 1.0";
     }
-    
-    // Validate time stepping for transient simulations
-    if (simulationType_ == SimulationType::TransientFlow || 
-        simulationType_ == SimulationType::TransientFlowTransientTransport) {
-        
-        if (timeStepInitial_ <= 0.0) {
-            return "Initial time step must be greater than 0";
-        }
-        
-        if (timeStepMaximum_ <= 0.0) {
-            return "Maximum time step must be greater than 0";
-        }
-        
-        if (timeStepMultiplier_ < 1.0) {
-            return "Time step multiplier must be at least 1.0";
-        }
-        
-        if (totalTime_ <= 0.0) {
-            return "Total simulation time must be greater than 0";
-        }
+
+    if (totalTime_ <= 0.0) {
+      return "Total simulation time must be greater than 0";
     }
-    
-    if (outputInterval_ < 1) {
-        return "Output interval must be at least 1";
-    }
-    
-    return QString();
+  }
+
+  if (outputInterval_ < 1) {
+    return "Output interval must be at least 1";
+  }
+
+  return QString();
 }
 
 QVariant ModelSettings::getSetting(const QString& key) const {
@@ -129,7 +130,7 @@ QVariant ModelSettings::getSetting(const QString& key) const {
   if (key == "Simulation Type")
     return static_cast<int>(simulationType_);
   if (key == "Model Type")
-    return static_cast<int>(modelType_);  // ✅ FIXED: Use modelType_ enum
+    return static_cast<int>(modelType_); // ✅ FIXED: Use modelType_ enum
   if (key == "Iteration Scheme")
     return isPicard_;
   if (key == "Storage Scheme")
@@ -182,7 +183,7 @@ void ModelSettings::setSetting(const QString& key, const QVariant& value) {
   else if (key == "Simulation Type")
     simulationType_ = static_cast<SimulationType>(value.toInt());
   else if (key == "Model Type")
-    modelType_ = static_cast<ModelType>(value.toInt());  // ✅ FIXED: Use modelType_ enum
+    modelType_ = static_cast<ModelType>(value.toInt()); // ✅ FIXED: Use modelType_ enum
   else if (key == "Iteration Scheme")
     isPicard_ = value.toBool();
   else if (key == "Storage Scheme")
@@ -232,7 +233,7 @@ QMap<QString, QVariant> ModelSettings::getAllSettings() const {
 
   settings["Title"] = title_;
   settings["Simulation Type"] = static_cast<int>(simulationType_);
-  settings["Model Type"] = static_cast<int>(modelType_);  // ✅ FIXED: Use modelType_ enum
+  settings["Model Type"] = static_cast<int>(modelType_); // ✅ FIXED: Use modelType_ enum
   settings["Iteration Scheme"] = isPicard_;
   settings["Storage Scheme"] = storageScheme_;
   settings["Conductivity Variation"] = isConstantConductivity_;
@@ -259,32 +260,37 @@ QMap<QString, QVariant> ModelSettings::getAllSettings() const {
 }
 
 QString modelTypeToString(ModelSettings::ModelType type) {
-    switch (type) {
-        case ModelSettings::ModelType::Forward: return "Forward";
-        case ModelSettings::ModelType::Inverse: return "Inverse";
-        default: return "Unknown";
-    }
+  switch (type) {
+    case ModelSettings::ModelType::Forward:
+      return "Forward";
+    case ModelSettings::ModelType::Inverse:
+      return "Inverse";
+    default:
+      return "Unknown";
+  }
 }
 
 ModelSettings::ModelType stringToModelType(const QString& str) {
-    if (str == "Forward") return ModelSettings::ModelType::Forward;
-    if (str == "Inverse") return ModelSettings::ModelType::Inverse;
-    return ModelSettings::ModelType::Forward;  // Default
+  if (str == "Forward")
+    return ModelSettings::ModelType::Forward;
+  if (str == "Inverse")
+    return ModelSettings::ModelType::Inverse;
+  return ModelSettings::ModelType::Forward; // Default
 }
 
 QString simulationTypeToString(ModelSettings::SimulationType type) {
-    switch (type) {
-        case ModelSettings::SimulationType::SteadyStateFlow: 
-            return "Steady State Flow";
-        case ModelSettings::SimulationType::TransientFlow: 
-            return "Transient Flow";
-        case ModelSettings::SimulationType::SteadyFlowTransientTransport: 
-            return "Steady Flow & Transient Transport";
-        case ModelSettings::SimulationType::TransientFlowTransientTransport: 
-            return "Transient Flow & Transient Transport";
-        default: 
-            return "Unknown";
-    }
+  switch (type) {
+    case ModelSettings::SimulationType::SteadyStateFlow:
+      return "Steady State Flow";
+    case ModelSettings::SimulationType::TransientFlow:
+      return "Transient Flow";
+    case ModelSettings::SimulationType::SteadyFlowTransientTransport:
+      return "Steady Flow & Transient Transport";
+    case ModelSettings::SimulationType::TransientFlowTransientTransport:
+      return "Transient Flow & Transient Transport";
+    default:
+      return "Unknown";
+  }
 }
 
 bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& errorMessage) const {
@@ -310,11 +316,11 @@ bool ModelSettings::exportSimulationFile(const std::string& filepath, std::strin
 
   QTextStream out(&file);
   // TODO: Add these as member variables when solver settings are implemented
-  out << "0\n";        // Iteration scheme (0=Picard)
-  out << "0\n";        // Storage scheme
-  out << "0\n";        // Conductivity variation
-  out << "100\n";      // Maximum iterations
-  out << "0.00001\n";  // Head tolerance
+  out << "0\n"; // Iteration scheme (0=Picard)
+  out << "0\n"; // Storage scheme
+  out << "0\n"; // Conductivity variation
+  out << "100\n"; // Maximum iterations
+  out << "0.00001\n"; // Head tolerance
 
   return true;
 }

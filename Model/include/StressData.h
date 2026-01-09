@@ -17,69 +17,70 @@ class GridData;
  */
 class MODEL_EXPORT StressData {
 public:
-    StressData();
-    ~StressData() = default;
+  StressData();
+  ~StressData() = default;
 
-    // ========== Stress Management ==========
-    
-    // Add new stress and return its ID
-    int addStress(const Stress& stress);
-    
-    // Update existing stress
-    void updateStress(int stressId, const Stress& stress);
-    
-    bool exportBoundaryFile(const std::string& filepath, std::string& errorMessage) const;
-    bool exportSourcesFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
-                           std::string& errorMessage) const;
-    bool exportMonitoringFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
-                              std::string& errorMessage) const;
-    bool exportObservationFile(const std::string& filepath, const WellData& wellData, 
-                               const GridData& gridData, bool hasTransport,
-                               std::string& errorMessage) const;
-    // Get stress by ID
-    const Stress* getStress(int stressId) const;
-    Stress* getStress(int stressId);
-    
-    // Get all stresses
-    const std::vector<Stress>& getAllStresses() const { return stresses_; }
-    
-    // Reorder stresses
-    void moveStress(int stressId, int newPosition);
-    
-    // ========== Statistics ==========
-    
-    int getStressCount() const { return static_cast<int>(stresses_.size()); }
-    
-    // ========== Validation ==========
-    
-    bool isValid() const;
-    std::string validationMessage() const;
-    
-    // ========== Clear ==========
-    
-    void clearAll();
-    // Clear BC assignments from all stresses
-    void clearAllBCAssignments();
-    // Current stress management
-    void setCurrentStress(int stressId);
-    int getCurrentStressId() const { return currentStressId_; }
-    const Stress* getCurrentStress() const;
-    Stress* getCurrentStress();
-    // Remove stress with validation
-    bool removeStress(int stressId);  // Changed return type to bool
+  // ========== Stress Management ==========
 
-    // NEW: Check if stress can be removed
-    bool canRemoveStress(int stressId) const;
-    void removeWellFromAllStresses(int wellId);
-    void removeBCFromAllStresses(int bcId);
-   private:
-    std::vector<Stress> stresses_;
-    int nextStressId_{1};
-    int currentStressId_{-1};  // -1 means no stress selected
+  // Add new stress and return its ID
+  int addStress(const Stress& stress);
 
-    // Helper: Find stress by ID
-    std::vector<Stress>::iterator findStress(int stressId);
-    std::vector<Stress>::const_iterator findStress(int stressId) const;
+  // Update existing stress
+  void updateStress(int stressId, const Stress& stress);
+
+  bool exportBoundaryFile(const std::string& filepath, std::string& errorMessage) const;
+  bool exportSourcesFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                         std::string& errorMessage) const;
+  bool exportMonitoringFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+                            std::string& errorMessage) const;
+  bool exportObservationFile(const std::string& filepath, const WellData& wellData,
+                             const GridData& gridData, bool hasTransport,
+                             std::string& errorMessage) const;
+  // Get stress by ID
+  const Stress* getStress(int stressId) const;
+  Stress* getStress(int stressId);
+
+  // Get all stresses
+  const std::vector<Stress>& getAllStresses() const { return stresses_; }
+
+  // Reorder stresses
+  void moveStress(int stressId, int newPosition);
+
+  // ========== Statistics ==========
+
+  int getStressCount() const { return static_cast<int>(stresses_.size()); }
+
+  // ========== Validation ==========
+
+  bool isValid() const;
+  std::string validationMessage() const;
+
+  // ========== Clear ==========
+
+  void clearAll();
+  // Clear BC assignments from all stresses
+  void clearAllBCAssignments();
+  // Current stress management
+  void setCurrentStress(int stressId);
+  int getCurrentStressId() const { return currentStressId_; }
+  const Stress* getCurrentStress() const;
+  Stress* getCurrentStress();
+  // Remove stress with validation
+  bool removeStress(int stressId); // Changed return type to bool
+
+  // NEW: Check if stress can be removed
+  bool canRemoveStress(int stressId) const;
+  void removeWellFromAllStresses(int wellId);
+  void removeBCFromAllStresses(int bcId);
+
+private:
+  std::vector<Stress> stresses_;
+  int nextStressId_{1};
+  int currentStressId_{-1}; // -1 means no stress selected
+
+  // Helper: Find stress by ID
+  std::vector<Stress>::iterator findStress(int stressId);
+  std::vector<Stress>::const_iterator findStress(int stressId) const;
 };
 
 } // namespace Model
