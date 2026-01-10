@@ -631,6 +631,12 @@ void MainWindow::createConnections() {
     if (bcPanel_) {
       connect(bcPanel_, &BCManagerPanel::bcDataChanged, this, &MainWindow::updateBCComboBox);
     }
+    if (initialConditionPanel_) {
+      connect(initialConditionPanel_, &InitialConditionPanel::signalInitialConditionsChanged, this, [this]() {
+        setDirty(true);
+        statusBar()->showMessage("Initial conditions modified", 2000);
+      });
+    }
     // ✅ Connect to ProjectManager's signal
     auto& pm = Module::ProjectManager::instance();
 

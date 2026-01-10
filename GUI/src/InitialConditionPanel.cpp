@@ -146,7 +146,9 @@ void InitialConditionPanel::loadInitialConditions() {
   isLoading_ = false;
 }
 
-void InitialConditionPanel::saveInitialConditions() {
+
+
+void InitialConditionPanel::onUniformValueChanged() {
   if (isLoading_)
     return;
 
@@ -156,10 +158,6 @@ void InitialConditionPanel::saveInitialConditions() {
   icData.setUniformConcentration(spnConstantConc_->value());
 
   emit signalInitialConditionsChanged();
-}
-
-void InitialConditionPanel::onUniformValueChanged() {
-  saveInitialConditions();
 }
 
 void InitialConditionPanel::onApplyUniform() {

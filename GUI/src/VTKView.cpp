@@ -18,7 +18,7 @@
 #include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkOrientationMarkerWidget.h>
 #include <vtkAxesActor.h>
-#include <vtkOutlineFilter.h>
+
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkDataSetMapper.h>
@@ -1406,17 +1406,17 @@ void VTKView::setView(ViewDirection direction) {
 }
 
 void VTKView::updateWellsVisualization() {
-  // ✅ ALLOW well visualization even without grid
+  //  ALLOW well visualization even without grid
   // Wells can be defined before grid creation
   if (!wellVisualizer_) {
     return; // Only return if visualizer doesn't exist
   }
 
-  // ✅ Get wells and assignments
+  //  Get wells and assignments
   auto& wellData = Module::ProjectManager::instance().wellData();
   const auto& wells = wellData.getAllWells();
 
-  // ✅ ALWAYS get assignments from current stress (or empty map if no stress)
+  //  ALWAYS get assignments from current stress (or empty map if no stress)
   std::map<int, Model::WellStressAssignment> wellAssignments;
 
   auto& stressData = Module::ProjectManager::instance().stressData();
@@ -1427,13 +1427,13 @@ void VTKView::updateWellsVisualization() {
     wellAssignments = currentStress->wellAssignments;
   }
 
-  // ✅ Use default bounds if grid doesn't exist yet
+  // Use default bounds if grid doesn't exist yet
   double bounds[6];
   if (grid_) {
     // Use actual grid bounds
     grid_->GetBounds(bounds);
   } else {
-    // ✅ DEFAULT BOUNDS: Center at origin with reasonable size
+    //  DEFAULT BOUNDS: Center at origin with reasonable size
     bounds[0] = -50.0;
     bounds[1] = 50.0; // X: -50 to 50
     bounds[2] = -50.0;

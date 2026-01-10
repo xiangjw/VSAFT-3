@@ -21,8 +21,8 @@ public:
   void loadInitialConditions();
 
 public slots:
-  void onGridChanged(); // ✅ NEW: Public slot to refresh when grid changes
-  void saveInitialConditions();
+  void onGridChanged(); //  NEW: Public slot to refresh when grid changes
+  
 
 signals:
   void signalInitialConditionsChanged();

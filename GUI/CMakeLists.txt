@@ -103,7 +103,7 @@ target_link_libraries(VSaft3
         VTK::CommonDataModel
         VTK::FiltersCore
         VTK::FiltersGeometry
-        VTK::FiltersModeling
+        #VTK::FiltersModeling
         VTK::FiltersExtraction
         VTK::FiltersGeneral
         VTK::InteractionStyle
