@@ -99,11 +99,11 @@ WellVisualizer::WellActor WellVisualizer::createWellActor(double x, double y, do
   wellActor.cylinder->SetRadius(radius);
   wellActor.cylinder->SetHeight(length);
   wellActor.cylinder->SetResolution(20);
-
+  wellActor.cylinder->Update();
   // Create mapper
   wellActor.mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
   wellActor.mapper->SetInputConnection(wellActor.cylinder->GetOutputPort());
-
+  wellActor.cylinder->Update();
   // Create actor
   wellActor.actor = vtkSmartPointer<vtkActor>::New();
   wellActor.actor->SetMapper(wellActor.mapper);

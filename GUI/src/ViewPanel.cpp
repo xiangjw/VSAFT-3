@@ -261,17 +261,22 @@ void ViewPanel::updateLayerRange(int maxLayers) {
 }
 
 void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, int both) {
+  static QString notAssignedFmt = QStringLiteral("Not Assigned: %1");
+  static QString pumpingFmt = QStringLiteral("Pumping: %1");
+  static QString monitoringFmt = QStringLiteral("Monitoring: %1");
+  static QString bothFmt = QStringLiteral("Both: %1");
+
   if (lblNotAssignedWells_) {
-    lblNotAssignedWells_->setText(QString("Not Assigned: %1").arg(notAssigned));
+    lblNotAssignedWells_->setText(notAssignedFmt.arg(notAssigned));
   }
   if (lblPumpingWells_) {
-    lblPumpingWells_->setText(QString("Pumping: %1").arg(pumping));
+    lblPumpingWells_->setText(pumpingFmt.arg(pumping));
   }
   if (lblMonitoringWells_) {
-    lblMonitoringWells_->setText(QString("Monitoring: %1").arg(monitoring));
+    lblMonitoringWells_->setText(monitoringFmt.arg(monitoring));
   }
   if (lblBothWells_) {
-    lblBothWells_->setText(QString("Both: %1").arg(both));
+    lblBothWells_->setText(bothFmt.arg(both));
   }
 }
 

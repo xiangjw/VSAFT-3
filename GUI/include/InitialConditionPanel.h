@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include <QWidget>
-#include <vector>
+
 
 class QGroupBox;
 class QDoubleSpinBox;

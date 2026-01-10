@@ -4,7 +4,6 @@
 #include "WellVisualizer.h"
 #include "ProjectManager.h"
 #include "Stress.h"
-
 #include <QVBoxLayout>
 #include <QVector3D>
 #include <QApplication>
@@ -18,7 +17,6 @@
 #include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkOrientationMarkerWidget.h>
 #include <vtkAxesActor.h>
-
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkDataSetMapper.h>
