@@ -14,8 +14,7 @@
 #include <QMessageBox>
 #include <QCheckBox>
 
-MaterialsPanel::MaterialsPanel(std::vector<Model::MaterialDefinition>* materials, QWidget* parent)
-  : QWidget(parent), materials_(materials) {
+MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {  // ❌ REMOVED: materials_(materials)
   setupUI();
   updateMaterialsList();
 }
@@ -102,20 +101,22 @@ void MaterialsPanel::updateMaterialsList() {
   tblMaterials_->blockSignals(true);
   tblMaterials_->setRowCount(0);
 
-  // DEBUG: Print what's in the materials vector
-  qDebug() << "MaterialsPanel::updateMaterialsList() - Materials count:" << materials_->size();
-  for (size_t i = 0; i < materials_->size(); ++i) {
-    const auto& mat = (*materials_)[i];
-    qDebug() << "  Material[" << i << "]: ID=" << mat.id()
-        << ", Name=" << QString::fromStdString(mat.name())
-        << ", Color=" << mat.color();
+  // ✅ CHANGED: Get materials from Module instead of direct pointer
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const auto& materials = materialData.getAllMaterials();
+
+  qDebug() << "MaterialsPanel::updateMaterialsList() - Materials count:" << materials.size();
+
+  for (size_t i = 0; i < materials.size(); ++i) {
+    const auto& mat = materials[i];
+    qDebug() << "  Material[" << i << "]: ID=" << mat.id() << ", Name=" << QString::fromStdString(mat.name())
+             << ", Color=" << mat.color();
   }
 
-  // Skip "Not_Used" material (ID 0) - don't add it to the table
-  for (size_t i = 0; i < materials_->size(); ++i) {
-    const auto& mat = (*materials_)[i];
+  // Skip "Not_Used" material (ID 0)
+  for (size_t i = 0; i < materials.size(); ++i) {
+    const auto& mat = materials[i];
 
-    // Skip the "Not_Used" material
     if (mat.id() == 0) {
       qDebug() << "  Skipping Not_Used material (ID 0)";
       continue;
@@ -149,7 +150,7 @@ void MaterialsPanel::updateMaterialsList() {
     tblMaterials_->setItem(row, 2, itemHomogeneous);
 
     // Assigned cells
-    int cellCount = Module::ProjectManager::instance().materialData().countCellsWithMaterial(mat.id());
+    int cellCount = materialData.countCellsWithMaterial(mat.id());
     auto* itemCells = new QTableWidgetItem(QString::number(cellCount));
     itemCells->setTextAlignment(Qt::AlignCenter);
     itemCells->setFlags(itemCells->flags() & ~Qt::ItemIsEditable);
@@ -172,15 +173,11 @@ void MaterialsPanel::updateMaterialsList() {
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {
   if (col == 1) {
     // Color column clicked
-    // Get current material
     int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
-    Model::MaterialDefinition* mat = nullptr;
-    for (auto& m : *materials_) {
-      if (m.id() == materialId) {
-        mat = &m;
-        break;
-      }
-    }
+
+    // ✅ Get material from Module
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
 
     if (!mat)
       return;
@@ -190,9 +187,10 @@ void MaterialsPanel::onMaterialCellClicked(int row, int col) {
                                              QString("Choose color for %1").arg(QString::fromStdString(mat->name())));
 
     if (newColor.isValid()) {
-      mat->setColor(newColor);
-      tblMaterials_->item(row, 1)->setBackground(newColor);
-      emit signalMaterialsModified();
+      // ✅ Update through Module API
+      Model::MaterialDefinition updated = *mat;
+      updated.setColor(newColor);
+      materialData.updateMaterial(materialId, updated);
     }
   }
 }
@@ -213,12 +211,12 @@ void MaterialsPanel::onMaterialSelectionChanged() {
     int row = tblMaterials_->currentRow();
     selectedMaterialId_ = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
 
-    // Emit signal with material properties
-    for (const auto& mat : *materials_) {
-      if (mat.id() == selectedMaterialId_) {
-        emit signalMaterialSelected(mat.id(), mat.Kx(), mat.Ky(), mat.Kz(), mat.specificStorage());
-        break;
-      }
+    // ✅ CHANGED: Get material from Module
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    const Model::MaterialDefinition* mat = materialData.getMaterial(selectedMaterialId_);
+
+    if (mat) {
+      emit signalMaterialSelected(mat->id(), mat->Kx(), mat->Ky(), mat->Kz(), mat->specificStorage());
     }
   } else {
     selectedMaterialId_ = -1;
@@ -228,29 +226,23 @@ void MaterialsPanel::onMaterialSelectionChanged() {
 void MaterialsPanel::onAddMaterial() {
   bool ok;
 
-  // Count actual user-defined materials (skip "Not_Used" with ID 0)
+  // ✅ CHANGED: Get materials from Module to count them
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const auto& materials = materialData.getAllMaterials();
+
   int userMaterialCount = 0;
-  for (const auto& mat : *materials_) {
+  for (const auto& mat : materials) {
     if (mat.id() != 0) {
       userMaterialCount++;
     }
   }
 
-  QString name = QInputDialog::getText(this, "Add Material",
-                                       "Enter material name:", QLineEdit::Normal,
+  QString name = QInputDialog::getText(this, "Add Material", "Enter material name:", QLineEdit::Normal,
                                        QString("Material%1").arg(userMaterialCount + 1), &ok);
 
   if (ok && !name.trimmed().isEmpty()) {
-    int nextId = 1;
-    for (const auto& mat : *materials_) {
-      if (mat.id() >= nextId) {
-        nextId = mat.id() + 1;
-      }
-    }
+    Model::MaterialDefinition newMat(0, name.trimmed().toStdString());
 
-    Model::MaterialDefinition newMat(nextId, name.trimmed().toStdString());
-
-    // ✅ Use ColorUtils::getDistinctColor from Types.h
     newMat.setColor(ColorUtils::getDistinctColor(userMaterialCount));
 
     // Set default properties
@@ -262,18 +254,16 @@ void MaterialsPanel::onAddMaterial() {
     newMat.setHomogeneous(true);
     newMat.setConstitutiveModel(Model::ConstitutiveModel::VanGenuchten);
 
-    materials_->push_back(newMat);
-    updateMaterialsList();
+    // ✅ Use Module API
+    int assignedId = materialData.addMaterial(newMat);
 
     // Select the newly added material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
-      if (tblMaterials_->item(i, 0)->data(Qt::UserRole).toInt() == nextId) {
+      if (tblMaterials_->item(i, 0)->data(Qt::UserRole).toInt() == assignedId) {
         tblMaterials_->selectRow(i);
         break;
       }
     }
-
-    emit signalMaterialsModified();
   }
 }
 
@@ -283,49 +273,41 @@ void MaterialsPanel::onRemoveMaterial() {
 
   // Check if material is being used
   int row = tblMaterials_->currentRow();
-  int usageCount = tblMaterials_->item(row, 4)->text().toInt();
+  int usageCount = tblMaterials_->item(row, 3)->text().toInt();  // ✅ CHANGED: Column 3 (Cells)
 
   if (usageCount > 0) {
     QMessageBox::warning(this, "Cannot Remove",
                          QString("This material is used by %1 cell(s).\n"
-                             "Please reassign those cells to another material first.").arg(usageCount));
+                                 "Please reassign those cells to another material first.")
+                             .arg(usageCount));
     return;
   }
 
-  QMessageBox::StandardButton reply = QMessageBox::question(this,
-                                                            "Remove Material",
-                                                            QString("Are you sure you want to remove material '%1'?")
-                                                            .arg(tblMaterials_->item(row, 0)->text()),
-                                                            QMessageBox::Yes | QMessageBox::No);
+  QMessageBox::StandardButton reply = QMessageBox::question(
+      this, "Remove Material",
+      QString("Are you sure you want to remove material '%1'?").arg(tblMaterials_->item(row, 0)->text()),
+      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    // Remove from vector
-    std::erase_if(*materials_,
-                  [this](const Model::MaterialDefinition& m) { return m.id() == selectedMaterialId_; });
-
-    updateMaterialsList();
-    emit signalMaterialsModified();
+    // ✅ NEW: Use Module API instead of direct vector manipulation
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    materialData.removeMaterial(selectedMaterialId_);
   }
 }
 
 void MaterialsPanel::onDefineMaterial() {
   int row = tblMaterials_->currentRow();
   if (row < 0) {
-    QMessageBox::information(this, "No Selection",
-                             "Please select a material first.");
+    QMessageBox::information(this, "No Selection", "Please select a material first.");
     return;
   }
 
-  // Get the material pointer
+  // Get the material ID
   int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
 
-  Model::MaterialDefinition* mat = nullptr;
-  for (auto& m : *materials_) {
-    if (m.id() == materialId) {
-      mat = &m;
-      break;
-    }
-  }
+  // ✅ Get material from Module instead of direct access
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
 
   if (!mat)
     return;
@@ -333,18 +315,19 @@ void MaterialsPanel::onDefineMaterial() {
   // Open the Define dialog
   MaterialPropertiesDialog dialog(*mat, false, this);
   if (dialog.exec() == QDialog::Accepted) {
-    // Refresh the table to show any name/color changes
-    updateMaterialsList();
+    // ✅ NEW: Update through Module API
+    materialData.updateMaterial(materialId, *mat);
 
-    // Re-select the material
+    // Module will emit materialsChanged() signal
+    // MainWindow will update the table automatically
+
+    // Re-select the material (table will be updated via signal)
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
       if (tblMaterials_->item(i, 0)->data(Qt::UserRole).toInt() == materialId) {
         tblMaterials_->selectRow(i);
         break;
       }
     }
-
-    emit signalMaterialsModified();
   }
 }
 
@@ -387,25 +370,30 @@ void MaterialsPanel::onMaterialNameChanged(QTableWidgetItem* item) {
   QString newName = item->text().trimmed();
   if (newName.isEmpty()) {
     QMessageBox::warning(this, "Invalid Name", "Material name cannot be empty.");
-    // Restore original name
+
+    // ✅ Restore original name from Module
     int materialId = item->data(Qt::UserRole).toInt();
-    for (auto& mat : *materials_) {
-      if (mat.id() == materialId) {
-        item->setText(QString::fromStdString(mat.name()));
-        break;
-      }
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+
+    if (mat) {
+      item->setText(QString::fromStdString(mat->name()));
     }
     return;
   }
 
-  // Update the material name
+  // ✅ Update through Module API
   int materialId = item->data(Qt::UserRole).toInt();
-  for (auto& mat : *materials_) {
-    if (mat.id() == materialId) {
-      mat.setName(newName.toStdString());
-      emit signalMaterialsModified();
-      qDebug() << "Material" << materialId << "renamed to:" << newName;
-      break;
-    }
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+
+  if (mat) {
+    Model::MaterialDefinition updated = *mat;
+    updated.setName(newName.toStdString());
+    materialData.updateMaterial(materialId, updated);
+
+    // Module will emit materialsChanged() signal
+    qDebug() << "Material" << materialId << "renamed to:" << newName;
   }
+  
 }

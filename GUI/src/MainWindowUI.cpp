@@ -465,15 +465,10 @@ void MainWindow::createLayout() {
 
   // FIXED: Store the materials vector pointer properly
   // Get the address of the vector inside MaterialData
-  std::vector<Model::MaterialDefinition>* materialsPtr = &(materialData.getAllMaterials());
+  materialsPanel_ = new MaterialsPanel(settingContentWidget);  // No materials parameter
 
-  qDebug() << "=== MainWindowUI::createLayout() ===";
-  qDebug() << "MaterialData address:" << &materialData;
-  qDebug() << "Materials vector address:" << materialsPtr;
-  qDebug() << "Materials count at creation:" << materialsPtr->size();
-
-  // Add all panels directly (no tabs) - Use the stored pointer
-  materialsPanel_ = new MaterialsPanel(materialsPtr, settingContentWidget);
+  materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  settingContentLayout->addWidget(materialsPanel_);
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
 
@@ -846,54 +841,83 @@ void MainWindow::createLayout() {
     });
   }
 
-  // Update legend, combo, and VTK when materials change
-  connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() {
-    // Get materials from ProjectManager
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    auto& materials = materialData.getAllMaterials();
+  // ✅ NEW: Connect to MaterialData signals instead of panel signals
 
-    // 1. Update legend
+  // 1. Material definitions changed (add/remove/update properties/color/name)
+  connect(&materialData, &Model::MaterialData::materialsChanged, this, [this]() {
+    auto& matData = Module::ProjectManager::instance().materialData();
+    const auto& materials = matData.getAllMaterials();
+
+    // Update materials panel table
+    materialsPanel_->updateMaterialsList();
+
+    // Update legend with new colors/names
     legendPanel_->setMaterials(materials);
 
-    // 2. Update VTK view colors
+    // Update VTK view colors
     vtkView_->onMaterialsModified();
 
-    // 3. UPDATE MATERIAL COMBO BOX - ✅ INCLUDE "Not_Used" material
+    // Update material combo box
     materialCombo_->clear();
     for (const auto& mat : materials) {
-      // ✅ CHANGED: Include ALL materials, including "Not_Used" (id == 0)
       materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
     }
 
-    // 4. Update usage counts
-    auto cellAssignments = materialData.getAllCellAssignments();
-    materialsPanel_->updateMaterialUsage(cellAssignments);
+    // Mark project dirty
+    setDirty(true);
+
+    statusBar()->showMessage("Materials updated", 2000);
   });
-  // NEW: Connect legend color changes back to materials panel
+
+  // 2. Cell assignments changed (cells assigned to materials)
+  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this]() {
+    auto& matData = Module::ProjectManager::instance().materialData();
+
+    // Update usage counts in materials panel
+    auto cellAssignments = matData.getAllCellAssignments();
+    materialsPanel_->updateMaterialUsage(cellAssignments);
+
+    // Mark project dirty
+    setDirty(true);
+
+    // DON'T update legend/VTK colors - they haven't changed
+    statusBar()->showMessage("Material assignments updated", 2000);
+  });
+  // 2. Cell assignments changed (cells assigned to materials)
+  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this]() {
+    auto& matData = Module::ProjectManager::instance().materialData();
+
+    // Update usage counts in materials panel
+    auto cellAssignments = matData.getAllCellAssignments();
+    materialsPanel_->updateMaterialUsage(cellAssignments);
+
+    // Mark project dirty
+    setDirty(true);
+
+    // DON'T update legend/VTK colors - they haven't changed
+    statusBar()->showMessage("Material assignments updated", 2000);
+  });
+  
+  // Connect legend color changes to Module API
   connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
-    // Get materials from ProjectManager
     auto& materialData = Module::ProjectManager::instance().materialData();
-    auto& materials = materialData.getAllMaterials();
 
-    // Update the material definition
-    bool found = false;
-    for (auto& mat : materials) {
-      if (mat.id() == materialId) {
-        mat.setColor(color);
-        found = true;
-        break;
-      }
+    // ✅ Get material, update it, and use Module API
+    Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+    if (mat) {
+      Model::MaterialDefinition updated = *mat;
+      updated.setColor(color);
+
+      // ✅ Use Module API - this will emit materialsChanged()
+      materialData.updateMaterial(materialId, updated);
+
+  
     }
-
-    if (found) {
-      // Refresh materials panel table to show new color
-      materialsPanel_->updateMaterialsList();
-
-      // Update VTK view with new color
-      vtkView_->onMaterialsModified();
-    }
-  }); // <-- CLOSING BRACE FOR LAMBDA
-
+  });
+  connect(initialConditionPanel_, &InitialConditionPanel::signalInitialConditionsChanged, this, [this]() {
+    setDirty(true);
+    statusBar()->showMessage("Initial conditions modified", 2000);
+  });
   // Add to ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
     vtkView_->enablePolygonSelection();

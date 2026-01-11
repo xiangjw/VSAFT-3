@@ -20,6 +20,8 @@ When asked to "review" or "analyze," always follow these constraints:
 - **Dead Functions:** Cross-reference all `.cpp` files to find functions with zero references.
 - **Orphan Slots:** Find `Q_SLOTS` that are never connected or invoked by a signal.
 
-### 4. Build System (CMake)
-- **Modular VTK:** Ensure `find_package(VTK)` only includes the components actually used in the source.
-- **Target Scoping:** Use `target_link_libraries` with `PRIVATE` scope unless a header exposes the library.
+### 4. Code Quality and Readability
+- Code well-structured and easy to understand
+- No Redundant and dead code
+- Any areas where code could be simplified? 
+ 

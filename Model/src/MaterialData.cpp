@@ -23,6 +23,9 @@ int MaterialData::addMaterial(const MaterialDefinition& material) {
   newMaterial.setId(newId);
 
   materials_.push_back(newMaterial);
+
+  emit materialsChanged();  // ADD THIS
+
   return newId;
 }
 
@@ -53,6 +56,32 @@ bool MaterialData::removeMaterial(int materialId) {
   for (long cellId : cellsToRemove) {
     cellMaterialAssignments_.erase(cellId);
   }
+  emit materialsChanged(); 
+  return true;
+}
+
+
+
+// ✅ ADD THIS ENTIRE METHOD:
+bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& updated) {
+  if (materialId <= 0)
+    return false;  // Can't update "Not Used"
+
+  // Find material
+  auto it = std::find_if(materials_.begin(), materials_.end(),
+                         [materialId](const MaterialDefinition& mat) { return mat.id() == materialId; });
+
+  if (it == materials_.end())
+    return false;
+
+  // Preserve the ID when updating
+  MaterialDefinition updatedMat = updated;
+  updatedMat.setId(materialId);
+
+  // Update the material
+  *it = updatedMat;
+
+  emit materialsChanged();  // ✅ Signal emission
 
   return true;
 }
@@ -79,21 +108,25 @@ void MaterialData::clearMaterials() {
   materials_.clear();
   cellMaterialAssignments_.clear();
   nextMaterialId_ = 1;
+  emit materialsChanged();  //
 }
 
 void MaterialData::assignMaterialToCell(long cellId, int materialId) {
-  if (materialId == 0) {
-    // Assigning "Not Used" - remove assignment
-    cellMaterialAssignments_.erase(cellId);
-  } else {
-    cellMaterialAssignments_[cellId] = materialId;
-  }
+    if (materialId == 0) {
+      // Assigning "Not Used" - remove assignment
+      cellMaterialAssignments_.erase(cellId);
+    } else {
+      cellMaterialAssignments_[cellId] = materialId;
+    }
+    // Note: Don't emit signal here - assignMaterialToCells will emit once for batch
 }
+
 
 void MaterialData::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
   for (long cellId : cellIds) {
     assignMaterialToCell(cellId, materialId);
   }
+  emit materialAssignmentsChanged();
 }
 
 int MaterialData::getCellMaterialId(long cellId) const {
@@ -107,6 +140,7 @@ void MaterialData::clearCellAssignments() {
 
 void MaterialData::removeCellAssignment(long cellId) {
   cellMaterialAssignments_.erase(cellId);
+  emit materialAssignmentsChanged();
 }
 
 std::unordered_map<int, int> MaterialData::getMaterialUsageStatistics() const {
@@ -281,6 +315,8 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     qDebug() << "MaterialData: Assigned" << numCells << "cells to Material1";
     qDebug() << "  Cell assignments:" << cellMaterialAssignments_.size();
   }
+  emit materialsChanged();
+  emit materialAssignmentsChanged();
 }
 
 bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,

@@ -2,6 +2,7 @@
 
 #include "ModelExport.h"
 #include "MaterialDefinition.h"
+#include <QObject> 
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -17,10 +18,11 @@ namespace Model {
  * - Cell-to-material assignments
  * - Material ID 0 is reserved for "Not Used"
  */
-class MODEL_EXPORT MaterialData {
-public:
+class MODEL_EXPORT MaterialData : public QObject {
+  Q_OBJECT
+ public:
   MaterialData();
-  ~MaterialData() = default;
+  ~MaterialData() override = default;
 
   // ========== Material Management ==========
 
@@ -29,7 +31,8 @@ public:
 
   // Remove material (cells assigned to it become "Not Used")
   bool removeMaterial(int materialId);
-
+  // Update existing material (emits materialsChanged signal)
+  bool updateMaterial(int materialId, const MaterialDefinition& updated);
   // Get material by ID
   MaterialDefinition* getMaterial(int id);
   const MaterialDefinition* getMaterial(int id) const;
@@ -94,7 +97,19 @@ public:
   bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, std::string& errorMessage) const;
   bool exportMaterialFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
 
-private:
+signals:
+  /**
+   * @brief Emitted when materials are added, removed, or modified
+   * Observers should refresh their material lists/views
+   */
+  void materialsChanged();
+ /**
+   * @brief Emitted when cell-to-material assignments change
+   * Triggers: Usage count update only (NOT legend/colors)
+   */
+  void materialAssignmentsChanged();
+
+ private:
   std::vector<MaterialDefinition> materials_;
   std::unordered_map<long, int> cellMaterialAssignments_; // cellId -> materialId
   int nextMaterialId_{1}; // ID 0 is reserved for "Not Used"

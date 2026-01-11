@@ -578,8 +578,6 @@ void MainWindow::createConnections() {
               vtkView_->updateGrid();
               setDirty(true);
             });
-    if (materialsPanel_ && vtkView_) {
-      connect(materialsPanel_, &MaterialsPanel::signalMaterialsModified, this, [this]() { updateMaterialLegend(); });
       if (legendPanel_ && vtkView_) {
         // Material visibility
         connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
@@ -614,7 +612,7 @@ void MainWindow::createConnections() {
             QString("Grid loaded: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
         setDirty(true);
       });
-    }
+    
     //ADD: Connect WellPanel signals
     if (controlPanel_ && vtkView_) {
 

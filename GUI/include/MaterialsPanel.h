@@ -1,8 +1,6 @@
-#pragma once
+﻿#pragma once
 
-#include <QWidget>
 #include <QGroupBox>
-#include <vector>
 #include <unordered_map>
 #include "Types.h"
 #include "MaterialDefinition.h"
@@ -15,19 +13,23 @@ class QLabel;
 /**
  * @brief Enhanced Materials panel with properties display
  * Shows materials list with usage statistics and allows property viewing
+ * 
+ * ✅ ARCHITECTURE: Panel queries MaterialData through ProjectManager
+ * Does NOT hold direct reference to materials vector
+ * Uses Module API for all data modifications
  */
 class MaterialsPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit MaterialsPanel(std::vector<Model::MaterialDefinition>* materials, QWidget* parent = nullptr);
+  explicit MaterialsPanel(QWidget* parent = nullptr);  //  CHANGED: Removed materials parameter
   ~MaterialsPanel() override = default;
 
   void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
-  void updateMaterialsList(); // Make this public so MainWindow can call it
+  void updateMaterialsList(); // Public so MainWindow can call it
 
 signals:
-  void signalMaterialsModified();
+  //  KEEP: View-only signal (doesn't modify data)
   void signalMaterialSelected(int id, double Kx, double Ky, double Kz, double Ss);
 
 private slots:
@@ -41,8 +43,7 @@ private slots:
 
 private:
   void setupUI();
-
-  std::vector<Model::MaterialDefinition>* materials_;
+ 
   int selectedMaterialId_{-1};
 
   QGroupBox* materialsGroup_{nullptr};
@@ -50,5 +51,4 @@ private:
   QPushButton* btnRemove_{nullptr};
   QPushButton* btnDefine_{nullptr};
   QPushButton* btnAdd_{nullptr};
-
 };
