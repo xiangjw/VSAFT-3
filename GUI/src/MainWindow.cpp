@@ -613,16 +613,7 @@ void MainWindow::createConnections() {
         setDirty(true);
       });
     
-    //ADD: Connect WellPanel signals
-    if (controlPanel_ && vtkView_) {
-
-      connect(controlPanel_, &ControlPanel::signalWellsChanged, vtkView_, &VTKView::updateWellsVisualization);
-
-      connect(controlPanel_, &ControlPanel::signalWellsChanged, this, &MainWindow::updateWellLegendCounts);
-
-      connect(controlPanel_, &ControlPanel::signalWellsChanged, this, [this]() { setDirty(true); });
-    }
-
+   
     
     // ✅ Connect to ProjectManager's signal
     auto& pm = Module::ProjectManager::instance();

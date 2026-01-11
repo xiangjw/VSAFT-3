@@ -1,4 +1,4 @@
-#include "WellData.h"
+﻿#include "WellData.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -16,6 +16,7 @@ int WellData::addWell(const WellDefinition& well) {
   WellDefinition newWell = well;
   newWell.setId(nextId_);
   wells_.push_back(newWell);
+  emit wellsChanged(); 
   return nextId_++;
 }
 
@@ -25,18 +26,26 @@ void WellData::updateWell(int wellId, const WellDefinition& well) {
     WellDefinition updated = well;
     updated.setId(wellId); // Preserve ID
     wells_[index] = updated;
+    emit wellsChanged(); 
   }
 }
 
 void WellData::removeWell(int wellId) {
-  std::erase_if(wells_,
-                [wellId](const WellDefinition& w) { return w.id() == wellId; });
+  size_t oldSize = wells_.size();
+
+  std::erase_if(wells_, [wellId](const WellDefinition& w) { return w.id() == wellId; });
+
+  // Only emit if something was actually removed
+  if (wells_.size() < oldSize) {
+    emit wellsChanged();  // ✅ ADD THIS
+  }
 }
 
-void WellData::clear() {
+/* void WellData::clear() {
   wells_.clear();
   nextId_ = 1;
-}
+  emit wellsChanged();
+}*/
 
 WellDefinition* WellData::getWell(int wellId) {
   int index = findWellIndex(wellId);
@@ -179,8 +188,8 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
-
-  clear();
+  blockSignals(true);
+  wells_.clear();  
   std::string line;
   int lineNum = 0;
 
@@ -226,7 +235,8 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
       return false;
     }
   }
-
+  blockSignals(false);
+  emit wellsChanged();
   return true;
 }
 

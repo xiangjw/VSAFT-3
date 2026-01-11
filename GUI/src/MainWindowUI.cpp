@@ -1002,4 +1002,21 @@ void MainWindow::createLayout() {
     setDirty(true);
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
+  // ✅ NEW: Connect to WellData signals
+  auto& wellData = Module::ProjectManager::instance().wellData();
+
+  connect(&wellData, &Model::WellData::wellsChanged, this, [this]() {
+    // Update well visualization in VTK view
+    if (vtkView_) {
+      vtkView_->updateWellsVisualization();
+    }
+
+    // Update well legend counts
+    updateWellLegendCounts();
+
+    // Mark project dirty
+    setDirty(true);
+
+    statusBar()->showMessage("Wells updated", 2000);
+  });
 }

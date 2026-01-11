@@ -21,8 +21,6 @@ public:
   explicit WellPanel(QWidget* parent = nullptr);
   ~WellPanel() override = default;
 
-signals:
-  void signalWellsChanged();
 
 private slots:
   void onAddWell();

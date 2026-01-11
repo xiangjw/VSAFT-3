@@ -206,8 +206,7 @@ void WellPanel::showEditDialog(int wellId) {
       Module::ProjectManager::instance().addWell(well);
     }
 
-    refreshTable();
-    emit signalWellsChanged();
+
   }
 }
 
@@ -229,7 +228,7 @@ void WellPanel::onRemoveWell() {
   if (reply == QMessageBox::Yes) {
     Module::ProjectManager::instance().removeWell(wellId);
     refreshTable();
-    emit signalWellsChanged();
+    
   }
 }
 
@@ -245,7 +244,7 @@ void WellPanel::onImportWells() {
   std::string errorMsg;
   if (Module::ProjectManager::instance().importWellsFromCSV(filename.toStdString(), errorMsg)) {
     refreshTable();
-    emit signalWellsChanged();
+    
     QMessageBox::information(this, "Import Successful",
                              QString("Imported %1 wells from:\n%2")
                              .arg(tblWells_->rowCount())

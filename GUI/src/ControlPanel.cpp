@@ -46,8 +46,7 @@ void ControlPanel::setupUI() {
   // ========== Wells Panel (always visible) ==========
   wellPanel_ = new WellPanel(this);
   mainLayout->addWidget(wellPanel_);
-  connect(wellPanel_, &WellPanel::signalWellsChanged,
-          this, &ControlPanel::signalWellsChanged);
+
   // ========== Stresses Panel (always visible) ==========
   stressPanel_ = new StressPanel(this);
   mainLayout->addWidget(stressPanel_);

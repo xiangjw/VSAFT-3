@@ -30,7 +30,7 @@ public:
 signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);
-  void signalWellsChanged();
+
 
 private slots:
   // Output Control
