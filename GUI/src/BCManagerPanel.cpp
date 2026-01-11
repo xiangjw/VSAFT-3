@@ -185,9 +185,14 @@ void BCManagerPanel::onDeleteBCClicked() {
   auto reply = QMessageBox::question(this, "Delete BC", message, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    if (pm.removeBC(bcId)) {
-      refreshBCList();
-      emit bcDataChanged();
+    // ✅ CORRECT: Use BoundaryConditionData API
+    auto& bcData = pm.bcData();
+    if (bcData.removeBC(bcId)) {
+      // Module will emit bcsChanged() signal
+      // MainWindow will call refreshBCList() automatically
+
+      // ❌ REMOVE: refreshBCList();
+      // ❌ REMOVE: emit bcDataChanged();
     } else {
       QMessageBox::warning(this, "Delete Failed", "Failed to delete boundary condition.");
     }
@@ -227,8 +232,6 @@ void BCManagerPanel::showBCDialog(int bcId) {
   auto* dialog = new BCDefinitionDialog(bcId, this);
 
   if (dialog->exec() == QDialog::Accepted) {
-    refreshBCList();
-    emit bcDataChanged();
   }
 
   dialog->deleteLater();

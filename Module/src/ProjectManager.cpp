@@ -119,11 +119,28 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return -1;
   }
-
   int newId = bcData_->addBC(bc);
-  notifyBCChanged();
   markDirty();
   return newId;
+}
+
+bool ProjectManager::removeBC(int bcId) {
+  if (bcId <= 0) {
+    return false;
+  }
+
+  // ✅ Use BoundaryConditionData API
+  bool success = bcData_->removeBC(bcId);
+
+  if (success) {
+    // bcData_ already emits bcsChanged() signal
+    // Also remove BC assignments from all stresses
+    stressData_->removeBCFromAllStresses(bcId);
+
+    markDirty();
+  }
+
+  return success;
 }
 
 bool ProjectManager::updateBC(int bcId, const BoundaryCondition& bc) {
@@ -131,37 +148,15 @@ bool ProjectManager::updateBC(int bcId, const BoundaryCondition& bc) {
     return false;
   }
 
-  // Check if BC exists
-  if (!bcData_->getBC(bcId)) {
-    return false;
-  }
+ bool success = bcData_->updateBC(bcId, bc);
 
-  // Get the BC and update it
-  auto* existingBC = bcData_->getBC(bcId);
-  *existingBC = bc;
-  existingBC->setId(bcId); // Preserve the ID
-
-  notifyBCChanged();
-  markDirty();
-  return true;
+  if(success) 
+   // bcData_ already emits bcsChanged() signal
+   
+   markDirty();
+  return success;
 }
 
-bool ProjectManager::removeBC(int bcId) {
-  if (bcId <= 0) {
-    return false;
-  }
-  // FIRST: Remove BC assignments from ALL stresses
-  stressData_->removeBCFromAllStresses(bcId);
-
-  // THEN: Remove the BC definition
-  bool result = bcData_->removeBC(bcId);
-
-  if (result) {
-    notifyBCChanged();
-    markDirty();
-  }
-  return result;
-}
 
 bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
   // Check if BC exists
@@ -189,7 +184,7 @@ bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds)
   }
 
   emit bcAssignmentsChanged();
-  notifyBCChanged();
+  
   markDirty();
   return true;
 }
@@ -207,7 +202,7 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
   }
 
   emit bcAssignmentsChanged();
-  notifyBCChanged();
+  
   markDirty();
 }
 
@@ -321,7 +316,7 @@ void ProjectManager::newProject() {
   // Notify all observers
   notifyGridChanged();
   notifyMaterialChanged();
-  notifyBCChanged();
+  
   notifyTimeStepChanged();
 }
 
@@ -351,11 +346,6 @@ void ProjectManager::notifyMaterialChanged() {
   }
 }
 
-void ProjectManager::notifyBCChanged() {
-  for (const auto& observer : bcObservers_) {
-    observer();
-  }
-}
 
 void ProjectManager::notifyTimeStepChanged() {
   for (const auto& observer : timeStepObservers_) {

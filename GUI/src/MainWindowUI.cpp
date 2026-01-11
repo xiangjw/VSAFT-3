@@ -938,4 +938,47 @@ void MainWindow::createLayout() {
     statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
   });
 
-} // <-- CLOSING BRACE FOR createLayout() FUNCTION
+  // ✅ Connect to BoundaryConditionData signals
+  auto& bcData = Module::ProjectManager::instance().bcData();
+
+  // 1. BC definitions changed (add/remove/update)
+  connect(&bcData, &Model::BoundaryConditionData::bcsChanged, this, [this]() {
+    auto& bcData = Module::ProjectManager::instance().bcData();
+    
+    // Update BC panel list
+    if (bcPanel_) {
+      bcPanel_->refreshBCList();
+    }
+    
+    // Update legend
+    if (legendPanel_) {
+      legendPanel_->setBoundaryConditions(bcData.getAllBCs());
+    }
+    
+    // Update BC combo box
+    updateBCComboBox();
+    
+    // Mark project dirty
+    setDirty(true);
+    
+    statusBar()->showMessage("Boundary conditions updated", 2000);
+  });
+
+  // ✅ NEW: Connect to StressData signals
+  auto& stressData = Module::ProjectManager::instance().stressData();
+
+  // 1. Stress definitions changed (add/remove/update/reorder)
+  connect(&stressData, &Model::StressData::stressesChanged, this, [this]() {
+    
+    // Mark project dirty
+    setDirty(true);
+
+    statusBar()->showMessage("Stress periods updated", 2000);
+  });
+
+  // 2. Current stress selection changed
+  connect(&stressData, &Model::StressData::currentStressChanged, this, [this](int stressId) {
+    // Trigger UI update via existing slot
+    onCurrentStressChanged(stressId);
+  });
+}

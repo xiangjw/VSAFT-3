@@ -623,12 +623,7 @@ void MainWindow::createConnections() {
       connect(controlPanel_, &ControlPanel::signalWellsChanged, this, [this]() { setDirty(true); });
     }
 
-    if (bcPanel_ && legendPanel_) {
-      connect(bcPanel_, &BCManagerPanel::bcDataChanged, this, [this]() { updateBCLegend(); });
-    }
-    if (bcPanel_) {
-      connect(bcPanel_, &BCManagerPanel::bcDataChanged, this, &MainWindow::updateBCComboBox);
-    }
+   
     if (initialConditionPanel_) {
       connect(initialConditionPanel_, &InitialConditionPanel::signalInitialConditionsChanged, this, [this]() {
         setDirty(true);

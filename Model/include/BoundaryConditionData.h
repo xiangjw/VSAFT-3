@@ -5,7 +5,7 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
-
+#include <QObject>
 namespace Model {
 
 /**
@@ -105,9 +105,11 @@ private:
  * @brief Boundary condition database manager
  * 
  * Manages only BC definitions. Node assignments are managed per-stress in Stress class.
+ * Emits signals when BCs are modified to update observers.
  */
-class MODEL_EXPORT BoundaryConditionData {
-public:
+class MODEL_EXPORT BoundaryConditionData : public QObject {
+  Q_OBJECT  
+ public:
   BoundaryConditionData();
   ~BoundaryConditionData() = default;
 
@@ -118,7 +120,8 @@ public:
 
   // Remove BC (caller must handle removing assignments from stresses)
   bool removeBC(int bcId);
-
+  // ADD: Update existing BC
+  bool updateBC(int bcId, const BoundaryCondition& updated);
   // Get BC by ID
   BoundaryCondition* getBC(int id);
   const BoundaryCondition* getBC(int id) const;
@@ -150,10 +153,23 @@ public:
   bool deserialize(std::istream& in);
 
   // ========== Clear Operations ==========
-  void clearAll();
-  bool exportToFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
 
-private:
+  bool exportToFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
+ signals:
+  /**
+   * @brief Emitted when BC definitions change (add/remove/update properties)
+   * Triggers: Legend update, BC combo box refresh, BC list refresh
+   */
+  void bcsChanged();
+
+  /**
+   * @brief Emitted when node-to-BC assignments change
+   * Note: Node assignments are in Stress objects, so this signal
+   * is emitted by StressData when node assignments change
+   */
+  void bcAssignmentsChanged();
+
+ private:
   std::vector<BoundaryCondition> boundaryConditions_;
   int nextBCId_{1};
 };

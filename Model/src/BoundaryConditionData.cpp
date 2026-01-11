@@ -1,4 +1,4 @@
-#include "BoundaryConditionData.h"
+﻿#include "BoundaryConditionData.h"
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
@@ -217,14 +217,13 @@ bool BoundaryCondition::deserialize(std::istream& in) {
 
 // ========== BoundaryConditionData Implementation ==========
 
-BoundaryConditionData::BoundaryConditionData() {
-  // Don't create default BCs - start with empty collection
-}
+BoundaryConditionData::BoundaryConditionData() = default;
 
 int BoundaryConditionData::addBC(const BoundaryCondition& bc) {
   BoundaryCondition newBC = bc;
   newBC.setId(nextBCId_++);
   boundaryConditions_.push_back(newBC);
+  emit bcsChanged();
   return newBC.getId();
 }
 
@@ -237,6 +236,28 @@ bool BoundaryConditionData::removeBC(int bcId) {
   }
 
   boundaryConditions_.erase(it);
+  emit bcsChanged();
+  return true;
+}
+
+bool BoundaryConditionData::updateBC(int bcId, const BoundaryCondition& updated) {
+  if (bcId <= 0)
+    return false;
+
+  auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
+                         [bcId](const BoundaryCondition& bc) { return bc.getId() == bcId; });
+
+  if (it == boundaryConditions_.end())
+    return false;
+
+  // Preserve the ID when updating
+  BoundaryCondition updatedBC = updated;
+  updatedBC.setId(bcId);
+
+  *it = updatedBC;
+
+  emit bcsChanged();  // ✅ Signal emission
+
   return true;
 }
 
@@ -257,6 +278,7 @@ const BoundaryCondition* BoundaryConditionData::getBC(int id) const {
 void BoundaryConditionData::clearBCs() {
   boundaryConditions_.clear();
   nextBCId_ = 1;
+  emit bcsChanged();
 }
 
 std::string BoundaryConditionData::generateNextBCName() const {
@@ -323,7 +345,7 @@ void BoundaryConditionData::serialize(std::ostream& out) const {
 }
 
 bool BoundaryConditionData::deserialize(std::istream& in) {
-  clearAll();
+  clearBCs();
 
   // Read BC count
   size_t bcCount;
@@ -347,9 +369,7 @@ bool BoundaryConditionData::deserialize(std::istream& in) {
   return true;
 }
 
-void BoundaryConditionData::clearAll() {
-  clearBCs();
-}
+
 
 bool BoundaryConditionData::exportToFile(const std::string& filepath, bool hasTransport,
                                          std::string& errorMessage) const {

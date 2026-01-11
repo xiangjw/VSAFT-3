@@ -173,7 +173,6 @@ private:
   // Project state
   std::string projectFilename_;
   bool isDirty_{false};
-  void notifyBCChanged();
   void markDirty();
   // Observers
   std::vector<DataChangeCallback> gridObservers_;

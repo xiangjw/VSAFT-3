@@ -15,6 +15,7 @@ StressData::StressData() {
   defaultStress.name = "Stress01";
   defaultStress.active = true;
   stresses_.push_back(defaultStress);
+  currentStressId_ = 0;
 }
 
 void StressData::updateStress(int stressId, const Stress& stress) {
@@ -23,6 +24,7 @@ void StressData::updateStress(int stressId, const Stress& stress) {
     Stress updated = stress;
     updated.id = stressId; // Preserve ID
     *it = updated;
+    emit stressesChanged();  
   }
 }
 
@@ -61,6 +63,7 @@ void StressData::moveStress(int stressId, int newPosition) {
   } else {
     std::rotate(stresses_.begin() + newPosition, it, it + 1);
   }
+  emit stressesChanged();
 }
 
 bool StressData::isValid() const {
@@ -81,15 +84,20 @@ std::string StressData::validationMessage() const {
 }
 
 void StressData::setCurrentStress(int stressId) {
-  // Validate that stress exists
   for (const auto& stress : stresses_) {
     if (stress.id == stressId) {
-      currentStressId_ = stressId;
+      if (currentStressId_ != stressId) {  // ✅ Only emit if changed
+        currentStressId_ = stressId;
+        emit currentStressChanged(stressId);  // ✅ ADD THIS
+      }
       return;
     }
   }
   // If not found, set to -1
-  currentStressId_ = -1;
+  if (currentStressId_ != -1) {  // ✅ Only emit if changed
+    currentStressId_ = -1;
+    emit currentStressChanged(-1);  // ✅ ADD THIS
+  }
 }
 
 const Stress* StressData::getCurrentStress() const {
@@ -140,10 +148,12 @@ bool StressData::removeStress(int stressId) {
   // If we removed the current stress, select another
   if (currentStressId_ == stressId) {
     if (!stresses_.empty()) {
-      currentStressId_ = stresses_[0].id;
+      int newStressId = stresses_[0].id;
+      currentStressId_ = newStressId;
+      emit currentStressChanged(newStressId);  // ✅ ADD THIS
     }
   }
-
+  emit stressesChanged();
   return true;
 }
 
@@ -157,7 +167,7 @@ int StressData::addStress(const Stress& stress) {
   if (stresses_.size() == 1) {
     currentStressId_ = newStress.id;
   }
-
+  emit stressesChanged();
   return newStress.id;
 }
 
@@ -165,6 +175,8 @@ void StressData::clearAll() {
   stresses_.clear();
   nextStressId_ = 1;
   currentStressId_ = -1; //  Reset current stress
+  emit stressesChanged();         // ✅ ADD THIS
+  emit currentStressChanged(-1);  // ✅ ADD
 }
 
 void StressData::removeWellFromAllStresses(int wellId) {

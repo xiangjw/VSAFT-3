@@ -36,7 +36,7 @@ public:
 signals:
   void bcSelectionChanged(int bcId);
   void assignBCRequested(int bcId);
-  void bcDataChanged();
+
 
 private slots:
   void onAddBCClicked();

@@ -5,7 +5,7 @@
 #include <vector>
 #include <string>
 #include "WellData.h"
-
+#include <QObject> 
 namespace Model {
 
 // Forward declaration
@@ -15,10 +15,11 @@ class GridData;
  * @brief Container for stress scenario management
  * Manages multiple stress scenarios (different pumping test setups)
  */
-class MODEL_EXPORT StressData {
-public:
+class MODEL_EXPORT StressData : public QObject {
+  Q_OBJECT  
+ public:
   StressData();
-  ~StressData() = default;
+  ~StressData()  override = default; 
 
   // ========== Stress Management ==========
 
@@ -72,8 +73,20 @@ public:
   bool canRemoveStress(int stressId) const;
   void removeWellFromAllStresses(int wellId);
   void removeBCFromAllStresses(int bcId);
+ signals:
+  /**
+   * @brief Emitted when stress definitions change (add/remove/update/reorder)
+   * Triggers: Stress list refresh, control panel update
+   */
+  void stressesChanged();
 
-private:
+  /**
+   * @brief Emitted when the current stress selection changes
+   * Triggers: UI update to show active stress, BC/well visualization update
+   */
+  void currentStressChanged(int stressId);
+
+ private:
   std::vector<Stress> stresses_;
   int nextStressId_{1};
   int currentStressId_{-1}; // -1 means no stress selected
