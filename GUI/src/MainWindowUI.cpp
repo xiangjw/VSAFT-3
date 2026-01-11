@@ -438,7 +438,45 @@ void MainWindow::createLayout() {
   // Grid panel
   gridPanel_ = new GridPanel(generalWidget);
   generalLayout->addWidget(gridPanel_);
+  connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
 
+  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
+          [this](char direction, const std::vector<double>& spacing) {
+            auto& gridData = Module::ProjectManager::instance().gridData();
+
+            // Update spacing in the model
+            if (direction == 'X') {
+              gridData.setXSpacing(spacing);
+            } else if (direction == 'Y') {
+              gridData.setYSpacing(spacing);
+            } else if (direction == 'Z') {
+              gridData.setZSpacing(spacing);
+            }
+
+            // Refresh the visualization
+            vtkView_->updateGrid();
+            setDirty(true);
+          });
+
+  connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
+    auto& gridData = Module::ProjectManager::instance().gridData();
+
+    // Apply refinement to a single layer
+    gridData.refineCellsInDirection(direction, layer, layer, level);
+
+    // Refresh the visualization
+    vtkView_->updateGrid();
+    if (viewPanel_) {
+      auto& gridData = Module::ProjectManager::instance().gridData();
+      viewPanel_->updateLayerRange(gridData.nz());
+    }
+    if (initialConditionPanel_) {
+      initialConditionPanel_->onGridChanged();
+    }
+    statusBar()->showMessage(QString("Grid loaded: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
+                             3000);
+    setDirty(true);
+  });
   // Settings panel (Problem Definition, Simulation Control, Time Steps, Transport Properties)
   settingsPanel_ = new SettingsPanel(generalWidget);
   generalLayout->addWidget(settingsPanel_);
@@ -635,7 +673,11 @@ void MainWindow::createLayout() {
   // Legends - ADD STRETCH FACTOR OF 1 TO EXPAND
   legendPanel_ = new LegendPanel(rightWidget);
   rightLayout->addWidget(legendPanel_, 1); // CHANGED: Added stretch factor 1
-
+  // ✅ ADD LegendPanel → VTKView connections HERE (moved from createConnections)
+  connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
+  connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
+  connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
+  connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
   // Info Panel - REMOVE the stretch, keep at bottom
   infoPanel_ = new InfoPanel(rightWidget);
   auto infoGroup = new QGroupBox("Info", rightWidget);

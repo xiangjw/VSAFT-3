@@ -39,7 +39,6 @@ MainWindow::MainWindow(QWidget* parent)
   createToolbar();
   createStatusBar();
   createLayout();
-  createConnections();
   // INITIALIZE material combo box and legend with default materials
   updateMaterialComboBox();
   updateMaterialLegend();
@@ -554,87 +553,7 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
   }
 }
 
-void MainWindow::createConnections() {
-  // Connect GridPanel signals
-  if (gridPanel_ && vtkView_) {
-    // Direct grid creation - VTKView builds the grid
-    connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
-
-    // Spacing updates - goes through GridData, then update VTKView
-    connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
-            [this](char direction, const std::vector<double>& spacing) {
-              auto& gridData = Module::ProjectManager::instance().gridData();
-
-              // Update spacing in the model
-              if (direction == 'X') {
-                gridData.setXSpacing(spacing);
-              } else if (direction == 'Y') {
-                gridData.setYSpacing(spacing);
-              } else if (direction == 'Z') {
-                gridData.setZSpacing(spacing);
-              }
-
-              // Refresh the visualization
-              vtkView_->updateGrid();
-              setDirty(true);
-            });
-      if (legendPanel_ && vtkView_) {
-        // Material visibility
-        connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
-
-        // BC visibility
-        connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
-
-        // Well visibility (individual wells)
-        connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
-
-        // ✅ ADD: Well type visibility (Pumping, Monitoring, Both, NotAssigned)
-        connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
-      }
-
-      // Layer refinement - goes through GridData, then update VTKView
-      connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
-        auto& gridData = Module::ProjectManager::instance().gridData();
-
-        // Apply refinement to a single layer (startLayer = endLayer = layer)
-        gridData.refineCellsInDirection(direction, layer, layer, level);
-
-        // Refresh the visualization
-        vtkView_->updateGrid();
-        if (viewPanel_) {
-          auto& gridData = Module::ProjectManager::instance().gridData();
-          viewPanel_->updateLayerRange(gridData.nz());
-        }
-        if (initialConditionPanel_) {
-          initialConditionPanel_->onGridChanged();
-        }
-        statusBar()->showMessage(
-            QString("Grid loaded: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
-        setDirty(true);
-      });
-    
-   
-    
-    // ✅ Connect to ProjectManager's signal
-    auto& pm = Module::ProjectManager::instance();
-
-    connect(&pm, &Module::ProjectManager::materialAssignmentsChanged, this, [this]() {
-      if (materialsPanel_) {
-        auto& materialData = Module::ProjectManager::instance().materialData();
-        materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
-      }
-      setDirty(true);
-    });
-    connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, [this]() {
-      if (bcPanel_) {
-        auto& stressData = Module::ProjectManager::instance().stressData();
-        const Model::Stress* currentStress = stressData.getCurrentStress();
-        bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
-      }
-      setDirty(true);
-    });
-  }
-}
+  
 
 void MainWindow::onCurrentStressChanged(int stressId) {
   Q_UNUSED(stressId);
