@@ -81,11 +81,13 @@ HardData::HardData() {
 
 int HardData::addDataPoint(const HardDataPoint& point) {
   dataPoints_.push_back(point);
+  emit hardDataChanged();  
   return static_cast<int>(dataPoints_.size()) - 1;
 }
 
 void HardData::updateDataPoint(int index, const HardDataPoint& point) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
+    emit hardDataChanged();  
     dataPoints_[index] = point;
   }
 }
@@ -93,6 +95,7 @@ void HardData::updateDataPoint(int index, const HardDataPoint& point) {
 void HardData::removeDataPoint(int index) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     dataPoints_.erase(dataPoints_.begin() + index);
+    emit hardDataChanged();  
   }
 }
 
@@ -209,17 +212,14 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
-
-  clear();
+  blockSignals(true);
+  dataPoints_.clear(); 
   std::string line;
-  int lineNum = 0;
 
   // Skip header if present
   std::getline(file, line);
-  ++lineNum;
 
   while (std::getline(file, line)) {
-    ++lineNum;
     std::istringstream iss(line);
     HardDataPoint point;
 
@@ -251,7 +251,8 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
       addDataPoint(point);
     }
   }
-
+  blockSignals(false);
+  emit hardDataChanged();
   return true;
 }
 
@@ -303,5 +304,6 @@ std::string HardData::validationMessage() const {
   }
   return "Valid";
 }
+
 
 } // namespace Model

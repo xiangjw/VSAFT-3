@@ -623,13 +623,7 @@ void MainWindow::createConnections() {
       connect(controlPanel_, &ControlPanel::signalWellsChanged, this, [this]() { setDirty(true); });
     }
 
-   
-    if (initialConditionPanel_) {
-      connect(initialConditionPanel_, &InitialConditionPanel::signalInitialConditionsChanged, this, [this]() {
-        setDirty(true);
-        statusBar()->showMessage("Initial conditions modified", 2000);
-      });
-    }
+    
     // ✅ Connect to ProjectManager's signal
     auto& pm = Module::ProjectManager::instance();
 

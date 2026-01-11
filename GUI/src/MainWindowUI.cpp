@@ -914,10 +914,7 @@ void MainWindow::createLayout() {
   
     }
   });
-  connect(initialConditionPanel_, &InitialConditionPanel::signalInitialConditionsChanged, this, [this]() {
-    setDirty(true);
-    statusBar()->showMessage("Initial conditions modified", 2000);
-  });
+
   // Add to ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
     vtkView_->enablePolygonSelection();
@@ -980,5 +977,29 @@ void MainWindow::createLayout() {
   connect(&stressData, &Model::StressData::currentStressChanged, this, [this](int stressId) {
     // Trigger UI update via existing slot
     onCurrentStressChanged(stressId);
+  });
+  // ✅ NEW: Connect to HardData signals
+  auto& hardData = Module::ProjectManager::instance().hardData();
+
+  connect(&hardData, &Model::HardData::hardDataChanged, this, [this]() {
+    // Update hard data panel if it exists
+    if (hardDataPanel_) {
+      hardDataPanel_->refreshTable();
+    }
+
+    // Mark project dirty
+    setDirty(true);
+
+    statusBar()->showMessage("Hard data updated", 2000);
+  });
+  //  NEW: Connect to InitialConditionData signals
+  auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
+
+  connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this]() {
+    // Initial condition panel already listens to its own signal
+    // Just mark project dirty and show message
+
+    setDirty(true);
+    statusBar()->showMessage("Initial conditions updated", 2000);
   });
 }

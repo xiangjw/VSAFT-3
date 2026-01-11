@@ -6,7 +6,7 @@
 #include <vector>
 #include <string>
 #include <memory>
-
+#include <QObject> 
 namespace Model {
 
 /**
@@ -17,15 +17,16 @@ namespace Model {
  * - Interpolation from external data (future feature)
  * - Efficient storage with optional per-node overrides
  */
-class MODEL_EXPORT InitialConditionData {
-public:
+class MODEL_EXPORT InitialConditionData : public QObject {
+Q_OBJECT 
+ public:
   InitialConditionData();
-  ~InitialConditionData() = default;
+  ~InitialConditionData() override = default;
 
   // ========== Global/Uniform Initial Conditions ==========
 
-  void setUniformHead(double head) { uniformHead_ = head; }
-  void setUniformConcentration(double conc) { uniformConcentration_ = conc; }
+  void setUniformHead(double head);
+  void setUniformConcentration(double conc);
 
   double uniformHead() const { return uniformHead_; }
   double uniformConcentration() const { return uniformConcentration_; }
@@ -79,7 +80,16 @@ public:
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
 
-private:
+ signals:
+  /**
+   * @brief Emitted when initial conditions change
+   * Triggers: Initial condition panel refresh (if needed)
+   * Note: This is a lightweight signal - only emitted when values change,
+   * not for every query operation
+   */
+  void initialConditionsChanged();
+
+ private:
   double uniformHead_{100.0};
   double uniformConcentration_{0.0};
   std::unordered_map<long, State> nodeStates_;

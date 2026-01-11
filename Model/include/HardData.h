@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 #include <optional>
-
+#include <QObject> 
 namespace Model {
 
 /**
@@ -56,11 +56,14 @@ struct MODEL_EXPORT HardDataPoint {
 /**
  * @brief Container for hard data (field measurements)
  * Modern design with 3D spatial coordinates
+ * 
+ * Emits signals when hard data points are modified to update observers
  */
-class MODEL_EXPORT HardData {
-public:
+class MODEL_EXPORT HardData : public QObject {
+  Q_OBJECT
+ public:
   HardData();
-  ~HardData() = default;
+  ~HardData() override = default;
 
   // ========== CRUD Operations ==========
 
@@ -128,11 +131,16 @@ public:
   bool isValid() const;
   std::string validationMessage() const;
 
-  // ========== Clear ==========
+ 
 
-  void clear() { dataPoints_.clear(); }
+ signals:
+  /**
+   * @brief Emitted when hard data points change (add/remove/update/import/clear)
+   * Triggers: Hard data panel table refresh
+   */
+  void hardDataChanged();
 
-private:
+ private:
   std::vector<HardDataPoint> dataPoints_;
 };
 

@@ -24,9 +24,6 @@ public slots:
   void onGridChanged(); //  NEW: Public slot to refresh when grid changes
   
 
-signals:
-  void signalInitialConditionsChanged();
-
 private slots:
   void onUniformValueChanged();
   void onApplyUniform();

@@ -157,7 +157,7 @@ void InitialConditionPanel::onUniformValueChanged() {
   icData.setUniformHead(spnConstantHead_->value());
   icData.setUniformConcentration(spnConstantConc_->value());
 
-  emit signalInitialConditionsChanged();
+  
 }
 
 void InitialConditionPanel::onApplyUniform() {
@@ -212,7 +212,7 @@ void InitialConditionPanel::onApplyUniform() {
     icData.setNodeState(nodeId, uniformState);
   }
 
-  emit signalInitialConditionsChanged();
+  
 
   QMessageBox::information(this, "Applied",
                            QString("Uniform initial conditions applied to all %1 nodes.")
@@ -232,7 +232,7 @@ void InitialConditionPanel::onEditTable() {
   InitialConditionTableDialog dialog(this);
 
   if (dialog.exec() == QDialog::Accepted) {
-    emit signalInitialConditionsChanged();
+    
   }
 }
 
@@ -306,7 +306,7 @@ void InitialConditionPanel::onImport() {
                            .arg(importedCount)
                            .arg(filename));
 
-  emit signalInitialConditionsChanged();
+  
 }
 
 void InitialConditionPanel::onExport() {
