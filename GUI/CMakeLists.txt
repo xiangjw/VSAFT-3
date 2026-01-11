@@ -14,7 +14,6 @@ set(GUI_SOURCES
     src/BCManagerPanel.cpp
     src/MaterialsPanel.cpp
     src/ViewPanel.cpp
-    src/ResultsPanel.cpp
     src/InfoPanel.cpp
     src/LegendPanel.cpp
     src/GridPanel.cpp
@@ -47,7 +46,6 @@ set(GUI_HEADERS
     include/BCManagerPanel.h
     include/MaterialsPanel.h
     include/ViewPanel.h
-    include/ResultsPanel.h
     include/InfoPanel.h
     include/LegendPanel.h
     include/GridPanel.h

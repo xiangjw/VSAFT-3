@@ -3,7 +3,6 @@
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
-#include "ResultsPanel.h"
 #include "InfoPanel.h"
 #include "LegendPanel.h"
 #include "GridPanel.h"

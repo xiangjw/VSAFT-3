@@ -112,7 +112,6 @@ void MaterialsPanel::updateMaterialsList() {
   }
 
   // Skip "Not_Used" material (ID 0) - don't add it to the table
-  int addedRows = 0;
   for (size_t i = 0; i < materials_->size(); ++i) {
     const auto& mat = (*materials_)[i];
 
@@ -128,7 +127,6 @@ void MaterialsPanel::updateMaterialsList() {
 
     qDebug() << "  Adding to table row" << row << ": Material ID" << mat.id()
         << "Name:" << QString::fromStdString(mat.name());
-    addedRows++;
 
     // CHANGED: Name column - NOW EDITABLE
     auto* itemName = new QTableWidgetItem(QString::fromStdString(mat.name()));
