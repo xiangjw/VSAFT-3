@@ -82,6 +82,16 @@ void MainWindow::createMenus() {
 
   // --- Edit Menu ---
   auto editMenu = menuBar()->addMenu("&Edit");
+  // Create undo/redo actions from ProjectManager's undo stack
+  auto& pm = Module::ProjectManager::instance();
+  actUndo_ = pm.undoStack()->createUndoAction(this, tr("&Undo"));
+  actUndo_->setShortcut(QKeySequence::Undo);
+
+  actRedo_ = pm.undoStack()->createRedoAction(this, tr("&Redo"));
+  actRedo_->setShortcut(QKeySequence::Redo);
+  editMenu->addAction(actUndo_);
+  editMenu->addAction(actRedo_);
+  editMenu->addSeparator();
 
   const QIcon bcIcon(":/icons/Boundary.png");
   auto actBC = editMenu->addAction(bcIcon, "&Boundary Condition");

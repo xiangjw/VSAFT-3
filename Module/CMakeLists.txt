@@ -6,12 +6,14 @@ project(Module LANGUAGES CXX)
 set(MODULE_SOURCES
     src/ProjectManager.cpp
     src/GridManager.cpp
+    src/UndoCommands.cpp
 )
 
 # Module library headers
 set(MODULE_HEADERS
     include/ProjectManager.h
     include/ModuleExport.h
+    include/UndoCommands.h
 )
 
 # Create shared library
@@ -32,11 +34,12 @@ target_include_directories(Module
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Link dependencies (Model layer + Qt6 Core for signals/slots)
+# Link dependencies (Model layer + Qt6 for signals/slots and undo framework)
 target_link_libraries(Module
     PUBLIC
         Model
         Qt6::Core
+        Qt6::Widgets  # For QUndoStack and QUndoCommand
 )
 
 # Windows DLL settings

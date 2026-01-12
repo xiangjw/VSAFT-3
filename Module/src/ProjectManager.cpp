@@ -8,7 +8,8 @@
 #include "Stress.h"
 #include "HardData.h"
 #include <Qfile>
-
+#include "UndoCommands.h"  // ADD THIS
+#include <QUndoStack>   
 using Model::GridData;
 using Model::MaterialData;
 using Model::MaterialDefinition;
@@ -33,7 +34,8 @@ ProjectManager::ProjectManager()
     timeStepData_(std::make_unique<TimeStepData>()),
     wellData_(std::make_unique<Model::WellData>()),
     stressData_(std::make_unique<Model::StressData>()),
-    hardData_(std::make_unique<Model::HardData>()) {
+      hardData_(std::make_unique<Model::HardData>()),
+      undoStack_(std::make_unique<QUndoStack>()) {
   // Initialize with default materials immediately (before any grid exists)
   materialData_->initializeWithDefaultMaterial(0); // 0 cells initially
 
@@ -59,10 +61,9 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
     }
   }
 
-  // Perform assignment
-  materialData_->assignMaterialToCells(cellIds, materialId);
-  emit materialAssignmentsChanged(); // ✅ Emit signal after change
-  notifyMaterialChanged();
+  // Push undo command instead of direct assignment
+  auto* cmd = new AssignMaterialCommand(cellIds, materialId, this);
+  undoStack_->push(cmd);
   markDirty();
   return true;
 }
@@ -73,8 +74,7 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
   }
 
   int newId = materialData_->addMaterial(material);
-
-  notifyMaterialChanged();
+  
   markDirty();
   return newId;
 }
@@ -92,8 +92,6 @@ bool ProjectManager::updateMaterial(int materialId, const MaterialDefinition& ma
 
   *mat = material;
   mat->setId(materialId); // Preserve the ID
-
-  notifyMaterialChanged();
   markDirty();
   return true;
 }
@@ -106,7 +104,7 @@ bool ProjectManager::removeMaterial(int materialId) {
 
   bool result = materialData_->removeMaterial(materialId);
   if (result) {
-    notifyMaterialChanged();
+    
     markDirty();
   }
   return result;
@@ -308,14 +306,12 @@ void ProjectManager::newProject() {
   wellData_ = std::make_unique<Model::WellData>();
   stressData_ = std::make_unique<Model::StressData>();
   hardData_ = std::make_unique<Model::HardData>();
-
+  undoStack_->clear();  
   projectFilename_.clear();
   isDirty_ = false;
 
   // Notify all observers
   notifyGridChanged();
-  notifyMaterialChanged();
-  
   notifyTimeStepChanged();
 }
 
@@ -339,11 +335,6 @@ void ProjectManager::notifyGridChanged() {
   }
 }
 
-void ProjectManager::notifyMaterialChanged() {
-  for (const auto& observer : materialObservers_) {
-    observer();
-  }
-}
 
 
 void ProjectManager::notifyTimeStepChanged() {

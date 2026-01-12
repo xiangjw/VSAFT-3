@@ -136,6 +136,8 @@ private:
   QAction* actSave_{nullptr};
   QAction* actSaveAs_{nullptr};
   QAction* actRun_{nullptr};
+  QAction* actUndo_{nullptr};  // ADD
+  QAction* actRedo_{nullptr};  // ADD
   QAction* actThemeDefault_{nullptr};
   QAction* actThemeDark_{nullptr};
   QAction* actThemeBlue_{nullptr};

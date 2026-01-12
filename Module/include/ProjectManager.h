@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 #include <QObject>
+#include <QUndoStack>
 
 namespace Module {
 
@@ -154,7 +155,12 @@ public:
   Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
 
-signals:
+  // ========== Undo/Redo Support ==========
+  QUndoStack* undoStack() { return undoStack_.get(); }
+
+  const QUndoStack* undoStack() const { return undoStack_.get(); }
+
+ signals:
   void materialAssignmentsChanged(); // ✅ ADD THIS
   void bcAssignmentsChanged(); // ✅ ADD THIS (for BC counts)
 
@@ -169,7 +175,8 @@ private:
   std::unique_ptr<Model::WellData> wellData_;
   std::unique_ptr<Model::StressData> stressData_;
   std::unique_ptr<Model::HardData> hardData_;
-
+  // Undo/Redo support
+  std::unique_ptr<QUndoStack> undoStack_;
   // Project state
   std::string projectFilename_;
   bool isDirty_{false};
@@ -182,7 +189,6 @@ private:
 
   // Helper methods for notifications
   void notifyGridChanged();
-  void notifyMaterialChanged();
 
   void notifyTimeStepChanged();
 
