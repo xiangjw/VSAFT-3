@@ -2284,7 +2284,12 @@ void VTKView::updateBCNodeOverlay() {
   grid_->GetBounds(bounds);
   double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
   double bcSphereRadius = maxDim * 0.012;
-
+  std::unordered_map<int, std::array<unsigned char, 3>> bcColorCache;
+  for (const auto& [bcId, qColor] : bcColors_) {
+    bcColorCache[bcId] = {static_cast<unsigned char>(qColor.red()), static_cast<unsigned char>(qColor.green()),
+                          static_cast<unsigned char>(qColor.blue())};
+  }
+  constexpr std::array<unsigned char, 3> defaultColor = {128, 128, 128};
   // Create points and colors for BC-assigned nodes
   auto points = vtkSmartPointer<vtkPoints>::New();
   auto colors = vtkSmartPointer<vtkUnsignedCharArray>::New();
@@ -2308,18 +2313,14 @@ void VTKView::updateBCNodeOverlay() {
     grid_->GetPoint(nodeId, p);
     points->InsertNextPoint(p);
 
-    // ✅ Get BC color from bcColors_ map (populated by updateBCColors)
-    QColor bcColor(128, 128, 128); // Default gray
-    auto colorIt = bcColors_.find(bcId);
-    if (colorIt != bcColors_.end()) {
-      bcColor = colorIt->second;
+     // ? PERFORMANCE: Use cached color array (no QColor allocation)
+    auto colorIt = bcColorCache.find(bcId);
+    if (colorIt != bcColorCache.end()) {
+      colors->InsertNextTypedTuple(colorIt->second.data());
     } else {
       qDebug() << "Warning: No color found for BC ID" << bcId;
+      colors->InsertNextTypedTuple(defaultColor.data());
     }
-
-    unsigned char color[3] = {static_cast<unsigned char>(bcColor.red()), static_cast<unsigned char>(bcColor.green()),
-                              static_cast<unsigned char>(bcColor.blue())};
-    colors->InsertNextTypedTuple(color);
     validNodeCount++;
   }
 

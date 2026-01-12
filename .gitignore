@@ -35,3 +35,7 @@
 CMakeUserPresets.json
 /old
 randwom3d.cpp
+.github/docs/QUICK_IMPLEMENTATION_GUIDE.md
+.github/docs/PERFORMANCE_FIX_updateBCNodeOverlay.md
+.github/docs/PERFORMANCE_FIX_SUMMARY.md
+.github/docs/CHANGELOG_PERFORMANCE.md
