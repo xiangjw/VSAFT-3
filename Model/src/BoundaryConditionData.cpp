@@ -1,6 +1,5 @@
 ﻿#include "BoundaryConditionData.h"
 #include <algorithm>
-#include <sstream>
 #include <iomanip>
 #include <QFile>
 #include <QTextStream>

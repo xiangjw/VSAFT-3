@@ -9,6 +9,7 @@
 #include <QColorDialog>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPushButton>
 
 BCDefinitionDialog::BCDefinitionDialog(int bcId, QWidget* parent)
   : QDialog(parent)

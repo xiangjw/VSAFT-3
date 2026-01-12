@@ -1,7 +1,6 @@
 ﻿#pragma once
 
 #include <QColor>
-#include "ModelSettings.h"  // ✅ Include from Model instead of duplicating
 
 // ========== Enumerations ==========
 

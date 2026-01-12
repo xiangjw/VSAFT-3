@@ -22,7 +22,7 @@ class MaterialsPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit MaterialsPanel(QWidget* parent = nullptr);  //  CHANGED: Removed materials parameter
+  explicit MaterialsPanel(QWidget* parent = nullptr); //  CHANGED: Removed materials parameter
   ~MaterialsPanel() override = default;
 
   void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
@@ -43,7 +43,7 @@ private slots:
 
 private:
   void setupUI();
- 
+
   int selectedMaterialId_{-1};
 
   QGroupBox* materialsGroup_{nullptr};

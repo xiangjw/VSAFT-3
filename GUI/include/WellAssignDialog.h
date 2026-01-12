@@ -1,11 +1,5 @@
 ﻿#pragma once
 
-#include <QDialog>
-#include <QTableWidget>
-#include <QLineEdit>
-#include <QCheckBox>
-#include <QPushButton>
-#include <QTableView>
 #include <QWidget>
 #include <QAbstractTableModel>
 #include <QTabWidget>

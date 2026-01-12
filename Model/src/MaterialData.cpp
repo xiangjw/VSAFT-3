@@ -1,6 +1,5 @@
 ﻿#include "MaterialData.h"
 #include <algorithm>
-#include <sstream>  // ✅ ADD THIS - needed for std::istream/std::ostream
 #include <Qdebug>
 #include <QFile>
 #include <QTextStream>

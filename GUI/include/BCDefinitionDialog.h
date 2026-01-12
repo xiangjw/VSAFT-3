@@ -4,7 +4,6 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QCheckBox>
-#include <QPushButton>
 #include <QTableWidget>
 #include <QGroupBox>
 #include "BoundaryConditionData.h"

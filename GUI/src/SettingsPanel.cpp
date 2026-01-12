@@ -1,18 +1,14 @@
 ﻿#include "SettingsPanel.h"
 #include "ProjectManager.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QComboBox>
 #include <QLineEdit>
-#include <QSpinBox>
 #include <QDoubleSpinBox>
-#include <QPushButton>
 #include <QCheckBox>
 #include <QRadioButton>
 #include <QFileDialog>
-#include <QMessageBox>
 #include <QLabel>
 
 SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {

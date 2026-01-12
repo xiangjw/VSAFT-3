@@ -1,7 +1,6 @@
 ﻿#include "WellPanel.h"
 #include "ProjectManager.h"
 #include "WellDefinition.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
@@ -206,7 +205,6 @@ void WellPanel::showEditDialog(int wellId) {
       Module::ProjectManager::instance().addWell(well);
     }
 
-
   }
 }
 
@@ -228,7 +226,7 @@ void WellPanel::onRemoveWell() {
   if (reply == QMessageBox::Yes) {
     Module::ProjectManager::instance().removeWell(wellId);
     refreshTable();
-    
+
   }
 }
 
@@ -244,7 +242,7 @@ void WellPanel::onImportWells() {
   std::string errorMsg;
   if (Module::ProjectManager::instance().importWellsFromCSV(filename.toStdString(), errorMsg)) {
     refreshTable();
-    
+
     QMessageBox::information(this, "Import Successful",
                              QString("Imported %1 wells from:\n%2")
                              .arg(tblWells_->rowCount())

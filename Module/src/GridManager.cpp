@@ -1,7 +1,6 @@
 #include "ProjectManager.h"
 #include "GridBuilder.h"
 #include "GridData.h"
-#include <algorithm>
 
 using Model::GridData;
 using Model::GridBuilder;

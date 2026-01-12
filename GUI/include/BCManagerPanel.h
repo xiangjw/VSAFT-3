@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QWidget>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QComboBox>
@@ -36,7 +35,6 @@ public:
 signals:
   void bcSelectionChanged(int bcId);
   void assignBCRequested(int bcId);
-
 
 private slots:
   void onAddBCClicked();

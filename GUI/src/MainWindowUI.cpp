@@ -8,18 +8,14 @@
 #include "GridPanel.h"
 #include "SettingsPanel.h"
 #include "InitialConditionPanel.h"
-#include "WellPanel.h"
-#include "StressPanel.h"
 #include "HardDataPanel.h"
 #include "ControlPanel.h"
 #include "ProjectManager.h"
 #include "AboutDialog.h"
 #include "version.h"
-#include "WellVisualizer.h"
 
 #include <QSplitter>
 #include <QTabWidget>
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMenuBar>
 #include <QToolBar>
@@ -503,7 +499,7 @@ void MainWindow::createLayout() {
 
   // FIXED: Store the materials vector pointer properly
   // Get the address of the vector inside MaterialData
-  materialsPanel_ = new MaterialsPanel(settingContentWidget);  // No materials parameter
+  materialsPanel_ = new MaterialsPanel(settingContentWidget); // No materials parameter
 
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
@@ -939,7 +935,7 @@ void MainWindow::createLayout() {
     // DON'T update legend/VTK colors - they haven't changed
     statusBar()->showMessage("Material assignments updated", 2000);
   });
-  
+
   // Connect legend color changes to Module API
   connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
     auto& materialData = Module::ProjectManager::instance().materialData();
@@ -953,7 +949,6 @@ void MainWindow::createLayout() {
       // ✅ Use Module API - this will emit materialsChanged()
       materialData.updateMaterial(materialId, updated);
 
-  
     }
   });
 
@@ -983,23 +978,23 @@ void MainWindow::createLayout() {
   // 1. BC definitions changed (add/remove/update)
   connect(&bcData, &Model::BoundaryConditionData::bcsChanged, this, [this]() {
     auto& bcData = Module::ProjectManager::instance().bcData();
-    
+
     // Update BC panel list
     if (bcPanel_) {
       bcPanel_->refreshBCList();
     }
-    
+
     // Update legend
     if (legendPanel_) {
       legendPanel_->setBoundaryConditions(bcData.getAllBCs());
     }
-    
+
     // Update BC combo box
     updateBCComboBox();
-    
+
     // Mark project dirty
     setDirty(true);
-    
+
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
 
@@ -1008,7 +1003,7 @@ void MainWindow::createLayout() {
 
   // 1. Stress definitions changed (add/remove/update/reorder)
   connect(&stressData, &Model::StressData::stressesChanged, this, [this]() {
-    
+
     // Mark project dirty
     setDirty(true);
 

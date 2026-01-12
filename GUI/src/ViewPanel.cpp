@@ -1,6 +1,5 @@
 ﻿#include "ViewPanel.h"
 #include "Types.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
 #include <QPushButton>
@@ -261,10 +260,10 @@ void ViewPanel::updateLayerRange(int maxLayers) {
 }
 
 void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, int both) {
-  static QString notAssignedFmt = QStringLiteral("Not Assigned: %1");
-  static QString pumpingFmt = QStringLiteral("Pumping: %1");
-  static QString monitoringFmt = QStringLiteral("Monitoring: %1");
-  static QString bothFmt = QStringLiteral("Both: %1");
+  static auto notAssignedFmt = QStringLiteral("Not Assigned: %1");
+  static auto pumpingFmt = QStringLiteral("Pumping: %1");
+  static auto monitoringFmt = QStringLiteral("Monitoring: %1");
+  static auto bothFmt = QStringLiteral("Both: %1");
 
   if (lblNotAssignedWells_) {
     lblNotAssignedWells_->setText(notAssignedFmt.arg(notAssigned));

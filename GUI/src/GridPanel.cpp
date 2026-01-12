@@ -1,11 +1,9 @@
 ﻿#include "GridPanel.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QDoubleSpinBox>
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QMessageBox>

@@ -3,7 +3,6 @@
 #include <QMainWindow>
 #include <QString>
 #include "Types.h"
-#include <vector>
 
 namespace Model {
 class MaterialDefinition;

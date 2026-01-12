@@ -22,7 +22,7 @@ public:
 
 public slots:
   void onGridChanged(); //  NEW: Public slot to refresh when grid changes
-  
+
 
 private slots:
   void onUniformValueChanged();

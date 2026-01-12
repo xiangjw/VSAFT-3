@@ -2,7 +2,6 @@
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QLabel>
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QBrush>

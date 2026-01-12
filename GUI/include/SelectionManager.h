@@ -2,7 +2,6 @@
 #include <unordered_set>
 #include <vector>
 #include <algorithm>
-#include <QColor>
 #include <vtkSmartPointer.h>
 #include "Types.h"
 #include "MaterialDefinition.h"

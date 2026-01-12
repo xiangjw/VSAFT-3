@@ -7,26 +7,18 @@
 #include "StressData.h"
 #include "WellData.h"
 #include "Stress.h"
-#include "SimulationRunner.h"
 #include "GridPanel.h"
 #include "MaterialsPanel.h"
 #include "BCManagerPanel.h"
-#include "SettingsPanel.h"
-#include "InitialConditionPanel.h"
-#include "WellPanel.h"
-#include "HardDataPanel.h"
-#include "ControlPanel.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QCoreApplication>
-#include <QFile>
 #include <QTextStream>
 #include <QApplication>
 #include <QStyle>
 #include <QStatusBar>
 #include <QDataStream>
-#include <QFileInfo>
 #include <QDir>
 #include <QComboBox>
 
@@ -55,7 +47,6 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 
-
 void MainWindow::readSettings() {
   QSettings settings(QCoreApplication::organizationName(),
                      QCoreApplication::applicationName());
@@ -73,7 +64,7 @@ void MainWindow::readSettings() {
 
   // Restore last project - don't auto-load, just remember the path
   settings.beginGroup("Project");
-   currentFile_ = settings.value("last project", QString()).toString();
+  currentFile_ = settings.value("last project", QString()).toString();
   settings.endGroup();
 
   // Restore TecPlot directory
@@ -265,7 +256,7 @@ QString MainWindow::strippedName(const QString& fullFileName) {
     return view.mid(lastSlash + 1).toString();
   }
 
-  return fullFileName;  // No path separators found
+  return fullFileName; // No path separators found
 }
 
 QString MainWindow::addExtension(const QString& fileName, const QString& nameFilter) {
@@ -563,7 +554,6 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
   }
 }
 
-  
 
 void MainWindow::onCurrentStressChanged(int stressId) {
   Q_UNUSED(stressId);

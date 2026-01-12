@@ -1,7 +1,5 @@
 ﻿#include "MaterialLegendPanel.h"
 #include "LegendItemWidget.h"
-#include <unordered_map>
-#include "LegendItemWidget.h"
 
 MaterialLegendPanel::MaterialLegendPanel(QWidget* parent)
   : BaseLegendPanel("Materials", parent) {

@@ -7,7 +7,6 @@
 #include "WellData.h"
 #include "Stress.h"
 #include "HardData.h"
-#include <algorithm>
 #include <Qfile>
 
 using Model::GridData;

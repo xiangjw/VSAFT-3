@@ -21,7 +21,6 @@ public:
   explicit WellPanel(QWidget* parent = nullptr);
   ~WellPanel() override = default;
 
-
 private slots:
   void onAddWell();
   void onEditWell();

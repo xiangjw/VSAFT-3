@@ -2,9 +2,7 @@
 #include "MaterialPropertiesDialog.h"
 #include "ProjectManager.h"
 #include "Types.h"  // ✅ ADD THIS - for ColorUtils
-#include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QGroupBox>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QLabel>
@@ -14,7 +12,8 @@
 #include <QMessageBox>
 #include <QCheckBox>
 
-MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {  // ❌ REMOVED: materials_(materials)
+MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
+  // ❌ REMOVED: materials_(materials)
   setupUI();
   updateMaterialsList();
 }
@@ -110,7 +109,7 @@ void MaterialsPanel::updateMaterialsList() {
   for (size_t i = 0; i < materials.size(); ++i) {
     const auto& mat = materials[i];
     qDebug() << "  Material[" << i << "]: ID=" << mat.id() << ", Name=" << QString::fromStdString(mat.name())
-             << ", Color=" << mat.color();
+        << ", Color=" << mat.color();
   }
 
   // Skip "Not_Used" material (ID 0)
@@ -273,13 +272,13 @@ void MaterialsPanel::onRemoveMaterial() {
 
   // Check if material is being used
   int row = tblMaterials_->currentRow();
-  int usageCount = tblMaterials_->item(row, 3)->text().toInt();  // ✅ CHANGED: Column 3 (Cells)
+  int usageCount = tblMaterials_->item(row, 3)->text().toInt(); // ✅ CHANGED: Column 3 (Cells)
 
   if (usageCount > 0) {
     QMessageBox::warning(this, "Cannot Remove",
                          QString("This material is used by %1 cell(s).\n"
-                                 "Please reassign those cells to another material first.")
-                             .arg(usageCount));
+                             "Please reassign those cells to another material first.")
+                         .arg(usageCount));
     return;
   }
 
@@ -395,5 +394,5 @@ void MaterialsPanel::onMaterialNameChanged(QTableWidgetItem* item) {
     // Module will emit materialsChanged() signal
     qDebug() << "Material" << materialId << "renamed to:" << newName;
   }
-  
+
 }

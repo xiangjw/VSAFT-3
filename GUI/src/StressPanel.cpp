@@ -2,21 +2,15 @@
 #include "ProjectManager.h"
 #include "Stress.h"
 #include "StressData.h"
-#include "WellData.h"
 #include "WellAssignDialog.h"
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QDialog>
-#include <QFormLayout>
-#include <QLineEdit>
 #include <QCheckBox>
-#include <QDialogButtonBox>
-#include <QGroupBox>
 #include <QLabel>
 
 StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {

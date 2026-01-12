@@ -1,5 +1,4 @@
 ﻿#include "WellLegendPanel.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QCheckBox>

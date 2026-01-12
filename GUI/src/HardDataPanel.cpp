@@ -1,7 +1,6 @@
 ﻿#include "HardDataPanel.h"
 #include "ProjectManager.h"
 #include "HardData.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
@@ -11,12 +10,10 @@
 #include <QFileDialog>
 #include <QDialog>
 #include <QFormLayout>
-#include <QLineEdit>
 #include <QDoubleSpinBox>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QLabel>
-#include <QGroupBox>
 #include <QScrollArea>
 
 HardDataPanel::HardDataPanel(QWidget* parent) : QWidget(parent) {

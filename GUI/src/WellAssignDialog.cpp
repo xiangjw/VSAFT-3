@@ -13,7 +13,6 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTextStream>
-#include <QVBoxLayout>
 #include <algorithm>
 #include "ModelSettings.h"
 #include "ProjectManager.h"

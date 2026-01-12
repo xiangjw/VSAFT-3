@@ -1,11 +1,8 @@
 #include "InitialConditionTableDialog.h"
 #include "ProjectManager.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTableWidget>
 #include <QHeaderView>
-#include <QPushButton>
-#include <QDialogButtonBox>
 #include <QLabel>
 #include <QMessageBox>
 

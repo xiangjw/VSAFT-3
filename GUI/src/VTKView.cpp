@@ -39,13 +39,13 @@
 #include <vtkThreshold.h>
 #include <vtkLine.h>
 #include <vtkProperty2D.h>
-#include <vtkProp3DCollection.h>
 #include <vtkPolyDataMapper2D.h>
-#include <vtkUnsignedCharArray.h>  
+#include <vtkUnsignedCharArray.h>
 #include <algorithm>
 #include <unordered_map>
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
+
 namespace {
 struct LayerPropagationConfig {
   Axis layerAxis;
@@ -91,7 +91,7 @@ struct LayerPropagationConfig {
     return config;
   }
 };
-}  // namespace
+} // namespace
 
 VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
   : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -537,8 +537,8 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
             }
             auto nameIt = wellNameCache_.find(wellId);
             const QString& wellName = (nameIt != wellNameCache_.end())
-                                          ? nameIt->second
-                                          : QString::fromStdString(well->name());  // Fallback if cache miss
+                                        ? nameIt->second
+                                        : QString::fromStdString(well->name()); // Fallback if cache miss
             emit signalWellHovered(wellId, wellName, wellType, well->x(), well->y(),
                                    well->z());
             foundSomething = true;
@@ -1206,8 +1206,6 @@ void VTKView::updateBCColors() {
 void VTKView::applyBCOverlayColors() {
   updateBCNodeOverlay();
 }
-
-
 
 
 void VTKView::updateMaterialColors() {
@@ -2312,7 +2310,7 @@ void VTKView::updateBCNodeOverlay() {
     grid_->GetPoint(nodeId, p);
     points->InsertNextPoint(p);
 
-     // ? PERFORMANCE: Use cached color array (no QColor allocation)
+    // ? PERFORMANCE: Use cached color array (no QColor allocation)
     auto colorIt = bcColorCache.find(bcId);
     if (colorIt != bcColorCache.end()) {
       colors->InsertNextTypedTuple(colorIt->second.data());

@@ -1,6 +1,5 @@
 ﻿#include "MaterialPropertiesDialog.h"
 #include "ProjectManager.h"  // ✅ ADD THIS
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -8,11 +7,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDialogButtonBox>
 #include <QColorDialog>
 #include <QMessageBox>
 #include <QScrollArea>

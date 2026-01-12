@@ -1,7 +1,6 @@
 ﻿#include "InitialConditionPanel.h"
 #include "InitialConditionTableDialog.h"
 #include "ProjectManager.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -12,7 +11,6 @@
 #include <QFileDialog>
 #include <QTextStream>
 #include <QRegularExpression>
-#include <QFrame>
 
 InitialConditionPanel::InitialConditionPanel(QWidget* parent) : QWidget(parent) {
   setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
@@ -147,7 +145,6 @@ void InitialConditionPanel::loadInitialConditions() {
 }
 
 
-
 void InitialConditionPanel::onUniformValueChanged() {
   if (isLoading_)
     return;
@@ -157,7 +154,6 @@ void InitialConditionPanel::onUniformValueChanged() {
   icData.setUniformHead(spnConstantHead_->value());
   icData.setUniformConcentration(spnConstantConc_->value());
 
-  
 }
 
 void InitialConditionPanel::onApplyUniform() {
@@ -212,8 +208,6 @@ void InitialConditionPanel::onApplyUniform() {
     icData.setNodeState(nodeId, uniformState);
   }
 
-  
-
   QMessageBox::information(this, "Applied",
                            QString("Uniform initial conditions applied to all %1 nodes.")
                            .arg(totalNodes));
@@ -231,9 +225,7 @@ void InitialConditionPanel::onEditTable() {
   // Create and show dialog
   InitialConditionTableDialog dialog(this);
 
-  if (dialog.exec() == QDialog::Accepted) {
-    
-  }
+  if (dialog.exec() == QDialog::Accepted) {}
 }
 
 void InitialConditionPanel::onImport() {
@@ -306,7 +298,6 @@ void InitialConditionPanel::onImport() {
                            .arg(importedCount)
                            .arg(filename));
 
-  
 }
 
 void InitialConditionPanel::onExport() {

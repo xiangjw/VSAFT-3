@@ -31,7 +31,6 @@ signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);
 
-
 private slots:
   // Output Control
   void onOutputOptionChanged();

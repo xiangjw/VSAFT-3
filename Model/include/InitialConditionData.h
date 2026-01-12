@@ -5,7 +5,6 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
-#include <memory>
 #include <QObject> 
 namespace Model {
 

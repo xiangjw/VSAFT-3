@@ -2,7 +2,6 @@
 #include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
@@ -231,8 +230,7 @@ void BCManagerPanel::onBCTableCellDoubleClicked(int row, int column) {
 void BCManagerPanel::showBCDialog(int bcId) {
   auto* dialog = new BCDefinitionDialog(bcId, this);
 
-  if (dialog->exec() == QDialog::Accepted) {
-  }
+  if (dialog->exec() == QDialog::Accepted) {}
 
   dialog->deleteLater();
 }

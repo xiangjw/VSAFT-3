@@ -2,7 +2,6 @@
 
 #include "ModelExport.h"
 #include <optional>
-#include <variant>
 #include <string>
 
 namespace Model {

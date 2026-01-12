@@ -1,21 +1,17 @@
 ﻿#include "GridDialog.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QDoubleSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QRadioButton>
-#include <QLineEdit>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QHeaderView>
 #include <QInputDialog>
-#include <cmath>
 
 GridDialog::GridDialog(QWidget* parent) : QDialog(parent) {
   setupUI();

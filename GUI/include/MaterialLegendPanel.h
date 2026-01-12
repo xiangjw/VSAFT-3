@@ -3,7 +3,6 @@
 #include "BaseLegendPanel.h"
 #include "Types.h"
 #include <vector>
-#include <unordered_map>
 #include "MaterialDefinition.h"
 /**
  * @brief Material legend panel

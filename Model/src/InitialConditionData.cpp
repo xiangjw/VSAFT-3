@@ -1,5 +1,4 @@
 #include "InitialConditionData.h"
-#include <algorithm>
 #include <cmath>
 
 namespace Model {

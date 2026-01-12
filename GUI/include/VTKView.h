@@ -165,12 +165,12 @@ private:
   void updateMaterialColors();
   void applyMaterialLUTColors();
   void applyBCOverlayColors();
-  
+
   void updateBCColors();
   // updateWellsVisualization() MOVED TO PUBLIC
 
   void setMaterialColoring();
-  
+
 
   // VTK callbacks
   void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);

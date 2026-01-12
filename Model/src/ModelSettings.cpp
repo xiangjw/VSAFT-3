@@ -1,5 +1,4 @@
 ﻿#include "ModelSettings.h"
-#include <QStandardPaths>
 #include <QDir>
 #include <QFile>
 #include <QTextStream>

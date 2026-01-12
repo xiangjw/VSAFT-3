@@ -1,6 +1,5 @@
 ﻿#include "GridData.h"
 #include <vtkCellData.h>
-#include <vtkIntArray.h>
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
 #include <algorithm>

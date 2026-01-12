@@ -12,7 +12,6 @@
 #include <QFileInfo>
 #include <QStatusBar>
 #include <QProcess>
-#include <QCoreApplication>
 #include <QApplication>
 #include <QSettings>
 #include <QVector3D>
@@ -273,7 +272,7 @@ void MainWindow::onRunSimulation() {
               statusBar()->showMessage("Simulation failed or was aborted", 5000);
             }
           },
-          Qt::UniqueConnection);  // Prevents duplicate connections
+          Qt::UniqueConnection); // Prevents duplicate connections
 
   runner.exec();
 }

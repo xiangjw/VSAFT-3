@@ -1,7 +1,5 @@
 ﻿#include "WellData.h"
 #include <algorithm>
-#include <cmath>
-#include <limits>
 #include <fstream>
 #include <sstream>
 #include <QFile>
