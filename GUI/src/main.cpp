@@ -10,6 +10,9 @@
 #include "MainWindow.h"
 
 int main(int argc, char* argv[]) {
+  QCoreApplication::setOrganizationName("Dr. Yeh");
+  QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
+  QCoreApplication::setApplicationName("VSAFT3");
   QApplication app(argc, argv);
 
   // Set Windows Vista style

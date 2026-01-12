@@ -165,12 +165,12 @@ private:
   void updateMaterialColors();
   void applyMaterialLUTColors();
   void applyBCOverlayColors();
-  void updateMaterialsLegend();
+  
   void updateBCColors();
   // updateWellsVisualization() MOVED TO PUBLIC
 
   void setMaterialColoring();
-  void setHeadColoring();
+  
 
   // VTK callbacks
   void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
@@ -237,5 +237,6 @@ private:
   bool rebuildScheduled_{false}; // ✅ ADD THIS
   //ADD: Rebuild actors with visibility filtering
   void rebuildActorsWithVisibilityFilter();
-
+  // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move
+  std::unordered_map<int, QString> wellNameCache_;
 };

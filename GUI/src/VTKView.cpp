@@ -46,6 +46,52 @@
 #include <unordered_map>
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
+namespace {
+struct LayerPropagationConfig {
+  Axis layerAxis;
+  int maxCellLayers;
+  bool propagateIncreasing;
+
+  static LayerPropagationConfig fromViewDirection(ViewDirection direction, int nx, int ny, int nz) {
+    LayerPropagationConfig config;
+
+    switch (direction) {
+      case ViewDirection::Top:
+        config.layerAxis = Axis::Z;
+        config.maxCellLayers = nz;
+        config.propagateIncreasing = false;
+        break;
+      case ViewDirection::Bottom:
+        config.layerAxis = Axis::Z;
+        config.maxCellLayers = nz;
+        config.propagateIncreasing = true;
+        break;
+      case ViewDirection::Front:
+        config.layerAxis = Axis::Y;
+        config.maxCellLayers = ny;
+        config.propagateIncreasing = true;
+        break;
+      case ViewDirection::Back:
+        config.layerAxis = Axis::Y;
+        config.maxCellLayers = ny;
+        config.propagateIncreasing = false;
+        break;
+      case ViewDirection::Left:
+        config.layerAxis = Axis::X;
+        config.maxCellLayers = nx;
+        config.propagateIncreasing = true;
+        break;
+      case ViewDirection::Right:
+        config.layerAxis = Axis::X;
+        config.maxCellLayers = nx;
+        config.propagateIncreasing = false;
+        break;
+    }
+
+    return config;
+  }
+};
+}  // namespace
 
 VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
   : QWidget(parent), materialDefs_(sharedMaterials) {
@@ -466,7 +512,6 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
           const Model::WellDefinition* well = wellData.getWell(wellId);
 
           if (well) {
-            QString wellName = QString::fromStdString(well->name());
             QString wellType;
 
             // Get well type from current stress assignment
@@ -490,7 +535,12 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
             } else {
               wellType = "No Active Stress";
             }
-            emit signalWellHovered(wellId, wellName, wellType, well->x(), well->y(), well->z());
+            auto nameIt = wellNameCache_.find(wellId);
+            const QString& wellName = (nameIt != wellNameCache_.end())
+                                          ? nameIt->second
+                                          : QString::fromStdString(well->name());  // Fallback if cache miss
+            emit signalWellHovered(wellId, wellName, wellType, well->x(), well->y(),
+                                   well->z());
             foundSomething = true;
             return; // Exit early - we found a well
           }
@@ -1157,26 +1207,7 @@ void VTKView::applyBCOverlayColors() {
   updateBCNodeOverlay();
 }
 
-/* void VTKView::onMaterialColorChanged(int materialId, const QColor& color) {
-    // Update the color in materialDefs_ by finding the material with matching ID
-    for (auto& mat : materialDefs_) {
-        if (mat.id == materialId) {
-            mat.color = color;
-            break;
-        }
-    }
-    
-    // Only update visualization if grid exists
-    if (!grid_ || !surfaceActor_) return;
-    
-    applyMaterialLUTColors();
-    vtkWidget_->renderWindow()->Render();
-}
-*/
 
-void VTKView::updateMaterialsLegend() {
-  /* TODO: viewport annotation */
-}
 
 
 void VTKView::updateMaterialColors() {
@@ -1413,7 +1444,10 @@ void VTKView::updateWellsVisualization() {
   //  Get wells and assignments
   auto& wellData = Module::ProjectManager::instance().wellData();
   const auto& wells = wellData.getAllWells();
-
+  wellNameCache_.clear();
+  for (const auto& well : wells) {
+    wellNameCache_[well.id()] = QString::fromStdString(well.name());
+  }
   //  ALWAYS get assignments from current stress (or empty map if no stress)
   std::map<int, Model::WellStressAssignment> wellAssignments;
 
@@ -1574,49 +1608,14 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // Determine axis and propagation direction based on current view
-  Axis layerAxis;
-  int maxCellLayers = 0;
-  bool propagateIncreasing = false;
-
-  switch (currentViewDirection_) {
-    case ViewDirection::Top:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Bottom:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Front:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Back:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Left:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Right:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = false;
-      break;
-  }
+  // Get layer propagation configuration
+  auto config = LayerPropagationConfig::fromViewDirection(currentViewDirection_, nx, ny, nz);
 
   // Validate layer range
   if (minLayer < 1)
     minLayer = 1;
-  if (maxLayer > maxCellLayers)
-    maxLayer = maxCellLayers;
+  if (maxLayer > config.maxCellLayers)
+    maxLayer = config.maxCellLayers;
   if (minLayer > maxLayer)
     minLayer = maxLayer;
 
@@ -1629,7 +1628,7 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
     int i = cellId % nx;
 
     int selectedCellLayer = 0;
-    switch (layerAxis) {
+    switch (config.layerAxis) {
       case Axis::X:
         selectedCellLayer = i + 1;
         break;
@@ -1642,19 +1641,19 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
     }
 
     int startCellLayer, endCellLayer;
-    if (propagateIncreasing) {
+    if (config.propagateIncreasing) {
       startCellLayer = selectedCellLayer;
-      endCellLayer = maxCellLayers;
+      endCellLayer = config.maxCellLayers;
     } else {
       startCellLayer = 1;
       endCellLayer = selectedCellLayer;
     }
 
     for (int targetCellLayer = startCellLayer; targetCellLayer <= endCellLayer; ++targetCellLayer) {
-      if (targetCellLayer < 1 || targetCellLayer > maxCellLayers)
+      if (targetCellLayer < 1 || targetCellLayer > config.maxCellLayers)
         continue;
       long targetCellId;
-      switch (layerAxis) {
+      switch (config.layerAxis) {
         case Axis::X:
           targetCellId = (targetCellLayer - 1) + j * nx + k * nx * ny;
           break;

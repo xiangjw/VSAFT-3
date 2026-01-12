@@ -30,7 +30,11 @@
 #include <QDir>
 #include <QComboBox>
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+  if (vtkView_) {
+    disconnect(vtkView_, nullptr, this, nullptr);
+  }
+}
 
 MainWindow::MainWindow(QWidget* parent)
   : QMainWindow(parent) {
@@ -50,11 +54,7 @@ MainWindow::MainWindow(QWidget* parent)
   setCurrentFile(QString());
 }
 
-void MainWindow::setProgramInfo() {
-  QCoreApplication::setOrganizationName("Dr. Yeh");
-  QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
-  QCoreApplication::setApplicationName("VSAFT3");
-}
+
 
 void MainWindow::readSettings() {
   QSettings settings(QCoreApplication::organizationName(),
@@ -73,7 +73,7 @@ void MainWindow::readSettings() {
 
   // Restore last project - don't auto-load, just remember the path
   settings.beginGroup("Project");
-  // currentFile_ = settings.value("last project", QString()).toString();
+   currentFile_ = settings.value("last project", QString()).toString();
   settings.endGroup();
 
   // Restore TecPlot directory
@@ -255,7 +255,17 @@ void MainWindow::updateRecentFileActions() {
 }
 
 QString MainWindow::strippedName(const QString& fullFileName) {
-  return QFileInfo(fullFileName).fileName();
+  QStringView view(fullFileName);
+
+  // Find last directory separator
+  int lastSlash = qMax(view.lastIndexOf('/'), view.lastIndexOf('\\'));
+
+  if (lastSlash >= 0) {
+    // Return substring after last separator (creates QString only once)
+    return view.mid(lastSlash + 1).toString();
+  }
+
+  return fullFileName;  // No path separators found
 }
 
 QString MainWindow::addExtension(const QString& fileName, const QString& nameFilter) {
@@ -652,8 +662,7 @@ void MainWindow::updateMaterialComboBox() {
     QIcon icon(pixmap);
 
     // Add material to combo box
-    QString displayName = QString::fromStdString(mat.name());
-    materialCombo_->addItem(icon, displayName, mat.id());
+    materialCombo_->addItem(icon, QString::fromStdString(mat.name()), mat.id());
   }
 
   // FIXED: Set default to Material1 (ID=1) instead of Not_Used

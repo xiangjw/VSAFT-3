@@ -97,7 +97,6 @@ private:
   void createToolbar();
   void createStatusBar();
   void createLayout();
-  void setProgramInfo();
   void readSettings();
   void writeSettings();
   void applyTheme(const QString& themeName);
