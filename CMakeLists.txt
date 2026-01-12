@@ -41,6 +41,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Enable Fortran
 enable_language(Fortran)
+# Set output directories for all targets
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/binaries/$<CONFIG>)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/binaries/$<CONFIG>)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/binaries/$<CONFIG>)
 
 # Qt MOC/UIC/RCC
 set(CMAKE_AUTOMOC ON)
@@ -104,6 +108,25 @@ add_subdirectory(GUI)
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} 
     PROPERTY VS_STARTUP_PROJECT GUI
 )
+if(MSVC)
+   # Include WiX installer project
+    include_external_msproject(
+        InstallerProject 
+        "${CMAKE_CURRENT_SOURCE_DIR}/Install/Install.wixproj"
+        TYPE FAE04EC0-301F-11D3-BF4B-00C04F79EFBC  # WiX project type GUID
+        GUID "YOUR-INSTALLER-GUID-HERE"             # Optional: specific GUID
+        PLATFORM ${CMAKE_VS_PLATFORM_NAME}
+    )
+    
+    # Make installer depend on main executable
+    add_dependencies(InstallerProject VSaft3)
+    
+    # Exclude from default build (build manually when needed)
+    set_target_properties(InstallerProject PROPERTIES 
+        EXCLUDE_FROM_DEFAULT_BUILD TRUE
+        EXCLUDE_FROM_ALL TRUE
+    )
+endif()
 
 # Installation rules (optional)
 install(TARGETS VSaft3 Model Module

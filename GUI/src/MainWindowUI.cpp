@@ -335,37 +335,6 @@ void MainWindow::createToolbar() {
 
   toolbar->addSeparator();
 
-  // Edit actions
-  auto actBC = toolbar->addAction(QIcon(":/icons/Boundary.png"), "Boundary");
-  actBC->setToolTip("Edit boundary conditions");
-  connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
-
-  auto actWell = toolbar->addAction(QIcon(":/icons/well.png"), "Well");
-  actWell->setToolTip("Edit well definitions");
-  connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
-
-  auto actPump = toolbar->addAction(QIcon(":/icons/Pump.png"), "Pump");
-  actPump->setToolTip("Edit pumping and injection rates");
-  connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
-
-  auto actMonitor = toolbar->addAction(QIcon(":/icons/monitoring.png"), "Monitor");
-  actMonitor->setToolTip("Edit monitoring point locations");
-  connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
-
-  auto actObs = toolbar->addAction(QIcon(":/icons/Observation.png"), "Observation");
-  actObs->setToolTip("Edit observation point data");
-  connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
-
-  auto actHard = toolbar->addAction(QIcon(":/icons/Hard.png"), "Hard Data");
-  actHard->setToolTip("Edit hard data (field measurements)");
-  connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
-
-  auto actGroup = toolbar->addAction(QIcon(":/icons/Group.png"), "Group");
-  actGroup->setToolTip("Edit group definitions");
-  connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
-
-  toolbar->addSeparator();
-
   // Standard edit actions
   auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
   actCut->setToolTip("Cut selected content to clipboard");

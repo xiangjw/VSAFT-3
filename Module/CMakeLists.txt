@@ -42,9 +42,6 @@ target_link_libraries(Module
 # Windows DLL settings
 if(WIN32)
     set_target_properties(Module PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         OUTPUT_NAME "Module"
         DEBUG_POSTFIX "d"
     )

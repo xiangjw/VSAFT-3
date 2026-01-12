@@ -75,22 +75,9 @@ target_link_libraries(Model
 set_target_properties(Model PROPERTIES
     OUTPUT_NAME "Model"
     DEBUG_POSTFIX ""
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+   
 )
 
-# Windows-specific: Copy DLL to build directory
-if(WIN32)
-    add_custom_command(TARGET Model POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Model>
-            ${CMAKE_BINARY_DIR}
-        COMMENT "Copying Model.dll to output directory"
-    )
-endif()
 
 # Alias for consistent naming
 add_library(VSaft3::Model ALIAS Model)
