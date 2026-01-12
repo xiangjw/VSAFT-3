@@ -364,7 +364,27 @@ void MainWindow::createToolbar() {
   connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
   toolbar->addSeparator();
+  // ========== Undo/Redo actions with spacing ==========
+  // Add a spacer widget for visual distance
+  auto spacer1 = new QWidget(toolbar);
+  spacer1->setFixedWidth(10);  // 10 pixels spacing
+  toolbar->addWidget(spacer1);
 
+  // Add undo/redo actions from the ProjectManager's undo stack
+  toolbar->addAction(actUndo_);
+  actUndo_->setIcon(QIcon::fromTheme("edit-undo", QIcon(":/icons/Undo.png")));
+  actUndo_->setToolTip("Undo last action");
+
+  toolbar->addAction(actRedo_);
+  actRedo_->setIcon(QIcon::fromTheme("edit-redo", QIcon(":/icons/Redo.png")));
+  actRedo_->setToolTip("Redo last undone action");
+
+  // Add another spacer after undo/redo
+  auto spacer2 = new QWidget(toolbar);
+  spacer2->setFixedWidth(10);  // 10 pixels spacing
+  toolbar->addWidget(spacer2);
+
+  toolbar->addSeparator();
   // About action
   auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
   actAbout->setToolTip("About VSAFT3 application");
