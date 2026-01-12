@@ -364,27 +364,7 @@ void MainWindow::createToolbar() {
   connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
   toolbar->addSeparator();
-  // ========== Undo/Redo actions with spacing ==========
-  // Add a spacer widget for visual distance
-  auto spacer1 = new QWidget(toolbar);
-  spacer1->setFixedWidth(10);  // 10 pixels spacing
-  toolbar->addWidget(spacer1);
 
-  // Add undo/redo actions from the ProjectManager's undo stack
-  toolbar->addAction(actUndo_);
-  actUndo_->setIcon(QIcon::fromTheme("edit-undo", QIcon(":/icons/Undo.png")));
-  actUndo_->setToolTip("Undo last action");
-
-  toolbar->addAction(actRedo_);
-  actRedo_->setIcon(QIcon::fromTheme("edit-redo", QIcon(":/icons/Redo.png")));
-  actRedo_->setToolTip("Redo last undone action");
-
-  // Add another spacer after undo/redo
-  auto spacer2 = new QWidget(toolbar);
-  spacer2->setFixedWidth(10);  // 10 pixels spacing
-  toolbar->addWidget(spacer2);
-
-  toolbar->addSeparator();
   // About action
   auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
   actAbout->setToolTip("About VSAFT3 application");
@@ -409,6 +389,7 @@ void MainWindow::createStatusBar() {
 }
 
 // ============ Layout Creation ============
+// ============ Layout Creation ============
 
 void MainWindow::createLayout() {
   // Create central splitter
@@ -417,29 +398,38 @@ void MainWindow::createLayout() {
   // Get reference to ProjectManager's materials ONCE at the top
   auto& materialData = Module::ProjectManager::instance().materialData();
 
-  // ========== LEFT PANEL: Three Main Tabs (General, Setting, Control) ==========
+  // ========== LEFT PANEL: Optimized for 1920x1080 ==========
   auto leftTabs = new QTabWidget(splitter);
-  leftTabs->setMaximumWidth(350);
-  leftTabs->setMinimumWidth(280);
+  leftTabs->setMaximumWidth(320);  // Reduced from 350
+  leftTabs->setMinimumWidth(260);  // Reduced from 280
 
-  // ========== TAB 1: GENERAL ==========
-
-  // Contains: Grid, Problem Definition, Simulation Control, Time Steps
+  // ========== TAB 1: GENERAL (with scrollable area) ==========
   auto generalWidget = new QWidget(leftTabs);
   auto generalLayout = new QVBoxLayout(generalWidget);
   generalLayout->setContentsMargins(0, 0, 0, 0);
-  generalLayout->setSpacing(5);
+  generalLayout->setSpacing(3);  // Reduced spacing
 
-  // Grid panel
-  gridPanel_ = new GridPanel(generalWidget);
-  generalLayout->addWidget(gridPanel_);
+  // Make general tab scrollable
+  auto generalScrollArea = new QScrollArea(generalWidget);
+  generalScrollArea->setWidgetResizable(true);
+  generalScrollArea->setFrameShape(QFrame::NoFrame);
+  generalScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  generalScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+  auto generalContent = new QWidget();
+  auto generalContentLayout = new QVBoxLayout(generalContent);
+  generalContentLayout->setContentsMargins(5, 5, 5, 5);
+  generalContentLayout->setSpacing(3);
+
+  // Grid panel - make more compact
+  gridPanel_ = new GridPanel(generalContent);
+  gridPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  generalContentLayout->addWidget(gridPanel_);
+
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
-
   connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
           [this](char direction, const std::vector<double>& spacing) {
             auto& gridData = Module::ProjectManager::instance().gridData();
-
-            // Update spacing in the model
             if (direction == 'X') {
               gridData.setXSpacing(spacing);
             } else if (direction == 'Y') {
@@ -447,44 +437,40 @@ void MainWindow::createLayout() {
             } else if (direction == 'Z') {
               gridData.setZSpacing(spacing);
             }
-
-            // Refresh the visualization
             vtkView_->updateGrid();
             setDirty(true);
           });
 
   connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
     auto& gridData = Module::ProjectManager::instance().gridData();
-
-    // Apply refinement to a single layer
     gridData.refineCellsInDirection(direction, layer, layer, level);
-
-    // Refresh the visualization
     vtkView_->updateGrid();
     if (viewPanel_) {
-      auto& gridData = Module::ProjectManager::instance().gridData();
       viewPanel_->updateLayerRange(gridData.nz());
     }
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();
     }
-    statusBar()->showMessage(QString("Grid loaded: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
+    statusBar()->showMessage(QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
                              3000);
     setDirty(true);
   });
-  // Settings panel (Problem Definition, Simulation Control, Time Steps, Transport Properties)
-  settingsPanel_ = new SettingsPanel(generalWidget);
-  generalLayout->addWidget(settingsPanel_);
 
-  generalLayout->addStretch();
+  // Settings panel
+  settingsPanel_ = new SettingsPanel(generalContent);
+  settingsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  generalContentLayout->addWidget(settingsPanel_);
+  generalContentLayout->addStretch();
 
-  // ========== TAB 2: SETTING (NO SUB-TABS - Direct scrollable layout) ==========
+  generalScrollArea->setWidget(generalContent);
+  generalLayout->addWidget(generalScrollArea);
+
+  // ========== TAB 2: SETTING (already scrollable) ==========
   auto settingWidget = new QWidget(leftTabs);
   auto settingLayout = new QVBoxLayout(settingWidget);
   settingLayout->setContentsMargins(0, 0, 0, 0);
   settingLayout->setSpacing(0);
 
-  // Create scroll area for all setting panels
   auto settingScrollArea = new QScrollArea(settingWidget);
   settingScrollArea->setWidgetResizable(true);
   settingScrollArea->setFrameShape(QFrame::NoFrame);
@@ -493,15 +479,10 @@ void MainWindow::createLayout() {
 
   auto settingContentWidget = new QWidget();
   auto settingContentLayout = new QVBoxLayout(settingContentWidget);
-  settingContentLayout->setSpacing(5);
+  settingContentLayout->setSpacing(3);  // Reduced spacing
   settingContentLayout->setContentsMargins(5, 5, 5, 5);
 
-  // FIXED: Store the materials vector pointer properly
-  // Get the address of the vector inside MaterialData
-  materialsPanel_ = new MaterialsPanel(settingContentWidget); // No materials parameter
-
-  materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  settingContentLayout->addWidget(materialsPanel_);
+  materialsPanel_ = new MaterialsPanel(settingContentWidget);
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
 
@@ -516,96 +497,123 @@ void MainWindow::createLayout() {
   hardDataPanel_ = new HardDataPanel(settingContentWidget);
   hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(hardDataPanel_);
-  // Connect settings changes to update hard data panel visibility
+
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
-
-  // Initial visibility check
   hardDataPanel_->updateVisibility();
-  settingContentLayout->addStretch();
 
+  settingContentLayout->addStretch();
   settingScrollArea->setWidget(settingContentWidget);
   settingLayout->addWidget(settingScrollArea);
 
-  // ========== TAB 3: CONTROL ==========
-  // Contains: Output Control, SLE Control, Advanced Options
+  // ========== TAB 3: CONTROL (with scrollable area) ==========
   auto controlWidget = new QWidget(leftTabs);
   auto controlLayout = new QVBoxLayout(controlWidget);
-  controlLayout->setContentsMargins(5, 5, 5, 5);
-  controlLayout->setSpacing(10);
+  controlLayout->setContentsMargins(0, 0, 0, 0);
+  controlLayout->setSpacing(0);
 
-  controlPanel_ = new ControlPanel(controlWidget);
-  controlLayout->addWidget(controlPanel_);
-  controlLayout->addStretch();
-  //ADD THIS: Connect ControlPanel signal to MainWindow slot
+  auto controlScrollArea = new QScrollArea(controlWidget);
+  controlScrollArea->setWidgetResizable(true);
+  controlScrollArea->setFrameShape(QFrame::NoFrame);
+  controlScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  controlScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+  auto controlContent = new QWidget();
+  auto controlContentLayout = new QVBoxLayout(controlContent);
+  controlContentLayout->setContentsMargins(5, 5, 5, 5);
+  controlContentLayout->setSpacing(3);
+
+  controlPanel_ = new ControlPanel(controlContent);
+  controlPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  controlContentLayout->addWidget(controlPanel_);
+  controlContentLayout->addStretch();
+
+  controlScrollArea->setWidget(controlContent);
+  controlLayout->addWidget(controlScrollArea);
+
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
-  // Add three main tabs
+
+  // Add tabs
   leftTabs->addTab(generalWidget, "General");
   leftTabs->addTab(settingWidget, "Setting");
   leftTabs->addTab(controlWidget, "Control");
 
-  // ========== CENTER: VTK View - FIXED: Use ProjectManager's materials ==========
+  // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);
 
-  // ========== RIGHT SIDE: View Controls + Legends + Info ==========
+  // ========== RIGHT SIDE: Optimized for 1920x1080 ==========
   auto rightWidget = new QWidget(splitter);
+  rightWidget->setMaximumWidth(280);  // Reduced from 300
+  rightWidget->setMinimumWidth(230);  // Reduced from 250
+
+  // Make entire right panel scrollable
+  auto rightScrollArea = new QScrollArea(splitter);
+  rightScrollArea->setWidgetResizable(true);
+  rightScrollArea->setFrameShape(QFrame::NoFrame);
+  rightScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  rightScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  rightScrollArea->setWidget(rightWidget);
+  rightScrollArea->setMaximumWidth(280);
+  rightScrollArea->setMinimumWidth(230);
+
   auto rightLayout = new QVBoxLayout(rightWidget);
   rightLayout->setContentsMargins(5, 5, 5, 5);
-  rightLayout->setSpacing(5);
+  rightLayout->setSpacing(3);  // Reduced spacing
 
-  // View Controls Section
+  // View Controls - make more compact
   viewPanel_ = new ViewPanel(rightWidget);
+  viewPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   rightLayout->addWidget(viewPanel_);
 
-  // Material Assignment Section (quick assign)
+  // Material Assignment - compact
   auto materialAssignGroup = new QGroupBox("Assign Material", rightWidget);
+  materialAssignGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto materialAssignLayout = new QVBoxLayout(materialAssignGroup);
-
-  auto materialLabel = new QLabel("Select material then click cells:", rightWidget);
-  materialLabel->setStyleSheet("QLabel { font-size: 8pt; color: #666; }");
-  materialAssignLayout->addWidget(materialLabel);
+  materialAssignLayout->setSpacing(2);
+  materialAssignLayout->setContentsMargins(5, 5, 5, 5);
 
   materialCombo_ = new QComboBox(rightWidget);
   materialCombo_->setToolTip("Choose material to assign");
+  materialCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   materialAssignLayout->addWidget(materialCombo_);
 
   auto btnAssignMat = new QPushButton("Assign to Selected", rightWidget);
   btnAssignMat->setToolTip("Apply material to selected cells");
+  btnAssignMat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignMat, &QPushButton::clicked, this, [this]() {
     int materialId = materialCombo_->currentData().toInt();
-
     if (applyToAllLayers_) {
       int minLayer = viewPanel_->getMinLayer();
       int maxLayer = viewPanel_->getMaxLayer();
-
       vtkView_->onAssignMaterialToSelectionAllLayers(materialId, minLayer, maxLayer);
-      statusBar()->showMessage(
-          QString("Assigned material to layers %1-%2").arg(minLayer).arg(maxLayer),
-          3000);
+      statusBar()->showMessage(QString("Assigned material to layers %1-%2").arg(minLayer).arg(maxLayer), 3000);
     } else {
       vtkView_->onAssignMaterialToSelection(materialId);
       statusBar()->showMessage("Assigned material to selected cells", 2000);
     }
   });
   materialAssignLayout->addWidget(btnAssignMat);
-
   rightLayout->addWidget(materialAssignGroup);
 
-  // BC Assignment Section (quick assign)
+  // BC Assignment - compact
   auto bcAssignGroup = new QGroupBox("Assign BC", rightWidget);
+  bcAssignGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
+  bcAssignLayout->setSpacing(2);
+  bcAssignLayout->setContentsMargins(5, 5, 5, 5);
 
   bcCombo_ = new QComboBox(rightWidget);
   bcCombo_->addItem("(Remove BC)", -1);
   bcCombo_->insertSeparator(1);
   bcCombo_->setToolTip("Choose boundary condition to assign or remove");
+  bcCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   bcAssignLayout->addWidget(bcCombo_);
   updateBCComboBox();
+
   auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
-  btnAssignBC->setToolTip("Apply BC to selected boundary nodes (or remove if '(Remove BC)' selected)");
+  btnAssignBC->setToolTip("Apply BC to selected boundary nodes");
+  btnAssignBC->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
     int bcId = bcCombo_->currentData().toInt();
-
-    // Check if there's an active stress
     auto& stressData = Module::ProjectManager::instance().stressData();
     if (!stressData.getCurrentStress()) {
       QMessageBox::warning(this, "No Active Stress",
@@ -615,30 +623,24 @@ void MainWindow::createLayout() {
     }
 
     if (applyToAllLayers_) {
-      // ✅ FIX: Apply to ALL layers (1 to max), not just visible layers
-      // The selected node's layer will determine which relative position to propagate
       auto& gridData = Module::ProjectManager::instance().gridData();
-
-      // Determine max layers based on current view direction
       ViewDirection currentView = vtkView_->getCurrentViewDirection();
       int maxLayers = 0;
-
       switch (currentView) {
         case ViewDirection::Top:
         case ViewDirection::Bottom:
-          maxLayers = gridData.nz(); // Z-layers (cells)
+          maxLayers = gridData.nz();
           break;
         case ViewDirection::Front:
         case ViewDirection::Back:
-          maxLayers = gridData.ny(); // Y-layers (cells)
+          maxLayers = gridData.ny();
           break;
         case ViewDirection::Left:
         case ViewDirection::Right:
-          maxLayers = gridData.nx(); // X-layers (cells)
+          maxLayers = gridData.nx();
           break;
       }
 
-      // ✅ Propagate through ALL layers (from 1 to maxLayers)
       int minLayer = 1;
       int maxLayer = maxLayers;
 
@@ -647,67 +649,65 @@ void MainWindow::createLayout() {
         statusBar()->showMessage(QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000);
       } else {
         vtkView_->onAssignBCToSelectionAllLayers(bcId, minLayer, maxLayer);
-        statusBar()->showMessage(QString("BC assigned to all layers (1-%1) at selected node positions").arg(maxLayer),
-                                 3000);
+        statusBar()->showMessage(QString("BC assigned to all layers (1-%1)").arg(maxLayer), 3000);
       }
     } else {
-      // Apply only to selected nodes
       if (bcId == -1) {
         vtkView_->onRemoveBCFromSelection();
         statusBar()->showMessage("Removed BC from selected nodes", 2000);
       } else {
         vtkView_->onAssignBCToSelection(bcId);
-        statusBar()->showMessage("BC assigned to boundary nodes only (surface + material interfaces)", 3000);
+        statusBar()->showMessage("BC assigned to boundary nodes", 3000);
       }
     }
   });
   bcAssignLayout->addWidget(btnAssignBC);
-
   rightLayout->addWidget(bcAssignGroup);
 
-  // Legends - ADD STRETCH FACTOR OF 1 TO EXPAND
+  // Legends - compact with stretch
   legendPanel_ = new LegendPanel(rightWidget);
-  rightLayout->addWidget(legendPanel_, 1); // CHANGED: Added stretch factor 1
-  // ✅ ADD LegendPanel → VTKView connections HERE (moved from createConnections)
+  legendPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+  rightLayout->addWidget(legendPanel_, 1);
+
   connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
   connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
   connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
-  // Info Panel - REMOVE the stretch, keep at bottom
+
+  // Info Panel - compact at bottom
   infoPanel_ = new InfoPanel(rightWidget);
+  infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto infoGroup = new QGroupBox("Info", rightWidget);
+  infoGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto infoGroupLayout = new QVBoxLayout(infoGroup);
-  infoGroupLayout->setContentsMargins(5, 5, 5, 5);
+  infoGroupLayout->setContentsMargins(3, 3, 3, 3);
   infoGroupLayout->addWidget(infoPanel_);
-  rightLayout->addWidget(infoGroup); // CHANGED: No stretch factor (stays at bottom)
+  rightLayout->addWidget(infoGroup);
 
-  rightWidget->setMaximumWidth(300);
-  rightWidget->setMinimumWidth(250);
-
-  // Add to splitter
+  // Add to splitter with optimized sizes for 1920x1080
   splitter->addWidget(leftTabs);
   splitter->addWidget(vtkView_);
-  splitter->addWidget(rightWidget);
+  splitter->addWidget(rightScrollArea);
 
   splitter->setStretchFactor(0, 0);
   splitter->setStretchFactor(1, 1);
   splitter->setStretchFactor(2, 0);
 
+  // Optimized initial sizes for 1920x1080 (total width ~1920)
   QList<int> sizes;
-  sizes << 300 << 1400 << 280;
+  sizes << 280 << 1380 << 260;  // Total: 1920px
   splitter->setSizes(sizes);
 
   setCentralWidget(splitter);
 
-  // Connect VTKView signals to InfoPanel - FIXED FORMAT SPECIFIERS
+  // [Rest of the signal connections remain the same...]
+  // Connect VTKView signals to InfoPanel
   connect(vtkView_, &VTKView::signalCellHovered, this, [this](long cellId, double x, double y, double z) {
     if (cellId < 0) {
       infoPanel_->clearInfo();
     } else {
-      // Get material info for the cell
       auto& materialData = Module::ProjectManager::instance().materialData();
       int materialId = materialData.getCellMaterialId(cellId);
-
       QString materialName = "Not Assigned";
       if (materialId == 0) {
         materialName = "Not_Used";
@@ -719,59 +719,42 @@ void MainWindow::createLayout() {
           materialName = QString("ID %1 (Not Found)").arg(materialId);
         }
       }
-
-      QString html = QString(
-              "<b>Cell ID:</b> %1<br>"
-              "<b>Position:</b> (%2, %3, %4)<br>"
-              "<b>Material:</b> %5"
-              ).arg(cellId)
-               .arg(x, 0, 'f', 2)
-               .arg(y, 0, 'f', 2)
-               .arg(z, 0, 'f', 2)
-               .arg(materialName);
-
+      QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
+                         .arg(cellId)
+                         .arg(x, 0, 'f', 2)
+                         .arg(y, 0, 'f', 2)
+                         .arg(z, 0, 'f', 2)
+                         .arg(materialName);
       infoPanel_->setInfo(html);
     }
   });
 
-  // NEW: BC node hover
   connect(vtkView_, &VTKView::signalNodeHovered, this,
           [this](vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, double x, double y, double z) {
-            QString html = QString(
-                               "<b>BC Node:</b> %1<br>"
-                               "<b>Position:</b> (%2, %3, %4)<br>"
-                               "<b>BC Type:</b> %5")
-                           .arg(nodeId)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2)
-                           .arg(bcType);
-
+            QString html = QString("<b>BC Node:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>BC Type:</b> %5")
+                               .arg(nodeId)
+                               .arg(x, 0, 'f', 2)
+                               .arg(y, 0, 'f', 2)
+                               .arg(z, 0, 'f', 2)
+                               .arg(bcType);
             infoPanel_->setInfo(html);
           });
 
-  // NEW: Well hover
   connect(vtkView_, &VTKView::signalWellHovered, this,
           [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, double x, double y,
                  double z) {
-            QString html = QString(
-                               "<b>Well:</b> %1<br>"
-                               "<b>Type:</b> %2<br>"
-                               "<b>Coordinates:</b> (%3, %4, %5)")
-                           .arg(wellName)
-                           .arg(wellType)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2);
-
+            QString html = QString("<b>Well:</b> %1<br><b>Type:</b> %2<br><b>Coordinates:</b> (%3, %4, %5)")
+                               .arg(wellName)
+                               .arg(wellType)
+                               .arg(x, 0, 'f', 2)
+                               .arg(y, 0, 'f', 2)
+                               .arg(z, 0, 'f', 2);
             infoPanel_->setInfo(html);
           });
 
   connect(vtkView_, &VTKView::signalCellPicked, this, [this](long cellId, double x, double y, double z) {
-    // Get material info for the cell
     auto& materialData = Module::ProjectManager::instance().materialData();
     int materialId = materialData.getCellMaterialId(cellId);
-
     QString materialName = "Not Assigned";
     if (materialId == 0) {
       materialName = "Not_Used";
@@ -783,22 +766,16 @@ void MainWindow::createLayout() {
         materialName = QString("ID %1 (Not Found)").arg(materialId);
       }
     }
-
-    // FIXED: Use %1, %2, %3, %4, %5 instead of %.2f
-    QString html = QString(
-            "<b>Selected Cell ID:</b> %1<br>"
-            "<b>Position:</b> (%2, %3, %4)<br>"
-            "<b>Material:</b> %5"
-            ).arg(cellId)
-             .arg(x, 0, 'f', 2)
-             .arg(y, 0, 'f', 2)
-             .arg(z, 0, 'f', 2)
-             .arg(materialName);
-
+    QString html = QString("<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
+                       .arg(cellId)
+                       .arg(x, 0, 'f', 2)
+                       .arg(y, 0, 'f', 2)
+                       .arg(z, 0, 'f', 2)
+                       .arg(materialName);
     infoPanel_->setInfo(html);
   });
 
-  // Connect ViewPanel signals
+  // ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
     vtkView_->resetCamera();
     vtkView_->setView(ViewDirection::Top);
@@ -808,8 +785,6 @@ void MainWindow::createLayout() {
 
   connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
     vtkView_->setView(dir);
-
-    // Update layer range max based on view direction
     auto& gridData = Module::ProjectManager::instance().gridData();
     int maxLayers = 0;
     switch (dir) {
@@ -826,233 +801,133 @@ void MainWindow::createLayout() {
         maxLayers = gridData.nx();
         break;
     }
-
     viewPanel_->updateLayerRange(maxLayers);
-
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });
 
-  // Connect layer range changes
   connect(viewPanel_, &ViewPanel::signalLayerRangeChanged, this, [this](int minLayer, int maxLayer) {
     vtkView_->setVisibleLayerRange(minLayer, maxLayer);
     statusBar()->showMessage(QString("Visible layers: %1 to %2").arg(minLayer).arg(maxLayer), 2000);
   });
 
-  // Connect apply to all layers toggle
-  connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this,
-          [this](bool enabled) {
-            applyToAllLayers_ = enabled;
-            statusBar()->showMessage(
-                enabled
-                  ? "Material assignment will apply to all visible layers"
-                  : "Material assignment only to selected cells",
-                2000);
-          });
+  connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, [this](bool enabled) {
+    applyToAllLayers_ = enabled;
+    statusBar()->showMessage(
+        enabled ? "Material assignment will apply to all visible layers" : "Material assignment only to selected cells",
+        2000);
+  });
 
-  // Connect ViewPanel display signals to VTKView
   if (viewPanel_ && vtkView_) {
-    connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries,
-            vtkView_, &VTKView::onToggleCellBoundaries);
-
-    // Selection mode connections
+    connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
     connect(viewPanel_, &ViewPanel::signalEnableCellPicking, this, [this]() {
       vtkView_->enableCellPicking();
       statusBar()->showMessage("Cell picking enabled (Shift=add, Ctrl=remove)", 2000);
     });
-
-    connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this]() {
-      vtkView_->enableNodePicking();
-    });
-
-    connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
-      vtkView_->enablePolygonSelection();
-    });
-
-    connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this]() {
-      vtkView_->disablePickingMode();
-    });
-
-    connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this]() {
-      vtkView_->onClearCellSelection();
-    });
+    connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this]() { vtkView_->enableNodePicking(); });
+    connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this,
+            [this]() { vtkView_->enablePolygonSelection(); });
+    connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this]() { vtkView_->disablePickingMode(); });
+    connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this]() { vtkView_->onClearCellSelection(); });
   }
 
-  // ✅ NEW: Connect to MaterialData signals instead of panel signals
-
-  // 1. Material definitions changed (add/remove/update properties/color/name)
+  // MaterialData signal connections
   connect(&materialData, &Model::MaterialData::materialsChanged, this, [this]() {
     auto& matData = Module::ProjectManager::instance().materialData();
     const auto& materials = matData.getAllMaterials();
-
-    // Update materials panel table
     materialsPanel_->updateMaterialsList();
-
-    // Update legend with new colors/names
     legendPanel_->setMaterials(materials);
-
-    // Update VTK view colors
     vtkView_->onMaterialsModified();
-
-    // Update material combo box
     materialCombo_->clear();
     for (const auto& mat : materials) {
       materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
     }
-
-    // Mark project dirty
     setDirty(true);
-
     statusBar()->showMessage("Materials updated", 2000);
   });
 
-  // 2. Cell assignments changed (cells assigned to materials)
   connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this]() {
     auto& matData = Module::ProjectManager::instance().materialData();
-
-    // Update usage counts in materials panel
     auto cellAssignments = matData.getAllCellAssignments();
     materialsPanel_->updateMaterialUsage(cellAssignments);
-
-    // Mark project dirty
     setDirty(true);
-
-    // DON'T update legend/VTK colors - they haven't changed
-    statusBar()->showMessage("Material assignments updated", 2000);
-  });
-  // 2. Cell assignments changed (cells assigned to materials)
-  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this]() {
-    auto& matData = Module::ProjectManager::instance().materialData();
-
-    // Update usage counts in materials panel
-    auto cellAssignments = matData.getAllCellAssignments();
-    materialsPanel_->updateMaterialUsage(cellAssignments);
-
-    // Mark project dirty
-    setDirty(true);
-
-    // DON'T update legend/VTK colors - they haven't changed
     statusBar()->showMessage("Material assignments updated", 2000);
   });
 
-  // Connect legend color changes to Module API
   connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
     auto& materialData = Module::ProjectManager::instance().materialData();
-
-    // ✅ Get material, update it, and use Module API
     Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
     if (mat) {
       Model::MaterialDefinition updated = *mat;
       updated.setColor(color);
-
-      // ✅ Use Module API - this will emit materialsChanged()
       materialData.updateMaterial(materialId, updated);
-
     }
   });
 
-  // Add to ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
     vtkView_->enablePolygonSelection();
-    statusBar()->showMessage("Polygon selection enabled", 2000); // ← CHANGED
+    statusBar()->showMessage("Polygon selection enabled", 2000);
   });
 
-  //ADD: Connect node picking signal to InfoPanel
   connect(vtkView_, &VTKView::signalNodePicked, this, [this](vtkIdType nodeId, double x, double y, double z) {
-    QString html = QString(
-            "<b>Selected Node ID:</b> %1<br>"
-            "<b>Position:</b> (%2, %3, %4)"
-            ).arg(nodeId)
-             .arg(x, 0, 'f', 2)
-             .arg(y, 0, 'f', 2)
-             .arg(z, 0, 'f', 2);
-
+    QString html = QString("<b>Selected Node ID:</b> %1<br><b>Position:</b> (%2, %3, %4)")
+                       .arg(nodeId)
+                       .arg(x, 0, 'f', 2)
+                       .arg(y, 0, 'f', 2)
+                       .arg(z, 0, 'f', 2);
     infoPanel_->setInfo(html);
     statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
   });
 
-  // ✅ Connect to BoundaryConditionData signals
+  // BoundaryConditionData signal connections
   auto& bcData = Module::ProjectManager::instance().bcData();
-
-  // 1. BC definitions changed (add/remove/update)
   connect(&bcData, &Model::BoundaryConditionData::bcsChanged, this, [this]() {
     auto& bcData = Module::ProjectManager::instance().bcData();
-
-    // Update BC panel list
     if (bcPanel_) {
       bcPanel_->refreshBCList();
     }
-
-    // Update legend
     if (legendPanel_) {
       legendPanel_->setBoundaryConditions(bcData.getAllBCs());
     }
-
-    // Update BC combo box
     updateBCComboBox();
-
-    // Mark project dirty
     setDirty(true);
-
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
 
-  // ✅ NEW: Connect to StressData signals
+  // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
-
-  // 1. Stress definitions changed (add/remove/update/reorder)
   connect(&stressData, &Model::StressData::stressesChanged, this, [this]() {
-
-    // Mark project dirty
     setDirty(true);
-
     statusBar()->showMessage("Stress periods updated", 2000);
   });
+  connect(&stressData, &Model::StressData::currentStressChanged, this,
+          [this](int stressId) { onCurrentStressChanged(stressId); });
 
-  // 2. Current stress selection changed
-  connect(&stressData, &Model::StressData::currentStressChanged, this, [this](int stressId) {
-    // Trigger UI update via existing slot
-    onCurrentStressChanged(stressId);
-  });
-  // ✅ NEW: Connect to HardData signals
+  // HardData signal connections
   auto& hardData = Module::ProjectManager::instance().hardData();
-
   connect(&hardData, &Model::HardData::hardDataChanged, this, [this]() {
-    // Update hard data panel if it exists
     if (hardDataPanel_) {
       hardDataPanel_->refreshTable();
     }
-
-    // Mark project dirty
     setDirty(true);
-
     statusBar()->showMessage("Hard data updated", 2000);
   });
-  //  NEW: Connect to InitialConditionData signals
+
+  // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
-
   connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this]() {
-    // Initial condition panel already listens to its own signal
-    // Just mark project dirty and show message
-
     setDirty(true);
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
-  // ✅ NEW: Connect to WellData signals
-  auto& wellData = Module::ProjectManager::instance().wellData();
 
+  // WellData signal connections
+  auto& wellData = Module::ProjectManager::instance().wellData();
   connect(&wellData, &Model::WellData::wellsChanged, this, [this]() {
-    // Update well visualization in VTK view
     if (vtkView_) {
       vtkView_->updateWellsVisualization();
     }
-
-    // Update well legend counts
     updateWellLegendCounts();
-
-    // Mark project dirty
     setDirty(true);
-
     statusBar()->showMessage("Wells updated", 2000);
   });
 }
