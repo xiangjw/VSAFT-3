@@ -42,3 +42,4 @@ randwom3d.cpp
 /binaries
 /Install/.vs
 Install/HeatWaveConvert.log
+/fftw/.vs

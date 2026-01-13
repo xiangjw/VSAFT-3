@@ -1,0 +1,6 @@
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/fftw3.dir
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/edit_cache.dir
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/rebuild_cache.dir
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/list_install_components.dir
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/install.dir
+F:/source/vsaft-copilot/fftw/out/build/x64-Debug/CMakeFiles/install/local.dir

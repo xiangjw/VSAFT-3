@@ -12,17 +12,16 @@ foreach(LINE ${VERSION_FILE_CONTENTS})
     endif()
 endforeach()
 
-# Validate that version was read successfully
 if(NOT DEFINED PROJECT_VERSION_MAJOR OR NOT DEFINED PROJECT_VERSION_MINOR OR NOT DEFINED PROJECT_VERSION_PATCH)
     message(FATAL_ERROR "Failed to read version from version.txt")
 endif()
 
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
 
-# Define project with version
+# Define project with version (add C for FFTW)
 project(VSAFT3 
     VERSION ${PROJECT_VERSION}
-    LANGUAGES CXX Fortran
+    LANGUAGES C CXX Fortran
 )
 
 message(STATUS "Building VSaft3 version ${PROJECT_VERSION}")
@@ -41,6 +40,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Enable Fortran
 enable_language(Fortran)
+
 # Set output directories for all targets
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/binaries/$<CONFIG>)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/binaries/$<CONFIG>)
@@ -91,6 +91,103 @@ find_package(VTK 9.5 REQUIRED COMPONENTS
     GUISupportQt
 )
 
+# ===== FFTW Configuration (Build from Local Source) =====
+option(USE_FFTW "Enable FFTW support (build from source)" ON)
+
+if(USE_FFTW)
+    message(STATUS "")
+    message(STATUS "========================================================")
+    message(STATUS "Configuring FFTW (build from source)...")
+    message(STATUS "========================================================")
+    
+    # Check if FFTW source directory exists
+    set(FFTW_SOURCE_DIR "${CMAKE_SOURCE_DIR}/fftw")
+    
+    if(EXISTS "${FFTW_SOURCE_DIR}/CMakeLists.txt")
+        message(STATUS "Found FFTW source at: ${FFTW_SOURCE_DIR}")
+        
+        # Configure FFTW build options BEFORE add_subdirectory
+        set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
+        set(ENABLE_FLOAT OFF CACHE BOOL "Enable single precision" FORCE)
+        set(ENABLE_LONG_DOUBLE OFF CACHE BOOL "Enable long double precision" FORCE)
+        set(ENABLE_QUAD_PRECISION OFF CACHE BOOL "Enable quad precision" FORCE)
+        set(ENABLE_SSE2 ON CACHE BOOL "Enable SSE2 optimizations" FORCE)
+        set(ENABLE_AVX ON CACHE BOOL "Enable AVX optimizations" FORCE)
+        set(ENABLE_AVX2 ON CACHE BOOL "Enable AVX2 optimizations" FORCE)
+        set(BUILD_TESTS OFF CACHE BOOL "Build FFTW tests" FORCE)
+        set(DISABLE_FORTRAN ON CACHE BOOL "Disable Fortran wrapper" FORCE)
+        
+        # Aggressively disable all threading support
+        set(ENABLE_OPENMP OFF CACHE BOOL "Disable OpenMP" FORCE)
+        set(ENABLE_THREADS OFF CACHE BOOL "Disable pthreads" FORCE)
+        set(WITH_COMBINED_THREADS OFF CACHE BOOL "Disable combined threads" FORCE)
+        
+        # Enable IDE folder organization
+        set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+        
+        # Build FFTW as part of our project
+        add_subdirectory(fftw)
+        
+        # FFTW creates targets - organize and configure them
+        if(TARGET fftw3)
+            # Create alias for consistent naming
+            if(NOT TARGET FFTW3::fftw3)
+                add_library(FFTW3::fftw3 ALIAS fftw3)
+            endif()
+            
+            # Ensure FFTW_NO_DLL is set for static linking
+            target_compile_definitions(fftw3 PUBLIC FFTW_NO_DLL)
+            
+            set(FFTW_FOUND TRUE)
+            
+            message(STATUS "")
+            message(STATUS "✓✓✓ FFTW Configured Successfully ✓✓✓")
+            message(STATUS "  Source: ${FFTW_SOURCE_DIR}")
+            message(STATUS "  Type: Static library, double precision only")
+            message(STATUS "  Optimizations: SSE2, AVX, AVX2")
+            message(STATUS "  CMake Target: fftw3 (alias: FFTW3::fftw3)")
+            message(STATUS "  Threads: Disabled")
+        else()
+            message(FATAL_ERROR "FFTW build failed - target 'fftw3' not created")
+        endif()
+        
+        # Handle fftw3_threads if it exists - hide it in a collapsed folder
+        if(TARGET fftw3_threads)
+            set_target_properties(fftw3_threads PROPERTIES
+                FOLDER "CMakePredefinedTargets/FFTW_Unused"
+                EXCLUDE_FROM_ALL TRUE
+                EXCLUDE_FROM_DEFAULT_BUILD TRUE
+            )
+            message(STATUS "  Note: fftw3_threads target hidden (not used)")
+        endif()
+    else()
+        message(WARNING "========================================")
+        message(WARNING "FFTW source not found!")
+        message(WARNING "")
+        message(WARNING "Expected location: ${FFTW_SOURCE_DIR}")
+        message(WARNING "")
+        message(WARNING "Please ensure FFTW source is extracted to:")
+        message(WARNING "  ${CMAKE_SOURCE_DIR}/fftw/")
+        message(WARNING "")
+        message(WARNING "The directory should contain:")
+        message(WARNING "  - CMakeLists.txt")
+        message(WARNING "  - api/")
+        message(WARNING "  - kernel/")
+        message(WARNING "  - dft/")
+        message(WARNING "  - etc...")
+        message(WARNING "")
+        message(WARNING "FFTW support will be disabled.")
+        message(WARNING "========================================")
+        set(FFTW_FOUND FALSE)
+        set(USE_FFTW OFF)
+    endif()
+    
+    message(STATUS "========================================================")
+    message(STATUS "")
+endif()
+
+# ===== End FFTW Configuration =====
+
 add_subdirectory(SLE3D)      # Build SLE3D first
 add_subdirectory(SLE3DRun)   # Test executable for SLE3D
 
@@ -108,6 +205,7 @@ add_subdirectory(GUI)
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} 
     PROPERTY VS_STARTUP_PROJECT GUI
 )
+
 if(MSVC)
    # Include WiX installer project
     include_external_msproject(
@@ -145,4 +243,8 @@ message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "Build Type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Qt6 Version: ${Qt6_VERSION}")
 message(STATUS "VTK Version: ${VTK_VERSION}")
+message(STATUS "FFTW Support: ${USE_FFTW}")
+if(FFTW_FOUND)
+    message(STATUS "  FFTW: Built from source (double precision, static)")
+endif()
 message(STATUS "===============================")

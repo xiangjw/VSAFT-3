@@ -34,6 +34,7 @@ set(GUI_SOURCES
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
     src/SimulationRunner.cpp
+    src/Random3D.cpp
 )
 
 # GUI headers
@@ -67,6 +68,7 @@ set(GUI_HEADERS
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
     include/SimulationRunner.h
+    include/Random3D.h
 )
 
 # Resources
@@ -101,7 +103,6 @@ target_link_libraries(VSaft3
         VTK::CommonDataModel
         VTK::FiltersCore
         VTK::FiltersGeometry
-        #VTK::FiltersModeling
         VTK::FiltersExtraction
         VTK::FiltersGeneral
         VTK::InteractionStyle
@@ -111,6 +112,20 @@ target_link_libraries(VSaft3
         VTK::RenderingUI
         VTK::GUISupportQt
 )
+
+# Add FFTW support if available (static linking, double precision only)
+if(FFTW_FOUND)
+    target_compile_definitions(VSaft3 PRIVATE 
+        USE_FFTW
+        FFTW_NO_DLL  # Indicate static linking
+    )
+    
+    # Link FFTW static library (double precision only)
+    if(TARGET FFTW3::fftw3)
+        target_link_libraries(VSaft3 PRIVATE FFTW3::fftw3)
+        message(STATUS "GUI: FFTW support enabled (static, double precision)")
+    endif()
+endif()
 
 # Windows-specific settings
 if(WIN32)
@@ -128,11 +143,13 @@ if(WIN32)
     add_custom_command(TARGET VSaft3 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:Model>
-            ${CMAKE_BINARY_DIR}
+            $<TARGET_FILE_DIR:VSaft3>
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:Module>
-            ${CMAKE_BINARY_DIR}
-        COMMENT "Copying DLLs to output directory"
+            $<TARGET_FILE_DIR:VSaft3>
+        COMMENT "Copying dependency DLLs to output directory"
     )
+    
+    # Note: No FFTW DLL copying needed since we're using static linking
 endif()
 
