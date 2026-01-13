@@ -37,7 +37,7 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
 
 void ControlPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(5);
+  mainLayout->setSpacing(3);  // Reduced from 5
   mainLayout->setContentsMargins(5, 5, 5, 5);
 
   // ========== Wells Panel (always visible) ==========
@@ -48,20 +48,19 @@ void ControlPanel::setupUI() {
   stressPanel_ = new StressPanel(this);
   mainLayout->addWidget(stressPanel_);
 
-  // ✅ ADD THIS: Forward StressPanel's signal to ControlPanel's signal
   connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
           this, &ControlPanel::signalCurrentStressChanged);
 
   // ========== Output Control ==========
   outputGroup_ = new QGroupBox("Output Control", this);
   auto* outputLayout = new QVBoxLayout(outputGroup_);
-  outputLayout->setSpacing(5);
+  outputLayout->setSpacing(3);  // Reduced from 5
 
   chkCreateLog_ = new QCheckBox("Create LOG File", this);
   chkCreateLog_->setChecked(true);
   outputLayout->addWidget(chkCreateLog_);
 
-  lblOutputOption_ = new QLabel("Result Output Option:", this);
+  lblOutputOption_ = new QLabel("Result Output:", this);  // Shortened label
   outputLayout->addWidget(lblOutputOption_);
 
   cmbOutputOption_ = new QComboBox(this);
@@ -75,6 +74,7 @@ void ControlPanel::setupUI() {
   spnTimeInterval_->setRange(1e-10, 2147483647.0);
   spnTimeInterval_->setDecimals(6);
   spnTimeInterval_->setValue(0.004);
+  spnTimeInterval_->setMaximumWidth(120);  // Constrain width
   spnTimeInterval_->setEnabled(false);
   outputLayout->addWidget(spnTimeInterval_);
 
@@ -87,16 +87,22 @@ void ControlPanel::setupUI() {
   lstOutputTimes_->setEnabled(false);
   outputLayout->addWidget(lstOutputTimes_);
 
-  timeButtonBox_ = new QDialogButtonBox(Qt::Horizontal, this);
-  btnAddTime_ = new QPushButton(QIcon(":/icons/plus.png"), "Add", this);
-  btnRemoveTime_ = new QPushButton(QIcon(":/icons/minus.png"), "Delete", this);
-  btnImportTimes_ = new QPushButton(QIcon(":/icons/Import.png"), "Import", this);
-  timeButtonBox_->addButton(btnImportTimes_, QDialogButtonBox::ActionRole);
-  timeButtonBox_->addButton(btnAddTime_, QDialogButtonBox::ActionRole);
-  timeButtonBox_->addButton(btnRemoveTime_, QDialogButtonBox::ActionRole);
-  timeButtonBox_->setCenterButtons(true);
-  timeButtonBox_->setEnabled(false);
-  outputLayout->addWidget(timeButtonBox_);
+  // Compact button layout
+  auto* timeButtonLayout = new QHBoxLayout();
+  btnAddTime_ = new QPushButton("Add", this);  // Removed icon
+  btnAddTime_->setMaximumWidth(70);
+  btnRemoveTime_ = new QPushButton("Del", this);  // Shortened + removed icon
+  btnRemoveTime_->setMaximumWidth(70);
+  btnImportTimes_ = new QPushButton("Import", this);  // Removed icon
+  btnImportTimes_->setMaximumWidth(70);
+  
+  timeButtonLayout->addWidget(btnImportTimes_);
+  timeButtonLayout->addWidget(btnAddTime_);
+  timeButtonLayout->addWidget(btnRemoveTime_);
+  timeButtonLayout->addStretch();
+  timeButtonLayout->setSpacing(3);
+  
+  outputLayout->addLayout(timeButtonLayout);
 
   mainLayout->addWidget(outputGroup_);
 
@@ -107,62 +113,69 @@ void ControlPanel::setupUI() {
   connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
 
   // ========== SLE Control ==========
-  sleGroup_ = new QGroupBox("SLE (Simultaneous Linear Equations) Control", this);
+  sleGroup_ = new QGroupBox("SLE Control", this);  // Shortened title
   auto* sleLayout = new QFormLayout(sleGroup_);
-  sleLayout->setSpacing(5);
+  sleLayout->setSpacing(3);  // Reduced from 5
 
   // SLE Method
   auto* sleMethodGroup = new QGroupBox(this);
   auto* sleMethodLayout = new QHBoxLayout(sleMethodGroup);
-  rdoSimultaneous_ = new QRadioButton("Simultaneous", this);
-  rdoSequential_ = new QRadioButton("Sequential", this);
+  rdoSimultaneous_ = new QRadioButton("Simult.", this);  // Shortened
+  rdoSequential_ = new QRadioButton("Seq.", this);  // Shortened
   rdoSimultaneous_->setChecked(true);
   sleMethodLayout->addWidget(rdoSimultaneous_);
   sleMethodLayout->addStretch();
   sleMethodLayout->addWidget(rdoSequential_);
-  sleLayout->addRow("SLE Method:", sleMethodGroup);
+  sleLayout->addRow("Method:", sleMethodGroup);  // Shortened label
 
   spnMaxIterations_ = new QSpinBox(this);
   spnMaxIterations_->setMinimum(1);
   spnMaxIterations_->setMaximum(10000);
   spnMaxIterations_->setValue(50);
-  sleLayout->addRow("Maximum Number of Iterations:", spnMaxIterations_);
+  spnMaxIterations_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Max Iter:", spnMaxIterations_);  // Shortened label
 
   spnMaxLoops_ = new QSpinBox(this);
   spnMaxLoops_->setMinimum(1);
   spnMaxLoops_->setMaximum(10000);
   spnMaxLoops_->setValue(10);
-  sleLayout->addRow("Maximum Number of Loops:", spnMaxLoops_);
+  spnMaxLoops_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Max Loops:", spnMaxLoops_);  // Shortened label
 
   spnConductivityStabilizer_ = new QDoubleSpinBox(this);
   spnConductivityStabilizer_->setRange(0.01, 1000.0);
   spnConductivityStabilizer_->setDecimals(4);
   spnConductivityStabilizer_->setValue(1.0);
-  sleLayout->addRow("Conductivity Stabilizer:", spnConductivityStabilizer_);
+  spnConductivityStabilizer_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Cond. Stab:", spnConductivityStabilizer_);  // Shortened label
 
   spnHeadStabilizer_ = new QDoubleSpinBox(this);
   spnHeadStabilizer_->setRange(0.01, 1000.0);
   spnHeadStabilizer_->setDecimals(4);
   spnHeadStabilizer_->setValue(1.0);
-  sleLayout->addRow("Head Stabilizer:", spnHeadStabilizer_);
+  spnHeadStabilizer_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Head Stab:", spnHeadStabilizer_);  // Shortened label
 
   spnDynamicStabilizer_ = new QDoubleSpinBox(this);
   spnDynamicStabilizer_->setRange(0.01, 1000.0);
   spnDynamicStabilizer_->setDecimals(4);
   spnDynamicStabilizer_->setValue(1.0);
-  sleLayout->addRow("Dynamic Stabilizer:", spnDynamicStabilizer_);
+  spnDynamicStabilizer_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Dyn. Stab:", spnDynamicStabilizer_);  // Shortened label
 
   spnVarianceTolerance_ = new QDoubleSpinBox(this);
   spnVarianceTolerance_->setRange(1e-10, 1.0);
   spnVarianceTolerance_->setDecimals(10);
   spnVarianceTolerance_->setValue(1e-6);
-  sleLayout->addRow("Variance Tolerance:", spnVarianceTolerance_);
+  spnVarianceTolerance_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Var. Tol:", spnVarianceTolerance_);  // Shortened label
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
   spnHeadTolerance_->setRange(1e-10, 1.0);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(0.0001);
-  sleLayout->addRow("Head Tolerance:", spnHeadTolerance_);
+  spnHeadTolerance_->setMaximumWidth(100);  // Constrain width
+  sleLayout->addRow("Head Tol:", spnHeadTolerance_);  // Shortened label
 
   cmbSolver_ = new QComboBox(this);
   cmbSolver_->addItems(SolverOptions);
@@ -171,7 +184,7 @@ void ControlPanel::setupUI() {
   mainLayout->addWidget(sleGroup_);
 
   // ========== Advanced Options ==========
-  btnAdvanced_ = new QPushButton("Advanced Options", this);
+  btnAdvanced_ = new QPushButton("Advanced", this);  // Shortened
   btnAdvanced_->setCheckable(true);
   btnAdvanced_->setChecked(false);
   QIcon advIcon;
@@ -182,34 +195,35 @@ void ControlPanel::setupUI() {
 
   advancedGroup_ = new QGroupBox("Advanced Options", this);
   auto* advancedLayout = new QVBoxLayout(advancedGroup_);
-  advancedLayout->setSpacing(5);
+  advancedLayout->setSpacing(3);  // Reduced from 5
 
-  chkPerturbations_ = new QCheckBox("Calculate Linearized Perturbations", this);
+  chkPerturbations_ = new QCheckBox("Calc Linearized Perturbations", this);  // Shortened
   advancedLayout->addWidget(chkPerturbations_);
 
-  chkSensitivity_ = new QCheckBox("Stop After Sensitivity Calculation", this);
+  chkSensitivity_ = new QCheckBox("Stop After Sensitivity", this);  // Shortened
   advancedLayout->addWidget(chkSensitivity_);
 
-  chkCovariance_ = new QCheckBox("Stop After Covariance Calculation", this);
+  chkCovariance_ = new QCheckBox("Stop After Covariance", this);  // Shortened
   advancedLayout->addWidget(chkCovariance_);
 
-  chkCokriging_ = new QCheckBox("Stop After Cokriging Calculation", this);
+  chkCokriging_ = new QCheckBox("Stop After Cokriging", this);  // Shortened
   advancedLayout->addWidget(chkCokriging_);
 
-  chkPrintout_ = new QCheckBox("Printout mat.out, rdata_f.out, rdata_a.out, rdata_n.data", this);
+  chkPrintout_ = new QCheckBox("Printout Debug Files", this);  // Shortened
   advancedLayout->addWidget(chkPrintout_);
 
   // Advanced Output Data
   advancedOutputGroup_ = new QGroupBox("Output Data", this);
   auto* advOutLayout = new QVBoxLayout(advancedOutputGroup_);
+  advOutLayout->setSpacing(3);
 
   chkHeadCovariance_ = new QCheckBox("Head Covariance", this);
   advOutLayout->addWidget(chkHeadCovariance_);
 
-  chkWaterContentCovariance_ = new QCheckBox("Water Content Covariance", this);
+  chkWaterContentCovariance_ = new QCheckBox("Water Content Cov.", this);  // Shortened
   advOutLayout->addWidget(chkWaterContentCovariance_);
 
-  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Covariance", this);
+  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Cov.", this);  // Shortened
   advOutLayout->addWidget(chkUnsaturatedCovariance_);
 
   advancedLayout->addWidget(advancedOutputGroup_);
@@ -229,17 +243,23 @@ void ControlPanel::onOutputOptionChanged() {
     case 0: // Every Time Step
       spnTimeInterval_->setEnabled(false);
       lstOutputTimes_->setEnabled(false);
-      timeButtonBox_->setEnabled(false);
+      btnAddTime_->setEnabled(false);
+      btnRemoveTime_->setEnabled(false);
+      btnImportTimes_->setEnabled(false);
       break;
     case 1: // At intervals
       spnTimeInterval_->setEnabled(true);
       lstOutputTimes_->setEnabled(false);
-      timeButtonBox_->setEnabled(false);
+      btnAddTime_->setEnabled(false);
+      btnRemoveTime_->setEnabled(false);
+      btnImportTimes_->setEnabled(false);
       break;
     case 2: // User Specified
       spnTimeInterval_->setEnabled(true);
       lstOutputTimes_->setEnabled(true);
-      timeButtonBox_->setEnabled(true);
+      btnAddTime_->setEnabled(true);
+      btnRemoveTime_->setEnabled(true);
+      btnImportTimes_->setEnabled(true);
       break;
   }
 

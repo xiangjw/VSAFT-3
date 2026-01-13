@@ -22,6 +22,7 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
 void StressPanel::setupUI() {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(5, 5, 5, 5);
+  layout->setSpacing(3);  // Reduced spacing
 
   auto* infoLabel = new QLabel(
       "<b>Stress</b><br>"
@@ -30,7 +31,7 @@ void StressPanel::setupUI() {
   infoLabel->setWordWrap(true);
   layout->addWidget(infoLabel);
 
-  // Table - DYNAMIC SIZE
+  // Table - COMPACT HEIGHT to avoid scrollbar
   tblStresses_ = new QTableWidget(this);
   tblStresses_->setColumnCount(3);
   tblStresses_->setHorizontalHeaderLabels({"#", "Name", "Wells"});
@@ -41,18 +42,25 @@ void StressPanel::setupUI() {
   tblStresses_->setAlternatingRowColors(true);
   tblStresses_->setColumnWidth(0, 20);
   tblStresses_->setColumnWidth(2, 40);
-  // REMOVE setMaximumWidth
-  tblStresses_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  tblStresses_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  tblStresses_->setMaximumHeight(120);  // Limit height to ~4 rows to prevent scrollbar
+  tblStresses_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  tblStresses_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  tblStresses_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
   layout->addWidget(tblStresses_);
 
-  // Buttons - NO MOVE BUTTONS, FULL WORDS
+  // Buttons - COMPACT
   auto* btnLayout = new QHBoxLayout();
+  btnLayout->setSpacing(3);
 
-  btnAdd_ = new QPushButton("Add", this); // Full word
-  btnEdit_ = new QPushButton("Edit", this); // Full word
-  btnDuplicate_ = new QPushButton("Copy", this); // Full word
-  btnRemove_ = new QPushButton("Remove", this); // Full word
+  btnAdd_ = new QPushButton("Add", this);
+  btnEdit_ = new QPushButton("Edit", this);
+  btnDuplicate_ = new QPushButton("Copy", this);
+  btnRemove_ = new QPushButton("Del", this);  // Shortened
+
+  btnAdd_->setMaximumWidth(60);  // Constrain width
+  btnEdit_->setMaximumWidth(60);
+  btnDuplicate_->setMaximumWidth(60);
+  btnRemove_->setMaximumWidth(60);
 
   btnEdit_->setEnabled(false);
   btnDuplicate_->setEnabled(false);
@@ -66,18 +74,19 @@ void StressPanel::setupUI() {
 
   layout->addLayout(btnLayout);
 
-  // Info - DYNAMIC WIDTH
+  // Info - COMPACT HEIGHT
   txtInfo_ = new QTextEdit(this);
   txtInfo_->setReadOnly(true);
-  txtInfo_->setMaximumHeight(80);
+  txtInfo_->setMaximumHeight(60);  // Reduced from 80
   txtInfo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  txtInfo_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // No scrollbar in info
   txtInfo_->setHtml("<i>Select a stress to view details</i>");
   layout->addWidget(txtInfo_);
 
-  layout->addStretch();
+  // NO addStretch() - we want compact layout
 
-  // Connect signals - REMOVE MOVE BUTTON CONNECTIONS
+  // Connect signals
   connect(btnAdd_, &QPushButton::clicked, this, &StressPanel::onAddStress);
   connect(btnEdit_, &QPushButton::clicked, this, &StressPanel::onEditStress);
   connect(btnDuplicate_, &QPushButton::clicked, this, &StressPanel::onDuplicateStress);
@@ -90,7 +99,7 @@ void StressPanel::setupUI() {
 void StressPanel::onAddStress() {
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // ✅ Generate name based on current count
+  // Generate name based on current count
   int count = stressData.getStressCount();
   QString newName = QString("Stress%1").arg(count + 1, 2, 10, QChar('0'));
 
@@ -135,7 +144,6 @@ void StressPanel::showStressEditDialog(int stressId) {
 
     // Get stress properties
     QString name = dialog.getStressName();
-    // ✅ REMOVED: getStressActive() - not needed, keep existing active state
 
     // Update stress
     auto& stressData = Module::ProjectManager::instance().stressData();
@@ -143,7 +151,6 @@ void StressPanel::showStressEditDialog(int stressId) {
     if (stress) {
       Model::Stress updated = *stress;
       updated.name = name.toStdString();
-      // ✅ Keep existing active state (don't modify it in this dialog)
       updated.wellAssignments = assignments;
 
       Module::ProjectManager::instance().updateStress(stressId, updated);
@@ -181,7 +188,7 @@ void StressPanel::onRemoveStress() {
 
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // ✅ FIXED: Cannot remove last stress - ALWAYS enforce this rule
+  // Cannot remove last stress - ALWAYS enforce this rule
   if (!stressData.canRemoveStress(stressId)) {
     QMessageBox::warning(this, "Cannot Remove Stress",
                          "Cannot remove the only remaining stress period.\n\n"
@@ -198,7 +205,7 @@ void StressPanel::onRemoveStress() {
       refreshTable();
       emit signalStressesChanged();
 
-      // ✅ Auto-select another stress (there must be at least one)
+      // Auto-select another stress (there must be at least one)
       const auto* newCurrent = stressData.getCurrentStress();
       if (newCurrent) {
         emit signalCurrentStressChanged(newCurrent->id);
@@ -210,7 +217,7 @@ void StressPanel::onRemoveStress() {
 void StressPanel::onStressSelectionChanged() {
   int row = tblStresses_->currentRow();
 
-  // ✅ FIXED: ALWAYS keep a stress selected - prevent deselection
+  // ALWAYS keep a stress selected - prevent deselection
   if (row < 0 && tblStresses_->rowCount() > 0) {
     tblStresses_->selectRow(0);
     row = 0;
@@ -221,7 +228,7 @@ void StressPanel::onStressSelectionChanged() {
   btnEdit_->setEnabled(hasSelection);
   btnDuplicate_->setEnabled(hasSelection);
 
-  // ✅ Remove button: disabled if only one stress exists
+  // Remove button: disabled if only one stress exists
   auto& stressData = Module::ProjectManager::instance().stressData();
   if (hasSelection) {
     int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
@@ -270,7 +277,7 @@ void StressPanel::refreshTable() {
     tblStresses_->item(row, 0)->setData(Qt::UserRole, stress.id);
   }
 
-  // ✅ ALWAYS select a stress (there must be at least one)
+  // ALWAYS select a stress (there must be at least one)
   int currentStressId = stressData.getCurrentStressId();
 
   bool found = false;
@@ -295,7 +302,7 @@ void StressPanel::refreshTable() {
 void StressPanel::ensureStressSelected() {
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // ✅ There must always be at least one stress
+  // There must always be at least one stress
   if (stressData.getStressCount() == 0) {
     qWarning() << "ERROR: No stress periods exist! Creating default stress.";
 
@@ -341,21 +348,17 @@ void StressPanel::updateInfoPanel(int stressId) {
     return;
   }
 
-  // Build info HTML
+  // Build COMPACT info HTML
   QString html;
-  html += QString("<b>%1</b><br>").arg(QString::fromStdString(stress->name));
-  html += QString("Status: <span style='color:%1'>%2</span><br>")
+  html += QString("<b>%1</b> | ").arg(QString::fromStdString(stress->name));
+  html += QString("<span style='color:%1'>%2</span><br>")
           .arg(stress->active ? "green" : "red")
           .arg(stress->active ? "Active" : "Inactive");
-  html += "<br>";
 
-  // Well assignments
+  // Well and BC assignments on one line
   int wellCount = static_cast<int>(stress->wellAssignments.size());
-  html += QString("<b>Wells Assigned:</b> %1<br>").arg(wellCount);
-
-  // BC assignments
   int nodeCount = static_cast<int>(stress->nodeBCAssignments.size());
-  html += QString("<b>BC Nodes:</b> %1<br>").arg(nodeCount);
+  html += QString("Wells: %1 | BC Nodes: %2").arg(wellCount).arg(nodeCount);
 
   txtInfo_->setHtml(html);
 }

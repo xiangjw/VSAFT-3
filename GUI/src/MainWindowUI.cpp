@@ -401,7 +401,7 @@ void MainWindow::createLayout() {
   // ========== LEFT PANEL: Optimized for 1920x1080 ==========
   auto leftTabs = new QTabWidget(splitter);
   leftTabs->setMaximumWidth(320);  // Reduced from 350
-  leftTabs->setMinimumWidth(260);  // Reduced from 280
+  leftTabs->setMinimumWidth(300);  // Reduced from 280
 
   // ========== TAB 1: GENERAL (with scrollable area) ==========
   auto generalWidget = new QWidget(leftTabs);

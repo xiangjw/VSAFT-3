@@ -18,12 +18,13 @@ SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {
 
 void SettingsPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(10);
-  mainLayout->setContentsMargins(10, 10, 10, 10);
+  mainLayout->setSpacing(5);  // Reduced from 10
+  mainLayout->setContentsMargins(5, 5, 5, 5);  // Reduced from 10
 
   // ========== Problem Definition ==========
   problemGroup_ = new QGroupBox("Problem Definition", this);
   auto* problemLayout = new QVBoxLayout(problemGroup_);
+  problemLayout->setSpacing(3);
 
   // Title
   auto* titleLayout = new QHBoxLayout();
@@ -33,7 +34,7 @@ void SettingsPanel::setupUI() {
   titleLayout->addWidget(txtTitle_);
   problemLayout->addLayout(titleLayout);
 
-  // Simulation Type - now on its own line for better visualization
+  // Simulation Type
   problemLayout->addWidget(new QLabel("Simulation Type:", this));
   cmbSimulationType_ = new QComboBox(this);
   cmbSimulationType_->addItem("Steady State Flow");
@@ -59,7 +60,8 @@ void SettingsPanel::setupUI() {
   // ========== Simulation Control ==========
   controlGroup_ = new QGroupBox("Simulation Control", this);
   auto* controlLayout = new QFormLayout(controlGroup_);
-  controlLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); // Allow fields to grow
+  controlLayout->setSpacing(3);
+  controlLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
   auto* iterationWidget = new QWidget(this);
   auto* iterationLayout = new QHBoxLayout(iterationWidget);
@@ -70,13 +72,13 @@ void SettingsPanel::setupUI() {
   iterationLayout->addWidget(rbPicard_);
   iterationLayout->addStretch();
   iterationLayout->addWidget(rbNewtonRaphson_);
-  controlLayout->addRow("Iteration Scheme:", iterationWidget);
+  controlLayout->addRow("Iteration:", iterationWidget);  // Shortened label
 
   cmbStorageScheme_ = new QComboBox(this);
   cmbStorageScheme_->addItem("Consistent");
   cmbStorageScheme_->addItem("Lumped");
   cmbStorageScheme_->addItem("Diagonal Lumping");
-  controlLayout->addRow("Storage Scheme:", cmbStorageScheme_);
+  controlLayout->addRow("Storage:", cmbStorageScheme_);  // Shortened label
 
   auto* conductivityWidget = new QWidget(this);
   auto* conductivityLayout = new QHBoxLayout(conductivityWidget);
@@ -87,25 +89,27 @@ void SettingsPanel::setupUI() {
   conductivityLayout->addWidget(rbConstant_);
   conductivityLayout->addStretch();
   conductivityLayout->addWidget(rbLinear_);
-  controlLayout->addRow("Conductivity Variation:", conductivityWidget);
+  controlLayout->addRow("Conductivity:", conductivityWidget);  // Shortened label
 
   spnMaxIterations_ = new QSpinBox(this);
   spnMaxIterations_->setRange(1, 99999);
   spnMaxIterations_->setValue(1000);
+  spnMaxIterations_->setMaximumWidth(100);  // Constrain width
   spnMaxIterations_->setToolTip("Maximum number of iterations");
-  controlLayout->addRow("Max Iterations:", spnMaxIterations_);
+  controlLayout->addRow("Max Iter:", spnMaxIterations_);  // Shortened label
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
   spnHeadTolerance_->setRange(1e-10, 1.0);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(1e-6);
   spnHeadTolerance_->setSingleStep(0.00001);
+  spnHeadTolerance_->setMaximumWidth(100);  // Constrain width
   spnHeadTolerance_->setToolTip("Convergence tolerance for head");
-  controlLayout->addRow("Head Tolerance:", spnHeadTolerance_);
+  controlLayout->addRow("Head Tol:", spnHeadTolerance_);  // Shortened label
 
   mainLayout->addWidget(controlGroup_);
 
-  // ========== Head Type (moved above Time Steps) ==========
+  // ========== Head Type ==========
   headTypeGroup_ = new QGroupBox("Head Type", this);
   auto* headTypeLayout = new QHBoxLayout(headTypeGroup_);
 
@@ -121,42 +125,49 @@ void SettingsPanel::setupUI() {
   // ========== Time Steps (for transient) ==========
   timeGroup_ = new QGroupBox("Time Steps", this);
   auto* timeLayout = new QFormLayout(timeGroup_);
-  timeLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); // Allow fields to grow
+  timeLayout->setSpacing(3);
+  timeLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
   spnTimeInitial_ = new QDoubleSpinBox(this);
   spnTimeInitial_->setRange(1e-10, 99999.0);
   spnTimeInitial_->setValue(1.0);
   spnTimeInitial_->setDecimals(3);
-  timeLayout->addRow("Initial Time Step:", spnTimeInitial_);
+  spnTimeInitial_->setMaximumWidth(100);  // Constrain width
+  timeLayout->addRow("Initial Δt:", spnTimeInitial_);  // Shortened label
 
   spnTimeMaximum_ = new QDoubleSpinBox(this);
   spnTimeMaximum_->setRange(1e-10, 99999.0);
   spnTimeMaximum_->setValue(100.0);
   spnTimeMaximum_->setDecimals(3);
-  timeLayout->addRow("Max Time Step:", spnTimeMaximum_);
+  spnTimeMaximum_->setMaximumWidth(100);  // Constrain width
+  timeLayout->addRow("Max Δt:", spnTimeMaximum_);  // Shortened label
 
   spnTimeMultiplier_ = new QDoubleSpinBox(this);
   spnTimeMultiplier_->setRange(1.0, 10.0);
   spnTimeMultiplier_->setValue(1.2);
   spnTimeMultiplier_->setDecimals(2);
-  timeLayout->addRow("Time Step Multiplier:", spnTimeMultiplier_);
+  spnTimeMultiplier_->setMaximumWidth(100);  // Constrain width
+  timeLayout->addRow("Multiplier:", spnTimeMultiplier_);  // Shortened label
 
   spnTimeTotal_ = new QDoubleSpinBox(this);
   spnTimeTotal_->setRange(1e-10, 999999.0);
   spnTimeTotal_->setValue(1000.0);
   spnTimeTotal_->setDecimals(2);
-  timeLayout->addRow("Total Simulation Time:", spnTimeTotal_);
+  spnTimeTotal_->setMaximumWidth(100);  // Constrain width
+  timeLayout->addRow("Total Time:", spnTimeTotal_);  // Shortened label
 
   spnTimeReduction_ = new QSpinBox(this);
   spnTimeReduction_->setRange(1, 100);
   spnTimeReduction_->setValue(5);
-  timeLayout->addRow("Max Time Step Reductions:", spnTimeReduction_);
+  spnTimeReduction_->setMaximumWidth(100);  // Constrain width
+  timeLayout->addRow("Max Reduct:", spnTimeReduction_);  // Shortened label
 
   mainLayout->addWidget(timeGroup_);
 
   // ========== Solute Transport Properties ==========
   transportGroup_ = new QGroupBox("Solute Transport Properties", this);
   auto* transportLayout = new QVBoxLayout(transportGroup_);
+  transportLayout->setSpacing(3);
 
   // Trace Pulse - left aligned
   chkTracePulse_ = new QCheckBox("Trace Pulse", this);
@@ -164,41 +175,42 @@ void SettingsPanel::setupUI() {
 
   // Add a form layout for the rest of the fields
   auto* transportFormLayout = new QFormLayout();
-  transportFormLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); // Allow fields to grow
+  transportFormLayout->setSpacing(3);
+  transportFormLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
   spnPartitioning_ = new QDoubleSpinBox(this);
   spnPartitioning_->setRange(0.0, 100.0);
   spnPartitioning_->setValue(0.0);
   spnPartitioning_->setDecimals(5);
-  // REMOVED: setMinimumWidth and setMaximumWidth to allow natural expansion
-  transportFormLayout->addRow("Partitioning:", spnPartitioning_);
+  spnPartitioning_->setMaximumWidth(100);  // Constrain width
+  transportFormLayout->addRow("Partition:", spnPartitioning_);  // Shortened label
 
   spnForwardRate_ = new QDoubleSpinBox(this);
   spnForwardRate_->setRange(0.0, 1000.0);
   spnForwardRate_->setValue(0.0);
   spnForwardRate_->setDecimals(5);
-  // REMOVED: setMinimumWidth and setMaximumWidth
-  transportFormLayout->addRow("Forward Rate:", spnForwardRate_);
+  spnForwardRate_->setMaximumWidth(100);  // Constrain width
+  transportFormLayout->addRow("Fwd Rate:", spnForwardRate_);  // Shortened label
 
   spnBackwardRate_ = new QDoubleSpinBox(this);
   spnBackwardRate_->setRange(0.0, 1000.0);
   spnBackwardRate_->setValue(0.0);
   spnBackwardRate_->setDecimals(5);
-  // REMOVED: setMinimumWidth and setMaximumWidth
-  transportFormLayout->addRow("Backward Rate:", spnBackwardRate_);
+  spnBackwardRate_->setMaximumWidth(100);  // Constrain width
+  transportFormLayout->addRow("Bwd Rate:", spnBackwardRate_);  // Shortened label
 
   spnEquilibrium_ = new QDoubleSpinBox(this);
   spnEquilibrium_->setRange(0.0, 1000.0);
   spnEquilibrium_->setValue(0.0);
   spnEquilibrium_->setDecimals(5);
-  // REMOVED: setMinimumWidth and setMaximumWidth
-  transportFormLayout->addRow("Equilibrium:", spnEquilibrium_);
+  spnEquilibrium_->setMaximumWidth(100);  // Constrain width
+  transportFormLayout->addRow("Equilib:", spnEquilibrium_);  // Shortened label
 
   spnDecay_ = new QDoubleSpinBox(this);
   spnDecay_->setRange(0.0, 1000.0);
   spnDecay_->setValue(0.0);
   spnDecay_->setDecimals(5);
-  // REMOVED: setMinimumWidth and setMaximumWidth
+  spnDecay_->setMaximumWidth(100);  // Constrain width
   transportFormLayout->addRow("Decay:", spnDecay_);
 
   transportLayout->addLayout(transportFormLayout);
@@ -265,7 +277,6 @@ void SettingsPanel::loadSettings() {
   txtTitle_->setText(settings.title());
   cmbSimulationType_->setCurrentIndex(static_cast<int>(settings.simulationType()));
 
-  // ✅ FIXED: Use radio buttons (rbForward_, rbInverse_)
   rbForward_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Forward);
   rbInverse_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Inverse);
 
@@ -311,7 +322,6 @@ void SettingsPanel::saveSettings() {
   settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(
     cmbSimulationType_->currentIndex()));
 
-  // ✅ FIXED: Use radio buttons (rbForward_)
   settings.setModelType(rbForward_->isChecked()
                           ? Model::ModelSettings::ModelType::Forward
                           : Model::ModelSettings::ModelType::Inverse);
@@ -378,14 +388,12 @@ void SettingsPanel::updateTransientControls() {
 }
 
 void SettingsPanel::updateTransportControls() {
-  // ✅ FIXED: Get settings from correct manager
   auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
   transportGroup_->setEnabled(hasTransport);
 }
 
 bool SettingsPanel::validateSettings(QString& errorMessage) {
-  // ✅ FIXED: Get settings from correct manager
   auto& settings = Module::ProjectManager::instance().modelSettings();
 
   if (!settings.isValid()) {
