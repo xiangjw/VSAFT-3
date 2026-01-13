@@ -1,4 +1,4 @@
-﻿#include "WellPanel.h"
+#include "WellPanel.h"
 #include "ProjectManager.h"
 #include "WellDefinition.h"
 #include <QHBoxLayout>
@@ -203,9 +203,11 @@ void WellPanel::showEditDialog(int wellId) {
       Module::ProjectManager::instance().updateWell(wellId, well);
     } else {
       Module::ProjectManager::instance().addWell(well);
-    }
 
+    // Refresh the table to show the new/updated well
+    refreshTable();
   }
+}
 }
 
 void WellPanel::onRemoveWell() {
