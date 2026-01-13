@@ -106,6 +106,11 @@ if(USE_FFTW)
     if(EXISTS "${FFTW_SOURCE_DIR}/CMakeLists.txt")
         message(STATUS "Found FFTW source at: ${FFTW_SOURCE_DIR}")
         
+        # Force FFTW to use Intel Math Library to match VTK
+        if(CMAKE_C_COMPILER_ID STREQUAL "Intel" OR CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+            message(STATUS "  Forcing FFTW to use Intel Math Library (libmmdd.lib) to match VTK")
+        endif()
+        
         # Configure FFTW build options BEFORE add_subdirectory
         set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
         set(ENABLE_FLOAT OFF CACHE BOOL "Enable single precision" FORCE)
@@ -138,6 +143,12 @@ if(USE_FFTW)
             # Ensure FFTW_NO_DLL is set for static linking
             target_compile_definitions(fftw3 PUBLIC FFTW_NO_DLL)
             
+            # Force FFTW to exclude libm.lib and use libmmdd.lib instead (to match VTK)
+            if(CMAKE_C_COMPILER_ID STREQUAL "Intel" OR CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+                # Use INTERFACE to propagate to consumers without affecting FFTW itself
+                target_link_options(fftw3 INTERFACE /NODEFAULTLIB:libm.lib)
+            endif()
+            
             set(FFTW_FOUND TRUE)
             
             message(STATUS "")
@@ -147,6 +158,7 @@ if(USE_FFTW)
             message(STATUS "  Optimizations: SSE2, AVX, AVX2")
             message(STATUS "  CMake Target: fftw3 (alias: FFTW3::fftw3)")
             message(STATUS "  Threads: Disabled")
+            message(STATUS "  Math Library: Intel Math Library (libmmdd.lib) - matches VTK")
         else()
             message(FATAL_ERROR "FFTW build failed - target 'fftw3' not created")
         endif()

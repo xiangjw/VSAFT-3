@@ -120,6 +120,12 @@ if(FFTW_FOUND)
         FFTW_NO_DLL  # Indicate static linking
     )
     
+    # Add FFTW include directory
+    target_include_directories(VSaft3 PRIVATE
+        ${CMAKE_SOURCE_DIR}/fftw
+        ${CMAKE_SOURCE_DIR}/fftw/api
+    )
+    
     # Link FFTW static library (double precision only)
     if(TARGET FFTW3::fftw3)
         target_link_libraries(VSaft3 PRIVATE FFTW3::fftw3)
@@ -138,6 +144,18 @@ if(WIN32)
         OUTPUT_NAME "VSaft3"
         DEBUG_POSTFIX ""
     )
+    
+    # Resolve Intel compiler math library conflict with VTK
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+        # VTK uses libmmdd.lib, but Intel compiler also links libm.lib
+        # Both define the same math functions (ceilf, floorf, etc.)
+        # Use /FORCE:MULTIPLE to allow the linker to pick the first definition
+        # Pass through compiler driver with -Xlinker or /link prefix
+        target_link_options(VSaft3 PRIVATE 
+            "LINKER:/FORCE:MULTIPLE"
+        )
+        message(STATUS "GUI: Using LINKER:/FORCE:MULTIPLE to resolve libm.lib vs libmmdd.lib conflicts")
+    endif()
     
     # Post-build: Copy DLLs to executable directory
     add_custom_command(TARGET VSaft3 POST_BUILD
