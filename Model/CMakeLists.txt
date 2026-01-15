@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+﻿cmake_minimum_required(VERSION 3.24)
 
 project(Model LANGUAGES CXX)
 
@@ -20,10 +20,12 @@ set(MODEL_SOURCES
     src/WellDefinition.cpp
     src/WellData.cpp
     src/Stress.cpp
-    src/StressData.cpp               # NEW: Stress assignment management
+    src/StressData.cpp
     src/HardData.cpp
     src/HydroProperties.cpp
+    src/PropertyAssignment.cpp
     src/WellStressAssignment.cpp
+    src/Random3D.cpp
 )
 
 # Model library headers
@@ -41,10 +43,12 @@ set(MODEL_HEADERS
     include/WellDefinition.h
     include/WellData.h
     include/Stress.h
-    include/StressData.h              # NEW: Stress assignment management
+    include/StressData.h
     include/HardData.h
     include/HydroProperties.h
+    include/PropertyAssignment.h
     include/WellStressAssignment.h
+    include/Random3D.h
 )
 
 # Create shared library
@@ -71,13 +75,43 @@ target_link_libraries(Model
         VTK::CommonDataModel
 )
 
+# ========== Intel MKL FFTW3 Support (REQUIRED) ==========
+find_package(MKL CONFIG REQUIRED)
+
+if(MKL_FOUND)
+    target_compile_definitions(Model PUBLIC 
+        USE_FFTW
+        MKL_ILP64
+    )
+    
+    target_link_libraries(Model PUBLIC MKL::MKL)
+    
+    # Find MKL root directory
+    if(DEFINED ENV{MKLROOT})
+        set(MKL_ROOT $ENV{MKLROOT})
+    elseif(DEFINED ENV{ONEAPI_ROOT})
+        set(MKL_ROOT "$ENV{ONEAPI_ROOT}/mkl/latest")
+    endif()
+    
+    # Add MKL FFTW wrapper include directories
+    if(MKL_ROOT)
+        target_include_directories(Model PUBLIC
+            ${MKL_ROOT}/include
+            ${MKL_ROOT}/include/fftw
+        )
+        message(STATUS "Model: Intel MKL FFTW3 includes: ${MKL_ROOT}/include/fftw")
+    endif()
+    
+    message(STATUS "Model: Intel MKL FFTW3 support enabled")
+else()
+    message(FATAL_ERROR "Intel MKL is required but not found. Please install Intel oneAPI Math Kernel Library.")
+endif()
+
 # Set library properties
 set_target_properties(Model PROPERTIES
     OUTPUT_NAME "Model"
     DEBUG_POSTFIX ""
-   
 )
-
 
 # Alias for consistent naming
 add_library(VSaft3::Model ALIAS Model)

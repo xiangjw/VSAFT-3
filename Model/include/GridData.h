@@ -5,6 +5,9 @@
 #include <vtkUnstructuredGrid.h>
 #include <vector>
 #include <unordered_map>
+#include <map>
+
+#include "HydroProperties.h"
 
 namespace Model {
 
@@ -18,10 +21,27 @@ public:
   GridData();
   ~GridData() = default;
 
+  // ========== Initialization ==========
+  void initialize(int nx, int ny, int nz, double dx, double dy, double dz);
+  void initialize(int nx, int ny, int nz,
+                  const std::vector<double>& dx,
+                  const std::vector<double>& dy,
+                  const std::vector<double>& dz);
+  
+  bool isInitialized() const { return initialized_; }
+  void clear();
+
   // ========== Grid Dimensions (Base Grid) ==========
   int nx() const { return nx_; }
   int ny() const { return ny_; }
   int nz() const { return nz_; }
+  int totalCells() const { return nx_ * ny_ * nz_; }
+  
+  // Aliases for compatibility with PropertyAssignment
+  int getNX() const { return nx_; }
+  int getNY() const { return ny_; }
+  int getNZ() const { return nz_; }
+  int getTotalCells() const { return totalCells(); }
 
   void setDimensions(int nx, int ny, int nz);
 
@@ -33,21 +53,21 @@ public:
   void setOrigin(double x, double y, double z);
 
   // ========== Variable Spacing (Cell Sizes) ==========
-  // Get spacing arrays for each direction
   const std::vector<double>& xSpacing() const { return xSpacing_; }
   const std::vector<double>& ySpacing() const { return ySpacing_; }
   const std::vector<double>& zSpacing() const { return zSpacing_; }
+  
+  // Aliases for compatibility with PropertyAssignment
+  std::vector<double> getDX() const { return xSpacing_; }
+  std::vector<double> getDY() const { return ySpacing_; }
+  std::vector<double> getDZ() const { return zSpacing_; }
 
-  // Set uniform spacing (simple case)
   void setUniformSpacing(double dx, double dy, double dz);
-
-  // Set variable spacing (advanced case)
   void setXSpacing(const std::vector<double>& spacing);
   void setYSpacing(const std::vector<double>& spacing);
   void setZSpacing(const std::vector<double>& spacing);
 
   // ========== Refinement Information ==========
-  // Refinement levels for each cell (0 = no refinement, 1+ = refined)
   const std::vector<unsigned char>& xRefinement() const { return xRefinement_; }
   const std::vector<unsigned char>& yRefinement() const { return yRefinement_; }
   const std::vector<unsigned char>& zRefinement() const { return zRefinement_; }
@@ -55,36 +75,46 @@ public:
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
   int getTotalCellsWithRefinement() const;
-
-  // Get mapping from old cell IDs to new cell IDs after refinement
   std::unordered_map<long, std::vector<long>> calculateCellMapping() const;
-
-  // Apply refinement to specific cells
   void refineCell(int i, int j, int k, unsigned char level);
+  
+  
+  void updateSpacing(char direction, const std::vector<double>& spacing);
 
   // ========== Computed Properties ==========
-  // Get coordinate arrays (accumulated spacing from origin)
   std::vector<double> getXCoordinates() const;
   std::vector<double> getYCoordinates() const;
   std::vector<double> getZCoordinates() const;
 
-  // Get spacing at specific index
   double getXSpacing(int i) const;
   double getYSpacing(int j) const;
   double getZSpacing(int k) const;
 
-  // Get coordinate at specific index
   double getXCoordinate(int i) const;
   double getYCoordinate(int j) const;
   double getZCoordinate(int k) const;
 
-  // Minimum spacing (for visualization scaling)
   double minSpacing() const;
 
-  // Total domain extent
   double extentX() const;
   double extentY() const;
   double extentZ() const;
+
+  // ========== Material Assignment ==========
+  void setCellMaterial(int cellIndex, int materialId);
+  int getCellMaterial(int cellIndex) const;
+  const std::vector<int>& getCellMaterialAssignments() const { return cellMaterials_; }
+  std::vector<int> getCellsWithMaterial(int materialId) const;
+
+  // ========== Property Assignment ==========
+  void setCellProperty(int cellIndex, HydroProperty property, double value);
+  double getCellProperty(int cellIndex, HydroProperty property) const;
+  HydroPropertySet getCellProperties(int cellIndex) const;
+  void setCellProperties(int cellIndex, const HydroPropertySet& properties);
+  
+  // ========== Coordinate Conversion ==========
+  int getIndex(int i, int j, int k) const;
+  void getIJK(int cellIndex, int& i, int& j, int& k) const;
 
   // ========== VTK Grid ==========
   vtkUnstructuredGrid* grid() const { return grid_.Get(); }
@@ -98,21 +128,22 @@ public:
   std::string validationMessage() const;
 
   // ========== Statistics ==========
-  int totalCells() const;
   int totalNodes() const;
-
-  // Get total refined cells (considering refinement)
   int totalRefinedCells() const;
   int totalRefinedNodes() const;
+
+  // ========== Export ==========
   bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
   bool exportNodeFile(const std::string& filepath, std::string& errorMessage) const;
-  // Get linear cell ID for the cell containing the given point (-1 if outside bounds)
-  int getCellID(double x, double y, double z) const;
 
-  // Get linear node ID for the closest node to the given point (-1 if grid invalid)
+  // ========== Spatial Queries ==========
+  int getCellID(double x, double y, double z) const;
   int getNodeID(double x, double y, double z) const;
 
 private:
+  // Initialization state
+  bool initialized_{false};
+
   // Base grid dimensions
   int nx_{0};
   int ny_{0};
@@ -123,31 +154,38 @@ private:
   double originY_{0.0};
   double originZ_{0.0};
 
+  // Cell data: material ID for each cell
+  std::vector<int> cellMaterials_;
+
+  // Cell data: hydraulic properties for each cell
+  std::vector<HydroPropertySet> cellProperties_;
+
   // Variable spacing for each cell
-  std::vector<double> xSpacing_; // Size of each cell in X direction
-  std::vector<double> ySpacing_; // Size of each cell in Y direction
-  std::vector<double> zSpacing_; // Size of each cell in Z direction
+  std::vector<double> xSpacing_;
+  std::vector<double> ySpacing_;
+  std::vector<double> zSpacing_;
 
-  // Refinement levels (0 = no refinement)
-  std::vector<unsigned char> xRefinement_; // Refinement level for each X cell
-  std::vector<unsigned char> yRefinement_; // Refinement level for each Y cell
-  std::vector<unsigned char> zRefinement_; // Refinement level for each Z cell
-  // ========== Spatial Queries ==========
-
+  // Refinement levels
+  std::vector<unsigned char> xRefinement_;
+  std::vector<unsigned char> yRefinement_;
+  std::vector<unsigned char> zRefinement_;
 
   // VTK grid representation
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
   double bounds_[6]{0, 0, 0, 0, 0, 0};
 
-  // Helper: Update spacing arrays to match dimensions
+  // Cache: material ID -> list of cell indices
+  mutable std::map<int, std::vector<int>> materialToCells_;
+  mutable bool cacheValid_{false};
+
+  // Helper methods
   void updateSpacingArrays();
-
-  // Helper: Compute coordinates from spacing
   void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const;
-
   void initializeRefinement();
-  // Helper: Find index in a direction given a coordinate
   int findIndexInDirection(double coord, double origin, const std::vector<double>& spacing) const;
+  
+  void rebuildCache() const;
+  void invalidateCache();
 };
 
 } // namespace Model

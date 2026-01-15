@@ -10,7 +10,6 @@
 #include <QTextStream>
 #include <QString>
 
-
 namespace Model {
 
 // ========== Constructor ==========
@@ -19,7 +18,82 @@ GridData::GridData() {
   grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
 }
 
-// ========== Grid Dimensions ==========
+// ========== Initialization ==========
+
+void GridData::initialize(int nx, int ny, int nz, double dx, double dy, double dz) {
+  if (nx <= 0 || ny <= 0 || nz <= 0) {
+    throw std::invalid_argument("Grid dimensions must be positive");
+  }
+  if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
+    throw std::invalid_argument("Spacing must be positive");
+  }
+
+  nx_ = nx;
+  ny_ = ny;
+  nz_ = nz;
+
+  xSpacing_.assign(nx, dx);
+  ySpacing_.assign(ny, dy);
+  zSpacing_.assign(nz, dz);
+
+  // Initialize cell data
+  int totalCells = nx * ny * nz;
+  cellMaterials_.assign(totalCells, -1); // -1 = unassigned
+  cellProperties_.resize(totalCells);
+
+  initializeRefinement();
+  initialized_ = true;
+  invalidateCache();
+}
+
+void GridData::initialize(int nx, int ny, int nz,
+                          const std::vector<double>& dx,
+                          const std::vector<double>& dy,
+                          const std::vector<double>& dz) {
+  if (nx <= 0 || ny <= 0 || nz <= 0) {
+    throw std::invalid_argument("Grid dimensions must be positive");
+  }
+  if (dx.size() != static_cast<size_t>(nx) ||
+      dy.size() != static_cast<size_t>(ny) ||
+      dz.size() != static_cast<size_t>(nz)) {
+    throw std::invalid_argument("Spacing array size must match dimensions");
+  }
+
+  nx_ = nx;
+  ny_ = ny;
+  nz_ = nz;
+
+  xSpacing_ = dx;
+  ySpacing_ = dy;
+  zSpacing_ = dz;
+
+  // Initialize cell data
+  int totalCells = nx * ny * nz;
+  cellMaterials_.assign(totalCells, -1);
+  cellProperties_.resize(totalCells);
+
+  initializeRefinement();
+  initialized_ = true;
+  invalidateCache();
+}
+
+// ========== Clear ==========
+
+void GridData::clear() {
+  initialized_ = false;
+  nx_ = ny_ = nz_ = 0;
+  xSpacing_.clear();
+  ySpacing_.clear();
+  zSpacing_.clear();
+  cellMaterials_.clear();
+  cellProperties_.clear();
+  xRefinement_.clear();
+  yRefinement_.clear();
+  zRefinement_.clear();
+  invalidateCache();
+}
+
+// ========== Grid Dimensions (legacy compatibility) ==========
 
 void GridData::setDimensions(int nx, int ny, int nz) {
   if (nx <= 0 || ny <= 0 || nz <= 0) {
@@ -75,7 +149,108 @@ void GridData::setZSpacing(const std::vector<double>& spacing) {
   zSpacing_ = spacing;
 }
 
-// ========== Refinement ==========
+// ========== Material Assignment ==========
+
+void GridData::setCellMaterial(int cellIndex, int materialId) {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  cellMaterials_[cellIndex] = materialId;
+  invalidateCache();
+}
+
+int GridData::getCellMaterial(int cellIndex) const {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  return cellMaterials_[cellIndex];
+}
+
+std::vector<int> GridData::getCellsWithMaterial(int materialId) const {
+  if (!cacheValid_) {
+    rebuildCache();
+  }
+
+  auto it = materialToCells_.find(materialId);
+  if (it != materialToCells_.end()) {
+    return it->second;
+  }
+  return std::vector<int>();
+}
+
+// ========== Property Assignment ==========
+
+void GridData::setCellProperty(int cellIndex, HydroProperty property, double value) {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  cellProperties_[cellIndex].setValue(property, value);
+}
+
+double GridData::getCellProperty(int cellIndex, HydroProperty property) const {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  return cellProperties_[cellIndex].getValue(property);
+}
+
+HydroPropertySet GridData::getCellProperties(int cellIndex) const {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  return cellProperties_[cellIndex];
+}
+
+void GridData::setCellProperties(int cellIndex, const HydroPropertySet& properties) {
+  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+    throw std::out_of_range("Cell index out of range");
+  }
+  cellProperties_[cellIndex] = properties;
+}
+
+// ========== Coordinate Conversion ==========
+
+int GridData::getIndex(int i, int j, int k) const {
+  if (i < 0 || i >= nx_ || j < 0 || j >= ny_ || k < 0 || k >= nz_) {
+    return -1;
+  }
+  return k * (nx_ * ny_) + j * nx_ + i;
+}
+
+void GridData::getIJK(int cellIndex, int& i, int& j, int& k) const {
+  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+    i = j = k = -1;
+    return;
+  }
+
+  int nxy = nx_ * ny_;
+  k = cellIndex / nxy;
+  int remainder = cellIndex % nxy;
+  j = remainder / nx_;
+  i = remainder % nx_;
+}
+
+// ========== Grid Refinement ==========
+
+
+void GridData::updateSpacing(char direction, const std::vector<double>& spacing) {
+  switch (direction) {
+    case 'X':
+    case 'x':
+      setXSpacing(spacing);
+      break;
+    case 'Y':
+    case 'y':
+      setYSpacing(spacing);
+      break;
+    case 'Z':
+    case 'z':
+      setZSpacing(spacing);
+      break;
+    default:
+      throw std::invalid_argument("Invalid direction. Use 'X', 'Y', or 'Z'");
+  }
+}
 
 void GridData::refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level) {
   switch (direction) {
@@ -110,7 +285,7 @@ int GridData::getTotalCellsWithRefinement() const {
   int totalX = 0, totalY = 0, totalZ = 0;
 
   for (unsigned char level : xRefinement_) {
-    totalX += (level == 0) ? 1 : level; // ✅ Direct subdivision count
+    totalX += (level == 0) ? 1 : level;
   }
 
   for (unsigned char level : yRefinement_) {
@@ -238,7 +413,6 @@ int GridData::getCellID(double x, double y, double z) const {
   int j = findIndexInDirection(y, originY_, ySpacing_);
   int k = findIndexInDirection(z, originZ_, zSpacing_);
 
-  // Check if point is within grid bounds
   if (i < 0 || i >= nx_ || j < 0 || j >= ny_ || k < 0 || k >= nz_) {
     return -1;
   }
@@ -251,17 +425,14 @@ int GridData::getNodeID(double x, double y, double z) const {
     return -1;
   }
 
-  // Find the cell containing or nearest to the point
   int cellI = findIndexInDirection(x, originX_, xSpacing_);
   int cellJ = findIndexInDirection(y, originY_, ySpacing_);
   int cellK = findIndexInDirection(z, originZ_, zSpacing_);
 
-  // Clamp to valid cell range
   cellI = std::clamp(cellI, 0, nx_ - 1);
   cellJ = std::clamp(cellJ, 0, ny_ - 1);
   cellK = std::clamp(cellK, 0, nz_ - 1);
 
-  // Find which node of the cell is closest
   double x0 = getXCoordinate(cellI);
   double x1 = getXCoordinate(cellI + 1);
   double y0 = getYCoordinate(cellJ);
@@ -269,12 +440,10 @@ int GridData::getNodeID(double x, double y, double z) const {
   double z0 = getZCoordinate(cellK);
   double z1 = getZCoordinate(cellK + 1);
 
-  // Determine closest node index in each direction
   int i = (std::abs(x - x0) <= std::abs(x - x1)) ? cellI : cellI + 1;
   int j = (std::abs(y - y0) <= std::abs(y - y1)) ? cellJ : cellJ + 1;
   int k = (std::abs(z - z0) <= std::abs(z - z1)) ? cellK : cellK + 1;
 
-  // Clamp to valid node range
   i = std::clamp(i, 0, nx_);
   j = std::clamp(j, 0, ny_);
   k = std::clamp(k, 0, nz_);
@@ -319,7 +488,6 @@ bool GridData::isValid() const {
     return false;
   }
 
-  // Check all spacings are positive
   for (double dx : xSpacing_) {
     if (dx <= 0.0)
       return false;
@@ -365,10 +533,6 @@ std::string GridData::validationMessage() const {
 
 // ========== Statistics ==========
 
-int GridData::totalCells() const {
-  return nx_ * ny_ * nz_;
-}
-
 int GridData::totalNodes() const {
   return (nx_ + 1) * (ny_ + 1) * (nz_ + 1);
 }
@@ -378,14 +542,12 @@ int GridData::totalRefinedCells() const {
 }
 
 int GridData::totalRefinedNodes() const {
-  // Approximate for now
   return totalRefinedCells() + 1;
 }
 
 // ========== Private Helpers ==========
 
 void GridData::updateSpacingArrays() {
-  // Initialize with default spacing of 1.0
   xSpacing_.assign(nx_, 1.0);
   ySpacing_.assign(ny_, 1.0);
   zSpacing_.assign(nz_, 1.0);
@@ -409,6 +571,25 @@ void GridData::initializeRefinement() {
   yRefinement_.assign(ny_, 0);
   zRefinement_.assign(nz_, 0);
 }
+
+void GridData::rebuildCache() const {
+  materialToCells_.clear();
+  
+  for (size_t i = 0; i < cellMaterials_.size(); ++i) {
+    int materialId = cellMaterials_[i];
+    if (materialId >= 0) {
+      materialToCells_[materialId].push_back(static_cast<int>(i));
+    }
+  }
+  
+  cacheValid_ = true;
+}
+
+void GridData::invalidateCache() {
+  cacheValid_ = false;
+}
+
+// ========== Export ==========
 
 bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
@@ -442,7 +623,8 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     double p[3];
     points->GetPoint(i, p);
-    out << QString::number(p[0], 'G', 8).rightJustified(15) << QString::number(p[1], 'G', 8).rightJustified(15)
+    out << QString::number(p[0], 'G', 8).rightJustified(15) 
+        << QString::number(p[1], 'G', 8).rightJustified(15)
         << QString::number(p[2], 'G', 8).rightJustified(15) << "\n";
   }
 
@@ -464,9 +646,7 @@ int GridData::findIndexInDirection(double coord, double origin, const std::vecto
     }
   }
 
-  // Point is beyond the grid
   return static_cast<int>(spacing.size());
 }
-
 
 } // namespace Model

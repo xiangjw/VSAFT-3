@@ -18,10 +18,10 @@ endif()
 
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
 
-# Define project with version (add C for FFTW)
+# Define project with version
 project(VSAFT3 
     VERSION ${PROJECT_VERSION}
-    LANGUAGES C CXX Fortran
+    LANGUAGES CXX Fortran
 )
 
 message(STATUS "Building VSaft3 version ${PROJECT_VERSION}")
@@ -91,115 +91,61 @@ find_package(VTK 9.5 REQUIRED COMPONENTS
     GUISupportQt
 )
 
-# ===== FFTW Configuration (Build from Local Source) =====
-option(USE_FFTW "Enable FFTW support (build from source)" ON)
+# ========== Intel MKL Configuration (REQUIRED) ==========
+message(STATUS "")
+message(STATUS "========================================================")
+message(STATUS "Configuring Intel MKL (FFTW3 interface)...")
+message(STATUS "========================================================")
 
-if(USE_FFTW)
-    message(STATUS "")
-    message(STATUS "========================================================")
-    message(STATUS "Configuring FFTW (build from source)...")
-    message(STATUS "========================================================")
-    
-    # Check if FFTW source directory exists
-    set(FFTW_SOURCE_DIR "${CMAKE_SOURCE_DIR}/fftw")
-    
-    if(EXISTS "${FFTW_SOURCE_DIR}/CMakeLists.txt")
-        message(STATUS "Found FFTW source at: ${FFTW_SOURCE_DIR}")
-        
-        # Force FFTW to use Intel Math Library to match VTK
-        if(CMAKE_C_COMPILER_ID STREQUAL "Intel" OR CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
-            message(STATUS "  Forcing FFTW to use Intel Math Library (libmmdd.lib) to match VTK")
-        endif()
-        
-        # Configure FFTW build options BEFORE add_subdirectory
-        set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
-        set(ENABLE_FLOAT OFF CACHE BOOL "Enable single precision" FORCE)
-        set(ENABLE_LONG_DOUBLE OFF CACHE BOOL "Enable long double precision" FORCE)
-        set(ENABLE_QUAD_PRECISION OFF CACHE BOOL "Enable quad precision" FORCE)
-        set(ENABLE_SSE2 ON CACHE BOOL "Enable SSE2 optimizations" FORCE)
-        set(ENABLE_AVX ON CACHE BOOL "Enable AVX optimizations" FORCE)
-        set(ENABLE_AVX2 ON CACHE BOOL "Enable AVX2 optimizations" FORCE)
-        set(BUILD_TESTS OFF CACHE BOOL "Build FFTW tests" FORCE)
-        set(DISABLE_FORTRAN ON CACHE BOOL "Disable Fortran wrapper" FORCE)
-        
-        # Aggressively disable all threading support
-        set(ENABLE_OPENMP OFF CACHE BOOL "Disable OpenMP" FORCE)
-        set(ENABLE_THREADS OFF CACHE BOOL "Disable pthreads" FORCE)
-        set(WITH_COMBINED_THREADS OFF CACHE BOOL "Disable combined threads" FORCE)
-        
-        # Enable IDE folder organization
-        set_property(GLOBAL PROPERTY USE_FOLDERS ON)
-        
-        # Build FFTW as part of our project
-        add_subdirectory(fftw)
-        
-        # FFTW creates targets - organize and configure them
-        if(TARGET fftw3)
-            # Create alias for consistent naming
-            if(NOT TARGET FFTW3::fftw3)
-                add_library(FFTW3::fftw3 ALIAS fftw3)
-            endif()
-            
-            # Ensure FFTW_NO_DLL is set for static linking
-            target_compile_definitions(fftw3 PUBLIC FFTW_NO_DLL)
-            
-            # Force FFTW to exclude libm.lib and use libmmdd.lib instead (to match VTK)
-            if(CMAKE_C_COMPILER_ID STREQUAL "Intel" OR CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
-                # Use INTERFACE to propagate to consumers without affecting FFTW itself
-                target_link_options(fftw3 INTERFACE /NODEFAULTLIB:libm.lib)
-            endif()
-            
-            set(FFTW_FOUND TRUE)
-            
-            message(STATUS "")
-            message(STATUS "✓✓✓ FFTW Configured Successfully ✓✓✓")
-            message(STATUS "  Source: ${FFTW_SOURCE_DIR}")
-            message(STATUS "  Type: Static library, double precision only")
-            message(STATUS "  Optimizations: SSE2, AVX, AVX2")
-            message(STATUS "  CMake Target: fftw3 (alias: FFTW3::fftw3)")
-            message(STATUS "  Threads: Disabled")
-            message(STATUS "  Math Library: Intel Math Library (libmmdd.lib) - matches VTK")
-        else()
-            message(FATAL_ERROR "FFTW build failed - target 'fftw3' not created")
-        endif()
-        
-        # Handle fftw3_threads if it exists - hide it in a collapsed folder
-        if(TARGET fftw3_threads)
-            set_target_properties(fftw3_threads PROPERTIES
-                FOLDER "CMakePredefinedTargets/FFTW_Unused"
-                EXCLUDE_FROM_ALL TRUE
-                EXCLUDE_FROM_DEFAULT_BUILD TRUE
-            )
-            message(STATUS "  Note: fftw3_threads target hidden (not used)")
-        endif()
-    else()
-        message(WARNING "========================================")
-        message(WARNING "FFTW source not found!")
-        message(WARNING "")
-        message(WARNING "Expected location: ${FFTW_SOURCE_DIR}")
-        message(WARNING "")
-        message(WARNING "Please ensure FFTW source is extracted to:")
-        message(WARNING "  ${CMAKE_SOURCE_DIR}/fftw/")
-        message(WARNING "")
-        message(WARNING "The directory should contain:")
-        message(WARNING "  - CMakeLists.txt")
-        message(WARNING "  - api/")
-        message(WARNING "  - kernel/")
-        message(WARNING "  - dft/")
-        message(WARNING "  - etc...")
-        message(WARNING "")
-        message(WARNING "FFTW support will be disabled.")
-        message(WARNING "========================================")
-        set(FFTW_FOUND FALSE)
-        set(USE_FFTW OFF)
+# Intel MKL configuration for FFTW3-compatible interface
+set(MKL_INTERFACE "ilp64" CACHE STRING "MKL interface layer")
+set(MKL_THREADING "intel_thread" CACHE STRING "MKL threading layer")
+set(MKL_LINK "dynamic" CACHE STRING "MKL linking method")
+
+find_package(MKL CONFIG REQUIRED)
+
+if(MKL_FOUND)
+    # Find MKL root directory
+    if(DEFINED ENV{MKLROOT})
+        set(MKL_ROOT $ENV{MKLROOT})
+    elseif(DEFINED ENV{ONEAPI_ROOT})
+        set(MKL_ROOT "$ENV{ONEAPI_ROOT}/mkl/latest")
     endif()
     
-    message(STATUS "========================================================")
-    message(STATUS "")
+    # Verify FFTW wrapper headers exist
+    if(MKL_ROOT)
+        set(MKL_FFTW_INCLUDE "${MKL_ROOT}/include/fftw")
+        if(EXISTS "${MKL_FFTW_INCLUDE}/fftw3.h")
+            message(STATUS "✓ Intel MKL found: ${MKL_ROOT}")
+            message(STATUS "  MKL version: ${MKL_VERSION}")
+            message(STATUS "  FFTW3 wrapper: ${MKL_FFTW_INCLUDE}/fftw3.h")
+            message(STATUS "  Interface: ${MKL_INTERFACE}")
+            message(STATUS "  Threading: ${MKL_THREADING}")
+            message(STATUS "  Link: ${MKL_LINK}")
+        else()
+            message(FATAL_ERROR "Intel MKL found but FFTW3 wrapper headers missing at: ${MKL_FFTW_INCLUDE}")
+        endif()
+    else()
+        message(WARNING "MKL_ROOT not set. Please set MKLROOT or ONEAPI_ROOT environment variable.")
+    endif()
+else()
+    message(FATAL_ERROR 
+        "Intel MKL is REQUIRED but not found.\n"
+        "Please install Intel oneAPI Math Kernel Library:\n"
+        "  https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl.html\n"
+        "\n"
+        "After installation, ensure environment variables are set:\n"
+        "  MKLROOT or ONEAPI_ROOT\n"
+        "\n"
+        "You can initialize the environment with:\n"
+        "  \"C:\\Program Files (x86)\\Intel\\oneAPI\\setvars.bat\"\n"
+    )
 endif()
 
-# ===== End FFTW Configuration =====
+message(STATUS "========================================================")
+message(STATUS "")
 
+# Build order
 add_subdirectory(SLE3D)      # Build SLE3D first
 add_subdirectory(SLE3DRun)   # Test executable for SLE3D
 
@@ -255,8 +201,5 @@ message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "Build Type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Qt6 Version: ${Qt6_VERSION}")
 message(STATUS "VTK Version: ${VTK_VERSION}")
-message(STATUS "FFTW Support: ${USE_FFTW}")
-if(FFTW_FOUND)
-    message(STATUS "  FFTW: Built from source (double precision, static)")
-endif()
+message(STATUS "Intel MKL: ${MKL_VERSION} (FFTW3 interface)")
 message(STATUS "===============================")

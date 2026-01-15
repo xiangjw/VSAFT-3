@@ -433,7 +433,7 @@ RemoveWellCommand::RemoveWellCommand(int wellId,
 }
 
 void RemoveWellCommand::undo() {
-  int newId = manager_->wellData().addWell(well_);
+ // int newId = manager_->wellData().addWell(well_);
   // Note: Well assignments to stresses are not restored automatically
   // User would need to re-assign wells to stresses manually
 }

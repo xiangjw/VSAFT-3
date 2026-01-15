@@ -125,7 +125,6 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.cmbCovType->addItem("Exponential", static_cast<int>(Model::CovarianceType::Exponential));
   widgets.cmbCovType->addItem("Gaussian", static_cast<int>(Model::CovarianceType::Gaussian));
   widgets.cmbCovType->addItem("Spherical", static_cast<int>(Model::CovarianceType::Spherical));
-  widgets.cmbCovType->addItem("Linear", static_cast<int>(Model::CovarianceType::Linear));
   widgets.cmbCovType->setMinimumWidth(120);
   widgets.cmbCovType->setMaximumWidth(120);
   widgets.cmbCovType->setVisible(false);

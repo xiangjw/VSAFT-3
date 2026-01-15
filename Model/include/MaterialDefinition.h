@@ -4,6 +4,7 @@
 #include "HydroProperties.h"
 #include <string>
 #include <map>
+#include <vector>
 #include <QColor>
 
 namespace Model {
@@ -25,6 +26,27 @@ public:
   explicit MaterialDefinition(int id, const std::string& name);
   ~MaterialDefinition() = default;
 
+  /**
+   * @brief Get list of properties that need random field generation
+   */
+  std::vector<HydroProperty> getRandomProperties() const {
+    std::vector<HydroProperty> randomProps;
+    for (const auto& [prop, value] : properties_) {
+      if (value.needsRandomField()) {
+        randomProps.push_back(prop);
+      }
+    }
+    return randomProps;
+  }
+
+  /**
+   * @brief Check if a specific property is configured as random
+   */
+  bool isPropertyRandom(HydroProperty prop) const {
+    auto it = properties_.find(prop);
+    return it != properties_.end() && it->second.needsRandomField();
+  }
+
   // Copy and move semantics
   MaterialDefinition(const MaterialDefinition&) = default;
   MaterialDefinition& operator=(const MaterialDefinition&) = default;
@@ -40,7 +62,6 @@ public:
 
   // Color stored as RGB array (0-255)
   QColor color() const { return color_; }
-  //void setColor(QColor color) { color_ = color; }
   void setColor(const QColor& color) { color_ = color; }
 
   bool isHomogeneous() const { return isHomogeneous_; }
@@ -82,6 +103,7 @@ public:
   const std::map<HydroProperty, bool>& getEstimationFlags() const { return estimationFlags_; }
 
   void setEstimationFlags(const std::map<HydroProperty, bool>& flags) { estimationFlags_ = flags; }
+
   // ========== Quick Access to Common Properties ==========
 
   // Hydraulic conductivity (m/s)
@@ -118,10 +140,9 @@ private:
   // Property storage
   std::map<HydroProperty, RandomValue> properties_;
   std::map<HydroProperty, bool> estimationFlags_; // New: separate estimation flags
+
   // Initialize default properties
   void initializeDefaultProperties();
-
- 
 };
 
 } // namespace Model

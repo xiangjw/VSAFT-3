@@ -2,6 +2,9 @@
 
 #include "ModelExport.h"
 #include <string>
+#include <vector>
+#include <optional>
+#include <stdexcept>
 
 namespace Model {
 
@@ -38,6 +41,9 @@ enum class HydroProperty {
   DistributionCoef // Distribution coefficient (m³/kg)
 };
 
+// Total number of hydraulic properties
+constexpr int HYDRO_PROPERTY_COUNT = 20;
+
 /**
  * @brief Covariance type for random field generation
  */
@@ -45,7 +51,6 @@ enum class CovarianceType {
   Exponential = 0,
   Gaussian,
   Spherical,
-  Linear
 };
 
 /**
@@ -59,7 +64,7 @@ enum class ConstitutiveModel {
 
 /**
  * @brief Random field value with statistical properties
- * Used for stochastic simulations
+ * Used for stochastic simulations and parameter specification
  */
 struct MODEL_EXPORT RandomValue {
   bool isRandom{false}; // Use random field?
@@ -70,21 +75,152 @@ struct MODEL_EXPORT RandomValue {
   double correlationScaleX{1.0}; // Correlation length X (m)
   double correlationScaleY{1.0}; // Correlation length Y (m)
   double correlationScaleZ{1.0}; // Correlation length Z (m)
+  std::optional<HydroProperty> property; // Associated property (for random field generation)
 
   // Default constructor
   RandomValue() = default;
 
   // Constructor with mean value only
-  explicit RandomValue(double meanValue)
+  explicit RandomValue(double meanValue) noexcept
     : isRandom(false), mean(meanValue) {}
 
-  // Constructor with full random field specification
-  RandomValue(double meanValue, double varianceValue, unsigned int seedValue,
-              CovarianceType covType, double corrX, double corrY, double corrZ)
-    : isRandom(true), mean(meanValue), variance(varianceValue),
-      seed(seedValue), covarianceType(covType),
-      correlationScaleX(corrX), correlationScaleY(corrY), correlationScaleZ(corrZ) {}
+  // Constructor with full random field specification (without property)
+  RandomValue(double meanValue, double varianceValue, unsigned int seedValue, CovarianceType covType, double corrX,
+              double corrY, double corrZ)
+      : isRandom(true),
+        mean(meanValue),
+        variance(varianceValue),
+        seed(seedValue),
+        covarianceType(covType),
+        correlationScaleX(corrX),
+        correlationScaleY(corrY),
+        correlationScaleZ(corrZ) {
+    if (variance < 0.0) {
+      throw std::invalid_argument("Variance cannot be negative");
+    }
+    if (corrX <= 0.0 || corrY <= 0.0 || corrZ <= 0.0) {
+      throw std::invalid_argument("Correlation scales must be positive");
+    }
+  }
+
+  // Constructor with property specification (for random field generation)
+  RandomValue(double meanValue, double varianceValue, unsigned int seedValue, CovarianceType covType, double corrX,
+              double corrY, double corrZ, HydroProperty prop)
+      : isRandom(true),
+        mean(meanValue),
+        variance(varianceValue),
+        seed(seedValue),
+        covarianceType(covType),
+        correlationScaleX(corrX),
+        correlationScaleY(corrY),
+        correlationScaleZ(corrZ),
+        property(prop) {
+    if (variance < 0.0) {
+      throw std::invalid_argument("Variance cannot be negative");
+    }
+    if (corrX <= 0.0 || corrY <= 0.0 || corrZ <= 0.0) {
+      throw std::invalid_argument("Correlation scales must be positive");
+    }
+  }
+  
+  // Get effective value (mean for homogeneous or when estimated in inverse)
+  double getValue() const noexcept { return mean; }
+  
+  // Check if needs random field generation
+  bool needsRandomField() const noexcept { return isRandom && variance > 0.0; }
+  
+  // Associate with a property (useful when creating from HydroPropertySet)
+  void setProperty(HydroProperty prop) { property = prop; }
+  
+  // Get associated property
+  std::optional<HydroProperty> getProperty() const noexcept { return property; }
 };
+
+/**
+ * @brief Complete hydraulic properties for a material or cell
+ * Contains all 20 hydraulic properties
+ */
+struct MODEL_EXPORT HydroPropertySet {
+  RandomValue properties[HYDRO_PROPERTY_COUNT];
+  
+  // Default constructor with typical default values
+  HydroPropertySet();
+  
+  // Get property by enum
+  RandomValue& operator[](HydroProperty prop) {
+    int idx = static_cast<int>(prop);
+    assert(idx >= 0 && idx < HYDRO_PROPERTY_COUNT && "Invalid property index");
+    return properties[idx];
+  }
+  
+  const RandomValue& operator[](HydroProperty prop) const {
+    int idx = static_cast<int>(prop);
+    assert(idx >= 0 && idx < HYDRO_PROPERTY_COUNT && "Invalid property index");
+    return properties[idx];
+  }
+  
+  // Get property value (mean) by enum
+  double getValue(HydroProperty prop) const {
+    return properties[static_cast<int>(prop)].getValue();
+  }
+  
+  // Set property value (deterministic)
+  void setValue(HydroProperty prop, double value) {
+    properties[static_cast<int>(prop)] = RandomValue(value);
+  }
+  
+  // Set property as random
+  void setRandom(HydroProperty prop, double mean, double variance, 
+                 unsigned int seed, CovarianceType covType,
+                 double corrX, double corrY, double corrZ) {
+    properties[static_cast<int>(prop)] = RandomValue(mean, variance, seed, 
+                                                      covType, corrX, corrY, corrZ, prop);
+  }
+  
+  // Check if any property needs random field generation
+  bool hasRandomProperties() const noexcept {
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
+      if (properties[i].needsRandomField()) {
+        return true;
+      }
+    }
+    return false;
+  }
+  
+  // Get list of properties that need random field generation
+  std::vector<HydroProperty> getRandomProperties() const {
+    std::vector<HydroProperty> randomProps;
+    randomProps.reserve(HYDRO_PROPERTY_COUNT);  // Avoid reallocations
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
+      if (properties[i].needsRandomField()) {
+        randomProps.push_back(static_cast<HydroProperty>(i));
+      }
+    }
+    return randomProps;
+  }
+  
+  // Get RandomValue with property set (for random field generation)
+  RandomValue getRandomValueWithProperty(HydroProperty prop) const {
+    RandomValue rv = properties[static_cast<int>(prop)];
+    rv.setProperty(prop);
+    return rv;
+  }
+};
+
+/**
+ * @brief Generate 3D random field using FFT-based spectral method
+ * @param nx, ny, nz Grid dimensions
+ * @param dx, dy, dz Cell spacing (can be variable)
+ * @param params Random field parameters (RandomValue with property set)
+ * @return Vector of random values in row-major order [z][y][x]
+ */
+MODEL_EXPORT std::vector<double> generateRandomField3D(
+    int nx, int ny, int nz,
+    const std::vector<double>& dx,
+    const std::vector<double>& dy,
+    const std::vector<double>& dz,
+    const RandomValue& params
+);
 
 // Utility functions
 MODEL_EXPORT std::string hydroPropertyToString(HydroProperty property);
@@ -93,5 +229,20 @@ MODEL_EXPORT std::string covarianceTypeToString(CovarianceType type);
 MODEL_EXPORT CovarianceType stringToCovarianceType(const std::string& str);
 MODEL_EXPORT std::string constitutiveModelToString(ConstitutiveModel model);
 MODEL_EXPORT ConstitutiveModel stringToConstitutiveModel(const std::string& str);
+
+/**
+ * @brief Get display name for hydraulic property
+ */
+MODEL_EXPORT std::string getHydroPropertyDisplayName(HydroProperty property);
+
+/**
+ * @brief Get units for hydraulic property
+ */
+MODEL_EXPORT std::string getHydroPropertyUnit(HydroProperty property);
+
+/**
+ * @brief Check if property is typically used for parameter estimation in inverse problems
+ */
+MODEL_EXPORT bool isEstimatedProperty(HydroProperty property) noexcept;
 
 } // namespace Model
