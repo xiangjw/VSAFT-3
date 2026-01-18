@@ -5,10 +5,11 @@
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
 #include <vector>
-
+#include "PropertyLegendWidget.h"
 class MaterialLegendPanel;
 class BoundaryLegendPanel;
 class WellLegendPanel;
+
 
 /**
  * @brief Main legend panel container
@@ -42,6 +43,10 @@ public:
 
   QMap<QString, bool> getWellTypeVisibilityStates() const;
   void setWellTypeVisibilityStates(const QMap<QString, bool>& states);
+
+  void setPropertyLegendVisible(bool visible);
+  void updatePropertyLegend(const QString& propertyName, double minValue, double maxValue);
+
 signals:
   // Visibility signals (for VTK view)
   void materialVisibilityChanged(int materialId, bool visible);
@@ -51,9 +56,10 @@ signals:
 
   // Forward material color change signal
   void materialColorChanged(int materialId, QColor color);
-
+  void propertyLegendSettingsChanged(double minValue, double maxValue, int intervals, bool logScale);
 private:
   MaterialLegendPanel* materialLegend_{nullptr};
   BoundaryLegendPanel* bcLegend_{nullptr};
   WellLegendPanel* wellLegend_{nullptr};
+  PropertyLegendWidget* propertyLegendWidget_{nullptr};  // ✅ ADD: Property legend widget
 };

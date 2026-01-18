@@ -12,6 +12,7 @@
 #include <vtkAreaPicker.h>
 #include <vtkRenderedAreaPicker.h>
 #include <vtkVector.h>  // ADD THIS - Defines vtkVector2i, vtkVector3d, etc.
+#include <vtkScalarBarActor.h>
 
 namespace Model {
 struct BoundaryConditionDefinition;
@@ -70,6 +71,26 @@ public:
 
   // NEW: Polygon selection
   void enablePolygonSelection();
+
+  // Add to VTKView class:
+
+public:
+  enum class ViewMode {
+    Material,   // Color by material assignment
+    Property    // Color by hydraulic property value
+  };
+  
+  void setViewMode(ViewMode mode, Model::HydroProperty property = Model::HydroProperty::Kx);
+  void setPropertyToVisualize(Model::HydroProperty property);
+  
+private:
+  ViewMode currentViewMode_{ViewMode::Material};
+  Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
+  
+  // Property visualization helpers
+  void applyPropertyColoring(Model::HydroProperty property);
+  void createPropertyLookupTable(double minValue, double maxValue, bool logScale = false);
+  vtkSmartPointer<vtkScalarBarActor> propertyLegendActor_;
 
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
@@ -239,4 +260,5 @@ private:
   void rebuildActorsWithVisibilityFilter();
   // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move
   std::unordered_map<int, QString> wellNameCache_;
+
 };

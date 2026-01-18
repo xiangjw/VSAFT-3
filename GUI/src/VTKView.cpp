@@ -45,7 +45,8 @@
 #include <unordered_map>
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
-
+#include <vtkScalarBarActor.h>
+#include <vtkLookupTable.h>
 namespace {
 struct LayerPropagationConfig {
   Axis layerAxis;
@@ -1495,8 +1496,8 @@ void VTKView::ensureMaterialArrays() {
   auto cd = grid_->GetCellData();
 
   // Get material assignments from ProjectManager
-  auto& materialData = Module::ProjectManager::instance().materialData();
-  const auto& cellAssignments = materialData.getAllCellAssignments();
+  auto& materialData = Module::ProjectManager::instance();
+  const auto& cellAssignments = materialData.materialData().getAllCellAssignments();
 
   // Create MaterialId array
   auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
@@ -1747,621 +1748,128 @@ void VTKView::onRemoveBCFromSelection() {
 }
 
 
-void VTKView::setupDefaultPipeline() {
-  renderer_->SetBackground(0.1, 0.1, 0.15);
-
-  // Small orientation marker widget (corner indicator)
-  auto orientationAxes = vtkSmartPointer<vtkAxesActor>::New();
-  auto omw = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
-  omw->SetOrientationMarker(orientationAxes);
-  omw->SetInteractor(vtkWidget_->interactor());
-  omw->SetViewport(0.0, 0.0, 0.2, 0.2); // Bottom-left corner, 20% size
-  omw->SetEnabled(1);
-  omw->SetInteractive(0);
-
-  // CREATE and CONFIGURE the large world coordinate axes
-  worldAxes_ = vtkSmartPointer<vtkAxesActor>::New();
-
-  // Set initial length (will be updated when grid is created)
-  worldAxes_->SetTotalLength(100.0, 100.0, 100.0);
-  worldAxes_->SetShaftTypeToLine();
-  worldAxes_->SetAxisLabels(1); // Show X, Y, Z labels
-  worldAxes_->SetCylinderRadius(0.02);
-
-  // Set axis colors - Red X, Green Y, Blue Z
-  worldAxes_->GetXAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(1.0, 0.0, 0.0);
-  worldAxes_->GetYAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 1.0, 0.0);
-  worldAxes_->GetZAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 0.0, 1.0);
-
-  // Control text size using FontSize AND FontFamilyAsString
-  auto setupTextProperty = [](vtkCaptionActor2D* caption) {
-    auto textProp = caption->GetCaptionTextProperty();
-    textProp->SetFontSize(10); // Try smaller size
-    textProp->BoldOn();
-    textProp->ShadowOff(); // Remove shadow for cleaner look
-    textProp->ItalicOff();
-    // Set font family to ensure consistent sizing
-    textProp->SetFontFamilyToArial();
-  };
-
-  setupTextProperty(worldAxes_->GetXAxisCaptionActor2D());
-  setupTextProperty(worldAxes_->GetYAxisCaptionActor2D());
-  setupTextProperty(worldAxes_->GetZAxisCaptionActor2D());
-
-  // IMPORTANT: Adjust the caption scale to make text smaller
-  worldAxes_->GetXAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-  worldAxes_->GetYAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-  worldAxes_->GetZAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-
-  // Alternative: Scale down the entire caption actor
-  worldAxes_->GetXAxisCaptionActor2D()->SetHeight(0.05); // Height as fraction of viewport
-  worldAxes_->GetYAxisCaptionActor2D()->SetHeight(0.05);
-  worldAxes_->GetZAxisCaptionActor2D()->SetHeight(0.05);
-
-  // ADD THE AXES TO THE RENDERER
-  renderer_->AddActor(worldAxes_);
-}
-
-void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
-  if (!grid_)
-    return;
-
-  // Get grid dimensions
-  auto& gridData = Module::ProjectManager::instance().gridData();
-  int nx = gridData.nx();
-  int ny = gridData.ny();
-  int nz = gridData.nz();
-
-  // Store the layer range
-  visibleMinLayer_ = minLayer;
-  visibleMaxLayer_ = maxLayer;
-
-  // Determine which axis to filter based on view direction
-  int maxLayers = 0;
-  Axis filterAxis;
-
-  switch (currentViewDirection_) {
-    case ViewDirection::Top:
-    case ViewDirection::Bottom:
-      // Viewing along Z-axis, filter Z-layers (k-index)
-      maxLayers = nz;
-      filterAxis = Axis::Z;
-      break;
-
-    case ViewDirection::Front:
-    case ViewDirection::Back:
-      // Viewing along Y-axis, filter Y-layers (j-index)
-      maxLayers = ny;
-      filterAxis = Axis::Y;
-      break;
-
-    case ViewDirection::Left:
-    case ViewDirection::Right:
-      // Viewing along X-axis, filter X-layers (i-index)
-      maxLayers = nx;
-      filterAxis = Axis::X;
-      break;
-  }
-
-  // Validate layer range
-  if (minLayer < 1)
-    minLayer = 1;
-  if (maxLayer > maxLayers)
-    maxLayer = maxLayers;
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
-
-  // If showing all layers, disable filtering
-  if (minLayer == 1 && maxLayer == maxLayers) {
-    // Clear visibility filtering - show all cells
-    auto cd = grid_->GetCellData();
-    if (cd->HasArray("LayerVisibility")) {
-      cd->RemoveArray("LayerVisibility");
+void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
+  currentViewMode_ = mode;
+  currentProperty_ = property;
+  
+  if (mode == ViewMode::Material) {
+    // Use existing material coloring
+    setMaterialColoring();
+    
+    // Hide property legend
+    if (propertyLegendActor_) {
+      propertyLegendActor_->SetVisibility(false);
     }
-
-    // Rebuild actors without threshold
-    rebuildClipPipeline();
-    renderer_->RemoveActor(surfaceActor_);
-    renderer_->RemoveActor(volumeActor_);
-    rebuildSurfaceAndVolumeActors();
-
-    if (grid_)
-      ensureMaterialArrays();
-    if (cellBoundariesVisible_) {
-      if (surfaceActor_)
-        surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      if (volumeActor_)
-        volumeActor_->GetProperty()->SetEdgeVisibility(true);
-    }
-    if (worldAxes_)
-      renderer_->AddActor(worldAxes_);
-
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // Create visibility array based on layer indices
-  auto cd = grid_->GetCellData();
-  auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
-  visibility->SetName("LayerVisibility");
-  visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
-
-  // Mark cells as visible based on their layer index in the viewing direction
-  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-    int layerIndex = 0;
-
-    switch (filterAxis) {
-      case Axis::X: {
-        // i-index (X-layers)
-        int i = cellId % nx;
-        layerIndex = i + 1; // 1-based
-        break;
-      }
-      case Axis::Y: {
-        // j-index (Y-layers)
-        int j = (cellId % (nx * ny)) / nx;
-        layerIndex = j + 1; // 1-based
-        break;
-      }
-      case Axis::Z: {
-        // k-index (Z-layers)
-        int k = cellId / (nx * ny);
-        layerIndex = k + 1; // 1-based
-        break;
-      }
-    }
-
-    // Set visibility: 1 if in range, 0 otherwise
-    if (layerIndex >= minLayer && layerIndex <= maxLayer) {
-      visibility->SetValue(cellId, 1);
-    } else {
-      visibility->SetValue(cellId, 0);
+  } else {
+    // Apply property coloring
+    applyPropertyColoring(property);
+    
+    // Show property legend
+    if (propertyLegendActor_) {
+      propertyLegendActor_->SetVisibility(true);
     }
   }
-
-  cd->AddArray(visibility);
-
-  // Use vtkThreshold to extract only visible cells
-  auto threshold = vtkSmartPointer<vtkThreshold>::New();
-  threshold->SetInputData(grid_);
-  threshold->SetInputArrayToProcess(0, 0, 0,
-                                    vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
-  threshold->SetLowerThreshold(1);
-  threshold->SetUpperThreshold(1);
-  threshold->Update();
-
-  // Update volume mapper with thresholded data
-  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
-  volMapper->SetInputConnection(threshold->GetOutputPort());
-  volMapper->SetScalarModeToUseCellData();
-  volMapper->SetScalarVisibility(false);
-
-  if (volumeActor_) {
-    renderer_->RemoveActor(volumeActor_);
-  }
-  volumeActor_ = vtkSmartPointer<vtkActor>::New();
-  volumeActor_->SetMapper(volMapper);
-  volumeActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(volumeActor_);
-
-  // Update surface with thresholded data
-  auto surfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  surfFilter->SetInputConnection(threshold->GetOutputPort());
-  surfFilter->PassThroughCellIdsOn();
-  surfFilter->PassThroughPointIdsOn();
-  surfFilter->Update();
-
-  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  surfMapper->SetInputConnection(surfFilter->GetOutputPort());
-  surfMapper->SetScalarModeToUseCellData();
-  surfMapper->SetScalarVisibility(false);
-
-  if (surfaceActor_) {
-    renderer_->RemoveActor(surfaceActor_);
-  }
-  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
-  surfaceActor_->SetMapper(surfMapper);
-  surfaceActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(surfaceActor_);
-
-  // Reapply materials and properties
-  ensureMaterialArrays();
-
-  if (cellBoundariesVisible_) {
-    if (surfaceActor_) {
-      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-    if (volumeActor_) {
-      volumeActor_->GetProperty()->SetEdgeVisibility(true);
-      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-  }
-
-  // Re-add axes
-  if (worldAxes_) {
-    renderer_->AddActor(worldAxes_);
-  }
-
+  
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint,
-                                  QVector3D& viewUp, double& distance) const {
-  if (!renderer_ || !renderer_->GetActiveCamera())
-    return;
-
-  vtkCamera* camera = renderer_->GetActiveCamera();
-
-  double* pos = camera->GetPosition();
-  position = QVector3D(pos[0], pos[1], pos[2]);
-
-  double* focal = camera->GetFocalPoint();
-  focalPoint = QVector3D(focal[0], focal[1], focal[2]);
-
-  double* up = camera->GetViewUp();
-  viewUp = QVector3D(up[0], up[1], up[2]);
-
-  distance = camera->GetDistance();
-}
-
-void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint, const QVector3D& viewUp,
-                                  [[maybe_unused]] double distance) {
-  if (!renderer_ || !renderer_->GetActiveCamera())
-    return;
-
-  vtkCamera* camera = renderer_->GetActiveCamera();
-
-  camera->SetPosition(position.x(), position.y(), position.z());
-  camera->SetFocalPoint(focalPoint.x(), focalPoint.y(), focalPoint.z());
-  camera->SetViewUp(viewUp.x(), viewUp.y(), viewUp.z());
-
-  // Recalculate camera to maintain distance
-  camera->OrthogonalizeViewUp();
-  renderer_->ResetCameraClippingRange();
-
+void VTKView::setPropertyToVisualize(Model::HydroProperty property) {
+  if (currentViewMode_ != ViewMode::Property) {
+    return; // Only applies in property view mode
+  }
+  
+  currentProperty_ = property;
+  applyPropertyColoring(property);
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::selectNodesInPolygon() {
-  if (!grid_ || !surfFilter_ || polygonPoints_.empty()) {
-    qDebug() << "Cannot select nodes: grid or surface filter not ready";
+void VTKView::applyPropertyColoring(Model::HydroProperty property) {
+  if (!grid_) {
     return;
   }
-
-  auto surfOutput = surfFilter_->GetOutput();
-  if (!surfOutput) {
-    qDebug() << "No surface output available";
+  
+  // Get property name for array lookup
+  std::string propertyName = Model::hydroPropertyToString(property);
+  
+  // Check if property array exists in cell data
+  auto propertyArray = grid_->GetCellData()->GetArray(propertyName.c_str());
+  if (!propertyArray) {
+    qDebug() << "Property array not found:" << QString::fromStdString(propertyName);
     return;
   }
-
-  // Get the original point IDs array to map surface nodes to volume nodes
-  auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
-
-  if (!origPointIds) {
-    qDebug() << "Warning: No original point IDs found - selecting from grid directly";
-    // Fallback: use grid points
-    vtkIdType numPoints = grid_->GetNumberOfPoints();
-    int selectedCount = 0;
-
-    for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
-      double worldPos[3];
-      grid_->GetPoint(nodeId, worldPos);
-      if (!renderer_) {
-        qDebug() << "ERROR: Renderer is null";
-        return;
-      }
-      renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
-      renderer_->WorldToDisplay();
-
-      double* displayPos = renderer_->GetDisplayPoint();
-      int x = static_cast<int>(displayPos[0]);
-      int y = static_cast<int>(displayPos[1]);
-
-      if (isPointInPolygon(x, y)) {
-        selectedNodes_.insert(nodeId);
-        selectedCount++;
-      }
-    }
-
-    updateNodeSelectionOverlay();
-    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << selectedNodes_.size();
-    return;
+  
+  // Get min/max values for color mapping
+  double range[2];
+  propertyArray->GetRange(range);
+  
+  qDebug() << "Property" << QString::fromStdString(propertyName) 
+           << "range:" << range[0] << "to" << range[1];
+  
+  // Create rainbow color lookup table
+  createPropertyLookupTable(range[0], range[1], false);
+  
+  // Set scalar mode to use this property
+  auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+  if (mapper) {
+    mapper->SetScalarModeToUseCellData();
+    mapper->SelectColorArray(propertyName.c_str());
+    mapper->SetScalarVisibility(true);
   }
-  // ✅ SELECT ONLY SURFACE NODES
-  int selectedCount = 0;
-  vtkIdType numSurfacePoints = surfOutput->GetNumberOfPoints();
-
-  qDebug() << "Selecting from" << numSurfacePoints << "surface nodes...";
-
-  for (vtkIdType surfPtId = 0; surfPtId < numSurfacePoints; ++surfPtId) {
-    double worldPos[3];
-    surfOutput->GetPoint(surfPtId, worldPos);
-
-    // Convert world coordinates to display coordinates
-    renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
-    renderer_->WorldToDisplay();
-
-    double* displayPos = renderer_->GetDisplayPoint();
-    int x = static_cast<int>(displayPos[0]);
-    int y = static_cast<int>(displayPos[1]);
-
-    // Check if point is inside polygon
-    if (isPointInPolygon(x, y)) {
-      // Get the original volume grid node ID
-      vtkIdType volumeNodeId = origPointIds->GetValue(surfPtId);
-      selectedNodes_.insert(volumeNodeId);
-      selectedCount++;
-    }
+  
+  // Update legend
+  if (propertyLegendActor_) {
+    propertyLegendActor_->SetLookupTable(mapper->GetLookupTable());
+    propertyLegendActor_->SetTitle(Model::getHydroPropertyDisplayName(property).c_str());
   }
-
-  updateNodeSelectionOverlay();
-
-  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << selectedNodes_.size();
 }
 
-// ✅ NEW: Select cells within polygon
-void VTKView::selectCellsInPolygon() {
-  if (!grid_ || !selection_ || polygonPoints_.empty())
-    return;
+void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool logScale) {
+  auto lut = vtkSmartPointer<vtkLookupTable>::New();
 
-  int selectedCount = 0;
-
-  // Get the number of cells
-  vtkIdType numCells = grid_->GetNumberOfCells();
-
-  for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
-    // Get cell center
-    double center[3] = {0, 0, 0};
-
-    vtkCell* cell = grid_->GetCell(cellId);
-    if (!cell)
-      continue;
-
-    // Calculate cell center (average of all points)
-    vtkPoints* points = cell->GetPoints();
-    int numPts = points->GetNumberOfPoints();
-
-    for (int i = 0; i < numPts; ++i) {
-      double pt[3];
-      points->GetPoint(i, pt);
-      center[0] += pt[0];
-      center[1] += pt[1];
-      center[2] += pt[2];
-    }
-
-    center[0] /= numPts;
-    center[1] /= numPts;
-    center[2] /= numPts;
-
-    // Convert world coordinates to display coordinates
-    renderer_->SetWorldPoint(center[0], center[1], center[2], 1.0);
-    renderer_->WorldToDisplay();
-
-    double* displayPos = renderer_->GetDisplayPoint();
-    int x = static_cast<int>(displayPos[0]);
-    int y = static_cast<int>(displayPos[1]);
-
-    // Check if cell center is inside polygon
-    if (isPointInPolygon(x, y)) {
-      selection_->AddPickedCell(cellId);
-      selectedCount++;
-    }
+  if (logScale && minValue > 0) {
+    // Logarithmic scale
+    lut->SetScaleToLog10();
+  } else {
+    // Linear scale
+    lut->SetScaleToLinear();
   }
 
-  selection_->UpdateCellOverlay(renderer_, grid_);
-  vtkWidget_->renderWindow()->Render();
+  // Rainbow color scheme (blue -> cyan -> green -> yellow -> red)
+  lut->SetHueRange(0.667, 0.0);  // Blue to red
+  lut->SetSaturationRange(1.0, 1.0);
+  lut->SetValueRange(1.0, 1.0);
+  lut->SetTableRange(minValue, maxValue);
+  lut->SetNumberOfTableValues(256);
+  lut->Build();
 
-  qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
+  // Apply to mapper
+  auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+  if (mapper) {
+    mapper->SetLookupTable(lut);
+    mapper->SetUseLookupTableScalarRange(true);
+  }
+
+  // Create or update scalar bar (legend)
+  if (!propertyLegendActor_) {
+    propertyLegendActor_ = vtkSmartPointer<vtkScalarBarActor>::New();
+    propertyLegendActor_->SetLookupTable(lut);
+    propertyLegendActor_->SetNumberOfLabels(5);
+    propertyLegendActor_->SetWidth(0.1);
+    propertyLegendActor_->SetHeight(0.6);
+    propertyLegendActor_->SetPosition(0.02, 0.2);
+
+    // Text properties
+    propertyLegendActor_->GetLabelTextProperty()->SetFontSize(12);
+    propertyLegendActor_->GetTitleTextProperty()->SetFontSize(14);
+    propertyLegendActor_->GetTitleTextProperty()->SetBold(true);
+
+    renderer_->AddViewProp(propertyLegendActor_);  // ✅ FIXED: Use AddViewProp instead of AddActor2D
+  } else {
+    propertyLegendActor_->SetLookupTable(lut);
+  }
+
+  propertyLegendActor_->SetVisibility(true);
 }
-
-// ✅ NEW: Check if a point is inside the polygon
-bool VTKView::isPointInPolygon(int x, int y) const {
-  if (polygonPoints_.size() < 3)
-    return false;
-
-  // Ray casting algorithm
-  int intersections = 0;
-  int n = static_cast<int>(polygonPoints_.size());
-
-  for (int i = 0; i < n; ++i) {
-    int j = (i + 1) % n;
-
-    int x1 = polygonPoints_[i].GetX();
-    int y1 = polygonPoints_[i].GetY();
-    int x2 = polygonPoints_[j].GetX();
-    int y2 = polygonPoints_[j].GetY();
-
-    // Check if the ray crosses this edge
-    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)) {
-      intersections++;
-    }
-  }
-
-  // Odd number of intersections = inside polygon
-  return (intersections % 2) == 1;
-}
-
-bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
-  if (!grid_)
-    return false;
-
-  // Get all cells that use this node
-  auto cellIds = vtkSmartPointer<vtkIdList>::New();
-  grid_->GetPointCells(nodeId, cellIds);
-
-  bool hasActiveCell = false;
-  bool hasNotUsedOrEmptyCell = false;
-
-  // Check if node is on interface between active and Not_Used cells
-  for (vtkIdType i = 0; i < cellIds->GetNumberOfIds(); ++i) {
-    vtkIdType cellId = cellIds->GetId(i);
-
-    // Get material ID for this cell
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    int materialId = materialData.getCellMaterialId(cellId);
-
-    if (materialId == 0) {
-      // Not_Used material
-      hasNotUsedOrEmptyCell = true;
-    } else {
-      // Active material
-      hasActiveCell = true;
-    }
-  }
-
-  // Node is on boundary if:
-  // 1. It's on the model surface (has fewer cells than expected - checked via surface filter)
-  // 2. It's on interface between active and Not_Used materials
-
-  // Check if node is on surface using surface filter
-  if (surfFilter_) {
-    auto surfOutput = surfFilter_->GetOutput();
-    auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
-
-    if (origPointIds) {
-      // If node appears in surface output, it's on the boundary
-      for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
-        if (origPointIds->GetValue(i) == nodeId) {
-          return true; // Node is on model surface
-        }
-      }
-    }
-  }
-
-  // Check if on material interface
-  return (hasActiveCell && hasNotUsedOrEmptyCell);
-}
-
-std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
-  std::vector<vtkIdType> boundaryNodes;
-  boundaryNodes.reserve(nodes.size());
-
-  for (vtkIdType nodeId : nodes) {
-    if (isNodeOnBoundary(nodeId)) {
-      boundaryNodes.push_back(nodeId);
-    }
-  }
-
-  return boundaryNodes;
-}
-
-// ✅ NEW: Visualize BC-assigned nodes with colored spheres
-void VTKView::updateBCNodeOverlay() {
-  if (!grid_)
-    return;
-
-  // Remove old BC node visualization
-  if (bcNodeActor_) {
-    renderer_->RemoveActor(bcNodeActor_);
-    bcNodeActor_ = nullptr;
-  }
-
-  // Get current stress
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
-
-  if (!currentStress) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
-
-  if (nodeBCAssignments.empty()) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // ✅ UPDATE BC COLORS from BC type definitions
-  updateBCColors();
-
-  // Calculate adaptive sphere size
-  double bounds[6];
-  grid_->GetBounds(bounds);
-  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
-  double bcSphereRadius = maxDim * 0.012;
-  std::unordered_map<int, std::array<unsigned char, 3>> bcColorCache;
-  for (const auto& [bcId, qColor] : bcColors_) {
-    bcColorCache[bcId] = {static_cast<unsigned char>(qColor.red()), static_cast<unsigned char>(qColor.green()),
-                          static_cast<unsigned char>(qColor.blue())};
-  }
-  constexpr std::array<unsigned char, 3> defaultColor = {128, 128, 128};
-  // Create points and colors for BC-assigned nodes
-  auto points = vtkSmartPointer<vtkPoints>::New();
-  auto colors = vtkSmartPointer<vtkUnsignedCharArray>::New();
-  colors->SetNumberOfComponents(3);
-  colors->SetName("Colors");
-
-  int validNodeCount = 0;
-  for (const auto& [nodeId, bcId] : nodeBCAssignments) {
-    // ✅ CHECK VISIBILITY - skip hidden BCs
-    auto visIt = bcVisibility_.find(bcId);
-    if (visIt != bcVisibility_.end() && !visIt->second) {
-      continue; // Skip this BC - it's hidden
-    }
-
-    if (nodeId >= grid_->GetNumberOfPoints()) {
-      qDebug() << "Warning: Invalid node ID" << nodeId;
-      continue;
-    }
-
-    double p[3];
-    grid_->GetPoint(nodeId, p);
-    points->InsertNextPoint(p);
-
-    // ? PERFORMANCE: Use cached color array (no QColor allocation)
-    auto colorIt = bcColorCache.find(bcId);
-    if (colorIt != bcColorCache.end()) {
-      colors->InsertNextTypedTuple(colorIt->second.data());
-    } else {
-      qDebug() << "Warning: No color found for BC ID" << bcId;
-      colors->InsertNextTypedTuple(defaultColor.data());
-    }
-    validNodeCount++;
-  }
-
-  if (validNodeCount == 0) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // Create polydata with points and colors
-  auto polyData = vtkSmartPointer<vtkPolyData>::New();
-  polyData->SetPoints(points);
-  polyData->GetPointData()->SetScalars(colors);
-
-  // Create spheres at each BC-assigned node
-  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
-  sphereSource->SetRadius(bcSphereRadius);
-  sphereSource->SetPhiResolution(10);
-  sphereSource->SetThetaResolution(10);
-
-  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
-  glyph->SetInputData(polyData);
-  glyph->SetSourceConnection(sphereSource->GetOutputPort());
-  glyph->SetColorModeToColorByScalar();
-  glyph->ScalingOff();
-  glyph->Update();
-
-  // Create mapper and actor
-  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  mapper->SetInputConnection(glyph->GetOutputPort());
-  mapper->SetScalarModeToUsePointData();
-  mapper->ScalarVisibilityOn();
-
-  bcNodeActor_ = vtkSmartPointer<vtkActor>::New();
-  bcNodeActor_->SetMapper(mapper);
-  bcNodeActor_->GetProperty()->SetOpacity(0.85);
-
-  renderer_->AddActor(bcNodeActor_);
-  vtkWidget_->renderWindow()->Render();
-
-  qDebug() << "Updated BC node overlay:" << validNodeCount
-      << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
-}
-
-// Add this new method after onAssignBCToSelection
 
 void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer) {
   if (selectedNodes_.empty()) {
@@ -2661,7 +2169,6 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   updateBCNodeOverlay();
 }
 
-
 void VTKView::setMaterialVisible(int materialId, bool visible) {
   if (!grid_ || !volumeActor_ || !renderer_) {
     qDebug() << "Cannot set material visibility: grid or actors not ready";
@@ -2723,6 +2230,637 @@ void VTKView::setMaterialVisible(int materialId, bool visible) {
   }
 
   qDebug() << "Material" << materialId << (visible ? "shown" : "hidden");
+}
+
+void VTKView::setWellVisible(int wellId, bool visible) {
+  if (wellVisualizer_) {
+    wellVisualizer_->setWellVisible(wellId, visible);
+    vtkWidget_->renderWindow()->Render();
+  }
+}
+
+void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
+  if (!wellVisualizer_) {
+    return;
+  }
+
+  auto& pm = Module::ProjectManager::instance();
+  const auto& wells = pm.wellData().getAllWells();
+  const auto* stress = pm.stressData().getCurrentStress();
+
+  // ✅ Handle "NotAssigned" case (wells not in stress or inactive)
+  if (wellType == "NotAssigned") {
+    for (const auto& well : wells) {
+      if (!stress) {
+        // No stress - all wells are not assigned
+        wellVisualizer_->setWellVisible(well.id(), visible);
+      } else {
+        const auto* assignment = stress->getWellAssignment(well.id());
+        // Not assigned if: not in stress OR inactive
+        if (!assignment || !assignment->isActive()) {
+          wellVisualizer_->setWellVisible(well.id(), visible);
+        }
+      }
+    }
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // ✅ Handle assigned well types (requires active stress)
+  if (!stress) {
+    return;  // No stress - no assigned wells to show/hide
+  }
+
+  for (const auto& well : wells) {
+    const auto* assignment = stress->getWellAssignment(well.id());
+    if (!assignment || !assignment->isActive()) {
+      continue;  // Skip not assigned wells
+    }
+
+    bool matches = false;
+    if (wellType == "Pumping" && assignment->hasPumping() && !assignment->isMonitoring()) {
+      matches = true;
+    } else if (wellType == "Monitoring" && assignment->isMonitoring() && !assignment->hasPumping()) {
+      matches = true;
+    } else if (wellType == "Both" && assignment->hasPumping() && assignment->isMonitoring()) {
+      matches = true;
+    }
+
+    if (matches) {
+      wellVisualizer_->setWellVisible(well.id(), visible);
+    }
+  }
+
+  vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
+  bcVisibility_[bcId] = visible;
+
+  qDebug() << "BC" << bcId << (visible ? "shown" : "hidden");
+
+  // ✅ Rebuild BC overlay with new visibility settings
+  updateBCNodeOverlay();
+}
+
+void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
+  if (!grid_)
+    return;
+
+  // Get grid dimensions
+  auto& gridData = Module::ProjectManager::instance().gridData();
+  int nx = gridData.nx();
+  int ny = gridData.ny();
+  int nz = gridData.nz();
+
+  // Store the layer range
+  visibleMinLayer_ = minLayer;
+  visibleMaxLayer_ = maxLayer;
+
+  // Determine which axis to filter based on view direction
+  int maxLayers = 0;
+  Axis filterAxis;
+
+  switch (currentViewDirection_) {
+    case ViewDirection::Top:
+    case ViewDirection::Bottom:
+      // Viewing along Z-axis, filter Z-layers (k-index)
+      maxLayers = nz;
+      filterAxis = Axis::Z;
+      break;
+
+    case ViewDirection::Front:
+    case ViewDirection::Back:
+      // Viewing along Y-axis, filter Y-layers (j-index)
+      maxLayers = ny;
+      filterAxis = Axis::Y;
+      break;
+
+    case ViewDirection::Left:
+    case ViewDirection::Right:
+      // Viewing along X-axis, filter X-layers (i-index)
+      maxLayers = nx;
+      filterAxis = Axis::X;
+      break;
+  }
+
+  // Validate layer range
+  if (minLayer < 1)
+    minLayer = 1;
+  if (maxLayer > maxLayers)
+    maxLayer = maxLayers;
+  if (minLayer > maxLayer)
+    minLayer = maxLayer;
+
+  // If showing all layers, disable filtering
+  if (minLayer == 1 && maxLayer == maxLayers) {
+    // Clear visibility filtering - show all cells
+    auto cd = grid_->GetCellData();
+    if (cd->HasArray("LayerVisibility")) {
+      cd->RemoveArray("LayerVisibility");
+    }
+
+    // Rebuild actors without threshold
+    rebuildClipPipeline();
+    renderer_->RemoveActor(surfaceActor_);
+    renderer_->RemoveActor(volumeActor_);
+    rebuildSurfaceAndVolumeActors();
+
+    if (grid_)
+      ensureMaterialArrays();
+    if (cellBoundariesVisible_) {
+      if (surfaceActor_)
+        surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+      if (volumeActor_)
+        volumeActor_->GetProperty()->SetEdgeVisibility(true);
+    }
+    if (worldAxes_)
+      renderer_->AddActor(worldAxes_);
+
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // Create visibility array based on layer indices
+  auto cd = grid_->GetCellData();
+  auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+  visibility->SetName("LayerVisibility");
+  visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
+
+  // Mark cells as visible based on their layer index in the viewing direction
+  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+    int layerIndex = 0;
+
+    switch (filterAxis) {
+      case Axis::X: {
+        // i-index (X-layers)
+        int i = cellId % nx;
+        layerIndex = i + 1;  // 1-based
+        break;
+      }
+      case Axis::Y: {
+        // j-index (Y-layers)
+        int j = (cellId % (nx * ny)) / nx;
+        layerIndex = j + 1;  // 1-based
+        break;
+      }
+      case Axis::Z: {
+        // k-index (Z-layers)
+        int k = cellId / (nx * ny);
+        layerIndex = k + 1;  // 1-based
+        break;
+      }
+    }
+
+    // Set visibility: 1 if in range, 0 otherwise
+    if (layerIndex >= minLayer && layerIndex <= maxLayer) {
+      visibility->SetValue(cellId, 1);
+    } else {
+      visibility->SetValue(cellId, 0);
+    }
+  }
+
+  cd->AddArray(visibility);
+
+  // Use vtkThreshold to extract only visible cells
+  auto threshold = vtkSmartPointer<vtkThreshold>::New();
+  threshold->SetInputData(grid_);
+  threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
+  threshold->SetLowerThreshold(1);
+  threshold->SetUpperThreshold(1);
+  threshold->Update();
+
+  // Update volume mapper with thresholded data
+  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
+  volMapper->SetInputConnection(threshold->GetOutputPort());
+  volMapper->SetScalarModeToUseCellData();
+  volMapper->SetScalarVisibility(false);
+
+  if (volumeActor_) {
+    renderer_->RemoveActor(volumeActor_);
+  }
+  volumeActor_ = vtkSmartPointer<vtkActor>::New();
+  volumeActor_->SetMapper(volMapper);
+  volumeActor_->GetProperty()->SetOpacity(1.0);
+  renderer_->AddActor(volumeActor_);
+
+  // Update surface with thresholded data
+  auto surfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+  surfFilter->SetInputConnection(threshold->GetOutputPort());
+  surfFilter->PassThroughCellIdsOn();
+  surfFilter->PassThroughPointIdsOn();
+  surfFilter->Update();
+
+  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  surfMapper->SetInputConnection(surfFilter->GetOutputPort());
+  surfMapper->SetScalarModeToUseCellData();
+  surfMapper->SetScalarVisibility(false);
+
+  if (surfaceActor_) {
+    renderer_->RemoveActor(surfaceActor_);
+  }
+  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
+  surfaceActor_->SetMapper(surfMapper);
+  surfaceActor_->GetProperty()->SetOpacity(1.0);
+  renderer_->AddActor(surfaceActor_);
+
+  // Reapply materials and properties
+  ensureMaterialArrays();
+
+  if (cellBoundariesVisible_) {
+    if (surfaceActor_) {
+      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
+      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+    if (volumeActor_) {
+      volumeActor_->GetProperty()->SetEdgeVisibility(true);
+      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
+    }
+  }
+
+  // Re-add axes
+  if (worldAxes_) {
+    renderer_->AddActor(worldAxes_);
+  }
+
+  vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint, QVector3D& viewUp,
+                                  double& distance) const {
+  if (!renderer_ || !renderer_->GetActiveCamera())
+    return;
+
+  vtkCamera* camera = renderer_->GetActiveCamera();
+
+  double* pos = camera->GetPosition();
+  position = QVector3D(pos[0], pos[1], pos[2]);
+
+  double* focal = camera->GetFocalPoint();
+  focalPoint = QVector3D(focal[0], focal[1], focal[2]);
+
+  double* up = camera->GetViewUp();
+  viewUp = QVector3D(up[0], up[1], up[2]);
+
+  distance = camera->GetDistance();
+}
+
+void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint, const QVector3D& viewUp,
+                                  [[maybe_unused]] double distance) {
+  if (!renderer_ || !renderer_->GetActiveCamera())
+    return;
+
+  vtkCamera* camera = renderer_->GetActiveCamera();
+
+  camera->SetPosition(position.x(), position.y(), position.z());
+  camera->SetFocalPoint(focalPoint.x(), focalPoint.y(), focalPoint.z());
+  camera->SetViewUp(viewUp.x(), viewUp.y(), viewUp.z());
+
+  // Recalculate camera to maintain distance
+  camera->OrthogonalizeViewUp();
+  renderer_->ResetCameraClippingRange();
+
+  vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::selectNodesInPolygon() {
+  if (!grid_ || !surfFilter_ || polygonPoints_.empty()) {
+    qDebug() << "Cannot select nodes: grid or surface filter not ready";
+    return;
+  }
+
+  auto surfOutput = surfFilter_->GetOutput();
+  if (!surfOutput) {
+    qDebug() << "No surface output available";
+    return;
+  }
+
+  // Get the original point IDs array to map surface nodes to volume nodes
+  auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
+
+  if (!origPointIds) {
+    qDebug() << "Warning: No original point IDs found - selecting from grid directly";
+    // Fallback: use grid points
+    vtkIdType numPoints = grid_->GetNumberOfPoints();
+    int selectedCount = 0;
+
+    for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
+      double worldPos[3];
+      grid_->GetPoint(nodeId, worldPos);
+      if (!renderer_) {
+        qDebug() << "ERROR: Renderer is null";
+        return;
+      }
+      renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
+      renderer_->WorldToDisplay();
+
+      double* displayPos = renderer_->GetDisplayPoint();
+      int x = static_cast<int>(displayPos[0]);
+      int y = static_cast<int>(displayPos[1]);
+
+      if (isPointInPolygon(x, y)) {
+        selectedNodes_.insert(nodeId);
+        selectedCount++;
+      }
+    }
+
+    updateNodeSelectionOverlay();
+    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << selectedNodes_.size();
+    return;
+  }
+  // ✅ SELECT ONLY SURFACE NODES
+  int selectedCount = 0;
+  vtkIdType numSurfacePoints = surfOutput->GetNumberOfPoints();
+
+  qDebug() << "Selecting from" << numSurfacePoints << "surface nodes...";
+
+  for (vtkIdType surfPtId = 0; surfPtId < numSurfacePoints; ++surfPtId) {
+    double worldPos[3];
+    surfOutput->GetPoint(surfPtId, worldPos);
+
+    // Convert world coordinates to display coordinates
+    renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
+    renderer_->WorldToDisplay();
+
+    double* displayPos = renderer_->GetDisplayPoint();
+    int x = static_cast<int>(displayPos[0]);
+    int y = static_cast<int>(displayPos[1]);
+
+    // Check if point is inside polygon
+    if (isPointInPolygon(x, y)) {
+      // Get the original volume grid node ID
+      vtkIdType volumeNodeId = origPointIds->GetValue(surfPtId);
+      selectedNodes_.insert(volumeNodeId);
+      selectedCount++;
+    }
+  }
+
+  updateNodeSelectionOverlay();
+
+  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << selectedNodes_.size();
+}
+
+void VTKView::selectCellsInPolygon() {
+  if (!grid_ || !selection_ || polygonPoints_.empty())
+    return;
+
+  int selectedCount = 0;
+
+  // Get the number of cells
+  vtkIdType numCells = grid_->GetNumberOfCells();
+
+  for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
+    // Get cell center
+    double center[3] = {0, 0, 0};
+
+    vtkCell* cell = grid_->GetCell(cellId);
+    if (!cell)
+      continue;
+
+    // Calculate cell center (average of all points)
+    vtkPoints* points = cell->GetPoints();
+    int numPts = points->GetNumberOfPoints();
+
+    for (int i = 0; i < numPts; ++i) {
+      double pt[3];
+      points->GetPoint(i, pt);
+      center[0] += pt[0];
+      center[1] += pt[1];
+      center[2] += pt[2];
+    }
+
+    center[0] /= numPts;
+    center[1] /= numPts;
+    center[2] /= numPts;
+
+    // Convert world coordinates to display coordinates
+    renderer_->SetWorldPoint(center[0], center[1], center[2], 1.0);
+    renderer_->WorldToDisplay();
+
+    double* displayPos = renderer_->GetDisplayPoint();
+    int x = static_cast<int>(displayPos[0]);
+    int y = static_cast<int>(displayPos[1]);
+
+    // Check if cell center is inside polygon
+    if (isPointInPolygon(x, y)) {
+      selection_->AddPickedCell(cellId);
+      selectedCount++;
+    }
+  }
+
+  selection_->UpdateCellOverlay(renderer_, grid_);
+  vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
+}
+
+bool VTKView::isPointInPolygon(int x, int y) const {
+  if (polygonPoints_.size() < 3)
+    return false;
+
+  // Ray casting algorithm
+  int intersections = 0;
+  int n = static_cast<int>(polygonPoints_.size());
+
+  for (int i = 0; i < n; ++i) {
+    int j = (i + 1) % n;
+
+    int x1 = polygonPoints_[i].GetX();
+    int y1 = polygonPoints_[i].GetY();
+    int x2 = polygonPoints_[j].GetX();
+    int y2 = polygonPoints_[j].GetY();
+
+    // Check if the ray crosses this edge
+    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)) {
+      intersections++;
+    }
+  }
+
+  // Odd number of intersections = inside polygon
+  return (intersections % 2) == 1;
+}
+
+void VTKView::setupDefaultPipeline() {
+  renderer_->SetBackground(0.1, 0.1, 0.15);
+
+  // Small orientation marker widget (corner indicator)
+  auto orientationAxes = vtkSmartPointer<vtkAxesActor>::New();
+  auto omw = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
+  omw->SetOrientationMarker(orientationAxes);
+  omw->SetInteractor(vtkWidget_->interactor());
+  omw->SetViewport(0.0, 0.0, 0.2, 0.2);  // Bottom-left corner, 20% size
+  omw->SetEnabled(1);
+  omw->SetInteractive(0);
+
+  // CREATE and CONFIGURE the large world coordinate axes
+  worldAxes_ = vtkSmartPointer<vtkAxesActor>::New();
+
+  // Set initial length (will be updated when grid is created)
+  worldAxes_->SetTotalLength(100.0, 100.0, 100.0);
+  worldAxes_->SetShaftTypeToLine();
+  worldAxes_->SetAxisLabels(1);  // Show X, Y, Z labels
+  worldAxes_->SetCylinderRadius(0.02);
+
+  // Set axis colors - Red X, Green Y, Blue Z
+  worldAxes_->GetXAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(1.0, 0.0, 0.0);
+  worldAxes_->GetYAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 1.0, 0.0);
+  worldAxes_->GetZAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 0.0, 1.0);
+
+  // Control text size using FontSize AND FontFamilyAsString
+  auto setupTextProperty = [](vtkCaptionActor2D* caption) {
+    auto textProp = caption->GetCaptionTextProperty();
+    textProp->SetFontSize(10);  // Try smaller size
+    textProp->BoldOn();
+    textProp->ShadowOff();  // Remove shadow for cleaner look
+    textProp->ItalicOff();
+    // Set font family to ensure consistent sizing
+    textProp->SetFontFamilyToArial();
+  };
+
+  setupTextProperty(worldAxes_->GetXAxisCaptionActor2D());
+  setupTextProperty(worldAxes_->GetYAxisCaptionActor2D());
+  setupTextProperty(worldAxes_->GetZAxisCaptionActor2D());
+
+  // IMPORTANT: Adjust the caption scale to make text smaller
+  worldAxes_->GetXAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
+  worldAxes_->GetYAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
+  worldAxes_->GetZAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
+
+  // Alternative: Scale down the entire caption actor
+  worldAxes_->GetXAxisCaptionActor2D()->SetHeight(0.05);  // Height as fraction of viewport
+  worldAxes_->GetYAxisCaptionActor2D()->SetHeight(0.05);
+  worldAxes_->GetZAxisCaptionActor2D()->SetHeight(0.05);
+
+  // ADD THE AXES TO THE RENDERER
+  renderer_->AddActor(worldAxes_);
+}
+
+// ✅ NEW: Visualize BC-assigned nodes with colored spheres
+void VTKView::updateBCNodeOverlay() {
+  if (!grid_)
+    return;
+
+  // Remove old BC node visualization
+  if (bcNodeActor_) {
+    renderer_->RemoveActor(bcNodeActor_);
+    bcNodeActor_ = nullptr;
+  }
+
+  // Get current stress
+  auto& stressData = Module::ProjectManager::instance().stressData();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  if (!currentStress) {
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
+
+  if (nodeBCAssignments.empty()) {
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // ✅ UPDATE BC COLORS from BC type definitions
+  updateBCColors();
+
+  // Calculate adaptive sphere size
+  double bounds[6];
+  grid_->GetBounds(bounds);
+  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
+  double bcSphereRadius = maxDim * 0.012;
+  std::unordered_map<int, std::array<unsigned char, 3>> bcColorCache;
+  for (const auto& [bcId, qColor] : bcColors_) {
+    bcColorCache[bcId] = {static_cast<unsigned char>(qColor.red()), static_cast<unsigned char>(qColor.green()),
+                          static_cast<unsigned char>(qColor.blue())};
+  }
+  constexpr std::array<unsigned char, 3> defaultColor = {128, 128, 128};
+  // Create points and colors for BC-assigned nodes
+  auto points = vtkSmartPointer<vtkPoints>::New();
+  auto colors = vtkSmartPointer<vtkUnsignedCharArray>::New();
+  colors->SetNumberOfComponents(3);
+  colors->SetName("Colors");
+
+  int validNodeCount = 0;
+  for (const auto& [nodeId, bcId] : nodeBCAssignments) {
+    // ✅ CHECK VISIBILITY - skip hidden BCs
+    auto visIt = bcVisibility_.find(bcId);
+    if (visIt != bcVisibility_.end() && !visIt->second) {
+      continue;  // Skip this BC - it's hidden
+    }
+
+    if (nodeId >= grid_->GetNumberOfPoints()) {
+      qDebug() << "Warning: Invalid node ID" << nodeId;
+      continue;
+    }
+
+    double p[3];
+    grid_->GetPoint(nodeId, p);
+    points->InsertNextPoint(p);
+
+    // ? PERFORMANCE: Use cached color array (no QColor allocation)
+    auto colorIt = bcColorCache.find(bcId);
+    if (colorIt != bcColorCache.end()) {
+      colors->InsertNextTypedTuple(colorIt->second.data());
+    } else {
+      qDebug() << "Warning: No color found for BC ID" << bcId;
+      colors->InsertNextTypedTuple(defaultColor.data());
+    }
+    validNodeCount++;
+  }
+
+  if (validNodeCount == 0) {
+    vtkWidget_->renderWindow()->Render();
+    return;
+  }
+
+  // Create polydata with points and colors
+  auto polyData = vtkSmartPointer<vtkPolyData>::New();
+  polyData->SetPoints(points);
+  polyData->GetPointData()->SetScalars(colors);
+
+  // Create spheres at each BC-assigned node
+  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
+  sphereSource->SetRadius(bcSphereRadius);
+  sphereSource->SetPhiResolution(10);
+  sphereSource->SetThetaResolution(10);
+
+  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
+  glyph->SetInputData(polyData);
+  glyph->SetSourceConnection(sphereSource->GetOutputPort());
+  glyph->SetColorModeToColorByScalar();
+  glyph->ScalingOff();
+  glyph->Update();
+
+  // Create mapper and actor
+  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+  mapper->SetInputConnection(glyph->GetOutputPort());
+  mapper->SetScalarModeToUsePointData();
+  mapper->ScalarVisibilityOn();
+
+  bcNodeActor_ = vtkSmartPointer<vtkActor>::New();
+  bcNodeActor_->SetMapper(mapper);
+  bcNodeActor_->GetProperty()->SetOpacity(0.85);
+
+  renderer_->AddActor(bcNodeActor_);
+  vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Updated BC node overlay:" << validNodeCount
+           << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
+}
+
+std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
+  std::vector<vtkIdType> boundaryNodes;
+  boundaryNodes.reserve(nodes.size());
+
+  for (vtkIdType nodeId : nodes) {
+    if (isNodeOnBoundary(nodeId)) {
+      boundaryNodes.push_back(nodeId);
+    }
+  }
+
+  return boundaryNodes;
 }
 
 //  NEW: Rebuild actors using threshold filter for visibility
@@ -2837,10 +2975,10 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   auto newSurfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
   newSurfFilter->SetInputData(finalDataSet);
   newSurfFilter->PassThroughCellIdsOn();
-  newSurfFilter->PassThroughPointIdsOn(); // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
+  newSurfFilter->PassThroughPointIdsOn();  // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
   newSurfFilter->Update();
 
-  surfFilter_ = newSurfFilter; // ✅ Update the member variable so node picking uses the new filter
+  surfFilter_ = newSurfFilter;  // ✅ Update the member variable so node picking uses the new filter
 
   auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
   surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
@@ -2901,73 +3039,55 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   qDebug() << "Actors rebuilt with visibility filter";
 }
 
-void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
-  bcVisibility_[bcId] = visible;
+bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
+  if (!grid_)
+    return false;
 
-  qDebug() << "BC" << bcId << (visible ? "shown" : "hidden");
+  // Get all cells that use this node
+  auto cellIds = vtkSmartPointer<vtkIdList>::New();
+  grid_->GetPointCells(nodeId, cellIds);
 
-  // ✅ Rebuild BC overlay with new visibility settings
-  updateBCNodeOverlay();
-}
+  bool hasActiveCell = false;
+  bool hasNotUsedOrEmptyCell = false;
 
-void VTKView::setWellVisible(int wellId, bool visible) {
-  if (wellVisualizer_) {
-    wellVisualizer_->setWellVisible(wellId, visible);
-    vtkWidget_->renderWindow()->Render();
+  // Check if node is on interface between active and Not_Used cells
+  for (vtkIdType i = 0; i < cellIds->GetNumberOfIds(); ++i) {
+    vtkIdType cellId = cellIds->GetId(i);
+
+    // Get material ID for this cell
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    int materialId = materialData.getCellMaterialId(cellId);
+
+    if (materialId == 0) {
+      // Not_Used material
+      hasNotUsedOrEmptyCell = true;
+    } else {
+      // Active material
+      hasActiveCell = true;
+    }
   }
-}
 
-void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
-  if (!wellVisualizer_) {
-    return;
-  }
+  // Node is on boundary if:
+  // 1. It's on the model surface (has fewer cells than expected - checked via surface filter)
+  // 2. It's on interface between active and Not_Used materials
 
-  auto& pm = Module::ProjectManager::instance();
-  const auto& wells = pm.wellData().getAllWells();
-  const auto* stress = pm.stressData().getCurrentStress();
+  // Check if node is on surface using surface filter
+  if (surfFilter_) {
+    auto surfOutput = surfFilter_->GetOutput();
+    auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
 
-  // ✅ Handle "NotAssigned" case (wells not in stress or inactive)
-  if (wellType == "NotAssigned") {
-    for (const auto& well : wells) {
-      if (!stress) {
-        // No stress - all wells are not assigned
-        wellVisualizer_->setWellVisible(well.id(), visible);
-      } else {
-        const auto* assignment = stress->getWellAssignment(well.id());
-        // Not assigned if: not in stress OR inactive
-        if (!assignment || !assignment->isActive()) {
-          wellVisualizer_->setWellVisible(well.id(), visible);
+    if (origPointIds) {
+      // If node appears in surface output, it's on the boundary
+      for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
+        if (origPointIds->GetValue(i) == nodeId) {
+          return true;  // Node is on model surface
         }
       }
     }
-    vtkWidget_->renderWindow()->Render();
-    return;
   }
 
-  // ✅ Handle assigned well types (requires active stress)
-  if (!stress) {
-    return; // No stress - no assigned wells to show/hide
-  }
-
-  for (const auto& well : wells) {
-    const auto* assignment = stress->getWellAssignment(well.id());
-    if (!assignment || !assignment->isActive()) {
-      continue; // Skip not assigned wells
-    }
-
-    bool matches = false;
-    if (wellType == "Pumping" && assignment->hasPumping() && !assignment->isMonitoring()) {
-      matches = true;
-    } else if (wellType == "Monitoring" && assignment->isMonitoring() && !assignment->hasPumping()) {
-      matches = true;
-    } else if (wellType == "Both" && assignment->hasPumping() && assignment->isMonitoring()) {
-      matches = true;
-    }
-
-    if (matches) {
-      wellVisualizer_->setWellVisible(well.id(), visible);
-    }
-  }
-
-  vtkWidget_->renderWindow()->Render();
+  // Check if on material interface
+  return (hasActiveCell && hasNotUsedOrEmptyCell);
 }
+
+

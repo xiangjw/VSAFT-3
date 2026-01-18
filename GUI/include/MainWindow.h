@@ -91,7 +91,10 @@ private slots:
   void updateMaterialComboBox();
   void updateMaterialLegend();
 
-private:
+  void onViewModeChanged(QAction* action);
+  void onPropertySelectionChanged(int index);
+
+ private:
   void createMenus();
   void createToolbar();
   void createStatusBar();
@@ -155,6 +158,8 @@ private:
   bool applyToAllLayers_ = false;
 
   QString simulationDirectory_; // Store last used simulation directory
+
+  QComboBox* propertyCombo_{nullptr};  // NEW: Property selection dropdown
 
   void showNewGridDialog();
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);

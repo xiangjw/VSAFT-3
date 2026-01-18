@@ -321,10 +321,8 @@ void MainWindow::createMenus() {
 // ============ Toolbar Creation ============
 
 void MainWindow::createToolbar() {
-  auto toolbar = addToolBar("Main Toolbar");
-  toolbar->setObjectName("MainToolBar");
-  toolbar->setMovable(true);
-  toolbar->setFloatable(true);
+  auto* toolbar = addToolBar("Main Toolbar");
+  toolbar->setMovable(false);
 
   // File actions
   auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
@@ -364,7 +362,27 @@ void MainWindow::createToolbar() {
   connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
   toolbar->addSeparator();
+  // ========== Undo/Redo actions with spacing ==========
+  // Add a spacer widget for visual distance
+  auto spacer1 = new QWidget(toolbar);
+  spacer1->setFixedWidth(10);  // 10 pixels spacing
+  toolbar->addWidget(spacer1);
 
+  // Add undo/redo actions from the ProjectManager's undo stack
+  toolbar->addAction(actUndo_);
+  actUndo_->setIcon(QIcon::fromTheme("edit-undo", QIcon(":/icons/Undo.png")));
+  actUndo_->setToolTip("Undo last action");
+
+  toolbar->addAction(actRedo_);
+  actRedo_->setIcon(QIcon::fromTheme("edit-redo", QIcon(":/icons/Redo.png")));
+  actRedo_->setToolTip("Redo last undone action");
+
+  // Add another spacer after undo/redo
+  auto spacer2 = new QWidget(toolbar);
+  spacer2->setFixedWidth(30);  
+  toolbar->addWidget(spacer2);
+
+  toolbar->addSeparator();
   // About action
   auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
   actAbout->setToolTip("About VSAFT3 application");
@@ -380,6 +398,77 @@ void MainWindow::createToolbar() {
     AboutDialog dlg(QString("About %1").arg(fullName), text, this);
     dlg.exec();
   });
+
+  // ========== NEW: View Mode Toggle ==========
+  toolbar->addSeparator();
+
+  // Add spacer widget for visual distance before view model controls
+  auto spacer3 = new QWidget(toolbar);
+  spacer3->setFixedWidth(15);  // 15 pixels spacing
+  toolbar->addWidget(spacer3);
+
+  auto* lblViewMode = new QLabel("View Mode:", this);
+  toolbar->addWidget(lblViewMode);
+
+  // View mode toggle button group
+  auto* viewModeGroup = new QActionGroup(this);
+
+  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View");  // ✅ CHANGED: layers icon
+  actMaterialView->setCheckable(true);
+  actMaterialView->setChecked(true);
+  actMaterialView->setToolTip("Color cells by material");
+  actMaterialView->setData("material");
+  viewModeGroup->addAction(actMaterialView);
+
+  auto* actPropertyView = toolbar->addAction(QIcon(":/icons/list.png"), "Property View");  // ✅ CHANGED: list icon
+  actPropertyView->setCheckable(true);
+  actPropertyView->setToolTip("Color cells by hydraulic property");
+  actPropertyView->setData("property");
+  viewModeGroup->addAction(actPropertyView);
+
+  connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
+
+  // ========== NEW: Property Selection ComboBox ==========
+  toolbar->addSeparator();
+
+  auto* lblProperty = new QLabel("Property:", this);
+  toolbar->addWidget(lblProperty);
+
+  propertyCombo_ = new QComboBox(this);
+
+  // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
+  propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
+  propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
+  propertyCombo_->addItem("Kz - Hydraulic Conductivity Z", static_cast<int>(Model::HydroProperty::Kz));
+  propertyCombo_->addItem("Porosity (dimensionless)", static_cast<int>(Model::HydroProperty::Porosity));
+  propertyCombo_->addItem("Ss - Specific Storage", static_cast<int>(Model::HydroProperty::Ss));
+
+  propertyCombo_->addItem("Alpha X - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaX));
+  propertyCombo_->addItem("Beta X - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaX));
+  propertyCombo_->addItem("Alpha Y - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaY));
+  propertyCombo_->addItem("Beta Y - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaY));
+  propertyCombo_->addItem("Alpha Z - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaZ));
+  propertyCombo_->addItem("Beta Z - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaZ));
+
+  propertyCombo_->addItem("Alpha M - Moisture Curve", static_cast<int>(Model::HydroProperty::AlphaM));
+  propertyCombo_->addItem("Beta M - Moisture Curve", static_cast<int>(Model::HydroProperty::BetaM));
+  propertyCombo_->addItem("Saturated Water Content", static_cast<int>(Model::HydroProperty::SaturatedContent));
+  propertyCombo_->addItem("Residual Water Content", static_cast<int>(Model::HydroProperty::ResidualContent));
+
+  propertyCombo_->addItem("Longitudinal Dispersivity", static_cast<int>(Model::HydroProperty::Longitudinal));
+  propertyCombo_->addItem("Transverse Dispersivity", static_cast<int>(Model::HydroProperty::Transverse));
+  propertyCombo_->addItem("Molecular Diffusion", static_cast<int>(Model::HydroProperty::Diffusion));
+  propertyCombo_->addItem("Bulk Density", static_cast<int>(Model::HydroProperty::BulkDensity));
+  propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
+
+  propertyCombo_->setEnabled(false);     // Disabled in material view mode
+  propertyCombo_->setMinimumWidth(200);  // INCREASED: wider to show full names
+  propertyCombo_->setMaximumWidth(350);
+
+  toolbar->addWidget(propertyCombo_);
+
+  connect(propertyCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          &MainWindow::onPropertySelectionChanged);
 }
 
 // ============ Status Bar Creation ============
@@ -930,4 +1019,49 @@ void MainWindow::createLayout() {
     setDirty(true);
     statusBar()->showMessage("Wells updated", 2000);
   });
+}
+
+
+// Implement these new slots in MainWindow.cpp
+
+void MainWindow::onViewModeChanged(QAction* action) {
+  QString mode = action->data().toString();
+
+  if (mode == "material") {
+    // Material view mode
+    propertyCombo_->setEnabled(false);
+    if (vtkView_) {
+      vtkView_->setViewMode(VTKView::ViewMode::Material);  // ✅ ADD VTKView:: prefix
+    }
+    if (legendPanel_) {
+      legendPanel_->setPropertyLegendVisible(false);
+    }
+    statusBar()->showMessage("Material View: Cells colored by material assignment");
+  } else if (mode == "property") {
+    // Property view mode
+    propertyCombo_->setEnabled(true);
+    if (vtkView_) {
+      auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+      vtkView_->setViewMode(VTKView::ViewMode::Property, property);  // ✅ ADD VTKView:: prefix
+    }
+    if (legendPanel_) {
+      legendPanel_->setPropertyLegendVisible(true);
+    }
+    statusBar()->showMessage("Property View: Cells colored by hydraulic property");
+  }
+}
+
+
+void MainWindow::onPropertySelectionChanged(int index) {
+  if (index < 0 || !propertyCombo_->isEnabled()) {
+    return;
+  }
+
+  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+
+  if (vtkView_) {
+    vtkView_->setPropertyToVisualize(property);
+  }
+
+  statusBar()->showMessage(QString("Viewing: %1").arg(propertyCombo_->currentText()));
 }

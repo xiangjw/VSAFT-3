@@ -57,6 +57,29 @@ void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring,
   wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
 
+// Add property legend panel implementation
+void LegendPanel::setPropertyLegendVisible(bool visible) {
+  // Create property legend widget if needed
+  if (!propertyLegendWidget_ && visible) {
+    propertyLegendWidget_ = new PropertyLegendWidget(this);
+
+    connect(propertyLegendWidget_, &PropertyLegendWidget::settingsChanged,
+            this, &LegendPanel::propertyLegendSettingsChanged);
+
+    // Add to layout (replace material legend temporarily)
+    // Or add as additional panel
+  }
+
+  if (propertyLegendWidget_) {
+    propertyLegendWidget_->setVisible(visible);
+  }
+
+  // Hide material legend when showing property legend
+  if (materialLegend_) {
+    materialLegend_->setVisible(!visible);
+  }
+}
+
 // Add at the end of the file:
 
 // ✅ ADD: Get material visibility states

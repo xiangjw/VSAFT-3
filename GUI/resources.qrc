@@ -40,5 +40,7 @@
         <file>styles/dark.qss</file>
         <file>icons/Hard.png</file>
         <file>icons/Saveas.png</file>
+        <file>icons/list.png</file>
+        <file>icons/layers.png</file>
     </qresource>
 </RCC>
