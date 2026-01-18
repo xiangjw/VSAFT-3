@@ -100,8 +100,9 @@ signals:
   void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z); // ✅ NEW
   void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
                          double z); // ✅ NEW
+  void viewModeChanged(ViewMode mode);
 
-public slots:
+ public slots:
   void enableNodePicking();
   void enableCellPicking();
   void disablePickingMode();
@@ -182,6 +183,7 @@ private:
   void rebuildSurfaceAndVolumeActors();
   void ensureHeadArray();
   void ensureMaterialArrays();
+  void ensurePropertyArrays();  
   void refreshMaterialIndexArray();
   void updateMaterialColors();
   void applyMaterialLUTColors();

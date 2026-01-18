@@ -27,6 +27,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   splitter->setSizes({100, 100, 100});
 
   mainLayout->addWidget(splitter);
+  
 
   connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
           &LegendPanel::materialVisibilityChanged);
@@ -37,7 +38,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
   connect(wellLegend_, &WellLegendPanel::wellVisibilityChanged, this, &LegendPanel::wellVisibilityChanged);
 
-  // ✅ ADD: Forward well type visibility changes
+  // Forward well type visibility changes
   connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
 
   // ADD THIS: Forward material color changes
@@ -57,32 +58,8 @@ void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring,
   wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
 
-// Add property legend panel implementation
-void LegendPanel::setPropertyLegendVisible(bool visible) {
-  // Create property legend widget if needed
-  if (!propertyLegendWidget_ && visible) {
-    propertyLegendWidget_ = new PropertyLegendWidget(this);
 
-    connect(propertyLegendWidget_, &PropertyLegendWidget::settingsChanged,
-            this, &LegendPanel::propertyLegendSettingsChanged);
-
-    // Add to layout (replace material legend temporarily)
-    // Or add as additional panel
-  }
-
-  if (propertyLegendWidget_) {
-    propertyLegendWidget_->setVisible(visible);
-  }
-
-  // Hide material legend when showing property legend
-  if (materialLegend_) {
-    materialLegend_->setVisible(!visible);
-  }
-}
-
-// Add at the end of the file:
-
-// ✅ ADD: Get material visibility states
+// ADD: Get material visibility states
 QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
   if (materialLegend_) {
     return materialLegend_->getVisibilityStates();
@@ -90,14 +67,14 @@ QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
   return QMap<int, bool>();
 }
 
-// ✅ ADD: Set material visibility states
+//  ADD: Set material visibility states
 void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) {
   if (materialLegend_) {
     materialLegend_->setVisibilityStates(states);
   }
 }
 
-// ✅ ADD: Get BC visibility states
+//  ADD: Get BC visibility states
 QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
   if (bcLegend_) {
     return bcLegend_->getVisibilityStates();
@@ -105,14 +82,14 @@ QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
   return QMap<int, bool>();
 }
 
-// ✅ ADD: Set BC visibility states
+//  ADD: Set BC visibility states
 void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) {
   if (bcLegend_) {
     bcLegend_->setVisibilityStates(states);
   }
 }
 
-// ✅ ADD: Get well type visibility states
+//  ADD: Get well type visibility states
 QMap<QString, bool> LegendPanel::getWellTypeVisibilityStates() const {
   if (wellLegend_) {
     return wellLegend_->getVisibilityStates();
@@ -120,7 +97,7 @@ QMap<QString, bool> LegendPanel::getWellTypeVisibilityStates() const {
   return QMap<QString, bool>();
 }
 
-// ✅ ADD: Set well type visibility states
+//  ADD: Set well type visibility states
 void LegendPanel::setWellTypeVisibilityStates(const QMap<QString, bool>& states) {
   if (wellLegend_) {
     wellLegend_->setVisibilityStates(states);

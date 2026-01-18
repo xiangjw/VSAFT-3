@@ -1514,53 +1514,19 @@ void VTKView::ensureMaterialArrays() {
   for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
     auto it = cellAssignments.find(i);
     if (it != cellAssignments.end()) {
-      matId->SetValue(i, it->second); // Use assigned material
+      matId->SetValue(i, it->second);  // Use assigned material
     } else {
-      matId->SetValue(i, 0); // Default to "Not_Used"
-    }
-  }
-
-  // Create property arrays
-  auto ensureProp = [cd](const char* name) {
-    auto a = vtkFloatArray::SafeDownCast(cd->GetArray(name));
-    if (!a) {
-      auto arr = vtkSmartPointer<vtkFloatArray>::New();
-      arr->SetName(name);
-      arr->SetNumberOfComponents(1);
-      arr->SetNumberOfTuples(cd->GetArray("MaterialId")->GetNumberOfTuples());
-      arr->FillComponent(0, 0.0f);
-      cd->AddArray(arr);
-    }
-  };
-  ensureProp("Kx");
-  ensureProp("Ky");
-  ensureProp("Kz");
-  ensureProp("Ss");
-
-  // FIXED: Apply material properties to cells
-  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-    int materialId = matId->GetValue(cellId);
-
-    // Find the material definition
-    const Model::MaterialDefinition* matDef = nullptr;
-    for (const auto& mat : *materialDefs_) {
-      if (mat.id() == materialId) {
-        matDef = &mat;
-        break;
-      }
-    }
-
-    if (matDef) {
-      // Apply properties from material definition
-      vtkFloatArray::SafeDownCast(cd->GetArray("Kx"))->SetValue(cellId, matDef->Kx());
-      vtkFloatArray::SafeDownCast(cd->GetArray("Ky"))->SetValue(cellId, matDef->Ky());
-      vtkFloatArray::SafeDownCast(cd->GetArray("Kz"))->SetValue(cellId, matDef->Kz());
-      vtkFloatArray::SafeDownCast(cd->GetArray("Ss"))->SetValue(cellId, matDef->specificStorage());
+      matId->SetValue(i, 0);  // Default to "Not_Used"
     }
   }
 
   // Create/update MaterialIndex array
   refreshMaterialIndexArray();
+
+  // ✅ REMOVED: Don't create property arrays here
+  // Property arrays are only created when switching to property view mode
+  // ensurePropertyArrays();
+
   grid_->Modified();
 
   // Copy MaterialIndex to surface filter output
@@ -1751,26 +1717,38 @@ void VTKView::onRemoveBCFromSelection() {
 void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
   currentViewMode_ = mode;
   currentProperty_ = property;
-  
+
   if (mode == ViewMode::Material) {
-    // Use existing material coloring
+    // ✅ MATERIAL VIEW: Show material coloring, hide property legend
     setMaterialColoring();
-    
+
     // Hide property legend
     if (propertyLegendActor_) {
       propertyLegendActor_->SetVisibility(false);
     }
+
+    // ✅ SIGNAL: Show material legend in LegendPanel
+    // (We'll handle this via MainWindow connection)
+
   } else {
+    // ✅ PROPERTY VIEW: Ensure property arrays exist
+    ensurePropertyArrays();
+
     // Apply property coloring
     applyPropertyColoring(property);
-    
+
     // Show property legend
     if (propertyLegendActor_) {
       propertyLegendActor_->SetVisibility(true);
     }
+
+    
   }
-  
+
   vtkWidget_->renderWindow()->Render();
+
+  //  EMIT: Signal to notify MainWindow about view mode change
+  emit viewModeChanged(mode);  // Add this signal
 }
 
 void VTKView::setPropertyToVisualize(Model::HydroProperty property) {
@@ -1787,66 +1765,115 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   if (!grid_) {
     return;
   }
-  
-  // Get property name for array lookup
-  std::string propertyName = Model::hydroPropertyToString(property);
-  
+
+  // Map property enum to array name
+  const char* propertyNames[] = {"Kx",
+                                 "Ky",
+                                 "Kz",
+                                 "Porosity",
+                                 "Ss",
+                                 "AlphaX",
+                                 "BetaX",
+                                 "AlphaY",
+                                 "BetaY",
+                                 "AlphaZ",
+                                 "BetaZ",
+                                 "AlphaM",
+                                 "BetaM",
+                                 "SaturatedContent",
+                                 "ResidualContent",
+                                 "Longitudinal",
+                                 "Transverse",
+                                 "Diffusion",
+                                 "BulkDensity",
+                                 "DistributionCoef"};
+
+  int propIndex = static_cast<int>(property);
+  const char* arrayName = propertyNames[propIndex];
+
   // Check if property array exists in cell data
-  auto propertyArray = grid_->GetCellData()->GetArray(propertyName.c_str());
+  auto propertyArray = grid_->GetCellData()->GetArray(arrayName);
   if (!propertyArray) {
-    qDebug() << "Property array not found:" << QString::fromStdString(propertyName);
-    return;
+    qDebug() << "Property array not found:" << arrayName;
+    ensurePropertyArrays();
+    propertyArray = grid_->GetCellData()->GetArray(arrayName);
+    if (!propertyArray) {
+      qDebug() << "Failed to create property array:" << arrayName;
+      return;
+    }
   }
-  
+
   // Get min/max values for color mapping
   double range[2];
   propertyArray->GetRange(range);
-  
-  qDebug() << "Property" << QString::fromStdString(propertyName) 
-           << "range:" << range[0] << "to" << range[1];
-  
+
+  qDebug() << "Property" << arrayName << "range:" << range[0] << "to" << range[1];
+
   // Create rainbow color lookup table
   createPropertyLookupTable(range[0], range[1], false);
-  
-  // Set scalar mode to use this property
-  auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-  if (mapper) {
-    mapper->SetScalarModeToUseCellData();
-    mapper->SelectColorArray(propertyName.c_str());
-    mapper->SetScalarVisibility(true);
+
+  // ✅ CRITICAL FIX: Apply to BOTH surface and volume mappers
+  if (surfaceActor_) {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    if (mapper) {
+      mapper->SetScalarModeToUseCellFieldData();
+      mapper->SelectColorArray(arrayName);
+      mapper->SetScalarVisibility(true);
+      mapper->SetColorModeToMapScalars();  // ✅ ADD THIS
+    }
   }
-  
-  // Update legend
+
+  if (volumeActor_) {
+    auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+    if (mapper) {
+      mapper->SetScalarModeToUseCellFieldData();
+      mapper->SelectColorArray(arrayName);
+      mapper->SetScalarVisibility(true);
+      mapper->SetColorModeToMapScalars();  // ✅ ADD THIS
+    }
+  }
+
+  // Update property legend
   if (propertyLegendActor_) {
-    propertyLegendActor_->SetLookupTable(mapper->GetLookupTable());
+    propertyLegendActor_->SetLookupTable(vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())->GetLookupTable());
     propertyLegendActor_->SetTitle(Model::getHydroPropertyDisplayName(property).c_str());
   }
+
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool logScale) {
   auto lut = vtkSmartPointer<vtkLookupTable>::New();
 
   if (logScale && minValue > 0) {
-    // Logarithmic scale
     lut->SetScaleToLog10();
   } else {
-    // Linear scale
     lut->SetScaleToLinear();
   }
 
   // Rainbow color scheme (blue -> cyan -> green -> yellow -> red)
-  lut->SetHueRange(0.667, 0.0);  // Blue to red
+  lut->SetHueRange(0.667, 0.0);
   lut->SetSaturationRange(1.0, 1.0);
   lut->SetValueRange(1.0, 1.0);
   lut->SetTableRange(minValue, maxValue);
   lut->SetNumberOfTableValues(256);
   lut->Build();
 
-  // Apply to mapper
-  auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-  if (mapper) {
-    mapper->SetLookupTable(lut);
-    mapper->SetUseLookupTableScalarRange(true);
+  // ✅ Apply to BOTH surface and volume mappers
+  if (surfaceActor_) {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    if (mapper) {
+      mapper->SetLookupTable(lut);
+      mapper->SetScalarRange(minValue, maxValue);  // ✅ Set explicit range
+    }
+  }
+
+  if (volumeActor_) {
+    auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+    if (volMapper) {
+      volMapper->SetLookupTable(lut);
+      volMapper->SetScalarRange(minValue, maxValue);  // ✅ Set explicit range
+    }
   }
 
   // Create or update scalar bar (legend)
@@ -1854,16 +1881,18 @@ void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool l
     propertyLegendActor_ = vtkSmartPointer<vtkScalarBarActor>::New();
     propertyLegendActor_->SetLookupTable(lut);
     propertyLegendActor_->SetNumberOfLabels(5);
-    propertyLegendActor_->SetWidth(0.1);
-    propertyLegendActor_->SetHeight(0.6);
-    propertyLegendActor_->SetPosition(0.02, 0.2);
+
+    // Position at bottom-right corner of viewport
+    propertyLegendActor_->SetWidth(0.12);
+    propertyLegendActor_->SetHeight(0.5);
+    propertyLegendActor_->SetPosition(0.87, 0.25);
 
     // Text properties
-    propertyLegendActor_->GetLabelTextProperty()->SetFontSize(12);
-    propertyLegendActor_->GetTitleTextProperty()->SetFontSize(14);
+    propertyLegendActor_->GetLabelTextProperty()->SetFontSize(10);
+    propertyLegendActor_->GetTitleTextProperty()->SetFontSize(12);
     propertyLegendActor_->GetTitleTextProperty()->SetBold(true);
 
-    renderer_->AddViewProp(propertyLegendActor_);  // ✅ FIXED: Use AddViewProp instead of AddActor2D
+    renderer_->AddViewProp(propertyLegendActor_);
   } else {
     propertyLegendActor_->SetLookupTable(lut);
   }
@@ -3088,6 +3117,97 @@ bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
 
   // Check if on material interface
   return (hasActiveCell && hasNotUsedOrEmptyCell);
+}
+
+void VTKView::ensurePropertyArrays() {
+  if (!grid_)
+    return;
+
+  auto cd = grid_->GetCellData();
+  auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+  if (!matId)
+    return;
+
+  // Create arrays for all 20 properties
+  const char* propertyNames[] = {"Kx",
+                                 "Ky",
+                                 "Kz",
+                                 "Porosity",
+                                 "Ss",
+                                 "AlphaX",
+                                 "BetaX",
+                                 "AlphaY",
+                                 "BetaY",
+                                 "AlphaZ",
+                                 "BetaZ",
+                                 "AlphaM",
+                                 "BetaM",
+                                 "SaturatedContent",
+                                 "ResidualContent",
+                                 "Longitudinal",
+                                 "Transverse",
+                                 "Diffusion",
+                                 "BulkDensity",
+                                 "DistributionCoef"};
+
+  Model::HydroProperty properties[] = {Model::HydroProperty::Kx,
+                                       Model::HydroProperty::Ky,
+                                       Model::HydroProperty::Kz,
+                                       Model::HydroProperty::Porosity,
+                                       Model::HydroProperty::Ss,
+                                       Model::HydroProperty::AlphaX,
+                                       Model::HydroProperty::BetaX,
+                                       Model::HydroProperty::AlphaY,
+                                       Model::HydroProperty::BetaY,
+                                       Model::HydroProperty::AlphaZ,
+                                       Model::HydroProperty::BetaZ,
+                                       Model::HydroProperty::AlphaM,
+                                       Model::HydroProperty::BetaM,
+                                       Model::HydroProperty::SaturatedContent,
+                                       Model::HydroProperty::ResidualContent,
+                                       Model::HydroProperty::Longitudinal,
+                                       Model::HydroProperty::Transverse,
+                                       Model::HydroProperty::Diffusion,
+                                       Model::HydroProperty::BulkDensity,
+                                       Model::HydroProperty::DistributionCoef};
+
+  // Create or update arrays for each property
+  for (int i = 0; i < 20; ++i) {
+    // ✅ FIX: Use vtkSmartPointer to avoid dangling pointers
+    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[i]));
+
+    if (!propArray) {
+      propArray = vtkSmartPointer<vtkFloatArray>::New();
+      propArray->SetName(propertyNames[i]);
+      propArray->SetNumberOfComponents(1);
+      propArray->SetNumberOfTuples(grid_->GetNumberOfCells());
+      cd->AddArray(propArray);
+    }
+
+    // Fill array with values from material definitions
+    for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+      int materialId = matId->GetValue(cellId);
+
+      // Find material definition
+      const Model::MaterialDefinition* matDef = nullptr;
+      for (const auto& mat : *materialDefs_) {
+        if (mat.id() == materialId) {
+          matDef = &mat;
+          break;
+        }
+      }
+
+      if (matDef) {
+        double value = matDef->getPropertyValue(properties[i]);
+        propArray->SetValue(cellId, static_cast<float>(value));
+      } else {
+        propArray->SetValue(cellId, 0.0f);
+      }
+    }
+  }
+
+  cd->Modified();
+  grid_->Modified();
 }
 
 

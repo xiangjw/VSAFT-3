@@ -1031,21 +1031,17 @@ void MainWindow::onViewModeChanged(QAction* action) {
     // Material view mode
     propertyCombo_->setEnabled(false);
     if (vtkView_) {
-      vtkView_->setViewMode(VTKView::ViewMode::Material);  // ✅ ADD VTKView:: prefix
+      vtkView_->setViewMode(VTKView::ViewMode::Material);
     }
-    if (legendPanel_) {
-      legendPanel_->setPropertyLegendVisible(false);
-    }
+   
     statusBar()->showMessage("Material View: Cells colored by material assignment");
+
   } else if (mode == "property") {
     // Property view mode
     propertyCombo_->setEnabled(true);
     if (vtkView_) {
       auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-      vtkView_->setViewMode(VTKView::ViewMode::Property, property);  // ✅ ADD VTKView:: prefix
-    }
-    if (legendPanel_) {
-      legendPanel_->setPropertyLegendVisible(true);
+      vtkView_->setViewMode(VTKView::ViewMode::Property, property);
     }
     statusBar()->showMessage("Property View: Cells colored by hydraulic property");
   }
