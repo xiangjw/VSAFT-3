@@ -35,6 +35,7 @@ set(GUI_SOURCES
     src/WellLegendPanel.cpp
     src/SimulationRunner.cpp
     src/PropertyLegendWidget.cpp 
+    src/PropertyLegendDialog.cpp
 )
 
 # GUI headers
@@ -69,6 +70,7 @@ set(GUI_HEADERS
     include/WellLegendPanel.h
     include/SimulationRunner.h
     include/PropertyLegendWidget.h 
+    include/PropertyLegendDialog.h
 )
 
 # Resources

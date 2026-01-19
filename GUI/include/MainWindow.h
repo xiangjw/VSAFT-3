@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QString>
 #include "Types.h"
+#include "PropertyLegendDialog.h"
 
 namespace Model {
 class MaterialDefinition;
@@ -93,6 +94,7 @@ private slots:
 
   void onViewModeChanged(QAction* action);
   void onPropertySelectionChanged(int index);
+  void showPropertyLegendDialog();
 
  private:
   void createMenus();
@@ -160,6 +162,7 @@ private slots:
   QString simulationDirectory_; // Store last used simulation directory
 
   QComboBox* propertyCombo_{nullptr};  // NEW: Property selection dropdown
+  PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
   void showNewGridDialog();
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);

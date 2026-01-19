@@ -82,8 +82,13 @@ public:
   
   void setViewMode(ViewMode mode, Model::HydroProperty property = Model::HydroProperty::Kx);
   void setPropertyToVisualize(Model::HydroProperty property);
-  
-private:
+  void setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal, bool logScale);
+
+  double getCurrentPropertyMin() const { return currentPropertyMin_; }
+
+  double getCurrentPropertyMax() const { return currentPropertyMax_; }
+
+ private:
   ViewMode currentViewMode_{ViewMode::Material};
   Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
   
@@ -95,12 +100,13 @@ private:
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
   void signalCellHovered(long cellId, double x, double y, double z);
-  void signalNodePicked(vtkIdType nodeId, double x, double y, double z); // ✅ ADD THIS
+  void signalNodePicked(vtkIdType nodeId, double x, double y, double z); 
   void signalPickingModeChanged(const QString& modeDescription); // ✅ NEW: Status bar message
-  void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z); // ✅ NEW
+  void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z); 
   void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
-                         double z); // ✅ NEW
+                         double z); 
   void viewModeChanged(ViewMode mode);
+  void propertyLegendDoubleClicked();  
 
  public slots:
   void enableNodePicking();
@@ -140,6 +146,7 @@ signals:
   void setBoundaryConditionVisible(int bcId, bool visible);
   void setWellVisible(int wellId, bool visible);
   void setWellTypeVisible(const QString& wellType, bool visible); // "Pumping", "Monitoring", "Both"
+
 private:
   QVTKOpenGLNativeWidget* vtkWidget_{};
   vtkSmartPointer<vtkGenericOpenGLRenderWindow> glWindow_;
@@ -176,6 +183,9 @@ private:
 
   // BC colors
   std::map<int, QColor> bcColors_;
+  // Store current property range for dialog
+  double currentPropertyMin_{0.0};
+  double currentPropertyMax_{1.0};
 
   void setupDefaultPipeline();
   void installInteractorStyle();

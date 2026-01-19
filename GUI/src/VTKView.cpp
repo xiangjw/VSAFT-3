@@ -329,13 +329,6 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
   }
 }
 
-void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
-  // ✅ Double-click completes polygon
-  if (mode_ == SelectionMode::Polygon && polygonPoints_.size() >= 3) {
-    completePolygonSelection();
-  }
-}
-
 void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
   // ✅ Right-click removes last polygon point
   if (mode_ == SelectionMode::Polygon && isDrawingPolygon_) {
@@ -1118,6 +1111,11 @@ void VTKView::onAssignMaterialToSelection(int materialId) {
   selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
   ensureMaterialArrays();
   updateMaterialColors();
+
+  // CLEAR SELECTION AFTER ASSIGNMENT
+  selection_->ClearCellSelection();
+  selection_->UpdateCellOverlay(renderer_, grid_);
+
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -1643,6 +1641,9 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
   ensureMaterialArrays();
   updateMaterialColors();
+  // CLEAR SELECTION AFTER ASSIGNMENT
+  selection_->ClearCellSelection();
+  selection_->UpdateCellOverlay(renderer_, grid_);
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -1806,7 +1807,8 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   // Get min/max values for color mapping
   double range[2];
   propertyArray->GetRange(range);
-
+  currentPropertyMin_ = range[0];
+  currentPropertyMax_ = range[1];
   qDebug() << "Property" << arrayName << "range:" << range[0] << "to" << range[1];
 
   // Create rainbow color lookup table
@@ -3210,4 +3212,92 @@ void VTKView::ensurePropertyArrays() {
   grid_->Modified();
 }
 
+void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
+  int* pos = vtkWidget_->interactor()->GetEventPosition();
 
+  // ✅ Check if double-clicking on property legend
+  if (currentViewMode_ == ViewMode::Property && propertyLegendActor_ && propertyLegendActor_->GetVisibility()) {
+
+    double* legendPos = propertyLegendActor_->GetPosition();
+    double legendWidth = propertyLegendActor_->GetWidth();
+    double legendHeight = propertyLegendActor_->GetHeight();
+
+    int* size = vtkWidget_->renderWindow()->GetSize();
+    int legendX = static_cast<int>(legendPos[0] * size[0]);
+    int legendY = static_cast<int>(legendPos[1] * size[1]);
+    int legendW = static_cast<int>(legendWidth * size[0]);
+    int legendH = static_cast<int>(legendHeight * size[1]);
+
+    // Check if click is within legend bounds
+    if (pos[0] >= legendX && pos[0] <= legendX + legendW && pos[1] >= legendY && pos[1] <= legendY + legendH) {
+      emit propertyLegendDoubleClicked();
+      return;  // Don't process as polygon completion
+    }
+  }
+
+  // ✅ Existing polygon completion code
+  if (mode_ == SelectionMode::Polygon && polygonPoints_.size() >= 3) {
+    completePolygonSelection();
+  }
+}
+
+void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal,
+                                            bool logScale) {
+  // Update stored range
+  currentPropertyMin_ = minVal;
+  currentPropertyMax_ = maxVal;
+
+  // Recreate lookup table with custom range
+  createPropertyLookupTable(minVal, maxVal, logScale);
+
+  // Reapply to mappers (arrays already exist)
+  const char* propertyNames[] = {"Kx",
+                                 "Ky",
+                                 "Kz",
+                                 "Porosity",
+                                 "Ss",
+                                 "AlphaX",
+                                 "BetaX",
+                                 "AlphaY",
+                                 "BetaY",
+                                 "AlphaZ",
+                                 "BetaZ",
+                                 "AlphaM",
+                                 "BetaM",
+                                 "SaturatedContent",
+                                 "ResidualContent",
+                                 "Longitudinal",
+                                 "Transverse",
+                                 "Diffusion",
+                                 "BulkDensity",
+                                 "DistributionCoef"};
+
+  int propIndex = static_cast<int>(property);
+  const char* arrayName = propertyNames[propIndex];
+
+  if (surfaceActor_) {
+    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+    if (mapper) {
+      mapper->SetScalarModeToUseCellFieldData();
+      mapper->SelectColorArray(arrayName);
+      mapper->SetScalarVisibility(true);
+      mapper->SetColorModeToMapScalars();
+    }
+  }
+
+  if (volumeActor_) {
+    auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+    if (mapper) {
+      mapper->SetScalarModeToUseCellFieldData();
+      mapper->SelectColorArray(arrayName);
+      mapper->SetScalarVisibility(true);
+      mapper->SetColorModeToMapScalars();
+    }
+  }
+
+  if (propertyLegendActor_) {
+    propertyLegendActor_->SetTitle(Model::getHydroPropertyDisplayName(property).c_str());
+  }
+
+  vtkWidget_->renderWindow()->Render();
+}

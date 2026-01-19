@@ -762,7 +762,7 @@ void MainWindow::createLayout() {
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
   connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
   connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
-
+  connect(vtkView_, &VTKView::propertyLegendDoubleClicked, this, &MainWindow::showPropertyLegendDialog);
   // Info Panel - compact at bottom
   infoPanel_ = new InfoPanel(rightWidget);
   infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
