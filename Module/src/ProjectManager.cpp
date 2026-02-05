@@ -8,7 +8,7 @@
 #include "Stress.h"
 #include "HardData.h"
 #include <Qfile>
-#include "UndoCommands.h"  // ADD THIS
+#include "UndoCommands.h"
 #include <QUndoStack>   
 using Model::GridData;
 using Model::MaterialData;
@@ -64,7 +64,21 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
   // Push undo command instead of direct assignment
   auto* cmd = new AssignMaterialCommand(cellIds, materialId, this);
   undoStack_->push(cmd);
+
+  materialData_->assignMaterialToCells(cellIds, materialId);
+  
+  // ✅ Update cell properties using MaterialData
+  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  for (long cellId : cellIds) {
+    Model::HydroPropertySet props = materialData_->getCellProperties(
+        static_cast<int>(cellId), materialId, isInverseProblem);
+    gridData_->setCellProperties(static_cast<int>(cellId), props);
+  }
+  
+  emit materialAssignmentsChanged();
   markDirty();
+  notifyGridChanged();
+  
   return true;
 }
 
@@ -84,16 +98,47 @@ bool ProjectManager::updateMaterial(int materialId, const MaterialDefinition& ma
     return false;
   }
 
-  // Get the material and update it
-  auto* mat = materialData_->getMaterial(materialId);
-  if (!mat) {
-    return false;
+  bool gridExists = gridData_->isInitialized();
+  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+
+  // ✅ Extract BASE grid parameters (ignoring refinement)
+  int baseNx = gridData_->nx();  // Base grid dimensions
+  int baseNy = gridData_->ny();
+  int baseNz = gridData_->nz();
+  
+  // ✅ Calculate uniform base grid spacing
+  // TODO: Later will enforce uniform spacing requirement for base grid
+  // For now, use first element as representative uniform spacing
+  double uniformDx = 0.0;
+  double uniformDy = 0.0;
+  double uniformDz = 0.0;
+  
+  if (gridExists) {
+    const auto& xSpacing = gridData_->xSpacing();
+    const auto& ySpacing = gridData_->ySpacing();
+    const auto& zSpacing = gridData_->zSpacing();
+    
+    if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
+      uniformDx = xSpacing[0];
+      uniformDy = ySpacing[0];
+      uniformDz = zSpacing[0];
+    }
   }
 
-  *mat = material;
-  mat->setId(materialId); // Preserve the ID
-  markDirty();
-  return true;
+  // ✅ MaterialData handles all the update logic internally with uniform spacing
+  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem, 
+                                               baseNx, baseNy, baseNz, 
+                                               uniformDx, uniformDy, uniformDz);
+
+  if (success && gridExists) {
+    // Update cell properties for all cells with this material
+    std::vector<long> affectedCells = materialData_->getCellsWithMaterial(materialId);
+    // GridData updates properties AND emits signal
+    gridData_->updateMaterialProperties(affectedCells, materialId, *materialData_, isInverseProblem);
+    markDirty();
+  }
+
+  return success;
 }
 
 bool ProjectManager::removeMaterial(int materialId) {
@@ -102,9 +147,9 @@ bool ProjectManager::removeMaterial(int materialId) {
     return false;
   }
 
+  // ✅ MaterialData handles clearing random fields for this material
   bool result = materialData_->removeMaterial(materialId);
   if (result) {
-    
     markDirty();
   }
   return result;
@@ -205,15 +250,15 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
 
 // ========== Time Step Operations ==========
 
-bool ProjectManager::updateTimeStepSettings(double initialDt, double maxDt, double multiplier, double totalTime,
+bool ProjectManager::updateTimeStepSettings(double initialDt, double doubleMaxDt, double multiplier, double totalTime,
                                             int reductionFactor) {
   // Validate inputs
-  if (initialDt <= 0.0 || maxDt < initialDt || multiplier < 1.0 || totalTime <= 0.0 || reductionFactor <= 0) {
+  if (initialDt <= 0.0 || doubleMaxDt < initialDt || multiplier < 1.0 || totalTime <= 0.0 || reductionFactor <= 0) {
     return false;
   }
 
   timeStepData_->setInitialTimeStep(initialDt);
-  timeStepData_->setMaximumTimeStep(maxDt);
+  timeStepData_->setMaximumTimeStep(doubleMaxDt);
   timeStepData_->setTimeStepMultiplier(multiplier);
   timeStepData_->setTotalSimulationTime(totalTime);
   timeStepData_->setReductionFactor(reductionFactor);
@@ -294,7 +339,7 @@ void ProjectManager::newProject() {
   // Reset all data
   gridData_ = std::make_unique<GridData>();
 
-  // Clear materials and reinitialize
+  // Clear materials and reinitialize (this also clears random fields)
   materialData_->clearMaterials();
   materialData_->clearCellAssignments();
   materialData_->initializeWithDefaultMaterial(0);
@@ -334,8 +379,6 @@ void ProjectManager::notifyGridChanged() {
     observer();
   }
 }
-
-
 
 void ProjectManager::notifyTimeStepChanged() {
   for (const auto& observer : timeStepObservers_) {
@@ -382,23 +425,23 @@ void ProjectManager::moveStress(int stressId, int newPosition) {
 // ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
-  int index = hardData_->addDataPoint(point); // ✅ FIXED: Use -> for unique_ptr
+  int index = hardData_->addDataPoint(point);
   markDirty();
   return index;
 }
 
 void ProjectManager::updateHardDataPoint(int index, const Model::HardDataPoint& point) {
-  hardData_->updateDataPoint(index, point); // ✅ FIXED: Use -> for unique_ptr
+  hardData_->updateDataPoint(index, point);
   markDirty();
 }
 
 void ProjectManager::removeHardDataPoint(int index) {
-  hardData_->removeDataPoint(index); // ✅ FIXED: Use -> for unique_ptr
+  hardData_->removeDataPoint(index);
   markDirty();
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
-  bool success = hardData_->importFromCSV(filename, errorMessage); // ✅ FIXED: Use -> for unique_ptr
+  bool success = hardData_->importFromCSV(filename, errorMessage);
   if (success) {
     markDirty();
   }
@@ -406,7 +449,7 @@ bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::str
 }
 
 bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMessage) const {
-  return hardData_->exportToCSV(filename, errorMessage); // ✅ FIXED: Use -> for unique_ptr
+  return hardData_->exportToCSV(filename, errorMessage);
 }
 
 int ProjectManager::addWell(const Model::WellDefinition& well) {
@@ -563,4 +606,43 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
 
   return true;
 }
+
+// ========== Cell Property Operations ==========
+
+void ProjectManager::updateCellPropertiesFromMaterials() {
+  if (!gridData_->isInitialized()) {
+    return;
+  }
+  
+  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  int totalCells = gridData_->totalCells();
+  
+  for (int cellId = 0; cellId < totalCells; ++cellId) {
+    int materialId = gridData_->getCellMaterial(cellId);
+    Model::HydroPropertySet props = materialData_->getCellProperties(cellId, materialId, isInverseProblem);
+    gridData_->setCellProperties(cellId, props);
+  }
+}
+
+
+
+double ProjectManager::getCellProperty(long cellId, Model::HydroProperty property) const {
+  return gridData_->getCellProperty(static_cast<int>(cellId), property);
+}
+
+void ProjectManager::setCellProperty(long cellId, Model::HydroProperty property, double value) {
+  gridData_->setCellProperty(static_cast<int>(cellId), property, value);
+  markDirty();
+}
+
+Model::HydroPropertySet ProjectManager::getCellProperties(long cellId) const {
+  return gridData_->getCellProperties(static_cast<int>(cellId));
+}
+
+void ProjectManager::setCellProperties(long cellId, const Model::HydroPropertySet& properties) {
+  gridData_->setCellProperties(static_cast<int>(cellId), properties);
+  markDirty();
+}
+
+
 } // namespace Module

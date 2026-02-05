@@ -6,18 +6,139 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
-
+#include <QObject> 
 #include "HydroProperties.h"
+#include "MaterialData.h"
 
 namespace Model {
+
+// Forward declaration
+class GridData;
+
+/**
+ * @brief Lightweight view/reference to a single cell
+ * No storage overhead - just wraps GridData access
+ * Allows object-oriented cell manipulation without performance cost
+ */
+class MODEL_EXPORT CellView {
+public:
+  CellView(GridData* grid, int cellId) : grid_(grid), cellId_(cellId) {}
+  
+  // ========== Material ==========
+  int materialId() const;
+  void setMaterialId(int id);
+  
+  // ========== Properties ==========
+  double property(HydroProperty prop) const;
+  void setProperty(HydroProperty prop, double value);
+  
+  HydroPropertySet properties() const;
+  void setProperties(const HydroPropertySet& props);
+  
+  // ========== Specific Properties (convenience) ==========
+  double Kx() const { return property(HydroProperty::Kx); }
+  double Ky() const { return property(HydroProperty::Ky); }
+  double Kz() const { return property(HydroProperty::Kz); }
+  double porosity() const { return property(HydroProperty::Porosity); }
+  double specificStorage() const { return property(HydroProperty::Ss); }
+  
+  void setKx(double value) { setProperty(HydroProperty::Kx, value); }
+  void setKy(double value) { setProperty(HydroProperty::Ky, value); }
+  void setKz(double value) { setProperty(HydroProperty::Kz, value); }
+  void setPorosity(double value) { setProperty(HydroProperty::Porosity, value); }
+  void setSpecificStorage(double value) { setProperty(HydroProperty::Ss, value); }
+  
+  // ========== Spatial Info ==========
+  int cellId() const { return cellId_; }
+  void getIJK(int& i, int& j, int& k) const;
+  
+  // ========== Comparison ==========
+  bool operator==(const CellView& other) const {
+    return grid_ == other.grid_ && cellId_ == other.cellId_;
+  }
+  
+  bool operator!=(const CellView& other) const {
+    return !(*this == other);
+  }
+
+private:
+  GridData* grid_;
+  int cellId_;
+};
+
+/**
+ * @brief Iterator for range-based cell iteration
+ */
+class MODEL_EXPORT CellIterator {
+public:
+  using iterator_category = std::random_access_iterator_tag;
+  using value_type = CellView;
+  using difference_type = std::ptrdiff_t;
+  using pointer = CellView*;
+  using reference = CellView;
+  
+  CellIterator(GridData* grid, int cellId) : grid_(grid), cellId_(cellId) {}
+  
+  CellView operator*() const { return CellView(grid_, cellId_); }
+  CellView operator->() const { return CellView(grid_, cellId_); }
+  
+  CellIterator& operator++() { ++cellId_; return *this; }
+  CellIterator operator++(int) { CellIterator tmp = *this; ++cellId_; return tmp; }
+  
+  CellIterator& operator--() { --cellId_; return *this; }
+  CellIterator operator--(int) { CellIterator tmp = *this; --cellId_; return tmp; }
+  
+  CellIterator& operator+=(difference_type n) { cellId_ += n; return *this; }
+  CellIterator& operator-=(difference_type n) { cellId_ -= n; return *this; }
+  
+  CellIterator operator+(difference_type n) const { return CellIterator(grid_, cellId_ + n); }
+  CellIterator operator-(difference_type n) const { return CellIterator(grid_, cellId_ - n); }
+  
+  difference_type operator-(const CellIterator& other) const { return cellId_ - other.cellId_; }
+  
+  bool operator==(const CellIterator& other) const {
+    return grid_ == other.grid_ && cellId_ == other.cellId_;
+  }
+  
+  bool operator!=(const CellIterator& other) const { return !(*this == other); }
+  bool operator<(const CellIterator& other) const { return cellId_ < other.cellId_; }
+  bool operator>(const CellIterator& other) const { return cellId_ > other.cellId_; }
+  bool operator<=(const CellIterator& other) const { return cellId_ <= other.cellId_; }
+  bool operator>=(const CellIterator& other) const { return cellId_ >= other.cellId_; }
+  
+private:
+  GridData* grid_;
+  int cellId_;
+};
+
+/**
+ * @brief Range wrapper for cells (enables range-based for loops)
+ */
+class MODEL_EXPORT CellRange {
+public:
+  CellRange(GridData* grid, int start, int end) 
+    : grid_(grid), start_(start), end_(end) {}
+  
+  CellIterator begin() const { return CellIterator(grid_, start_); }
+  CellIterator end() const { return CellIterator(grid_, end_); }
+  
+  int size() const { return end_ - start_; }
+  bool empty() const { return start_ >= end_; }
+  
+private:
+  GridData* grid_;
+  int start_;
+  int end_;
+};
 
 /**
  * @brief Pure data class for grid information
  * Contains only data, no business logic
  * Supports variable spacing and multi-level refinement
  */
-class MODEL_EXPORT GridData {
-public:
+class MODEL_EXPORT GridData : public QObject {
+  Q_OBJECT
+ public:
   GridData();
   ~GridData() = default;
 
@@ -112,6 +233,30 @@ public:
   HydroPropertySet getCellProperties(int cellIndex) const;
   void setCellProperties(int cellIndex, const HydroPropertySet& properties);
   
+  // ========== NEW: CellView Access ==========
+  /**
+   * @brief Get a view to a specific cell (object-oriented access)
+   * @param cellId Cell index (0 to totalCells()-1)
+   * @return CellView lightweight reference
+   */
+  CellView cell(int cellId) { return CellView(this, cellId); }
+  
+  /**
+   * @brief Get a view to a cell by i,j,k coordinates
+   */
+  CellView cell(int i, int j, int k) { return CellView(this, getIndex(i, j, k)); }
+  
+  /**
+   * @brief Get range for all cells (enables range-based for)
+   * Usage: for (auto cell : gridData.cells()) { ... }
+   */
+  CellRange cells() { return CellRange(this, 0, totalCells()); }
+  
+  /**
+   * @brief Get range for cells with specific material
+   */
+  CellRange cellsWithMaterial(int materialId);
+  
   // ========== Coordinate Conversion ==========
   int getIndex(int i, int j, int k) const;
   void getIJK(int cellIndex, int& i, int& j, int& k) const;
@@ -139,8 +284,10 @@ public:
   // ========== Spatial Queries ==========
   int getCellID(double x, double y, double z) const;
   int getNodeID(double x, double y, double z) const;
+  void updateMaterialProperties(const std::vector<long>& cellIds, int materialId, const MaterialData& materialData,
+                                bool isInverseProblem);
 
-private:
+ private:
   // Initialization state
   bool initialized_{false};
 
@@ -186,6 +333,8 @@ private:
   
   void rebuildCache() const;
   void invalidateCache();
+ signals:
+  void cellPropertiesChanged();
 };
 
 } // namespace Model

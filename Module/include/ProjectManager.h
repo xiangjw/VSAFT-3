@@ -41,6 +41,7 @@ public:
   ProjectManager& operator=(const ProjectManager&) = delete;
   void initializeDefaultData();
   bool exportSimulationFiles(const std::string& directory, std::string& errorMessage) const;
+  
   // Data accessors (read-only for presentation layer)
   const Model::GridData& gridData() const { return *gridData_; }
   const Model::MaterialData& materialData() const { return *materialData_; }
@@ -71,6 +72,35 @@ public:
   bool updateMaterial(int materialId, const Model::MaterialDefinition& material);
   bool removeMaterial(int materialId);
 
+  // ✅ NEW: Cell Property Operations (ONLY ADDITION - NO CHANGES TO EXISTING CODE)
+  /**
+   * @brief Update all cell properties from current material assignments
+   * Call after material assignment or material property changes
+   */
+  void updateCellPropertiesFromMaterials();
+
+ 
+
+  /**
+   * @brief Get cell property value
+   */
+  double getCellProperty(long cellId, Model::HydroProperty property) const;
+
+  /**
+   * @brief Set cell property value
+   */
+  void setCellProperty(long cellId, Model::HydroProperty property, double value);
+
+  /**
+   * @brief Get all properties for a cell
+   */
+  Model::HydroPropertySet getCellProperties(long cellId) const;
+
+  /**
+   * @brief Set all properties for a cell
+   */
+  void setCellProperties(long cellId, const Model::HydroPropertySet& properties);
+
   // ========== Boundary Condition Operations ==========
   // BC management
   int addBC(const Model::BoundaryCondition& bc);
@@ -78,7 +108,6 @@ public:
   bool removeBC(int bcId);
   bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
   void removeNodeAssignments(const std::vector<long>& nodeIds);
-
 
   // ========== Time Step Operations ==========
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
@@ -117,10 +146,8 @@ public:
   }
 
   // Well operations
-
-  Model::WellData& wellData() { return *wellData_; } //  ADD THIS
-
-  const Model::WellData& wellData() const { return *wellData_; } //  ADD THIS
+  Model::WellData& wellData() { return *wellData_; }
+  const Model::WellData& wellData() const { return *wellData_; }
   int addWell(const Model::WellDefinition& well);
   bool updateWell(int wellId, const Model::WellDefinition& well);
   bool removeWell(int wellId);
@@ -148,7 +175,7 @@ public:
   bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
   bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 
-  // NEW: Well assignments in stress
+  // Well assignments in stress
   void assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
   void removeWellFromStress(int stressId, int wellId);
 
@@ -157,12 +184,11 @@ public:
 
   // ========== Undo/Redo Support ==========
   QUndoStack* undoStack() { return undoStack_.get(); }
-
   const QUndoStack* undoStack() const { return undoStack_.get(); }
 
- signals:
-  void materialAssignmentsChanged(); // ✅ ADD THIS
-  void bcAssignmentsChanged(); // ✅ ADD THIS (for BC counts)
+signals:
+  void materialAssignmentsChanged();
+  void bcAssignmentsChanged();
 
 private:
   ProjectManager();
@@ -175,12 +201,15 @@ private:
   std::unique_ptr<Model::WellData> wellData_;
   std::unique_ptr<Model::StressData> stressData_;
   std::unique_ptr<Model::HardData> hardData_;
+  
   // Undo/Redo support
   std::unique_ptr<QUndoStack> undoStack_;
+  
   // Project state
   std::string projectFilename_;
   bool isDirty_{false};
   void markDirty();
+  
   // Observers
   std::vector<DataChangeCallback> gridObservers_;
   std::vector<DataChangeCallback> materialObservers_;
@@ -189,9 +218,7 @@ private:
 
   // Helper methods for notifications
   void notifyGridChanged();
-
   void notifyTimeStepChanged();
-
 
   // Helper methods for grid refinement
   std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(

@@ -1,5 +1,6 @@
 ﻿#include "SettingsPanel.h"
 #include "ProjectManager.h"
+#include "ModelSettings.h"  
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>

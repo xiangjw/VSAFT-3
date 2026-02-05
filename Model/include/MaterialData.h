@@ -2,6 +2,7 @@
 
 #include "ModelExport.h"
 #include "MaterialDefinition.h"
+#include "HydroProperties.h"
 #include <QObject> 
 #include <vector>
 #include <unordered_map>
@@ -16,6 +17,7 @@ namespace Model {
  * Manages:
  * - Collection of material definitions
  * - Cell-to-material assignments
+ * - Random field generation and caching
  * - Material ID 0 is reserved for "Not Used"
  */
 class MODEL_EXPORT MaterialData : public QObject {
@@ -32,7 +34,9 @@ class MODEL_EXPORT MaterialData : public QObject {
   // Remove material (cells assigned to it become "Not Used")
   bool removeMaterial(int materialId);
   // Update existing material (emits materialsChanged signal)
-  bool updateMaterial(int materialId, const MaterialDefinition& updated);
+  bool updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists = false,
+                      bool isInverseProblem = false, int nx = 0, int ny = 0, int nz = 0, double dx = 0.0,
+                      double dy = 0.0, double dz = 0.0);
   // Get material by ID
   MaterialDefinition* getMaterial(int id);
   const MaterialDefinition* getMaterial(int id) const;
@@ -68,6 +72,60 @@ class MODEL_EXPORT MaterialData : public QObject {
 
   // Remove assignment for specific cell
   void removeCellAssignment(long cellId);
+
+  // ========== Random Field Generation ==========
+
+    /**
+   * @brief Generate random field for a single property of a material
+   * @param materialId Material ID
+   * @param property Property to generate
+   * @param nx, ny, nz Grid dimensions
+   * @param dx, dy, dz Uniform grid spacing (meters)
+   * @return True if successful
+   */
+  bool generateRandomFieldForSingleProperty(int materialId, HydroProperty property, 
+                                           int nx, int ny, int nz,
+                                           double dx, double dy, double dz);
+  /**
+   * @brief Get property value for a cell (includes random field if applicable)
+   * @param cellId Cell index
+   * @param materialId Material ID for this cell
+   * @param property Hydraulic property
+   * @param isInverseProblem Whether this is inverse problem
+   * @return Property value (mean or mean + random component)
+   */
+  double getCellPropertyValue(int cellId, int materialId, HydroProperty property, bool isInverseProblem) const;
+
+  /**
+   * @brief Get all property values for a cell
+   * @param cellId Cell index
+   * @param materialId Material ID for this cell
+   * @param isInverseProblem Whether this is inverse problem
+   * @return HydroPropertySet with all property values
+   */
+  HydroPropertySet getCellProperties(int cellId, int materialId, bool isInverseProblem) const;
+
+  /**
+   * @brief Clear random field cache for specific material
+   * Called when material spatial parameters change
+   * @param materialId Material ID
+   */
+  void clearRandomFieldsForMaterial(int materialId);
+
+  /**
+   * @brief Clear all random field caches
+   * Called when grid dimensions change
+   */
+  void clearAllRandomFields();
+
+  /**
+   * @brief Check if random fields need regeneration due to domain size change
+   * @param nx Grid dimension X
+   * @param ny Grid dimension Y
+   * @param nz Grid dimension Z
+   * @return true if domain size has changed
+   */
+  bool hasDomainSizeChanged(int nx, int ny, int nz) const;
 
   // ========== Statistics ==========
 
@@ -117,6 +175,69 @@ signals:
   // Update material IDs after removal
   void compactMaterialIds();
 
+  // ========== Random Field Cache ==========
+
+  /**
+   * @brief Key for caching random field values
+   */
+  struct RandomFieldKey {
+    int materialId;
+    HydroProperty property;
+    
+    bool operator==(const RandomFieldKey& other) const {
+      return materialId == other.materialId && property == other.property;
+    }
+  };
+
+  /**
+   * @brief Hash function for RandomFieldKey
+   */
+  struct RandomFieldKeyHash {
+    std::size_t operator()(const RandomFieldKey& key) const {
+      return std::hash<int>()(key.materialId) ^ (std::hash<int>()(static_cast<int>(key.property)) << 1);
+    }
+  };
+
+  /**
+   * @brief Domain size tracking
+   */
+  struct DomainSize {
+    int nx{0};
+    int ny{0};
+    int nz{0};
+  };
+
+  /**
+   * @brief Cache of normalized random field values (zero-mean)
+   * Key: (materialId, property)
+   * Value: vector of normalized random values for entire grid
+   * Actual value = material.mean + cachedValue
+   */
+  std::unordered_map<RandomFieldKey, std::vector<double>, RandomFieldKeyHash> randomFieldCache_;
+
+  /**
+   * @brief Last domain size for which random fields were generated
+   */
+  DomainSize cachedDomainSize_;
+
+   /// @brief Generate random field for a single property
+  /// @param property Property to generate field for
+  /// @param randomValue Random value parameters
+  /// @param nx, ny, nz Grid dimensions
+  /// @param dx, dy, dz Uniform grid spacing (meters)
+  /// @return Normalized lognormal field in ln-space
+  std::vector<double> generateRandomFieldForProperty(HydroProperty property, 
+                                                     const RandomValue& randomValue,
+                                                     int nx, int ny, int nz, 
+                                                     double dx, double dy, double dz);  // 
+  /**
+   * @brief Check if material property requires random field regeneration
+   * Compares spatial parameters (not mean/variance)
+   * @param oldRV Old RandomValue
+   * @param newRV New RandomValue
+   * @return true if regeneration needed
+   */
+  bool needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) const;
 };
 
 } // namespace Model

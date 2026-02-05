@@ -171,28 +171,27 @@ void MaterialsPanel::updateMaterialsList() {
 
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {
   if (col == 1) {
-    // Color column clicked
     int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
 
-    // ✅ Get material from Module
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+    // ✅ FIXED: Get const pointer
+    const auto& materialData = Module::ProjectManager::instance().materialData();
+    const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
 
-    if (!mat)
+    if (!originalMat)
       return;
 
-    // Show color picker
-    QColor newColor = QColorDialog::getColor(mat->color(), this,
-                                             QString("Choose color for %1").arg(QString::fromStdString(mat->name())));
+    QColor newColor = QColorDialog::getColor(
+        originalMat->color(), this, QString("Choose color for %1").arg(QString::fromStdString(originalMat->name())));
 
     if (newColor.isValid()) {
-      // ✅ Update through Module API
-      Model::MaterialDefinition updated = *mat;
-      updated.setColor(newColor);
-      materialData.updateMaterial(materialId, updated);
+      // ✅ FIXED: Create copy, modify, update
+      Model::MaterialDefinition materialCopy = *originalMat;
+      materialCopy.setColor(newColor);
+      Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
     }
   }
 }
+
 
 void MaterialsPanel::onMaterialCellDoubleClicked(int row, [[maybe_unused]] int column) {
   if (row >= 0) {
@@ -304,23 +303,23 @@ void MaterialsPanel::onDefineMaterial() {
   // Get the material ID
   int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
 
-  // ✅ Get material from Module instead of direct access
+  // ✅ Get material from Module
   auto& materialData = Module::ProjectManager::instance().materialData();
-  Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+  const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);  // ✅ Get const pointer
 
   if (!mat)
     return;
 
-  // Open the Define dialog
-  MaterialPropertiesDialog dialog(*mat, false, this);
+  // ✅ CREATE A COPY to pass to the dialog
+  Model::MaterialDefinition materialCopy = *mat;
+
+  // Open the Define dialog with the COPY
+  MaterialPropertiesDialog dialog(materialCopy, false, this);  // ✅ Pass copy
   if (dialog.exec() == QDialog::Accepted) {
-    // ✅ NEW: Update through Module API
-    materialData.updateMaterial(materialId, *mat);
+    // ✅ Now materialCopy contains the modified values, original is untouched
+    Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
 
-    // Module will emit materialsChanged() signal
-    // MainWindow will update the table automatically
-
-    // Re-select the material (table will be updated via signal)
+    // Re-select the material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
       if (tblMaterials_->item(i, 0)->data(Qt::UserRole).toInt() == materialId) {
         tblMaterials_->selectRow(i);
@@ -361,38 +360,32 @@ void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& ce
 }
 
 void MaterialsPanel::onMaterialNameChanged(QTableWidgetItem* item) {
-  // Only process name column changes
   if (!item || item->column() != 0) {
     return;
   }
 
   QString newName = item->text().trimmed();
-  if (newName.isEmpty()) {
-    QMessageBox::warning(this, "Invalid Name", "Material name cannot be empty.");
+  int materialId = item->data(Qt::UserRole).toInt();
 
-    // ✅ Restore original name from Module
-    int materialId = item->data(Qt::UserRole).toInt();
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+  const auto& materialData = Module::ProjectManager::instance().materialData();
+  const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
 
-    if (mat) {
-      item->setText(QString::fromStdString(mat->name()));
-    }
+  if (!originalMat) {
     return;
   }
 
-  // ✅ Update through Module API
-  int materialId = item->data(Qt::UserRole).toInt();
-  auto& materialData = Module::ProjectManager::instance().materialData();
-  Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+  if (newName.isEmpty()) {
+    QMessageBox::warning(this, "Invalid Name", "Material name cannot be empty.");
 
-  if (mat) {
-    Model::MaterialDefinition updated = *mat;
-    updated.setName(newName.toStdString());
-    materialData.updateMaterial(materialId, updated);
-
-    // Module will emit materialsChanged() signal
-    qDebug() << "Material" << materialId << "renamed to:" << newName;
+    // ✅ FIXED: Restore from const source
+    tblMaterials_->blockSignals(true);
+    item->setText(QString::fromStdString(originalMat->name()));
+    tblMaterials_->blockSignals(false);
+    return;
   }
 
+  // ✅ FIXED: Create copy, modify, update
+  Model::MaterialDefinition materialCopy = *originalMat;
+  materialCopy.setName(newName.toStdString());
+  Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
 }

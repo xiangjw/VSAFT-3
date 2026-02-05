@@ -1,8 +1,6 @@
 #pragma once
 
-#ifdef USE_FFTW
-    #include <fftw/fftw3.h>  // Intel MKL FFTW wrapper
-#endif
+#include <fftw3_mkl.h>  // MKL's FFTW3 interface
 
 #include <vector>
 #include <memory>
@@ -10,19 +8,32 @@
 
 /// @brief 3D Random Field Generator using FFT-based spectral method
 /// @details Generates spatially correlated random fields in 3D using
-///          the spectral synthesis method with Intel MKL FFTW for efficient FFT computation.
+///          the spectral synthesis method with Intel MKL FFTW interface.
 ///          Based on Gutjahr (1989) and Dietrich (1993) algorithms.
+///          Supports anisotropic correlation (different scales in X, Y, Z).
 class Random3D {
 public:
-    /// @brief Construct a 3D random field generator
+    /// @brief Correlation model type
+    enum class CorrelationModel {
+        Gaussian,      ///< Gaussian covariance model (default)
+        Exponential,   ///< Exponential covariance model
+        Spherical      ///< Spherical covariance model
+    };
+
+    /// @brief Construct a 3D random field generator with anisotropic correlation
     /// @param n_size Grid size (must be power of 2 for optimal FFT performance)
     /// @param dx Grid spacing in x-direction (meters)
     /// @param dy Grid spacing in y-direction (meters)
     /// @param dz Grid spacing in z-direction (meters)
-    /// @param correlation_length Correlation length (meters)
+    /// @param correlation_length_x Correlation length in X direction (meters)
+    /// @param correlation_length_y Correlation length in Y direction (meters)
+    /// @param correlation_length_z Correlation length in Z direction (meters)
     /// @param variance Target variance of the field
     Random3D(int n_size, double dx, double dy, double dz, 
-             double correlation_length, double variance);
+             double correlation_length_x,
+             double correlation_length_y,
+             double correlation_length_z,
+             double variance);
     
     /// @brief Destructor
     ~Random3D();
@@ -37,11 +48,9 @@ public:
     std::vector<double> generate(unsigned int seed = 0);
     
     /// @brief Get the grid size
-    /// @return Number of grid points in each dimension
     int getGridSize() const { return m_N; }
     
     /// @brief Get total number of points
-    /// @return N * N * N
     size_t getTotalSize() const { return static_cast<size_t>(m_N) * m_N * m_N; }
     
     /// @brief Get grid spacing
@@ -51,40 +60,32 @@ public:
         dz = m_dz;
     }
     
-    /// @brief Get correlation length
-    /// @return Correlation length in meters
-    double getCorrelationLength() const { return m_correlationLength; }
+    /// @brief Get correlation lengths
+    void getCorrelationLengths(double& corrX, double& corrY, double& corrZ) const {
+        corrX = m_correlationLengthX;
+        corrY = m_correlationLengthY;
+        corrZ = m_correlationLengthZ;
+    }
     
     /// @brief Get target variance
-    /// @return Target variance
     double getVariance() const { return m_variance; }
     
-    /// @brief Set correlation model type
-    enum class CorrelationModel {
-        Gaussian,      ///< Gaussian covariance model (default)
-        Exponential,   ///< Exponential covariance model
-        Spherical      ///< Spherical covariance model
-    };
-    
     /// @brief Set the correlation model
-    /// @param model Correlation model type
     void setCorrelationModel(CorrelationModel model) { m_model = model; }
 
 private:
-#ifdef USE_FFTW
     /// @brief Calculate spectral density function based on covariance model
-    /// @param k_mag Wavenumber magnitude
-    /// @return Spectral density value
-    double calculateSpectrum(double k_mag) const;
+    /// @param kx, ky, kz Wavenumber components
+    double calculateSpectrum(double kx, double ky, double kz) const;
     
-    /// @brief Gaussian covariance spectrum (Fourier transform)
-    double spectrumGaussian(double k_mag) const;
+    /// @brief Gaussian covariance spectrum (Fourier transform) - anisotropic
+    double spectrumGaussian(double kx, double ky, double kz) const;
     
-    /// @brief Exponential covariance spectrum (Fourier transform)
-    double spectrumExponential(double k_mag) const;
+    /// @brief Exponential covariance spectrum - anisotropic
+    double spectrumExponential(double kx, double ky, double kz) const;
     
-    /// @brief Spherical covariance spectrum (Fourier transform)
-    double spectrumSpherical(double k_mag) const;
+    /// @brief Spherical covariance spectrum - anisotropic
+    double spectrumSpherical(double kx, double ky, double kz) const;
     
     /// @brief Allocate FFTW buffers
     void allocateBuffers();
@@ -95,18 +96,19 @@ private:
     // Grid parameters
     int m_N;                    ///< Grid size (N x N x N)
     double m_dx, m_dy, m_dz;    ///< Grid spacing
-    double m_correlationLength; ///< Correlation length (scale)
+    double m_correlationLengthX; ///< Correlation length in X direction
+    double m_correlationLengthY; ///< Correlation length in Y direction
+    double m_correlationLengthZ; ///< Correlation length in Z direction
     double m_variance;          ///< Target variance
     
     // Correlation model
     CorrelationModel m_model = CorrelationModel::Gaussian;
     
-    // FFTW buffers
+    // FFTW buffers (MKL implementation)
     fftw_complex* m_frequencyBuffer = nullptr;
     double* m_spatialBuffer = nullptr;
     fftw_plan m_plan = nullptr;
     
     // Random number generator
     std::mt19937 m_generator;
-#endif
 };

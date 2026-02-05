@@ -78,33 +78,26 @@ target_link_libraries(Model
 # ========== Intel MKL FFTW3 Support (REQUIRED) ==========
 find_package(MKL CONFIG REQUIRED)
 
+# MKL FFTW interface headers are in a subdirectory
 if(MKL_FOUND)
-    target_compile_definitions(Model PUBLIC 
-        USE_FFTW
-        MKL_ILP64
+    # Get MKL root directory
+    get_target_property(MKL_INCLUDE_DIRS MKL::MKL INTERFACE_INCLUDE_DIRECTORIES)
+    
+    # Add both main include dir and fftw subdirectory
+    target_include_directories(Model PRIVATE 
+        ${MKL_INCLUDE_DIRS}
+        ${MKL_ROOT}/include/fftw
     )
     
-    target_link_libraries(Model PUBLIC MKL::MKL)
+    # Link MKL libraries
+    target_link_libraries(Model PRIVATE MKL::MKL)
     
-    # Find MKL root directory
-    if(DEFINED ENV{MKLROOT})
-        set(MKL_ROOT $ENV{MKLROOT})
-    elseif(DEFINED ENV{ONEAPI_ROOT})
-        set(MKL_ROOT "$ENV{ONEAPI_ROOT}/mkl/latest")
-    endif()
+    # ✅ Define USE_FFTW to enable FFT-based random field generation
+    target_compile_definitions(Model PRIVATE USE_FFTW)
     
-    # Add MKL FFTW wrapper include directories
-    if(MKL_ROOT)
-        target_include_directories(Model PUBLIC
-            ${MKL_ROOT}/include
-            ${MKL_ROOT}/include/fftw
-        )
-        message(STATUS "Model: Intel MKL FFTW3 includes: ${MKL_ROOT}/include/fftw")
-    endif()
-    
-    message(STATUS "Model: Intel MKL FFTW3 support enabled")
-else()
-    message(FATAL_ERROR "Intel MKL is required but not found. Please install Intel oneAPI Math Kernel Library.")
+    message(STATUS "MKL include directories: ${MKL_INCLUDE_DIRS}")
+    message(STATUS "MKL root: ${MKL_ROOT}")
+    message(STATUS "USE_FFTW enabled for random field generation")
 endif()
 
 # Set library properties

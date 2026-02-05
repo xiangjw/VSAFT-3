@@ -208,19 +208,15 @@ struct MODEL_EXPORT HydroPropertySet {
 };
 
 /**
- * @brief Generate 3D random field using FFT-based spectral method
- * @param nx, ny, nz Grid dimensions
- * @param dx, dy, dz Cell spacing (can be variable)
- * @param params Random field parameters (RandomValue with property set)
- * @return Vector of random values in row-major order [z][y][x]
+ * @brief Generate 3D random field using FFT-based method
+ * Uses BASE grid dimensions and uniform spacing (ignores refinement)
+ * @param nx, ny, nz BASE grid dimensions (ignoring refinement)
+ * @param dx, dy, dz Uniform BASE grid spacing in meters (ignoring refinement)
+ * @param params Random field parameters (mean, variance, correlation, seed, etc.)
+ * @return Vector of random field values (size = nx*ny*nz)
  */
-MODEL_EXPORT std::vector<double> generateRandomField3D(
-    int nx, int ny, int nz,
-    const std::vector<double>& dx,
-    const std::vector<double>& dy,
-    const std::vector<double>& dz,
-    const RandomValue& params
-);
+MODEL_EXPORT std::vector<double> generateRandomField3D(int nx, int ny, int nz, double dx, double dy, double dz,
+                                                       const RandomValue& params);
 
 // Utility functions
 MODEL_EXPORT std::string hydroPropertyToString(HydroProperty property);

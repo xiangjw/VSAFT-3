@@ -44,7 +44,6 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinMean->setValue(defaultValue);
   widgets.spinMean->setMinimumWidth(120);
   widgets.spinMean->setMaximumWidth(120);
-  
   // ✅ NEW: Connect mean value changes to update mean(ln) and variance(ln)
   connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
           this, [this, propertyIndex](double mean) {

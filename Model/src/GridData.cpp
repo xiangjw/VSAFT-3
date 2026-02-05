@@ -104,8 +104,14 @@ void GridData::setDimensions(int nx, int ny, int nz) {
   ny_ = ny;
   nz_ = nz;
 
-  updateSpacingArrays();
+  // Initialize cell data
+  int totalCells = nx * ny * nz;
+  cellMaterials_.assign(totalCells, -1);
+  cellProperties_.resize(totalCells);
+
   initializeRefinement();
+  initialized_ = true; 
+  invalidateCache();
 }
 
 // ========== Origin ==========
@@ -181,28 +187,28 @@ std::vector<int> GridData::getCellsWithMaterial(int materialId) const {
 // ========== Property Assignment ==========
 
 void GridData::setCellProperty(int cellIndex, HydroProperty property, double value) {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex].setValue(property, value);
 }
 
 double GridData::getCellProperty(int cellIndex, HydroProperty property) const {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex].getValue(property);
 }
 
 HydroPropertySet GridData::getCellProperties(int cellIndex) const {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex];
 }
 
 void GridData::setCellProperties(int cellIndex, const HydroPropertySet& properties) {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellProperties_.size())) {
+  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex] = properties;
@@ -647,6 +653,66 @@ int GridData::findIndexInDirection(double coord, double origin, const std::vecto
   }
 
   return static_cast<int>(spacing.size());
+}
+
+// ========== CellView Implementation ==========
+
+int CellView::materialId() const {
+  return grid_->getCellMaterial(cellId_);
+}
+
+void CellView::setMaterialId(int id) {
+  grid_->setCellMaterial(cellId_, id);
+}
+
+double CellView::property(HydroProperty prop) const {
+  return grid_->getCellProperty(cellId_, prop);
+}
+
+void CellView::setProperty(HydroProperty prop, double value) {
+  grid_->setCellProperty(cellId_, prop, value);
+}
+
+HydroPropertySet CellView::properties() const {
+  return grid_->getCellProperties(cellId_);
+}
+
+void CellView::setProperties(const HydroPropertySet& props) {
+  grid_->setCellProperties(cellId_, props);
+}
+
+void CellView::getIJK(int& i, int& j, int& k) const {
+  grid_->getIJK(cellId_, i, j, k);
+}
+
+// ========== GridData CellView Methods ==========
+
+CellRange GridData::cellsWithMaterial(int materialId) {
+  // Build a filtered range (this is a simplified version)
+  // For performance, you might want to cache this or use a different approach
+  auto cells = getCellsWithMaterial(materialId);
+  
+  // Note: This returns a basic range. For a filtered range, you'd need
+  // a custom iterator that skips non-matching cells
+  // For now, this is a placeholder - you can iterate manually:
+  // for (int cellId : gridData.getCellsWithMaterial(matId)) {
+  //   auto cell = gridData.cell(cellId);
+  // }
+  
+  return CellRange(this, 0, totalCells()); // Simplified
+}
+
+
+void GridData::updateMaterialProperties(const std::vector<long>& cellIds, int materialId,
+                                        const MaterialData& materialData, bool isInverseProblem) {
+
+  for (long cellId : cellIds) {
+    Model::HydroPropertySet props = materialData.getCellProperties(cellId, materialId, isInverseProblem);
+    setCellProperties(cellId, props);
+  }
+
+  // ✅ Emit signal from GridData - it owns the VTK data
+  emit cellPropertiesChanged();
 }
 
 } // namespace Model

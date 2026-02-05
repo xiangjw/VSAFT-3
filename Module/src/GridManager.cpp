@@ -1,4 +1,4 @@
-#include "ProjectManager.h"
+﻿#include "ProjectManager.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 
@@ -43,15 +43,22 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
   // Just update cell assignments to Material1
   materialData_->clearCellAssignments();
   for (int i = 0; i < numCells; ++i) {
-    materialData_->assignMaterialToCell(i, 1); // Assign all to Material1
+    materialData_->assignMaterialToCell(i, 1);  // Assign all to Material1
   }
+
+  // ✅ Clear random fields in MaterialData (domain size changed)
+  materialData_->clearAllRandomFields();
+
+
+  // ✅ Initialize cell properties from materials (including random fields)
+  updateCellPropertiesFromMaterials();
 
   // Clear BC node assignments when new grid is created
   stressData_->clearAllBCAssignments();
 
   // Notify observers
   notifyGridChanged();
-  
+
   emit materialAssignmentsChanged();
   markDirty();
   return true;
@@ -91,86 +98,129 @@ bool ProjectManager::createVariableGrid(
     return false;
   }
 
-  // Update data layer
-  gridData_->setDimensions(
-      static_cast<int>(xSpacing.size()),
-      static_cast<int>(ySpacing.size()),
-      static_cast<int>(zSpacing.size()));
+  // Update GridData
+  int nx = static_cast<int>(xSpacing.size());
+  int ny = static_cast<int>(ySpacing.size());
+  int nz = static_cast<int>(zSpacing.size());
+
+  gridData_->setDimensions(nx, ny, nz);
   gridData_->setXSpacing(xSpacing);
   gridData_->setYSpacing(ySpacing);
   gridData_->setZSpacing(zSpacing);
   gridData_->setOrigin(originX, originY, originZ);
   gridData_->setGrid(grid);
 
-  // Clear existing assignments
+  int numCells = nx * ny * nz;
+
+  // Assign all cells to Material1
   materialData_->clearCellAssignments();
+  for (int i = 0; i < numCells; ++i) {
+    materialData_->assignMaterialToCell(i, 1);
+  }
+
+  // ✅ Clear random fields in MaterialData (domain size changed)
+  materialData_->clearAllRandomFields();
+
+
+
+  // ✅ Initialize cell properties from materials (including random fields)
+  updateCellPropertiesFromMaterials();
+
+  // Clear BC assignments
   stressData_->clearAllBCAssignments();
 
   notifyGridChanged();
-  
   emit materialAssignmentsChanged();
   markDirty();
+
   return true;
 }
 
 bool ProjectManager::refineGridCells(char direction, int start, int end, unsigned char level) {
-  if (!gridData_->isValid()) {
+  if (!gridData_->isInitialized()) {
     return false;
   }
 
-  // Get material assignments BEFORE refinement
-  auto oldMaterialAssignments = materialData_->getAllCellAssignments();
-
-  // Apply refinement to grid data
-  gridData_->refineCellsInDirection(direction, start, end, level);
-
-  // Rebuild the VTK grid with refined structure
-  auto newGrid = GridBuilder::BuildRefinedGrid(
-      gridData_->xSpacing(),
-      gridData_->ySpacing(),
-      gridData_->zSpacing(),
-      gridData_->xRefinement(),
-      gridData_->yRefinement(),
-      gridData_->zRefinement(),
-      gridData_->originX(),
-      gridData_->originY(),
-      gridData_->originZ()
-      );
-
-  if (!newGrid) {
+  if (direction != 'X' && direction != 'Y' && direction != 'Z') {
     return false;
   }
 
-  // Update grid data with new grid
-  gridData_->setGrid(newGrid);
+  if (level < 2 || level > 10) {
+    return false;
+  }
 
-  // Calculate cell mapping: old cell ID -> new cell IDs
+  // Get current dimensions
+  int nx = gridData_->nx();
+  int ny = gridData_->ny();
+  int nz = gridData_->nz();
+
+  int maxIndex = 0;
+  if (direction == 'X')
+    maxIndex = nx;
+  else if (direction == 'Y')
+    maxIndex = ny;
+  else
+    maxIndex = nz;
+
+  if (start < 0 || end >= maxIndex || start > end) {
+    return false;
+  }
+
+  // Calculate cell mapping BEFORE refinement
   auto cellMapping = calculateCellMappingAfterRefinement(direction, start, end, level);
 
-  // Apply material assignments to new cells
-  for (const auto& [oldCellId, newCellIds] : cellMapping) {
-    // Find material for old cell
-    int materialId = materialData_->getCellMaterialId(oldCellId);
+  // Apply refinement to GridData
+  gridData_->refineCellsInDirection(direction, start, end, level);
 
-    // Assign same material to all new cells
+  // Map material assignments using the cell mapping
+  std::unordered_map<long, int> oldAssignments = materialData_->getAllCellAssignments();
+  materialData_->clearCellAssignments();
+
+  for (const auto& [oldCellId, newCellIds] : cellMapping) {
+    // Get material from old cell
+    int materialId = 1;  // Default
+    auto it = oldAssignments.find(oldCellId);
+    if (it != oldAssignments.end()) {
+      materialId = it->second;
+    }
+
+    // Assign same material to all refined cells
     for (long newCellId : newCellIds) {
       materialData_->assignMaterialToCell(newCellId, materialId);
     }
   }
 
-  // Note: Node BC assignments may need to be cleared or remapped
-  // For now, clear them as grid topology has changed
-  stressData_->clearAllBCAssignments();
+  // ✅ NOTE: Refinement doesn't change base grid dimensions,
+  // so random fields don't need regeneration
+  // But we need to update cell properties after refinement
+  updateCellPropertiesFromMaterials();
 
-  // Notify observers
+  // ✅ Rebuild VTK grid with refinement
+  auto grid = GridBuilder::BuildRefinedGrid(
+      gridData_->xSpacing(), 
+      gridData_->ySpacing(), 
+      gridData_->zSpacing(),
+      gridData_->xRefinement(), 
+      gridData_->yRefinement(), 
+      gridData_->zRefinement(),
+      gridData_->originX(), 
+      gridData_->originY(), 
+      gridData_->originZ());
+
+  if (!grid) {
+    return false;
+  }
+
+  gridData_->setGrid(grid);
+
   notifyGridChanged();
-  
   emit materialAssignmentsChanged();
   markDirty();
+
   return true;
 }
 
-// ========== Grid Helper Functions ==========
+// ========== Helper Methods ==========
 
 std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
     char direction, int start, int end, unsigned char level) {
@@ -181,56 +231,37 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
   int ny = gridData_->ny();
   int nz = gridData_->nz();
 
-  // Calculate how many cells each refined cell splits into
   int splitFactor = level;
 
-  // Iterate through all cells
+  // Iterate through all original cells
   for (int k = 0; k < nz; ++k) {
     for (int j = 0; j < ny; ++j) {
       for (int i = 0; i < nx; ++i) {
-        long oldCellId = i + j * nx + k * nx * ny;
+        long oldCellId = k * nx * ny + j * nx + i;
 
         bool isRefined = false;
 
-        // Check if this cell is in the refined range
-        switch (direction) {
-          case 'X':
-          case 'x':
-            if (i >= start && i <= end) {
-              isRefined = true;
-            }
-            break;
-          case 'Y':
-          case 'y':
-            if (j >= start && j <= end) {
-              isRefined = true;
-            }
-            break;
-          case 'Z':
-          case 'z':
-            if (k >= start && k <= end) {
-              isRefined = true;
-            }
-            break;
+        if (direction == 'X' && i >= start && i <= end) {
+          isRefined = true;
+        } else if (direction == 'Y' && j >= start && j <= end) {
+          isRefined = true;
+        } else if (direction == 'Z' && k >= start && k <= end) {
+          isRefined = true;
         }
-
-        std::vector<long> newCellIds;
 
         if (isRefined) {
-          // Cell was refined - map to multiple new cells
-          for (int s = 0; s < splitFactor; ++s) {
-            long newCellId = calculateNewCellId(i, j, k, s, direction, start,
-                                                splitFactor, nx, ny, nz);
-            newCellIds.push_back(newCellId);
+          // This cell is refined - map to multiple new cells
+          std::vector<long> newCellIds;
+          for (int sub = 0; sub < splitFactor; ++sub) {
+            long newId = calculateNewCellId(i, j, k, sub, direction, start, splitFactor, nx, ny, nz);
+            newCellIds.push_back(newId);
           }
+          mapping[oldCellId] = newCellIds;
         } else {
-          // Cell was not refined - map to single new cell (ID may have shifted)
-          long newCellId = calculateNewCellId(i, j, k, 0, direction, start,
-                                              splitFactor, nx, ny, nz);
-          newCellIds.push_back(newCellId);
+          // This cell is not refined - maps to single new cell
+          long newId = calculateNewCellId(i, j, k, 0, direction, start, splitFactor, nx, ny, nz);
+          mapping[oldCellId] = {newId};
         }
-
-        mapping[oldCellId] = newCellIds;
       }
     }
   }

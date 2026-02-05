@@ -13,7 +13,7 @@
 #include <vtkRenderedAreaPicker.h>
 #include <vtkVector.h>  // ADD THIS - Defines vtkVector2i, vtkVector3d, etc.
 #include <vtkScalarBarActor.h>
-
+#include "ProjectManager.h" 
 namespace Model {
 struct BoundaryConditionDefinition;
 }
@@ -88,6 +88,11 @@ public:
 
   double getCurrentPropertyMax() const { return currentPropertyMax_; }
 
+  // Add getters for current view state
+  ViewMode getCurrentViewMode() const { return currentViewMode_; }
+
+  Model::HydroProperty getCurrentProperty() const { return currentProperty_; }
+
  private:
   ViewMode currentViewMode_{ViewMode::Material};
   Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
@@ -96,6 +101,12 @@ public:
   void applyPropertyColoring(Model::HydroProperty property);
   void createPropertyLookupTable(double minValue, double maxValue, bool logScale = false);
   vtkSmartPointer<vtkScalarBarActor> propertyLegendActor_;
+  
+  // NEW: Track custom color scale settings
+  bool hasCustomColorScale_{false};
+  bool useLogScale_{false};
+  double customMinValue_{0.0};
+  double customMaxValue_{1.0};
 
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
@@ -146,6 +157,7 @@ signals:
   void setBoundaryConditionVisible(int bcId, bool visible);
   void setWellVisible(int wellId, bool visible);
   void setWellTypeVisible(const QString& wellType, bool visible); // "Pumping", "Monitoring", "Both"
+  void updatePropertyVisualization();
 
 private:
   QVTKOpenGLNativeWidget* vtkWidget_{};
@@ -167,7 +179,10 @@ private:
 
   bool cellBoundariesVisible_{false};
 
-  std::vector<Model::MaterialDefinition>* materialDefs_;
+  //std::vector<Model::MaterialDefinition>* materialDefs_;
+  const std::vector<Model::MaterialDefinition>& getMaterials() const {
+    return Module::ProjectManager::instance().materialData().getAllMaterials();
+  }
   std::map<int, QColor> materialColors_;
 
   int nx_{0}, ny_{0}, nz_{0};
@@ -194,6 +209,7 @@ private:
   void ensureHeadArray();
   void ensureMaterialArrays();
   void ensurePropertyArrays();  
+  void updatePropertyArraysFromGridData();  
   void refreshMaterialIndexArray();
   void updateMaterialColors();
   void applyMaterialLUTColors();

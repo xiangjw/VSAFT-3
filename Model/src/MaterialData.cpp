@@ -1,4 +1,5 @@
 ﻿#include "MaterialData.h"
+#include "HydroProperties.h"
 #include <algorithm>
 #include <Qdebug>
 #include <QFile>
@@ -61,27 +62,79 @@ bool MaterialData::removeMaterial(int materialId) {
 
 
 
-// ✅ ADD THIS ENTIRE METHOD:
-bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& updated) {
-  if (materialId <= 0)
-    return false;  // Can't update "Not Used"
-
-  // Find material
-  auto it = std::find_if(materials_.begin(), materials_.end(),
-                         [materialId](const MaterialDefinition& mat) { return mat.id() == materialId; });
-
-  if (it == materials_.end())
+bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists,
+                                  bool isInverseProblem, int nx, int ny, int nz, double dx, double dy, double dz) {
+  auto* materialPtr = getMaterial(materialId);
+  if (!materialPtr) {
     return false;
+  }
 
-  // Preserve the ID when updating
-  MaterialDefinition updatedMat = updated;
-  updatedMat.setId(materialId);
+  MaterialDefinition oldMaterial = *materialPtr;
 
-  // Update the material
-  *it = updatedMat;
+  std::vector<HydroProperty> propsNeedingRegeneration;
 
-  emit materialsChanged();  // ✅ Signal emission
+  // PROPERTY-LEVEL VALIDATION
+  if (gridExists && !updated.isHomogeneous()) {
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
+      HydroProperty prop = static_cast<HydroProperty>(i);
+      const RandomValue& oldRV = oldMaterial.getProperty(prop);
+      const RandomValue& newRV = updated.getProperty(prop);
 
+      bool oldNeedsField = !oldMaterial.isHomogeneous() && oldRV.isRandom && oldRV.variance > 0.0 &&
+                           !oldMaterial.isPropertyEstimated(prop);
+
+      bool newNeedsField = newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop);
+
+      if (newNeedsField) {
+        bool parametersChanged =
+            (oldRV.seed != newRV.seed || oldRV.covarianceType != newRV.covarianceType ||
+             oldRV.correlationScaleX != newRV.correlationScaleX || oldRV.correlationScaleY != newRV.correlationScaleY ||
+             oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance);
+
+        bool becameRandom = !oldNeedsField;
+
+        if (becameRandom || parametersChanged) {
+          propsNeedingRegeneration.push_back(prop);
+        }
+      } else if (oldNeedsField && !newNeedsField) {
+        RandomFieldKey key{materialId, prop};
+        randomFieldCache_.erase(key);
+      }
+    }
+  } else if (!updated.isHomogeneous() && oldMaterial.isHomogeneous()) {
+    // Material became non-homogeneous - mark all random properties for generation
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
+      HydroProperty prop = static_cast<HydroProperty>(i);
+      const RandomValue& newRV = updated.getProperty(prop);
+
+      if (newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop)) {
+        propsNeedingRegeneration.push_back(prop);
+      }
+    }
+  } else if (updated.isHomogeneous() && !oldMaterial.isHomogeneous()) {
+    clearRandomFieldsForMaterial(materialId);
+  }
+
+  // ✅ Update the material FIRST
+  *materialPtr = updated;
+  materialPtr->setId(materialId);
+
+  // ✅ Generate ONLY the specific properties that need it
+  // NOTE: nx, ny, nz are BASE grid dimensions (ignoring refinement)
+  // dx, dy, dz are BASE grid UNIFORM spacing values (ignoring refinement)
+  if (!propsNeedingRegeneration.empty() && gridExists && nx > 0 && ny > 0 && nz > 0 && dx > 0.0 && dy > 0.0 &&
+      dz > 0.0) {
+    for (HydroProperty prop : propsNeedingRegeneration) {
+      // Pass BASE grid uniform spacing (not refined)
+      generateRandomFieldForSingleProperty(materialId, prop, nx, ny, nz, dx, dy, dz);
+    }
+  } else if (!propsNeedingRegeneration.empty()) {
+    // Grid info not provided, just clear cache
+    for (HydroProperty prop : propsNeedingRegeneration) {
+      RandomFieldKey key{materialId, prop};
+      randomFieldCache_.erase(key);
+    }
+  }
   return true;
 }
 
@@ -105,7 +158,7 @@ const MaterialDefinition* MaterialData::getMaterial(int id) const {
 
 void MaterialData::clearMaterials() {
   materials_.clear();
-  cellMaterialAssignments_.clear();
+  clearAllRandomFields(); // ✅ Clear random fields when clearing materials
   nextMaterialId_ = 1;
   emit materialsChanged();  //
 }
@@ -384,5 +437,143 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, bool hasTrans
   return true;
 }
 
+// ✅ NEW: Generate random field for a SINGLE property of a SINGLE material
+bool MaterialData::generateRandomFieldForSingleProperty(int materialId, HydroProperty property, int nx, int ny, int nz,
+                                                        double dx, double dy, double dz) {  // ✅ Changed to double
+  const MaterialDefinition* material = getMaterial(materialId);
+  if (!material || material->isHomogeneous()) {
+    return false;
+  }
+
+  const RandomValue& rv = material->getProperty(property);
+
+  // Basic validation
+  if (!rv.isRandom || rv.variance <= 0.0) {
+    return false;
+  }
+
+  // Clear old cache and generate new field
+  RandomFieldKey key{materialId, property};
+  randomFieldCache_.erase(key);
+
+  // ✅ Generate field with base grid spacing (NOT refined)
+  std::vector<double> lognormalField = generateRandomFieldForProperty(property, rv, nx, ny, nz, dx, dy, dz);
+
+  randomFieldCache_[key] = std::move(lognormalField);
+
+  return true;
+}
+
+
+
+double MaterialData::getCellPropertyValue(int cellId, int materialId, HydroProperty property, bool isInverseProblem) const {
+  const MaterialDefinition* material = getMaterial(materialId);
+  if (!material) {
+    return 0.0;
+  }
+
+  const RandomValue& rv = material->getProperty(property);
+  double value = rv.mean;  // Default to mean
+
+  // Check if we should use random field
+  if (!material->isHomogeneous() && rv.isRandom && rv.variance > 0) {
+    bool isEstimated = isInverseProblem && material->isPropertyEstimated(property);
+
+    if (!isEstimated) {
+      // Use cached random field value
+      RandomFieldKey key{materialId, property};
+      auto it = randomFieldCache_.find(key);
+      if (it != randomFieldCache_.end()) {
+        const std::vector<double>& normalizedLnField = it->second;
+        if (cellId < static_cast<int>(normalizedLnField.size())) {
+          // ✅ CORRECT: Transform normalized ln-value to actual value
+          // actualValue = mean * exp(normalizedLnValue)
+          double normalizedLnValue = normalizedLnField[cellId];
+          value = rv.mean * std::exp(normalizedLnValue);
+        }
+      }
+    }
+  }
+
+  return value;
+}
+
+HydroPropertySet MaterialData::getCellProperties(int cellId, int materialId, bool isInverseProblem) const {
+  HydroPropertySet props;
+
+  for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
+    HydroProperty prop = static_cast<HydroProperty>(i);
+    double value = getCellPropertyValue(cellId, materialId, prop, isInverseProblem);
+    props.setValue(prop, value);
+  }
+
+  return props;
+}
+
+void MaterialData::clearRandomFieldsForMaterial(int materialId) {
+  auto it = randomFieldCache_.begin();
+  while (it != randomFieldCache_.end()) {
+    if (it->first.materialId == materialId) {
+      it = randomFieldCache_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void MaterialData::clearAllRandomFields() {
+  randomFieldCache_.clear();
+}
+
+bool MaterialData::hasDomainSizeChanged(int nx, int ny, int nz) const {
+  return cachedDomainSize_.nx != nx ||
+         cachedDomainSize_.ny != ny ||
+         cachedDomainSize_.nz != nz;
+}
+
+std::vector<double> MaterialData::generateRandomFieldForProperty(HydroProperty property, const RandomValue& randomValue,
+                                                                 int nx, int ny, int nz, 
+                                                                 double dx, double dy, double dz) {  // ✅ Changed to double
+                                                                               // Safety check
+  if (!randomValue.isRandom || randomValue.variance <= 0.0) {
+    return std::vector<double>(nx * ny * nz, 0.0);
+  }
+
+  double mean = randomValue.mean;
+  double variance = randomValue.variance;
+
+  if (mean <= 0.0) {
+    return std::vector<double>(nx * ny * nz, 0.0);
+  }
+
+  // ✅ Calculate coefficient of variation
+  double cv = std::sqrt(variance) / mean;
+
+  // ✅ Calculate NORMALIZED lognormal parameters
+  double cv2 = cv * cv;
+  double varLn = std::log(1.0 + cv2);  // Variance in ln-space
+  double meanLn = -0.5 * varLn;        // Mean = 0 in ln-space (normalized)
+
+  // ✅ Create RandomValue for NORMALIZED field
+  RandomValue rvNormalized = randomValue;
+  rvNormalized.mean = meanLn;     // Normalized mean
+  rvNormalized.variance = varLn;  // Variance in ln-space
+  rvNormalized.setProperty(property);
+
+  // ✅ Generate NORMALIZED random field in ln-space using BASE grid spacing vectors
+  std::vector<double> normalizedLnField = generateRandomField3D(nx, ny, nz, dx, dy, dz, rvNormalized);
+
+  // ✅ Return normalized field (mean will be applied on retrieval)
+  return normalizedLnField;
+}
+
+bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) const {
+  // Regenerate only if spatial parameters changed (not mean/variance)
+  return oldRV.seed != newRV.seed ||
+         oldRV.covarianceType != newRV.covarianceType ||
+         oldRV.correlationScaleX != newRV.correlationScaleX ||
+         oldRV.correlationScaleY != newRV.correlationScaleY ||
+         oldRV.correlationScaleZ != newRV.correlationScaleZ;
+}
 
 } // namespace Model

@@ -1,4 +1,4 @@
-#include "Random3D.h"
+﻿#include "Random3D.h"
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -8,13 +8,18 @@
 #endif
 
 Random3D::Random3D(int n_size, double dx, double dy, double dz,
-                   double correlation_length, double variance)
+                   double correlation_length_x,
+                   double correlation_length_y,
+                   double correlation_length_z,
+                   double variance)
 #ifdef USE_FFTW
     : m_N(n_size),
       m_dx(dx),
       m_dy(dy),
       m_dz(dz),
-      m_correlationLength(correlation_length),
+      m_correlationLengthX(correlation_length_x),
+      m_correlationLengthY(correlation_length_y),
+      m_correlationLengthZ(correlation_length_z),
       m_variance(variance)
 #endif
 {
@@ -28,8 +33,8 @@ Random3D::Random3D(int n_size, double dx, double dy, double dz,
         throw std::invalid_argument("Grid spacing must be positive");
     }
     
-    if (m_correlationLength <= 0.0) {
-        throw std::invalid_argument("Correlation length must be positive");
+    if (m_correlationLengthX <= 0.0 || m_correlationLengthY <= 0.0 || m_correlationLengthZ <= 0.0) {
+        throw std::invalid_argument("Correlation lengths must be positive");
     }
     
     if (m_variance < 0.0) {
@@ -86,50 +91,90 @@ void Random3D::freeBuffers() {
     }
 }
 
-double Random3D::spectrumGaussian(double k_mag) const {
+double Random3D::spectrumGaussian(double kx, double ky, double kz) const {
+    // Anisotropic Gaussian spectrum with different correlation scales
     // 3D Fourier Transform of Gaussian Covariance:
-    // S(k) = (variance * scale^3 / (8 * pi^1.5)) * exp(-(k^2 * scale^2) / 4)
-    const double scale3 = std::pow(m_correlationLength, 3.0);
-    const double factor = m_variance * scale3 / (8.0 * std::pow(M_PI, 1.5));
-    const double exponent = -std::pow(k_mag * m_correlationLength, 2.0) / 4.0;
+    // S(k) = (variance * scale_x * scale_y * scale_z / (8 * pi^1.5)) * 
+    //        exp(-(kx^2*scale_x^2 + ky^2*scale_y^2 + kz^2*scale_z^2) / 4)
+    
+    const double kx_scaled = kx * m_correlationLengthX;
+    const double ky_scaled = ky * m_correlationLengthY;
+    const double kz_scaled = kz * m_correlationLengthZ;
+    
+    const double scale_product = m_correlationLengthX * 
+                                 m_correlationLengthY * 
+                                 m_correlationLengthZ;
+    
+    const double factor = m_variance * scale_product / (8.0 * std::pow(M_PI, 1.5));
+    const double exponent = -(kx_scaled*kx_scaled + 
+                              ky_scaled*ky_scaled + 
+                              kz_scaled*kz_scaled) / 4.0;
+    
     return factor * std::exp(exponent);
 }
 
-double Random3D::spectrumExponential(double k_mag) const {
-    // 3D Fourier Transform of Exponential Covariance:
-    // S(k) = variance * 8 * scale^3 / ((1 + k^2 * scale^2)^2)
-    const double scale3 = std::pow(m_correlationLength, 3.0);
-    const double k_scaled = k_mag * m_correlationLength;
-    const double denominator = std::pow(1.0 + k_scaled * k_scaled, 2.0);
-    return m_variance * 8.0 * scale3 / denominator;
+double Random3D::spectrumExponential(double kx, double ky, double kz) const {
+    // Anisotropic Exponential spectrum
+    // Approximation for anisotropic case using directional scaling
+    
+    const double kx_scaled = kx * m_correlationLengthX;
+    const double ky_scaled = ky * m_correlationLengthY;
+    const double kz_scaled = kz * m_correlationLengthZ;
+    
+    const double k2_scaled = kx_scaled*kx_scaled + 
+                            ky_scaled*ky_scaled + 
+                            kz_scaled*kz_scaled;
+    
+    const double scale_product = m_correlationLengthX * 
+                                 m_correlationLengthY * 
+                                 m_correlationLengthZ;
+    
+    const double denominator = std::pow(1.0 + k2_scaled, 2.0);
+    
+    return m_variance * 8.0 * scale_product / denominator;
 }
 
-double Random3D::spectrumSpherical(double k_mag) const {
-    // Simplified spherical model spectrum
-    const double kr = k_mag * m_correlationLength;
-    if (kr < 1e-10) {
-        return m_variance * std::pow(m_correlationLength, 3.0);
+double Random3D::spectrumSpherical(double kx, double ky, double kz) const {
+    // Anisotropic Spherical spectrum
+    // Transform to isotropic equivalent using geometric mean
+    
+    const double kx_scaled = kx * m_correlationLengthX;
+    const double ky_scaled = ky * m_correlationLengthY;
+    const double kz_scaled = kz * m_correlationLengthZ;
+    
+    const double k_scaled = std::sqrt(kx_scaled*kx_scaled + 
+                                     ky_scaled*ky_scaled + 
+                                     kz_scaled*kz_scaled);
+    
+    if (k_scaled < 1e-10) {
+        return m_variance * m_correlationLengthX * 
+                           m_correlationLengthY * 
+                           m_correlationLengthZ;
     }
     
-    const double sin_kr = std::sin(kr);
-    const double cos_kr = std::cos(kr);
-    const double kr2 = kr * kr;
-    const double kr3 = kr2 * kr;
+    const double sin_k = std::sin(k_scaled);
+    const double cos_k = std::cos(k_scaled);
+    const double k2 = k_scaled * k_scaled;
+    const double k3 = k2 * k_scaled;
     
-    const double numerator = 3.0 * (sin_kr - kr * cos_kr);
-    return m_variance * std::pow(m_correlationLength, 3.0) * std::pow(numerator / kr3, 2.0);
+    const double numerator = 3.0 * (sin_k - k_scaled * cos_k);
+    const double scale_product = m_correlationLengthX * 
+                                 m_correlationLengthY * 
+                                 m_correlationLengthZ;
+    
+    return m_variance * scale_product * std::pow(numerator / k3, 2.0);
 }
 
-double Random3D::calculateSpectrum(double k_mag) const {
+double Random3D::calculateSpectrum(double kx, double ky, double kz) const {
     switch (m_model) {
         case CorrelationModel::Gaussian:
-            return spectrumGaussian(k_mag);
+            return spectrumGaussian(kx, ky, kz);
         case CorrelationModel::Exponential:
-            return spectrumExponential(k_mag);
+            return spectrumExponential(kx, ky, kz);
         case CorrelationModel::Spherical:
-            return spectrumSpherical(k_mag);
+            return spectrumSpherical(kx, ky, kz);
         default:
-            return spectrumGaussian(k_mag);
+            return spectrumGaussian(kx, ky, kz);
     }
 }
 
@@ -151,20 +196,17 @@ std::vector<double> Random3D::generate(unsigned int seed) {
         for (int j = 0; j < m_N; ++j) {
             for (int k = 0; k < m_N; ++k) {
                 // Calculate wavenumber components (handle FFT periodicity)
-                const double kx = (i > m_N / 2) ? (i - m_N) : i;
-                const double ky = (j > m_N / 2) ? (j - m_N) : j;
-                const double kz = (k > m_N / 2) ? (k - m_N) : k;
+                const double kx_idx = (i > m_N / 2) ? (i - m_N) : i;
+                const double ky_idx = (j > m_N / 2) ? (j - m_N) : j;
+                const double kz_idx = (k > m_N / 2) ? (k - m_N) : k;
                 
-                // Calculate wavenumber magnitude
-                const double k_mag_x = 2.0 * M_PI * kx / (m_N * m_dx);
-                const double k_mag_y = 2.0 * M_PI * ky / (m_N * m_dy);
-                const double k_mag_z = 2.0 * M_PI * kz / (m_N * m_dz);
-                const double k_mag = std::sqrt(k_mag_x * k_mag_x + 
-                                               k_mag_y * k_mag_y + 
-                                               k_mag_z * k_mag_z);
+                // Calculate wavenumber components in physical units
+                const double kx = 2.0 * M_PI * kx_idx / (m_N * m_dx);
+                const double ky = 2.0 * M_PI * ky_idx / (m_N * m_dy);
+                const double kz = 2.0 * M_PI * kz_idx / (m_N * m_dz);
                 
-                // Calculate spectral density and amplitude
-                const double S = std::sqrt(calculateSpectrum(k_mag));
+                // Calculate spectral density and amplitude (anisotropic)
+                const double S = std::sqrt(calculateSpectrum(kx, ky, kz));
                 
                 // Linear index for 3D array [i][j][k]
                 const size_t idx = (static_cast<size_t>(i) * m_N + j) * m_N + k;

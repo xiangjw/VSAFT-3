@@ -796,6 +796,7 @@ void MainWindow::createLayout() {
       infoPanel_->clearInfo();
     } else {
       auto& materialData = Module::ProjectManager::instance().materialData();
+      auto& gridData = Module::ProjectManager::instance().gridData();
       int materialId = materialData.getCellMaterialId(cellId);
       QString materialName = "Not Assigned";
       if (materialId == 0) {
@@ -808,12 +809,28 @@ void MainWindow::createLayout() {
           materialName = QString("ID %1 (Not Found)").arg(materialId);
         }
       }
+
+      // ✅ NEW: Show property value if in property view mode
       QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
                          .arg(cellId)
                          .arg(x, 0, 'f', 2)
                          .arg(y, 0, 'f', 2)
                          .arg(z, 0, 'f', 2)
                          .arg(materialName);
+
+      // ✅ ADD: Show current property value in property view mode
+      if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
+        Model::HydroProperty currentProp = vtkView_->getCurrentProperty();
+        QString propName = QString::fromStdString(Model::getHydroPropertyDisplayName(currentProp));
+
+        // Get the actual cell property value from GridData
+        double propValue = gridData.getCellProperty(cellId, currentProp);
+
+        html += QString("<br><b>%1:</b> %2")
+                    .arg(propName)
+                    .arg(propValue, 0, 'E', 4);  // Scientific notation with 4 decimals
+      }
+
       infoPanel_->setInfo(html);
     }
   });
@@ -863,6 +880,9 @@ void MainWindow::createLayout() {
                        .arg(materialName);
     infoPanel_->setInfo(html);
   });
+
+   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
+          &VTKView::updatePropertyVisualization);
 
   // ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
@@ -942,17 +962,18 @@ void MainWindow::createLayout() {
     setDirty(true);
     statusBar()->showMessage("Material assignments updated", 2000);
   });
-
+  // ✅ FIXED: Remove this lambda that gets pointer
   connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
-    if (mat) {
-      Model::MaterialDefinition updated = *mat;
-      updated.setColor(color);
-      materialData.updateMaterial(materialId, updated);
+    // ✅ FIXED: Get const pointer, create copy, update
+    const auto& materialData = Module::ProjectManager::instance().materialData();
+    const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
+
+    if (originalMat) {
+      Model::MaterialDefinition materialCopy = *originalMat;
+      materialCopy.setColor(color);
+      Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
     }
   });
-
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
     vtkView_->enablePolygonSelection();
     statusBar()->showMessage("Polygon selection enabled", 2000);

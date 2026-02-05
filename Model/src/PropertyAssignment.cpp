@@ -1,4 +1,4 @@
-#include "PropertyAssignment.h"
+﻿#include "PropertyAssignment.h"
 #include "MaterialDefinition.h"
 #include "GridData.h"
 #include "HydroProperties.h"
@@ -81,45 +81,48 @@ void PropertyAssignment::assignPropertiesToCells(
   }
 }
 
-std::vector<double> PropertyAssignment::generateRandomField(
-    const GridData& gridData,
-    int materialId,
-    HydroProperty property,
-    const RandomValue& randomValue) {
-  
+std::vector<double> PropertyAssignment::generateRandomField(const GridData& gridData, int materialId,
+                                                            HydroProperty property, const RandomValue& randomValue) {
+
   if (!randomValue.needsRandomField()) {
     throw std::runtime_error("RandomValue does not need random field generation");
   }
-  
-  // Get grid dimensions
+
+  // Get BASE grid dimensions (ignoring refinement)
   int nx = gridData.getNX();
   int ny = gridData.getNY();
   int nz = gridData.getNZ();
-  
-  // Get cell spacing
+
+  // Get BASE grid spacing vectors
   std::vector<double> dx = gridData.getDX();
   std::vector<double> dy = gridData.getDY();
   std::vector<double> dz = gridData.getDZ();
-  
+
+  // ✅ Extract uniform spacing from BASE grid
+  // TODO: Later will enforce uniform spacing requirement for base grid
+  // For now, use first element as representative uniform spacing
+  double uniformDx = dx.empty() ? 1.0 : dx[0];
+  double uniformDy = dy.empty() ? 1.0 : dy[0];
+  double uniformDz = dz.empty() ? 1.0 : dz[0];
+
   // Create RandomValue with property set
   RandomValue rvWithProperty = randomValue;
   rvWithProperty.setProperty(property);
-  
-  // Call the random field generator from HydroProperties
-  std::vector<double> fullField = generateRandomField3D(nx, ny, nz, dx, dy, dz, rvWithProperty);
-  
+
+  // ✅ Call the random field generator with uniform spacing values
+  std::vector<double> fullField = generateRandomField3D(nx, ny, nz, uniformDx, uniformDy, uniformDz, rvWithProperty);
+
   // Extract values only for cells belonging to this material
   const auto& cellMaterials = gridData.getCellMaterialAssignments();
   std::vector<double> materialValues;
   materialValues.reserve(std::count(cellMaterials.begin(), cellMaterials.end(), materialId));
-  
+
   for (size_t i = 0; i < cellMaterials.size(); ++i) {
     if (cellMaterials[i] == materialId) {
       materialValues.push_back(fullField[i]);
     }
   }
-  
+
   return materialValues;
 }
-
 } // namespace Model

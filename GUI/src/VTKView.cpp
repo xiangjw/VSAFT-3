@@ -47,7 +47,7 @@
 #include <vtkGlyph3D.h>
 #include <vtkScalarBarActor.h>
 #include <vtkLookupTable.h>
-namespace {
+
 struct LayerPropagationConfig {
   Axis layerAxis;
   int maxCellLayers;
@@ -92,10 +92,10 @@ struct LayerPropagationConfig {
     return config;
   }
 };
-} // namespace
+
 
 VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
-  : QWidget(parent), materialDefs_(sharedMaterials) {
+  : QWidget(parent) {
 
   auto layout = new QVBoxLayout(this);
   vtkWidget_ = new QVTKOpenGLNativeWidget(this);
@@ -973,15 +973,16 @@ void VTKView::ensureHeadArray() {
 void VTKView::applyMaterialLUTColors() {
   auto lut = vtkSmartPointer<vtkLookupTable>::New();
 
-  // Number of table values = all materials in the vector
-  int n = static_cast<int>(materialDefs_->size());
+  // ✅ CHANGED: Get materials when needed
+  const auto& materials = getMaterials();
+  int n = static_cast<int>(materials.size());
   lut->SetNumberOfTableValues(n);
   lut->SetTableRange(0, n - 1);
   lut->Build();
 
-  // FIXED: Assign colors based on actual material order in vector
-  for (int i = 0; i < static_cast<int>(materialDefs_->size()); ++i) {
-    const Model::MaterialDefinition& mat = (*materialDefs_)[i];
+  // ✅ CHANGED: Use local reference
+  for (int i = 0; i < static_cast<int>(materials.size()); ++i) {
+    const Model::MaterialDefinition& mat = materials[i];
     QColor c = mat.color();
     lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
   }
@@ -1022,17 +1023,15 @@ void VTKView::refreshMaterialIndexArray() {
     cd->AddArray(matIdx);
   }
 
-  // Build ID to Index map
-  // FIXED: Correctly map material IDs to LUT indices
+  // ✅ CHANGED: Get materials when needed
+  const auto& materials = getMaterials();
   std::unordered_map<int, unsigned int> idToIndex;
 
-  // Iterate through all materials and assign LUT indices
   unsigned int lutIndex = 0;
-  for (const auto& mat : *materialDefs_) {
+  for (const auto& mat : materials) {
     idToIndex[mat.id()] = lutIndex;
     lutIndex++;
   }
-
   for (vtkIdType cid = 0; cid < grid_->GetNumberOfCells(); ++cid) {
     int id = matId->GetValue(cid);
     unsigned int idx = 0; // Default to first material if not found
@@ -1050,8 +1049,9 @@ void VTKView::setMaterialColoring() {
   if (!volumeActor_ || !grid_)
     return;
 
-  // FIXED: Range is 0 to (number of materials - 1)
-  int maxIndex = static_cast<int>(materialDefs_->size()) - 1;
+  // ✅ CHANGED: Get materials when needed
+  const auto& materials = getMaterials();
+  int maxIndex = static_cast<int>(materials.size()) - 1;
 
   // Work with volume mapper
   auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
@@ -1108,7 +1108,9 @@ void VTKView::onAssignMaterialToSelection(int materialId) {
   auto& pm = Module::ProjectManager::instance();
   pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
 
-  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
+  // ✅ CHANGED: Get materials when needed
+  const auto& materials = getMaterials();
+  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materials);
   ensureMaterialArrays();
   updateMaterialColors();
 
@@ -1637,8 +1639,9 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   auto& pm = Module::ProjectManager::instance();
   pm.assignMaterialToCells(allTargetCellIds, materialId);
 
-  // Update VTK arrays and visualization
-  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, *materialDefs_);
+  // ✅ CHANGED: Get materials when needed
+  const auto& materials = getMaterials();
+  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materials);
   ensureMaterialArrays();
   updateMaterialColors();
   // CLEAR SELECTION AFTER ASSIGNMENT
@@ -1728,39 +1731,80 @@ void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
       propertyLegendActor_->SetVisibility(false);
     }
 
-    // ✅ SIGNAL: Show material legend in LegendPanel
-    // (We'll handle this via MainWindow connection)
-
   } else {
     // ✅ PROPERTY VIEW: Ensure property arrays exist
     ensurePropertyArrays();
 
-    // Apply property coloring
+    // ✅ CRITICAL: Only update from GridData if arrays are stale
+    // Check if property arrays need updating
+    auto cd = grid_->GetCellData();
+    const char* propertyNames[] = {"Kx",
+                                   "Ky",
+                                   "Kz",
+                                   "Porosity",
+                                   "Ss",
+                                   "AlphaX",
+                                   "BetaX",
+                                   "AlphaY",
+                                   "BetaY",
+                                   "AlphaZ",
+                                   "BetaZ",
+                                   "AlphaM",
+                                   "BetaM",
+                                   "SaturatedContent",
+                                   "ResidualContent",
+                                   "Longitudinal",
+                                   "Transverse",
+                                   "Diffusion",
+                                   "BulkDensity",
+                                   "DistributionCoef"};
+    int propIndex = static_cast<int>(property);
+    auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[propIndex]));
+
+    // ✅ Only update if array doesn't exist or is empty
+    if (!propArray || propArray->GetNumberOfTuples() == 0) {
+      qDebug() << "Property arrays need initialization - updating from GridData";
+      updatePropertyArraysFromGridData();
+    } else {
+      qDebug() << "Property arrays already exist - reusing cached data";
+    }
+
+    // Apply property coloring (will use custom range if set)
     applyPropertyColoring(property);
 
     // Show property legend
     if (propertyLegendActor_) {
       propertyLegendActor_->SetVisibility(true);
     }
-
-    
   }
 
   vtkWidget_->renderWindow()->Render();
 
-  //  EMIT: Signal to notify MainWindow about view mode change
-  emit viewModeChanged(mode);  // Add this signal
+  // Emit signal to notify MainWindow about view mode change
+  emit viewModeChanged(mode);
 }
 
 void VTKView::setPropertyToVisualize(Model::HydroProperty property) {
   if (currentViewMode_ != ViewMode::Property) {
-    return; // Only applies in property view mode
+    return;  // Only applies in property view mode
   }
-  
+
+  // ✅ Check if property changed
+  bool propertyChanged = (currentProperty_ != property);
+
   currentProperty_ = property;
+
+  // ✅ If property changed, reset custom scale (use auto range for new property)
+  if (propertyChanged) {
+    hasCustomColorScale_ = false;
+    qDebug() << "Property changed - resetting to auto color scale";
+  }
+
+  // Apply property coloring (will use custom range if still set for same property)
   applyPropertyColoring(property);
   vtkWidget_->renderWindow()->Render();
 }
+
 
 void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   if (!grid_) {
@@ -1792,10 +1836,10 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   int propIndex = static_cast<int>(property);
   const char* arrayName = propertyNames[propIndex];
 
-  // Check if property array exists in cell data
+  // ✅ ALWAYS check grid_ for property arrays
   auto propertyArray = grid_->GetCellData()->GetArray(arrayName);
   if (!propertyArray) {
-    qDebug() << "Property array not found:" << arrayName;
+    qDebug() << "Property array not found on grid_:" << arrayName;
     ensurePropertyArrays();
     propertyArray = grid_->GetCellData()->GetArray(arrayName);
     if (!propertyArray) {
@@ -1804,40 +1848,133 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
     }
   }
 
-  // Get min/max values for color mapping
-  double range[2];
-  propertyArray->GetRange(range);
-  currentPropertyMin_ = range[0];
-  currentPropertyMax_ = range[1];
-  qDebug() << "Property" << arrayName << "range:" << range[0] << "to" << range[1];
+  // ✅ CRITICAL: Mark array as modified and force pipeline update
+  propertyArray->Modified();
+  grid_->GetCellData()->Modified();
+  grid_->Modified();
 
-  // Create rainbow color lookup table
-  createPropertyLookupTable(range[0], range[1], false);
+  // ✅ Force all filters to update and propagate the property array
+  if (clipX_) {
+    clipX_->Modified();
+    clipX_->Update();
+  }
+  if (clipY_) {
+    clipY_->Modified();
+    clipY_->Update();
+  }
+  if (clipZ_) {
+    clipZ_->Modified();
+    clipZ_->Update();
+  }
+  if (surfFilter_) {
+    surfFilter_->Modified();
+    surfFilter_->Update();
+  }
 
-  // ✅ CRITICAL FIX: Apply to BOTH surface and volume mappers
-  if (surfaceActor_) {
+  // ✅ Determine which range to use
+  double minValue, maxValue;
+  bool logScale;
+
+  if (hasCustomColorScale_ && currentProperty_ == property) {
+    minValue = customMinValue_;
+    maxValue = customMaxValue_;
+    logScale = useLogScale_;
+    qDebug() << "Using custom color scale:" << minValue << "to" << maxValue << "(log:" << logScale << ")";
+  } else {
+    double range[2];
+    propertyArray->GetRange(range);
+    minValue = range[0];
+    maxValue = range[1];
+    logScale = false;
+
+    qDebug() << "Auto-calculated range from grid_:" << minValue << "to" << maxValue << "for" << arrayName;
+  }
+
+  // ✅ SANITY CHECK
+  if (std::abs(minValue - maxValue) < 1e-10) {
+    qDebug() << "WARNING: Property array has constant value:" << minValue;
+    maxValue = minValue + 1.0;
+  }
+
+  // Update stored range
+  currentPropertyMin_ = minValue;
+  currentPropertyMax_ = maxValue;
+
+  // Create lookup table with determined range
+  createPropertyLookupTable(minValue, maxValue, logScale);
+
+  // ✅ CRITICAL: Get the actual datasets that the mappers are using
+  vtkDataSet* surfaceData = surfFilter_ ? surfFilter_->GetOutput() : nullptr;
+  vtkDataSet* volumeData = nullptr;
+
+  if (clipZ_)
+    volumeData = clipZ_->GetOutput();
+  else if (clipY_)
+    volumeData = clipY_->GetOutput();
+  else if (clipX_)
+    volumeData = clipX_->GetOutput();
+  else
+    volumeData = grid_;
+
+  // ✅ DEBUG: Check if property array exists on the mapper's input
+  if (surfaceData) {
+    auto arr = surfaceData->GetCellData()->GetArray(arrayName);
+    qDebug() << "Surface data has" << arrayName << "array:" << (arr != nullptr)
+             << "(cells:" << surfaceData->GetNumberOfCells() << ")";
+    if (arr) {
+      double r[2];
+      arr->GetRange(r);
+      qDebug() << "  Surface array range:" << r[0] << "to" << r[1];
+    }
+  }
+
+  if (volumeData) {
+    auto arr = volumeData->GetCellData()->GetArray(arrayName);
+    qDebug() << "Volume data has" << arrayName << "array:" << (arr != nullptr)
+             << "(cells:" << volumeData->GetNumberOfCells() << ")";
+    if (arr) {
+      double r[2];
+      arr->GetRange(r);
+      qDebug() << "  Volume array range:" << r[0] << "to" << r[1];
+    }
+  }
+
+  // ✅ Apply to surface mapper
+  if (surfaceActor_ && surfaceData && surfaceData->GetCellData()->GetArray(arrayName)) {
     auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
     if (mapper) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
-      mapper->SetColorModeToMapScalars();  // ✅ ADD THIS
+      mapper->SetColorModeToMapScalars();
+      mapper->SetScalarRange(minValue, maxValue);
+      mapper->Modified();
+      qDebug() << "✓ Surface mapper configured for" << arrayName;
     }
   }
 
-  if (volumeActor_) {
+  // ✅ Apply to volume mapper
+  if (volumeActor_ && volumeData && volumeData->GetCellData()->GetArray(arrayName)) {
     auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
     if (mapper) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
-      mapper->SetColorModeToMapScalars();  // ✅ ADD THIS
+      mapper->SetColorModeToMapScalars();
+      mapper->SetScalarRange(minValue, maxValue);
+      mapper->Modified();
+      qDebug() << "✓ Volume mapper configured for" << arrayName;
     }
   }
 
   // Update property legend
   if (propertyLegendActor_) {
-    propertyLegendActor_->SetLookupTable(vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())->GetLookupTable());
+    if (surfaceActor_) {
+      auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
+      if (mapper) {
+        propertyLegendActor_->SetLookupTable(mapper->GetLookupTable());
+      }
+    }
     propertyLegendActor_->SetTitle(Model::getHydroPropertyDisplayName(property).c_str());
   }
 
@@ -2355,21 +2492,18 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   switch (currentViewDirection_) {
     case ViewDirection::Top:
     case ViewDirection::Bottom:
-      // Viewing along Z-axis, filter Z-layers (k-index)
       maxLayers = nz;
       filterAxis = Axis::Z;
       break;
 
     case ViewDirection::Front:
     case ViewDirection::Back:
-      // Viewing along Y-axis, filter Y-layers (j-index)
       maxLayers = ny;
       filterAxis = Axis::Y;
       break;
 
     case ViewDirection::Left:
     case ViewDirection::Right:
-      // Viewing along X-axis, filter X-layers (i-index)
       maxLayers = nx;
       filterAxis = Axis::X;
       break;
@@ -2397,8 +2531,35 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     renderer_->RemoveActor(volumeActor_);
     rebuildSurfaceAndVolumeActors();
 
-    if (grid_)
-      ensureMaterialArrays();
+    // ✅ FIX: Only update material arrays, don't apply coloring yet
+    if (grid_) {
+      auto cd = grid_->GetCellData();
+      auto& materialData = Module::ProjectManager::instance();
+      const auto& cellAssignments = materialData.materialData().getAllCellAssignments();
+
+      auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+      if (!matId) {
+        auto arr = vtkSmartPointer<vtkIntArray>::New();
+        arr->SetName("MaterialId");
+        arr->SetNumberOfComponents(1);
+        arr->SetNumberOfTuples(grid_->GetNumberOfCells());
+        cd->AddArray(arr);
+        matId = arr;
+      }
+
+      for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
+        auto it = cellAssignments.find(i);
+        if (it != cellAssignments.end()) {
+          matId->SetValue(i, it->second);
+        } else {
+          matId->SetValue(i, 0);
+        }
+      }
+
+      refreshMaterialIndexArray();
+      grid_->Modified();
+    }
+
     if (cellBoundariesVisible_) {
       if (surfaceActor_)
         surfaceActor_->GetProperty()->SetEdgeVisibility(true);
@@ -2407,6 +2568,13 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     }
     if (worldAxes_)
       renderer_->AddActor(worldAxes_);
+
+    // ✅ CRITICAL: Restore current view mode
+    if (currentViewMode_ == ViewMode::Property) {
+      applyPropertyColoring(currentProperty_);
+    } else {
+      setMaterialColoring();
+    }
 
     vtkWidget_->renderWindow()->Render();
     return;
@@ -2424,26 +2592,22 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
 
     switch (filterAxis) {
       case Axis::X: {
-        // i-index (X-layers)
         int i = cellId % nx;
-        layerIndex = i + 1;  // 1-based
+        layerIndex = i + 1;
         break;
       }
       case Axis::Y: {
-        // j-index (Y-layers)
         int j = (cellId % (nx * ny)) / nx;
-        layerIndex = j + 1;  // 1-based
+        layerIndex = j + 1;
         break;
       }
       case Axis::Z: {
-        // k-index (Z-layers)
         int k = cellId / (nx * ny);
-        layerIndex = k + 1;  // 1-based
+        layerIndex = k + 1;
         break;
       }
     }
 
-    // Set visibility: 1 if in range, 0 otherwise
     if (layerIndex >= minLayer && layerIndex <= maxLayer) {
       visibility->SetValue(cellId, 1);
     } else {
@@ -2482,6 +2646,8 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   surfFilter->PassThroughPointIdsOn();
   surfFilter->Update();
 
+  surfFilter_ = surfFilter;
+
   auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
   surfMapper->SetInputConnection(surfFilter->GetOutputPort());
   surfMapper->SetScalarModeToUseCellData();
@@ -2495,8 +2661,34 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   surfaceActor_->GetProperty()->SetOpacity(1.0);
   renderer_->AddActor(surfaceActor_);
 
-  // Reapply materials and properties
-  ensureMaterialArrays();
+  // ✅ FIX: Only update material arrays, don't apply coloring yet
+  if (grid_) {
+    auto cd = grid_->GetCellData();
+    auto& materialData = Module::ProjectManager::instance();
+    const auto& cellAssignments = materialData.materialData().getAllCellAssignments();
+
+    auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+    if (!matId) {
+      auto arr = vtkSmartPointer<vtkIntArray>::New();
+      arr->SetName("MaterialId");
+      arr->SetNumberOfComponents(1);
+      arr->SetNumberOfTuples(grid_->GetNumberOfCells());
+      cd->AddArray(arr);
+      matId = arr;
+    }
+
+    for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
+      auto it = cellAssignments.find(i);
+      if (it != cellAssignments.end()) {
+        matId->SetValue(i, it->second);
+      } else {
+        matId->SetValue(i, 0);
+      }
+    }
+
+    refreshMaterialIndexArray();
+    grid_->Modified();
+  }
 
   if (cellBoundariesVisible_) {
     if (surfaceActor_) {
@@ -2509,12 +2701,21 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     }
   }
 
-  // Re-add axes
   if (worldAxes_) {
     renderer_->AddActor(worldAxes_);
   }
 
+  // ✅ CRITICAL: Restore current view mode AFTER rebuilding actors
+  if (currentViewMode_ == ViewMode::Property) {
+    qDebug() << "Restoring property view mode after layer change";
+    applyPropertyColoring(currentProperty_);
+  } else {
+    setMaterialColoring();
+  }
+
   vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
 }
 
 void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint, QVector3D& viewUp,
@@ -3130,6 +3331,8 @@ void VTKView::ensurePropertyArrays() {
   if (!matId)
     return;
 
+  auto& gridData = Module::ProjectManager::instance().gridData();
+
   // Create arrays for all 20 properties
   const char* propertyNames[] = {"Kx",
                                  "Ky",
@@ -3173,9 +3376,7 @@ void VTKView::ensurePropertyArrays() {
                                        Model::HydroProperty::BulkDensity,
                                        Model::HydroProperty::DistributionCoef};
 
-  // Create or update arrays for each property
   for (int i = 0; i < 20; ++i) {
-    // ✅ FIX: Use vtkSmartPointer to avoid dangling pointers
     vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[i]));
 
     if (!propArray) {
@@ -3186,26 +3387,14 @@ void VTKView::ensurePropertyArrays() {
       cd->AddArray(propArray);
     }
 
-    // Fill array with values from material definitions
+    // ✅ FIX: Get values from GridData instead of material definitions
+    // GridData contains the actual values (including random fields)
     for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-      int materialId = matId->GetValue(cellId);
-
-      // Find material definition
-      const Model::MaterialDefinition* matDef = nullptr;
-      for (const auto& mat : *materialDefs_) {
-        if (mat.id() == materialId) {
-          matDef = &mat;
-          break;
-        }
-      }
-
-      if (matDef) {
-        double value = matDef->getPropertyValue(properties[i]);
-        propArray->SetValue(cellId, static_cast<float>(value));
-      } else {
-        propArray->SetValue(cellId, 0.0f);
-      }
+      double value = gridData.getCellProperty(cellId, properties[i]);
+      propArray->SetValue(cellId, static_cast<float>(value));
     }
+
+    propArray->Modified();
   }
 
   cd->Modified();
@@ -3243,6 +3432,12 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
 
 void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal,
                                             bool logScale) {
+  // ✅ Store custom settings
+  hasCustomColorScale_ = true;
+  customMinValue_ = minVal;
+  customMaxValue_ = maxVal;
+  useLogScale_ = logScale;
+
   // Update stored range
   currentPropertyMin_ = minVal;
   currentPropertyMax_ = maxVal;
@@ -3282,6 +3477,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, doubl
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
       mapper->SetColorModeToMapScalars();
+      mapper->SetScalarRange(minVal, maxVal);  // ✅ Use custom range
     }
   }
 
@@ -3292,6 +3488,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, doubl
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
       mapper->SetColorModeToMapScalars();
+      mapper->SetScalarRange(minVal, maxVal);  // ✅ Use custom range
     }
   }
 
@@ -3300,4 +3497,101 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, doubl
   }
 
   vtkWidget_->renderWindow()->Render();
+
+  qDebug() << "✓ Custom color scale applied:" << minVal << "to" << maxVal << "(log:" << logScale << ")";
+}
+
+
+void VTKView::updatePropertyVisualization() {
+  //  Refresh the current property display
+  if (currentViewMode_ == ViewMode::Property) {
+    // CRITICAL: Update arrays from GridData first
+    updatePropertyArraysFromGridData();
+
+    // Re-apply the current property visualization (recalculates range)
+    applyPropertyColoring(currentProperty_);
+    vtkWidget_->renderWindow()->Render();
+  }
+}
+
+void VTKView::updatePropertyArraysFromGridData() {
+  if (!grid_) {
+    return;
+  }
+
+  auto cd = grid_->GetCellData();
+  auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+  if (!matId) {
+    return;
+  }
+
+  auto& gridData = Module::ProjectManager::instance().gridData();
+
+  // ✅ CRITICAL: Reset custom color scale when underlying data changes
+  // This ensures we recalculate range from the new random field data
+  hasCustomColorScale_ = false;
+  qDebug() << "Property arrays updated from GridData - custom color scale reset";
+
+  // Update ALL property arrays from GridData
+  const char* propertyNames[] = {"Kx",
+                                 "Ky",
+                                 "Kz",
+                                 "Porosity",
+                                 "Ss",
+                                 "AlphaX",
+                                 "BetaX",
+                                 "AlphaY",
+                                 "BetaY",
+                                 "AlphaZ",
+                                 "BetaZ",
+                                 "AlphaM",
+                                 "BetaM",
+                                 "SaturatedContent",
+                                 "ResidualContent",
+                                 "Longitudinal",
+                                 "Transverse",
+                                 "Diffusion",
+                                 "BulkDensity",
+                                 "DistributionCoef"};
+
+  Model::HydroProperty properties[] = {Model::HydroProperty::Kx,
+                                       Model::HydroProperty::Ky,
+                                       Model::HydroProperty::Kz,
+                                       Model::HydroProperty::Porosity,
+                                       Model::HydroProperty::Ss,
+                                       Model::HydroProperty::AlphaX,
+                                       Model::HydroProperty::BetaX,
+                                       Model::HydroProperty::AlphaY,
+                                       Model::HydroProperty::BetaY,
+                                       Model::HydroProperty::AlphaZ,
+                                       Model::HydroProperty::BetaZ,
+                                       Model::HydroProperty::AlphaM,
+                                       Model::HydroProperty::BetaM,
+                                       Model::HydroProperty::SaturatedContent,
+                                       Model::HydroProperty::ResidualContent,
+                                       Model::HydroProperty::Longitudinal,
+                                       Model::HydroProperty::Transverse,
+                                       Model::HydroProperty::Diffusion,
+                                       Model::HydroProperty::BulkDensity,
+                                       Model::HydroProperty::DistributionCoef};
+
+  for (int i = 0; i < 20; ++i) {
+    auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[i]));
+    if (!propArray) {
+      continue;
+    }
+
+    // ✅ CRITICAL: Get values from GridData (which includes random fields)
+    for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+      double value = gridData.getCellProperty(cellId, properties[i]);
+      propArray->SetValue(cellId, static_cast<float>(value));
+    }
+
+    propArray->Modified();
+  }
+
+  cd->Modified();
+  grid_->Modified();
+
+  qDebug() << "✓ Updated property arrays from GridData";
 }

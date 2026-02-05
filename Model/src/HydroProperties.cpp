@@ -223,89 +223,80 @@ bool isEstimatedProperty(HydroProperty property) noexcept {
   }
 }
 
-std::vector<double> generateRandomField3D(
-    int nx, int ny, int nz,
-    const std::vector<double>& dx,
-    const std::vector<double>& dy,
-    const std::vector<double>& dz,
-    const RandomValue& params
-) {
-    int totalCells = nx * ny * nz;
-    
-    // Validate input
-    if (dx.size() != static_cast<size_t>(nx) ||
-        dy.size() != static_cast<size_t>(ny) ||
-        dz.size() != static_cast<size_t>(nz)) {
-        throw std::runtime_error("Grid dimension mismatch");
-    }
-    
+std::vector<double> generateRandomField3D(int nx, int ny, int nz, double dx, double dy, double dz,
+                                          const RandomValue& params) {
+  int totalCells = nx * ny * nz;
+
+  // Validate input
+  if (nx <= 0 || ny <= 0 || nz <= 0) {
+    throw std::runtime_error("Grid dimensions must be positive");
+  }
+
+  if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
+    throw std::runtime_error("Grid spacing must be positive");
+  }
+
 #ifdef USE_FFTW
-    // Calculate average grid spacing
-    double avgDx = std::accumulate(dx.begin(), dx.end(), 0.0) / dx.size();
-    double avgDy = std::accumulate(dy.begin(), dy.end(), 0.0) / dy.size();
-    double avgDz = std::accumulate(dz.begin(), dz.end(), 0.0) / dz.size();
-    
-    // Use the largest dimension and round up to power of 2
-    int n_size = std::max({nx, ny, nz});
-    int power = 1;
-    while (power < n_size) {
-        power *= 2;
+  // Use the largest dimension and round up to power of 2
+  int n_size = std::max({nx, ny, nz});
+  int power = 1;
+  while (power < n_size) {
+      power *= 2;
+  }
+  n_size = power;
+  
+  // Create Random3D generator
+  // Assuming constructor: Random3D(gridSize, correlationScales..., gridSpacing..., variance)
+  Random3D generator(n_size, 
+                    params.correlationScaleX, 
+                    params.correlationScaleY, 
+                    params.correlationScaleZ,
+                    dx, dy, dz,
+                    params.variance);
+
+  // Set correlation model
+  switch (params.covarianceType) {
+    case CovarianceType::Exponential:
+      generator.setCorrelationModel(Random3D::CorrelationModel::Exponential);
+      break;
+    case CovarianceType::Gaussian:
+      generator.setCorrelationModel(Random3D::CorrelationModel::Gaussian);
+      break;
+    case CovarianceType::Spherical:
+      generator.setCorrelationModel(Random3D::CorrelationModel::Spherical);
+      break;
+    default:
+      throw std::runtime_error("Unknown covariance type");
+  }
+
+  // Generate the random field
+  std::vector<double> fullField = generator.generate(params.seed);
+
+  // Extract needed portion and add mean
+  std::vector<double> result(totalCells);
+  for (int k = 0; k < nz; ++k) {
+    for (int j = 0; j < ny; ++j) {
+      for (int i = 0; i < nx; ++i) {
+        int srcIdx = k * n_size * n_size + j * n_size + i;
+        int dstIdx = k * nx * ny + j * nx + i;
+        result[dstIdx] = fullField[srcIdx] + params.mean;
+      }
     }
-    n_size = power;
-    
-    // Average correlation length
-    double correlation_length = (params.correlationScaleX + 
-                                  params.correlationScaleY + 
-                                  params.correlationScaleZ) / 3.0;
-    
-    // Create Random3D generator
-    Random3D generator(n_size, avgDx, avgDy, avgDz, 
-                      correlation_length, params.variance);
-    
-    // Set correlation model
-    switch (params.covarianceType) {
-        case CovarianceType::Exponential:
-            generator.setCorrelationModel(Random3D::CorrelationModel::Exponential);
-            break;
-        case CovarianceType::Gaussian:
-            generator.setCorrelationModel(Random3D::CorrelationModel::Gaussian);
-            break;
-        case CovarianceType::Spherical:
-            generator.setCorrelationModel(Random3D::CorrelationModel::Spherical);
-            break;
-        default:
-            throw std::runtime_error("Unknown covariance type");
-    }
-    
-    // Generate the random field
-    std::vector<double> fullField = generator.generate(params.seed);
-    
-    // Extract needed portion and add mean
-    std::vector<double> result(totalCells);
-    for (int k = 0; k < nz; ++k) {
-        for (int j = 0; j < ny; ++j) {
-            for (int i = 0; i < nx; ++i) {
-                int srcIdx = k * n_size * n_size + j * n_size + i;
-                int dstIdx = k * nx * ny + j * nx + i;
-                result[dstIdx] = fullField[srcIdx] + params.mean;
-            }
-        }
-    }
-    
-    return result;
-    
+  }
+
+  return result;
+
 #else
-    // Fallback without FFTW
-    std::vector<double> result(totalCells);
-    std::mt19937 gen(params.seed);
-    std::normal_distribution<double> dist(params.mean, std::sqrt(params.variance));
-    
-    for (int i = 0; i < totalCells; ++i) {
-        result[i] = dist(gen);
-    }
-    
-    return result;
+  // Fallback without FFTW
+  std::vector<double> result(totalCells);
+  std::mt19937 gen(params.seed);
+  std::normal_distribution<double> dist(params.mean, std::sqrt(params.variance));
+
+  for (int i = 0; i < totalCells; ++i) {
+    result[i] = dist(gen);
+  }
+
+  return result;
 #endif
 }
-
 } // namespace Model

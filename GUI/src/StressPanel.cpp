@@ -147,7 +147,7 @@ void StressPanel::showStressEditDialog(int stressId) {
 
     // Update stress
     auto& stressData = Module::ProjectManager::instance().stressData();
-    auto* stress = stressData.getStress(stressId);
+    const auto* stress = stressData.getStress(stressId);
     if (stress) {
       Model::Stress updated = *stress;
       updated.name = name.toStdString();
