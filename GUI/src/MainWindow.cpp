@@ -21,6 +21,7 @@
 #include <QDataStream>
 #include <QDir>
 #include <QComboBox>
+#include <QVector3D>
 
 MainWindow::~MainWindow() {
   if (vtkView_) {
@@ -191,6 +192,9 @@ void MainWindow::updateSaveState() {
 void MainWindow::setCurrentFile(const QString& fileName) {
   currentFile_ = fileName.trimmed();
 
+  // Sync filename with ProjectManager
+  Module::ProjectManager::instance().setProjectFilename(currentFile_.toStdString());
+
   // Update window title
   QString title = "VSAFT3";
   if (!currentFile_.isEmpty()) {
@@ -298,120 +302,140 @@ QString MainWindow::addExtension(const QString& fileName, const QString& nameFil
 }
 
 bool MainWindow::loadFile(const QString& fileName) {
-  QString originalDir = QDir::currentPath();
-
   try {
-    QFileInfo info(fileName);
-    QDir::setCurrent(info.absolutePath());
-
-    QFile file(info.fileName());
-    if (!file.open(QFile::ReadOnly)) {
-      QMessageBox::warning(this, "VSAFT3",
-                           QString("Failed to open file %1.\n%2")
-                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
-      QDir::setCurrent(originalDir);
-      return false;
-    }
-
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Loading project...");
 
+    QFile file(fileName);
+    if (!file.open(QFile::ReadOnly)) {
+      QApplication::restoreOverrideCursor();
+      QMessageBox::warning(this, "VSAFT3",
+                           QString("Failed to open file %1.\n%2")
+                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+      return false;
+    }
+
     QDataStream ds(&file);
 
-    // Read and verify file format marker
     quint32 magic;
     ds >> magic;
     if (magic != 0x56534654) {
-      // "VSFT" in hex
       QApplication::restoreOverrideCursor();
       QMessageBox::warning(this, "VSAFT3",
                            "Invalid file format. This is not a valid VSAFT3 project file.");
       file.close();
-      QDir::setCurrent(originalDir);
       return false;
     }
 
-    // Read version
     quint16 version;
     ds >> version;
-
-    // TODO: Load project data from file using ProjectManager
-    // Module::ProjectManager::instance().loadProject(fileName.toStdString());
-
-    // For now, just load view settings
-    if (vtkView_) {
-      // vtkView_->loadView(ds);
+    if (version < 2) {
+      QApplication::restoreOverrideCursor();
+      QMessageBox::warning(this, "VSAFT3",
+                           "This file was saved with an older format and cannot be opened.");
+      file.close();
+      return false;
     }
 
-    int viewMode, minSection, maxSection;
-    bool showLines, showEdges;
-    ds >> viewMode >> minSection >> maxSection >> showLines >> showEdges;
+    quint64 viewStateOffset;
+    ds >> viewStateOffset;
 
-    // Restore view settings (ViewPanel will emit signals that VTKView will handle)
-    if (viewPanel_) {
-      // ViewPanel doesn't have setters - it only has getters and emits signals
-      // The view state will be restored when we reload the grid/visualization
-      // For now, just update the layer range
-      viewPanel_->updateLayerRange(maxSection);
+    auto& pm = Module::ProjectManager::instance();
+    if (!pm.readFromStream(ds)) {
+      QApplication::restoreOverrideCursor();
+      QMessageBox::critical(this, "VSAFT3", "Failed to load project data.");
+      file.close();
+      return false;
     }
+    pm.setProjectFilename(fileName.toStdString());
 
-    // Apply view direction directly to VTKView
-    if (vtkView_) {
-      vtkView_->setView(static_cast<ViewDirection>(viewMode));
-      vtkView_->onToggleCellBoundaries(showEdges);
-      // TODO: Add grid lines toggle if VTKView supports it
-    }
-    QMap<int, bool> materialStates;
-    QMap<int, bool> bcStates;
-    QMap<QString, bool> wellStates;
+    // Read view state
+    qint32 viewDir = static_cast<qint32>(ViewDirection::Top);
+    qint32 minLayer = 1, maxLayer = 1;
+    quint8 showEdges = 0;
+    QVector3D camPos, focalPt, viewUp(0.0f, 0.0f, 1.0f);
+    double camDistance = 1.0;
+    QMap<int, bool> matVis, bcVis;
+    QMap<QString, bool> wellTypeVis;
 
-    if (!ds.atEnd()) {
-      ds >> materialStates >> bcStates >> wellStates;
-    }
-
-    file.close();
-    // After loading, ensure first stress is selected
-    auto& stressData = Module::ProjectManager::instance().stressData();
-
-    if (stressData.getStressCount() > 0) {
-      // Get first stress
-      const auto& allStresses = stressData.getAllStresses();
-      if (!allStresses.empty()) {
-        int firstStressId = allStresses[0].id;
-        stressData.setCurrentStress(firstStressId);
-
-        // Notify UI
-        onCurrentStressChanged(firstStressId);
+    if (viewStateOffset > 0 && file.seek(static_cast<qint64>(viewStateOffset))) {
+      quint32 viewMagic;
+      ds >> viewMagic;
+      if (viewMagic == 0x56534656) {
+        ds >> viewDir >> minLayer >> maxLayer >> showEdges;
+        ds >> camPos >> focalPt >> viewUp >> camDistance;
+        if (!ds.atEnd()) {
+          ds >> matVis >> bcVis >> wellTypeVis;
+        }
       }
     }
 
-    // Update UI panels
+    file.close();
+
+    // Rebuild VTK grid
+    auto& gridData = pm.gridData();
+    if (gridData.isInitialized() && vtkView_) {
+      const auto& xs = gridData.xSpacing();
+      const auto& ys = gridData.ySpacing();
+      const auto& zs = gridData.zSpacing();
+      double dx = xs.empty() ? 1.0 : xs[0];
+      double dy = ys.empty() ? 1.0 : ys[0];
+      double dz = zs.empty() ? 1.0 : zs[0];
+      vtkView_->buildGrid(gridData.nx(), gridData.ny(), gridData.nz(), dx, dy, dz);
+    }
+
+    // Restore view state
+    if (viewPanel_) {
+      viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDir));
+      viewPanel_->setLayerRange(minLayer, maxLayer);
+      viewPanel_->setShowCellBoundaries(showEdges != 0);
+      viewPanel_->updateLayerRange(maxLayer);
+    }
+    if (vtkView_) {
+      vtkView_->setView(static_cast<ViewDirection>(viewDir));
+      vtkView_->setVisibleLayerRange(minLayer, maxLayer);
+      vtkView_->onToggleCellBoundaries(showEdges != 0);
+      if (camDistance > 0.0) {
+        vtkView_->setCameraProperties(camPos, focalPt, viewUp, camDistance);
+      }
+    }
+
+    // Restore current stress selection
+    auto& stressData = pm.stressData();
+    int currentStressId = stressData.getCurrentStressId();
+    if (currentStressId >= 0) {
+      onCurrentStressChanged(currentStressId);
+    } else if (stressData.getStressCount() > 0) {
+      int firstId = stressData.getAllStresses()[0].id;
+      stressData.setCurrentStress(firstId);
+      onCurrentStressChanged(firstId);
+    }
+
+    // Update all UI panels
+    updateMaterialComboBox();
+    updateMaterialLegend();
+    updateBCLegend();
+    updateBCComboBox();
+
     if (gridPanel_) {
       gridPanel_->updateGridInfo();
     }
-    if (legendPanel_ && !materialStates.isEmpty()) {
-      legendPanel_->setMaterialVisibilityStates(materialStates);
-      legendPanel_->setBCVisibilityStates(bcStates);
-      legendPanel_->setWellTypeVisibilityStates(wellStates);
+    if (legendPanel_) {
+      if (!matVis.isEmpty())      legendPanel_->setMaterialVisibilityStates(matVis);
+      if (!bcVis.isEmpty())       legendPanel_->setBCVisibilityStates(bcVis);
+      if (!wellTypeVis.isEmpty()) legendPanel_->setWellTypeVisibilityStates(wellTypeVis);
     }
     if (materialsPanel_) {
-      // MaterialsPanel updates automatically through signals
-      // Just trigger an update of material usage statistics
-      auto& materialData = Module::ProjectManager::instance().materialData();
-      auto cellAssignments = materialData.getAllCellAssignments();
-      materialsPanel_->updateMaterialUsage(cellAssignments);
+      materialsPanel_->updateMaterialsList();
+      materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
     }
     if (bcPanel_) {
-      //auto& bcData = Module::ProjectManager::instance().bcData();
       const Model::Stress* currentStress = stressData.getCurrentStress();
-      bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
-    }
-    if (bcPanel_) {
-      // FIXED: BCManagerPanel has refreshBCList() method, call it directly
+      if (currentStress) {
+        bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
+      }
       bcPanel_->refreshBCList();
     }
-
-    // Refresh VTK view
     if (vtkView_) {
       vtkView_->updateGrid();
     }
@@ -419,12 +443,9 @@ bool MainWindow::loadFile(const QString& fileName) {
     QApplication::restoreOverrideCursor();
     setDirty(false);
     statusBar()->showMessage("Project loaded", 2000);
-
-    QDir::setCurrent(originalDir);
     return true;
   } catch (const std::exception& e) {
     QApplication::restoreOverrideCursor();
-    QDir::setCurrent(originalDir);
     QMessageBox::critical(this, "Error Loading Project",
                           QString("Failed to load project:\n%1").arg(e.what()));
     return false;
@@ -432,76 +453,75 @@ bool MainWindow::loadFile(const QString& fileName) {
 }
 
 bool MainWindow::saveFile(const QString& fileName) {
-  QString originalDir = QDir::currentPath();
-
   try {
-    QFileInfo info(fileName);
-    QDir::setCurrent(info.absolutePath());
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage("Saving project...");
 
-    QFile file(info.fileName());
+    QFile file(fileName);
     if (!file.open(QFile::WriteOnly)) {
-      QDir::setCurrent(originalDir);
+      QApplication::restoreOverrideCursor();
       QMessageBox::warning(this, "VSAFT3",
                            tr("Cannot write file %1:\n%2.")
                            .arg(QDir::toNativeSeparators(fileName), file.errorString()));
       return false;
     }
 
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    statusBar()->showMessage("Saving project...");
-
     QDataStream ds(&file);
 
-    // Write file format marker
-    quint32 magic = 0x56534654; // "VSFT" in hex
-    ds << magic;
+    // Header: magic + version
+    quint32 magic = 0x56534654;
+    quint16 version = 2;
+    ds << magic << version;
 
-    // Write version
-    quint16 version = 1;
-    ds << version;
+    // Write placeholder for view state byte offset (will be patched after project data)
+    qint64 offsetPlaceholderPos = file.pos();
+    quint64 viewStateOffset = 0;
+    ds << viewStateOffset;
 
-    // TODO: Save project data using ProjectManager
-    // Module::ProjectManager::instance().saveProject(fileName.toStdString());
+    // Write all project data
+    Module::ProjectManager::instance().writeToStream(ds);
+    Module::ProjectManager::instance().setProjectFilename(fileName.toStdString());
 
-    // For now, save view settings
+    // Patch the view state offset with the current position
+    viewStateOffset = static_cast<quint64>(file.pos());
+    file.seek(offsetPlaceholderPos);
+    ds << viewStateOffset;
+    file.seek(static_cast<qint64>(viewStateOffset));
+
+    // Write view state block
+    quint32 viewMagic = 0x56534656; // "VSFV"
+    ds << viewMagic;
+
+    qint32 viewDir = static_cast<qint32>(vtkView_ ? vtkView_->getCurrentViewDirection()
+                                                   : ViewDirection::Top);
+    qint32 minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
+    qint32 maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
+    quint8 showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
+    ds << viewDir << minLayer << maxLayer << showEdges;
+
+    QVector3D camPos, focalPt, viewUp(0.0f, 0.0f, 1.0f);
+    double camDistance = 1.0;
     if (vtkView_) {
-      // vtkView_->saveView(ds);
+      vtkView_->getCameraProperties(camPos, focalPt, viewUp, camDistance);
     }
+    ds << camPos << focalPt << viewUp << camDistance;
 
-    // Save additional view information
-    int viewMode = 0; // Get from viewPanel
-    int minSection = 1;
-    int maxSection = 10;
-    bool showLines = true;
-    bool showEdges = true;
-
-    if (viewPanel_) {
-      // viewMode = static_cast<int>(viewPanel_->getViewDirection());
-      minSection = viewPanel_->getMinLayer();
-      maxSection = viewPanel_->getMaxLayer();
-      // showLines = viewPanel_->getShowGridLines();
-      // showEdges = viewPanel_->getShowEdges();
-    }
-
-    ds << viewMode << minSection << maxSection << showLines << showEdges;
+    QMap<int, bool> matVis, bcVis;
+    QMap<QString, bool> wellTypeVis;
     if (legendPanel_) {
-      ds << legendPanel_->getMaterialVisibilityStates();
-      ds << legendPanel_->getBCVisibilityStates();
-      ds << legendPanel_->getWellTypeVisibilityStates();
-    } else {
-      ds << QMap<int, bool>() << QMap<int, bool>() << QMap<QString, bool>();
+      matVis     = legendPanel_->getMaterialVisibilityStates();
+      bcVis      = legendPanel_->getBCVisibilityStates();
+      wellTypeVis = legendPanel_->getWellTypeVisibilityStates();
     }
+    ds << matVis << bcVis << wellTypeVis;
 
     file.close();
 
     QApplication::restoreOverrideCursor();
     statusBar()->showMessage("Project saved", 2000);
-
-    QDir::setCurrent(originalDir);
     return true;
   } catch (const std::exception& e) {
     QApplication::restoreOverrideCursor();
-    QDir::setCurrent(originalDir);
     QMessageBox::critical(this, "Error Saving Project",
                           QString("Failed to save project:\n%1").arg(e.what()));
     return false;

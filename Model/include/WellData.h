@@ -37,6 +37,9 @@ class MODEL_EXPORT WellData : public QObject {
   std::vector<int> findWellsNear(double x, double y, double radius) const;
   int findClosestWell(double x, double y) const;
 
+  // For deserialization: add well with its existing ID preserved
+  void directAddWell(const WellDefinition& well);
+
   // Validation
   bool isValid() const;
   std::string validationMessage() const;

@@ -13,7 +13,6 @@
 #include "ProjectManager.h"
 #include "AboutDialog.h"
 #include "version.h"
-
 #include <QSplitter>
 #include <QTabWidget>
 #include <QHBoxLayout>
@@ -588,6 +587,7 @@ void MainWindow::createLayout() {
   settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, [this] { setDirty(true); });
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -1003,7 +1003,13 @@ void MainWindow::createLayout() {
     setDirty(true);
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
-
+  // Refresh BC node counts whenever assignments change (assign/remove from nodes)
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::bcAssignmentsChanged, this, [this]() {
+    if (bcPanel_) {
+      bcPanel_->refreshBCList();
+    }
+    setDirty(true);
+  });
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this]() {

@@ -280,6 +280,11 @@ void BoundaryConditionData::clearBCs() {
   emit bcsChanged();
 }
 
+void BoundaryConditionData::directAddBC(const BoundaryCondition& bc) {
+  boundaryConditions_.push_back(bc);
+  nextBCId_ = std::max(nextBCId_, bc.getId() + 1);
+}
+
 std::string BoundaryConditionData::generateNextBCName() const {
   int maxNumber = 0;
 

@@ -51,6 +51,9 @@ class MODEL_EXPORT MaterialData : public QObject {
   // Clear all materials()
   void clearMaterials();
 
+  // For deserialization: add material with its existing ID preserved
+  void directAddMaterial(const MaterialDefinition& mat);
+
   // ========== Cell Assignment ==========
 
   // Assign material to cell

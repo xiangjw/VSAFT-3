@@ -179,6 +179,11 @@ void StressData::clearAll() {
   emit currentStressChanged(-1);  // ✅ ADD
 }
 
+void StressData::directAddStress(const Stress& stress) {
+  stresses_.push_back(stress);
+  nextStressId_ = std::max(nextStressId_, stress.id + 1);
+}
+
 void StressData::removeWellFromAllStresses(int wellId) {
   for (auto& stress : stresses_) {
     stress.removeWellAssignment(wellId);

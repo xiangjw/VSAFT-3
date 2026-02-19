@@ -28,6 +28,11 @@ void WellData::updateWell(int wellId, const WellDefinition& well) {
   }
 }
 
+void WellData::directAddWell(const WellDefinition& well) {
+  wells_.push_back(well);
+  nextId_ = std::max(nextId_, well.id() + 1);
+}
+
 void WellData::removeWell(int wellId) {
   size_t oldSize = wells_.size();
 

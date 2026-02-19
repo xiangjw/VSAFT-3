@@ -7,7 +7,8 @@
 #include "WellData.h"
 #include "Stress.h"
 #include "HardData.h"
-#include <Qfile>
+#include <QFile>
+#include <QDataStream>
 #include "UndoCommands.h"
 #include <QUndoStack>   
 using Model::GridData;
@@ -361,15 +362,531 @@ void ProjectManager::newProject() {
 }
 
 bool ProjectManager::loadProject(const std::string& filename) {
-  // TODO: Implement file loading
-  (void)filename;
-  return false;
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QFile::ReadOnly)) {
+    return false;
+  }
+
+  QDataStream ds(&file);
+
+  quint32 magic;
+  ds >> magic;
+  if (magic != 0x56534654) {
+    return false;
+  }
+
+  quint16 version;
+  ds >> version;
+  if (version < 2) {
+    return false;
+  }
+
+  bool ok = readFromStream(ds);
+  file.close();
+
+  if (ok) {
+    projectFilename_ = filename;
+    isDirty_ = false;
+  }
+  return ok;
 }
 
 bool ProjectManager::saveProject(const std::string& filename) const {
-  // TODO: Implement file saving
-  (void)filename;
-  return false;
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QFile::WriteOnly)) {
+    return false;
+  }
+
+  QDataStream ds(&file);
+
+  quint32 magic = 0x56534654;
+  ds << magic;
+
+  quint16 version = 2;
+  ds << version;
+
+  writeToStream(ds);
+
+  file.close();
+
+  const_cast<ProjectManager*>(this)->projectFilename_ = filename;
+  const_cast<ProjectManager*>(this)->isDirty_ = false;
+  return true;
+}
+
+void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+  modelSettings_ = settings;
+  markDirty();
+}
+
+// ========== Helper lambdas for time series ==========
+namespace {
+
+void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& series) {
+  ds << (qint32)series.size();
+  for (const auto& tv : series) {
+    ds << tv.time << tv.value;
+  }
+}
+
+bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
+  qint32 count;
+  ds >> count;
+  if (count < 0 || ds.status() != QDataStream::Ok) return false;
+  series.clear();
+  series.reserve(count);
+  for (qint32 i = 0; i < count; ++i) {
+    double t, v;
+    ds >> t >> v;
+    series.push_back({t, v});
+  }
+  return ds.status() == QDataStream::Ok;
+}
+
+} // namespace
+
+void ProjectManager::writeToStream(QDataStream& ds) const {
+  // ---- 1. Grid ----
+  quint8 hasGrid = gridData_->isInitialized() ? 1 : 0;
+  ds << hasGrid;
+  if (hasGrid) {
+    ds << (qint32)gridData_->nx()
+       << (qint32)gridData_->ny()
+       << (qint32)gridData_->nz();
+    ds << gridData_->originX() << gridData_->originY() << gridData_->originZ();
+
+    const auto& xs = gridData_->xSpacing();
+    const auto& ys = gridData_->ySpacing();
+    const auto& zs = gridData_->zSpacing();
+    ds << (qint32)xs.size();
+    for (double v : xs) ds << v;
+    ds << (qint32)ys.size();
+    for (double v : ys) ds << v;
+    ds << (qint32)zs.size();
+    for (double v : zs) ds << v;
+
+    const auto& xr = gridData_->xRefinement();
+    const auto& yr = gridData_->yRefinement();
+    const auto& zr = gridData_->zRefinement();
+    ds << (qint32)xr.size();
+    for (unsigned char b : xr) ds << b;
+    ds << (qint32)yr.size();
+    for (unsigned char b : yr) ds << b;
+    ds << (qint32)zr.size();
+    for (unsigned char b : zr) ds << b;
+
+    const auto& cellMats = gridData_->getCellMaterialAssignments();
+    ds << (qint32)cellMats.size();
+    for (int m : cellMats) ds << (qint32)m;
+  }
+
+  // ---- 2. Materials ----
+  const auto& materials = materialData_->getAllMaterials();
+  ds << (qint32)materials.size();
+  for (const auto& mat : materials) {
+    ds << (qint32)mat.id();
+    ds << QString::fromStdString(mat.name());
+    const QColor& col = mat.color();
+    ds << (qint32)col.red() << (qint32)col.green() << (qint32)col.blue() << (qint32)col.alpha();
+    ds << (quint8)(mat.isHomogeneous() ? 1 : 0);
+    ds << (qint32)static_cast<int>(mat.constitutiveModel());
+
+    const auto& props = mat.properties();
+    ds << (qint32)props.size();
+    for (const auto& [propKey, rv] : props) {
+      ds << (qint32)static_cast<int>(propKey);
+      ds << (quint8)(rv.isRandom ? 1 : 0);
+      ds << rv.mean;
+      if (rv.isRandom) {
+        ds << rv.variance << (quint32)rv.seed;
+        ds << (qint32)static_cast<int>(rv.covarianceType);
+        ds << rv.correlationScaleX << rv.correlationScaleY << rv.correlationScaleZ;
+      }
+    }
+
+    const auto& flags = mat.getEstimationFlags();
+    ds << (qint32)flags.size();
+    for (const auto& [propKey, flagVal] : flags) {
+      ds << (qint32)static_cast<int>(propKey) << (quint8)(flagVal ? 1 : 0);
+    }
+  }
+
+  const auto& cellMatMap = materialData_->getAllCellAssignments();
+  ds << (qint32)cellMatMap.size();
+  for (const auto& [cellId, matId] : cellMatMap) {
+    ds << (qint64)cellId << (qint32)matId;
+  }
+
+  // ---- 3. Boundary Conditions ----
+  const auto& bcs = bcData_->getAllBCs();
+  ds << (qint32)bcs.size();
+  for (const auto& bc : bcs) {
+    ds << (qint32)bc.getId();
+    ds << QString::fromStdString(bc.getName());
+    ds << (qint32)static_cast<int>(bc.getType());
+    unsigned char r, g, b;
+    bc.getColor(r, g, b);
+    ds << r << g << b;
+
+    const auto& flowBC = bc.getFlowBC();
+    ds << (quint8)(flowBC.active ? 1 : 0) << (qint32)flowBC.values.size();
+    for (const auto& [t, v] : flowBC.values) ds << t << v;
+
+    const auto& transBC = bc.getTransportBC();
+    ds << (quint8)(transBC.active ? 1 : 0) << (qint32)transBC.values.size();
+    for (const auto& [t, v] : transBC.values) ds << t << v;
+  }
+
+  // ---- 4. Time Step Data ----
+  ds << timeStepData_->initialTimeStep()
+     << timeStepData_->maximumTimeStep()
+     << timeStepData_->timeStepMultiplier()
+     << timeStepData_->totalSimulationTime();
+  ds << (qint32)timeStepData_->reductionFactor();
+  const auto& outputTimes = timeStepData_->outputTimes();
+  ds << (qint32)outputTimes.size();
+  for (double t : outputTimes) ds << t;
+
+  // ---- 5. Wells ----
+  const auto& wells = wellData_->getAllWells();
+  ds << (qint32)wells.size();
+  for (const auto& well : wells) {
+    ds << (qint32)well.id();
+    ds << QString::fromStdString(well.name());
+    ds << well.x() << well.y() << well.z();
+  }
+
+  // ---- 6. Stresses ----
+  ds << (qint32)stressData_->getCurrentStressId();
+  const auto& stresses = stressData_->getAllStresses();
+  ds << (qint32)stresses.size();
+  for (const auto& stress : stresses) {
+    ds << (qint32)stress.id;
+    ds << QString::fromStdString(stress.name);
+    ds << (quint8)(stress.active ? 1 : 0);
+
+    ds << (qint32)stress.nodeBCAssignments.size();
+    for (const auto& [nodeId, bcId] : stress.nodeBCAssignments) {
+      ds << (qint64)nodeId << (qint32)bcId;
+    }
+
+    ds << (qint32)stress.wellAssignments.size();
+    for (const auto& [wellId, wa] : stress.wellAssignments) {
+      ds << (qint32)wellId;
+      ds << (quint8)(wa.isActive() ? 1 : 0);
+      ds << (quint8)(wa.isMonitoring() ? 1 : 0);
+      writeTimeValues(ds, wa.pumpingRates());
+      writeTimeValues(ds, wa.injectionConcentrations());
+      writeTimeValues(ds, wa.measuredHeads());
+      writeTimeValues(ds, wa.measuredFluxX());
+      writeTimeValues(ds, wa.measuredFluxY());
+      writeTimeValues(ds, wa.measuredFluxZ());
+      writeTimeValues(ds, wa.measuredMoisture());
+      writeTimeValues(ds, wa.measuredConcentrations());
+      writeTimeValues(ds, wa.measuredConcentrationFlux());
+    }
+  }
+
+  // ---- 7. Model Settings ----
+  const auto& s = modelSettings_;
+  ds << s.title();
+  ds << (qint32)static_cast<int>(s.simulationType());
+  ds << (qint32)static_cast<int>(s.modelType());
+  ds << (quint8)(s.isPicard() ? 1 : 0);
+  ds << (qint32)s.storageScheme();
+  ds << (quint8)(s.isConstantConductivity() ? 1 : 0);
+  ds << (qint32)s.maxIterations();
+  ds << s.headTolerance();
+  ds << s.timeStepInitial() << s.timeStepMaximum() << s.timeStepMultiplier() << s.totalTime();
+  ds << (qint32)s.maxTimeStepReductions();
+  ds << (quint8)(s.isPressureHead() ? 1 : 0);
+  ds << (quint8)(s.tracePulse() ? 1 : 0);
+  ds << s.partitioning() << s.forwardRate() << s.backwardRate() << s.equilibrium() << s.decay();
+  ds << s.outputDirectory();
+  ds << (quint8)(s.saveVTK() ? 1 : 0);
+  ds << (quint8)(s.saveTecplot() ? 1 : 0);
+  ds << (qint32)s.outputInterval();
+}
+
+bool ProjectManager::readFromStream(QDataStream& ds) {
+  // ---- 1. Grid ----
+  quint8 hasGrid;
+  ds >> hasGrid;
+
+  if (hasGrid) {
+    qint32 nx, ny, nz;
+    double originX, originY, originZ;
+    ds >> nx >> ny >> nz >> originX >> originY >> originZ;
+
+    qint32 xsSize; ds >> xsSize;
+    std::vector<double> xs(xsSize);
+    for (double& v : xs) ds >> v;
+
+    qint32 ysSize; ds >> ysSize;
+    std::vector<double> ys(ysSize);
+    for (double& v : ys) ds >> v;
+
+    qint32 zsSize; ds >> zsSize;
+    std::vector<double> zs(zsSize);
+    for (double& v : zs) ds >> v;
+
+    qint32 xrSize; ds >> xrSize;
+    std::vector<unsigned char> xr(xrSize);
+    for (auto& b : xr) ds >> b;
+
+    qint32 yrSize; ds >> yrSize;
+    std::vector<unsigned char> yr(yrSize);
+    for (auto& b : yr) ds >> b;
+
+    qint32 zrSize; ds >> zrSize;
+    std::vector<unsigned char> zr(zrSize);
+    for (auto& b : zr) ds >> b;
+
+    if (ds.status() != QDataStream::Ok) return false;
+
+    // Build grid
+    gridData_ = std::make_unique<GridData>();
+    gridData_->initialize(nx, ny, nz, xs, ys, zs);
+    gridData_->setOrigin(originX, originY, originZ);
+
+    qint32 numCellMats; ds >> numCellMats;
+    for (qint32 i = 0; i < numCellMats; ++i) {
+      qint32 matId; ds >> matId;
+      gridData_->setCellMaterial(i, matId);
+    }
+  } else {
+    gridData_ = std::make_unique<GridData>();
+  }
+
+  // ---- 2. Materials ----
+  materialData_->clearMaterials();
+  materialData_->clearCellAssignments();
+
+  qint32 numMaterials; ds >> numMaterials;
+  for (qint32 i = 0; i < numMaterials; ++i) {
+    qint32 id;
+    ds >> id;
+    QString name; ds >> name;
+    qint32 r, g, b, a; ds >> r >> g >> b >> a;
+    quint8 isHomo; ds >> isHomo;
+    qint32 constitModel; ds >> constitModel;
+
+    MaterialDefinition mat(id, name.toStdString());
+    mat.setColor(QColor(r, g, b, a));
+    mat.setHomogeneous(isHomo != 0);
+    mat.setConstitutiveModel(static_cast<Model::ConstitutiveModel>(constitModel));
+
+    qint32 numProps; ds >> numProps;
+    for (qint32 j = 0; j < numProps; ++j) {
+      qint32 propKey; ds >> propKey;
+      quint8 isRandom; ds >> isRandom;
+      double mean; ds >> mean;
+      if (isRandom) {
+        double variance;
+        quint32 seed;
+        qint32 covType;
+        double corrX, corrY, corrZ;
+        ds >> variance >> seed >> covType >> corrX >> corrY >> corrZ;
+        Model::RandomValue rv(mean, variance, seed,
+                              static_cast<Model::CovarianceType>(covType),
+                              corrX, corrY, corrZ);
+        mat.setProperty(static_cast<Model::HydroProperty>(propKey), rv);
+      } else {
+        mat.setProperty(static_cast<Model::HydroProperty>(propKey), mean);
+      }
+    }
+
+    qint32 numFlags; ds >> numFlags;
+    for (qint32 j = 0; j < numFlags; ++j) {
+      qint32 propKey; quint8 flagVal;
+      ds >> propKey >> flagVal;
+      mat.setPropertyEstimation(static_cast<Model::HydroProperty>(propKey), flagVal != 0);
+    }
+
+    materialData_->directAddMaterial(mat);
+  }
+
+  qint32 numCellAssign; ds >> numCellAssign;
+  for (qint32 i = 0; i < numCellAssign; ++i) {
+    qint64 cellId; qint32 matId;
+    ds >> cellId >> matId;
+    materialData_->assignMaterialToCell(static_cast<long>(cellId), matId);
+  }
+
+  // ---- 3. Boundary Conditions ----
+  bcData_->clearBCs();
+
+  qint32 numBCs; ds >> numBCs;
+  for (qint32 i = 0; i < numBCs; ++i) {
+    qint32 id; ds >> id;
+    QString name; ds >> name;
+    qint32 type; ds >> type;
+    unsigned char cr, cg, cb;
+    ds >> cr >> cg >> cb;
+
+    BoundaryCondition bc(name.toStdString(), static_cast<Model::BCType>(type));
+    bc.setId(id);
+    bc.setColor(cr, cg, cb);
+
+    quint8 flowActive; qint32 flowCount;
+    ds >> flowActive >> flowCount;
+    bc.getFlowBC().active = (flowActive != 0);
+    bc.getFlowBC().values.clear();
+    for (qint32 j = 0; j < flowCount; ++j) {
+      double t, v; ds >> t >> v;
+      bc.getFlowBC().values[t] = v;
+    }
+
+    quint8 transActive; qint32 transCount;
+    ds >> transActive >> transCount;
+    bc.getTransportBC().active = (transActive != 0);
+    bc.getTransportBC().values.clear();
+    for (qint32 j = 0; j < transCount; ++j) {
+      double t, v; ds >> t >> v;
+      bc.getTransportBC().values[t] = v;
+    }
+
+    bcData_->directAddBC(bc);
+  }
+
+  // ---- 4. Time Step Data ----
+  {
+    double idt, maxdt, mult, total;
+    qint32 redFactor;
+    ds >> idt >> maxdt >> mult >> total >> redFactor;
+    timeStepData_->setInitialTimeStep(idt);
+    timeStepData_->setMaximumTimeStep(maxdt);
+    timeStepData_->setTimeStepMultiplier(mult);
+    timeStepData_->setTotalSimulationTime(total);
+    timeStepData_->setReductionFactor(redFactor);
+    timeStepData_->clearOutputTimes();
+    qint32 numOutputTimes; ds >> numOutputTimes;
+    for (qint32 i = 0; i < numOutputTimes; ++i) {
+      double t; ds >> t;
+      timeStepData_->addOutputTime(t);
+    }
+  }
+
+  // ---- 5. Wells ----
+  wellData_ = std::make_unique<Model::WellData>();
+
+  qint32 numWells; ds >> numWells;
+  for (qint32 i = 0; i < numWells; ++i) {
+    qint32 id; ds >> id;
+    QString name; ds >> name;
+    double x, y, z; ds >> x >> y >> z;
+
+    Model::WellDefinition well;
+    well.setId(id);
+    well.setName(name.toStdString());
+    well.setX(x); well.setY(y); well.setZ(z);
+    wellData_->directAddWell(well);
+  }
+
+  // ---- 6. Stresses ----
+  stressData_->clearAll();
+
+  qint32 savedCurrentStressId; ds >> savedCurrentStressId;
+  qint32 numStresses; ds >> numStresses;
+  for (qint32 i = 0; i < numStresses; ++i) {
+    qint32 id; ds >> id;
+    QString name; ds >> name;
+    quint8 active; ds >> active;
+
+    Model::Stress stress;
+    stress.id = id;
+    stress.name = name.toStdString();
+    stress.active = (active != 0);
+
+    qint32 numBCAssign; ds >> numBCAssign;
+    for (qint32 j = 0; j < numBCAssign; ++j) {
+      qint64 nodeId; qint32 bcId;
+      ds >> nodeId >> bcId;
+      stress.nodeBCAssignments[static_cast<long>(nodeId)] = bcId;
+    }
+
+    qint32 numWellAssign; ds >> numWellAssign;
+    for (qint32 j = 0; j < numWellAssign; ++j) {
+      qint32 wellId; ds >> wellId;
+      quint8 isActive, isMonitoring;
+      ds >> isActive >> isMonitoring;
+
+      Model::WellStressAssignment wa;
+      wa.setWellId(wellId);
+      wa.setActive(isActive != 0);
+      wa.setMonitoring(isMonitoring != 0);
+
+      std::vector<Model::TimeValue> series;
+      readTimeValues(ds, series); wa.setPumpingRates(series);
+      readTimeValues(ds, series); wa.setInjectionConcentrations(series);
+      readTimeValues(ds, series); wa.setMeasuredHeads(series);
+      readTimeValues(ds, series); wa.setMeasuredFluxX(series);
+      readTimeValues(ds, series); wa.setMeasuredFluxY(series);
+      readTimeValues(ds, series); wa.setMeasuredFluxZ(series);
+      readTimeValues(ds, series); wa.setMeasuredMoisture(series);
+      readTimeValues(ds, series); wa.setMeasuredConcentrations(series);
+      readTimeValues(ds, series); wa.setMeasuredConcentrationFlux(series);
+
+      stress.wellAssignments[wellId] = wa;
+    }
+
+    stressData_->directAddStress(stress);
+  }
+
+  if (ds.status() != QDataStream::Ok) return false;
+
+  // Restore current stress selection
+  stressData_->setCurrentStress(savedCurrentStressId);
+
+  // ---- 7. Model Settings ----
+  if (!ds.atEnd()) {
+    QString title; ds >> title;
+    qint32 simType, modType; ds >> simType >> modType;
+    quint8 isPicard; ds >> isPicard;
+    qint32 storScheme; ds >> storScheme;
+    quint8 isConstCond; ds >> isConstCond;
+    qint32 maxIter; ds >> maxIter;
+    double headTol; ds >> headTol;
+    double tsInit, tsMax, tsMult, tsTotal;
+    ds >> tsInit >> tsMax >> tsMult >> tsTotal;
+    qint32 maxTsRed; ds >> maxTsRed;
+    quint8 pressHead, tracePulse; ds >> pressHead >> tracePulse;
+    double partitioning, fwdRate, bwdRate, equil, decay;
+    ds >> partitioning >> fwdRate >> bwdRate >> equil >> decay;
+    QString outDir; ds >> outDir;
+    quint8 saveVTK, saveTec; ds >> saveVTK >> saveTec;
+    qint32 outInterval; ds >> outInterval;
+
+    modelSettings_.setTitle(title);
+    modelSettings_.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
+    modelSettings_.setModelType(static_cast<Model::ModelSettings::ModelType>(modType));
+    modelSettings_.setIsPicard(isPicard != 0);
+    modelSettings_.setStorageScheme(storScheme);
+    modelSettings_.setIsConstantConductivity(isConstCond != 0);
+    modelSettings_.setMaxIterations(maxIter);
+    modelSettings_.setHeadTolerance(headTol);
+    modelSettings_.setTimeStepInitial(tsInit);
+    modelSettings_.setTimeStepMaximum(tsMax);
+    modelSettings_.setTimeStepMultiplier(tsMult);
+    modelSettings_.setTotalTime(tsTotal);
+    modelSettings_.setMaxTimeStepReductions(maxTsRed);
+    modelSettings_.setIsPressureHead(pressHead != 0);
+    modelSettings_.setTracePulse(tracePulse != 0);
+    modelSettings_.setPartitioning(partitioning);
+    modelSettings_.setForwardRate(fwdRate);
+    modelSettings_.setBackwardRate(bwdRate);
+    modelSettings_.setEquilibrium(equil);
+    modelSettings_.setDecay(decay);
+    modelSettings_.setOutputDirectory(outDir);
+    modelSettings_.setSaveVTK(saveVTK != 0);
+    modelSettings_.setSaveTecplot(saveTec != 0);
+    modelSettings_.setOutputInterval(outInterval);
+  }
+
+  notifyGridChanged();
+  notifyTimeStepChanged();
+  isDirty_ = false;
+  return true;
 }
 
 // ========== Private Helpers ==========

@@ -164,6 +164,11 @@ void MaterialData::clearMaterials() {
   emit materialsChanged();  //
 }
 
+void MaterialData::directAddMaterial(const MaterialDefinition& mat) {
+  materials_.push_back(mat);
+  nextMaterialId_ = std::max(nextMaterialId_, mat.id() + 1);
+}
+
 void MaterialData::assignMaterialToCell(long cellId, int materialId) {
     if (materialId == 0) {
       // Assigning "Not Used" - remove assignment

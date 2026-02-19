@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <QObject>
 #include <QUndoStack>
+#include <QDataStream>
 
 namespace Module {
 
@@ -129,12 +130,19 @@ public:
   bool loadProject(const std::string& filename);
   bool saveProject(const std::string& filename) const;
 
+  // Stream-based serialization (used by MainWindow for combined project+view files)
+  void writeToStream(QDataStream& ds) const;
+  bool readFromStream(QDataStream& ds);
+
   bool isDirty() const { return isDirty_; }
   const std::string& projectFilename() const { return projectFilename_; }
+  void setProjectFilename(const std::string& fn) { projectFilename_ = fn; }
 
   // Add settings access
-  Model::ModelSettings& modelSettings() { return modelSettings_; }
   const Model::ModelSettings& modelSettings() const { return modelSettings_; }
+
+  // Update model settings and mark project dirty
+  void updateModelSettings(const Model::ModelSettings& settings);
 
   // Add initial condition access
   Model::InitialConditionData& initialConditionData() {

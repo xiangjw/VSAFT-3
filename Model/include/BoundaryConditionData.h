@@ -154,6 +154,9 @@ class MODEL_EXPORT BoundaryConditionData : public QObject {
   // ========== Clear Operations ==========
 
   bool exportToFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
+
+  // For deserialization: add BC with its existing ID preserved
+  void directAddBC(const BoundaryCondition& bc);
  signals:
   /**
    * @brief Emitted when BC definitions change (add/remove/update properties)

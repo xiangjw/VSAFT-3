@@ -73,6 +73,9 @@ class MODEL_EXPORT StressData : public QObject {
   bool canRemoveStress(int stressId) const;
   void removeWellFromAllStresses(int wellId);
   void removeBCFromAllStresses(int bcId);
+
+  // For deserialization: add stress with its existing ID preserved
+  void directAddStress(const Stress& stress);
  signals:
   /**
    * @brief Emitted when stress definitions change (add/remove/update/reorder)

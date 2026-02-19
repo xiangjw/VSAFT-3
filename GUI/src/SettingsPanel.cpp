@@ -316,13 +316,15 @@ void SettingsPanel::saveSettings() {
   if (isLoading_)
     return;
 
-  auto& settings = Module::ProjectManager::instance().modelSettings();
+  auto& pm = Module::ProjectManager::instance();
+
+  // Work on a copy so PM can compare and only mark dirty on a real change
+  Model::ModelSettings settings = pm.modelSettings();
 
   // Problem Definition
   settings.setTitle(txtTitle_->text());
   settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(
     cmbSimulationType_->currentIndex()));
-
   settings.setModelType(rbForward_->isChecked()
                           ? Model::ModelSettings::ModelType::Forward
                           : Model::ModelSettings::ModelType::Inverse);
@@ -351,6 +353,9 @@ void SettingsPanel::saveSettings() {
   settings.setBackwardRate(spnBackwardRate_->value());
   settings.setEquilibrium(spnEquilibrium_->value());
   settings.setDecay(spnDecay_->value());
+
+  // Commit through PM — this marks the project dirty
+  pm.updateModelSettings(settings);
 
   emit signalSettingsChanged();
 }
@@ -389,13 +394,13 @@ void SettingsPanel::updateTransientControls() {
 }
 
 void SettingsPanel::updateTransportControls() {
-  auto& settings = Module::ProjectManager::instance().modelSettings();
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
   transportGroup_->setEnabled(hasTransport);
 }
 
 bool SettingsPanel::validateSettings(QString& errorMessage) {
-  auto& settings = Module::ProjectManager::instance().modelSettings();
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
 
   if (!settings.isValid()) {
     errorMessage = settings.validationError();
