@@ -6,7 +6,8 @@ project(SLE3D VERSION 1.0.0 LANGUAGES Fortran)
 set(BUILD_SHARED_LIBS ON)
 
 # Fortran compiler flags
-if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
+# Intel oneAPI 2025.x: ifort (ID="Intel") removed; ifx uses ID="IntelLLVM"
+if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel|IntelLLVM")
     set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /names:lowercase /integer-size:64 /real-size:64")
     set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /auto /Qinit:zero /Qinit:snan /Qinit:arrays /fltconsistency")
     

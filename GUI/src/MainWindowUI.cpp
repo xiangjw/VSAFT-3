@@ -963,7 +963,7 @@ void MainWindow::createLayout() {
     statusBar()->showMessage("Material assignments updated", 2000);
   });
   // ✅ FIXED: Remove this lambda that gets pointer
-  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, QColor color) {
+  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [](int materialId, QColor color) {
     // ✅ FIXED: Get const pointer, create copy, update
     const auto& materialData = Module::ProjectManager::instance().materialData();
     const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);

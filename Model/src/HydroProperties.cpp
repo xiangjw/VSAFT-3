@@ -178,34 +178,7 @@ std::string getHydroPropertyDisplayName(HydroProperty property) {
   return hydroPropertyToString(property);
 }
 
-std::string getHydroPropertyUnit(HydroProperty property) {
-  static const std::map<HydroProperty, std::string> units = {{HydroProperty::Kx, "m/s"},
-                                                             {HydroProperty::Ky, "m/s"},
-                                                             {HydroProperty::Kz, "m/s"},
-                                                             {HydroProperty::Porosity, "-"},
-                                                             {HydroProperty::Ss, "1/m"},
-                                                             {HydroProperty::AlphaX, "1/m"},
-                                                             {HydroProperty::BetaX, "1/m"},
-                                                             {HydroProperty::AlphaY, "1/m"},
-                                                             {HydroProperty::BetaY, "1/m"},
-                                                             {HydroProperty::AlphaZ, "1/m"},
-                                                             {HydroProperty::BetaZ, "1/m"},
-                                                             {HydroProperty::AlphaM, "1/m"},
-                                                             {HydroProperty::BetaM, "1/m"},
-                                                             {HydroProperty::SaturatedContent, "-"},
-                                                             {HydroProperty::ResidualContent, "-"},
-                                                             {HydroProperty::Longitudinal, "m"},
-                                                             {HydroProperty::Transverse, "m"},
-                                                             {HydroProperty::Diffusion, "m²/s"},
-                                                             {HydroProperty::BulkDensity, "kg/m³"},
-                                                             {HydroProperty::DistributionCoef, "m³/kg"}};
 
-  auto it = units.find(property);
-  if (it != units.end()) {
-    return it->second;
-  }
-  return "";
-}
 
 bool isEstimatedProperty(HydroProperty property) noexcept {
   // Properties typically estimated in inverse problems

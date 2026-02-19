@@ -38,6 +38,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Force Release CRT (/MD) globally — required because VTK and other third-party
+# static libs are Release-only builds. Prevents LNK2038 RuntimeLibrary mismatch.
+# Note: this disables _ITERATOR_DEBUG_LEVEL=2 in Debug builds (acceptable trade-off).
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+
 # Enable Fortran
 enable_language(Fortran)
 
@@ -63,19 +68,13 @@ endif()
 add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:_USE_MATH_DEFINES>)
 add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:NOMINMAX>)
 
-# Disable Vulkan support globally
-set(INPUT_vulkan "no" CACHE STRING "Disable Qt Vulkan support" FORCE)
-set(FEATURE_vulkan OFF CACHE BOOL "Disable Qt Vulkan feature" FORCE)
-set(QT_FEATURE_vulkan OFF CACHE BOOL "Disable Qt Vulkan support" FORCE)
-set(CMAKE_DISABLE_FIND_PACKAGE_Vulkan TRUE)
-set(CMAKE_DISABLE_FIND_PACKAGE_WrapVulkanHeaders TRUE)
+# VTK 9.6 modules
+set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG "Release")
 
 # Find required packages
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Charts)
 
-# VTK 9.5 modules
-set(VTK_USE_VULKAN OFF CACHE BOOL "Disable Vulkan rendering backend" FORCE)
-find_package(VTK 9.5 REQUIRED COMPONENTS
+find_package(VTK 9.6 REQUIRED COMPONENTS
     CommonCore
     CommonDataModel
     FiltersCore
@@ -128,6 +127,36 @@ if(MKL_FOUND)
     else()
         message(WARNING "MKL_ROOT not set. Please set MKLROOT or ONEAPI_ROOT environment variable.")
     endif()
+   # Intel MKL 2025 stores all library paths as noconfig properties (IMPORTED_IMPLIB,
+   # IMPORTED_LOCATION — no _RELEASE/_DEBUG suffix) and leaves IMPORTED_CONFIGURATIONS
+   # empty. CMAKE_MAP_IMPORTED_CONFIG_DEBUG="Release" triggers CMP0111 to look for
+   # IMPORTED_IMPLIB_RELEASE, which doesn't exist, causing generation to fail.
+   # Fix: promote the noconfig values to explicit RELEASE config so the mapping resolves.
+   foreach(_mkl_target IN ITEMS
+       MKL::mkl_intel_ilp64
+       MKL::mkl_intel_thread
+       MKL::mkl_core
+       IOMP5::iomp5_dll
+   )
+       if(NOT TARGET ${_mkl_target})
+           continue()
+       endif()
+       get_target_property(_type ${_mkl_target} TYPE)
+       if(_type STREQUAL "INTERFACE_LIBRARY")
+           continue()
+       endif()
+       set_property(TARGET ${_mkl_target} APPEND PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
+       foreach(_prop IN ITEMS IMPORTED_LOCATION IMPORTED_IMPLIB)
+           get_target_property(_val ${_mkl_target} ${_prop})
+           if(_val AND NOT _val MATCHES "NOTFOUND")
+               set_property(TARGET ${_mkl_target} PROPERTY "${_prop}_RELEASE" "${_val}")
+           endif()
+       endforeach()
+   endforeach()
+   unset(_mkl_target)
+   unset(_type)
+   unset(_prop)
+   unset(_val)
 else()
     message(FATAL_ERROR 
         "Intel MKL is REQUIRED but not found.\n"

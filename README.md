@@ -1,41 +1,64 @@
-﻿# Groundwater FEA - Student Edition
+﻿# VSAFT3 - Groundwater FEA Application
 
-A **finite element analysis (FEA) GUI application** for groundwater numerical simulation, designed for educational purposes. Built with **Qt6** and **VTK 9.5** on Windows/MSVC, using linear hexahedral elements.
+A **finite element analysis (FEA) GUI application** for 3D groundwater numerical simulation with inverse modeling capabilities. Built with **Qt6**, **VTK 9.5**, and **Intel MKL (FFTW3)** on Windows/MSVC, using hexahedral elements.
 
 ---
 
-## 🎯 Features
+## 🎯 Key Features
 
 ### Core Capabilities
-- **3D Structured Grid Generation**: Create uniform hexahedral meshes with custom dimensions
-- **Interactive 3D Visualization**: Rotate, zoom, and navigate the model in real-time
-- **Boundary Condition Assignment**: Define pumping wells, recharge flux, and constant head boundaries
-- **Material Properties Management**: Create geological units with hydraulic conductivity and specific storage
-- **Multi-Layer Cell Selection**: Assign materials to cell layers in X, Y, or Z directions
-- **Scalar Field Visualization**: Display computed head distribution
-- **Section Plane Clipping**: Slice through the model to inspect internal structure
+- **3D Structured Grid Generation**: Create uniform and variable-spacing hexahedral meshes
+- **Grid Refinement**: Adaptive mesh refinement in X, Y, or Z directions
+- **Interactive 3D Visualization**: Rotate, zoom, and navigate the model in real-time with VTK
+- **Material Properties Management**: 
+  - Define materials with 20 hydraulic properties
+  - Homogeneous or heterogeneous (random field) properties
+  - Parameter estimation for inverse modeling
+- **Boundary Condition Management**: 
+  - Multiple stress scenarios
+  - Pumping wells with time-varying rates
+  - Constant head, flux, and no-flow boundaries
+  - Monitoring wells with observation data
+- **Random Field Generation**: 
+  - FFT-based spatial correlation (using Intel MKL)
+  - Exponential, Gaussian, and Spherical covariance models
+  - Anisotropic correlation lengths
+- **Initial Conditions**: Node-by-node specification of head, flux, concentration
+- **Time Stepping**: Adaptive time step control with user-defined output times
+- **Hard Data Integration**: Field measurements for inverse problems
 
 ### Selection & Interaction
 - **Face Picking**: Select individual boundary faces for BC assignment
 - **Node Picking**: Pick specific nodes for well locations
 - **Cell Picking**: Select volumetric cells for material assignment
 - **Face Grouping Tools**: Quickly select all faces on Top, Bottom, XMin, XMax, YMin, YMax
+- **Layer Selection**: Select cell layers in X, Y, or Z directions
 - **Multi-Selection**: Shift-append and Ctrl-remove selection behavior
 - **Info Panel**: Real-time display of selected entity ID and coordinates
 
+### Inverse Modeling (NEW)
+- **Parameter Estimation**: Estimate hydraulic conductivity, storage, porosity, and more
+- **Hard Data Constraints**: Incorporate field measurements
+- **Observation Data**: Head, flux, moisture content, and concentration measurements
+- **ROSLE Algorithm**: Reduced Order Successive Linear Estimator
+- **Ensemble Kalman Filter**: Advanced data assimilation
+
 ### User Interface
-- **Three-Panel Layout**:
-  - **Left**: Input panels (Materials, Properties, Results/Model, Section Planes)
-  - **Center**: 3D VTK viewport
-  - **Right**: BC Manager and color legends
-  - **Bottom Dock**: Info panel for selection details
+- **Five-Tab Layout**:
+  - **Grid**: Grid generation and refinement
+  - **Materials**: Material properties and cell assignment
+  - **Boundaries**: BC management and stress scenarios
+  - **Control**: Wells, stresses, and solver settings
+  - **Initial**: Initial conditions and time stepping
+- **Right Dock**: BC Manager and color legends
+- **Bottom Dock**: Info panel for selection details
 - **Customizable Legends**: Click to change colors for BCs and materials
 
 ## 🏗️ Architecture
 
-### Three-Layer Architecture
+### Three-Layer Clean Architecture
 
-This project follows a **clean three-layer architecture** for maintainability and testability:
+This project follows a **three-layer architecture** for maintainability and testability:
 
 ```
 ┌─────────────────────────────────┐
@@ -65,6 +88,7 @@ This project follows a **clean three-layer architecture** for maintainability an
 - **CMake 3.24+** - Build system
 - **Ninja** - Build generator
 - **MSVC 2022** - Compiler
+- **Intel MKL** - Math Kernel Library for FFT and linear algebra
 
 ## 🔧 Building the Project
 
@@ -73,6 +97,7 @@ This project follows a **clean three-layer architecture** for maintainability an
 - **CMake 3.24+**
 - **Qt 6.10.1** (MSVC 2022 64-bit kit)
 - **VTK 9.5** (built with Qt6 support and OpenGL backend)
+- **Intel MKL** (FFT and linear algebra routines)
 
 ### Build Steps
 
@@ -93,12 +118,14 @@ This project follows a **clean three-layer architecture** for maintainability an
 - Rendering: `RenderingCore`, `RenderingOpenGL2`, `RenderingUI`
 - Qt Integration: `GUISupportQt`
 - **C++ Standard**: Set to C++20 (`CMAKE_CXX_STANDARD 20`)
+- **MKL Support**: `USE_INTEL_MKL` option for enabling Intel MKL features
 
 ### Performance Considerations
 - VTK filters use lazy evaluation - ensure `.Update()` is called before accessing outputs
 - `vtkSmartPointer` is used exclusively for automatic memory management
 - Thread safety: All VTK rendering calls are restricted to the main thread
 - Observer pattern minimizes unnecessary UI updates
+- Intel MKL provides optimized routines for linear algebra and FFT
 
 ## 📐 Architecture Overview
 

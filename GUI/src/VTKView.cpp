@@ -94,7 +94,7 @@ struct LayerPropagationConfig {
 };
 
 
-VTKView::VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
+VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
   : QWidget(parent) {
 
   auto layout = new QVBoxLayout(this);

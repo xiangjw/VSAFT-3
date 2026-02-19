@@ -63,7 +63,8 @@ bool MaterialData::removeMaterial(int materialId) {
 
 
 bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists,
-                                  bool isInverseProblem, int nx, int ny, int nz, double dx, double dy, double dz) {
+                                  [[maybe_unused]] bool isInverseProblem, int nx, int ny, int nz, double dx, double dy,
+                                  double dz) {
   auto* materialPtr = getMaterial(materialId);
   if (!materialPtr) {
     return false;
