@@ -85,7 +85,7 @@ int main(int argc, char* argv[]) {
   painter.setFont(QFont("Arial", 9));
   painter.setPen(QPen(Qt::black, 1));
   painter.drawText(QRect(leftMargin, 350, textWidth, 20),
-                   Qt::AlignLeft | Qt::AlignVCenter, "Built with Qt 6 & VTK 9.5");
+                   Qt::AlignLeft | Qt::AlignVCenter, "Built with Qt 6 & VTK 9");
 
   painter.end();
 

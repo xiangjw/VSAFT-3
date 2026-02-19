@@ -47,6 +47,7 @@
 #include <vtkGlyph3D.h>
 #include <vtkScalarBarActor.h>
 #include <vtkLookupTable.h>
+#include <vtkTransform.h>
 
 struct LayerPropagationConfig {
   Axis layerAxis;
@@ -795,10 +796,14 @@ void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz)
     double axisLength = maxDim * 0.25;
     worldAxes_->SetTotalLength(axisLength, axisLength, axisLength);
 
+    // Position axes at the minimum corner of the model
+    auto axesTransform = vtkSmartPointer<vtkTransform>::New();
+    double offset = maxDim * 0.10;
+    axesTransform->Translate(bounds_[0] - offset, bounds_[2] - offset, bounds_[4] - offset);
+    worldAxes_->SetUserTransform(axesTransform);
     // Re-add the axes actor (it was removed by RemoveAllViewProps above)
     renderer_->AddActor(worldAxes_);
   }
-
   // Enable cell boundaries
   cellBoundariesVisible_ = true;
   if (surfaceActor_) {
@@ -1330,7 +1335,14 @@ void VTKView::updateGrid() {
     double maxDim = std::max({xLen, yLen, zLen});
     double axisLength = maxDim * 0.25;
     worldAxes_->SetTotalLength(axisLength, axisLength, axisLength);
-    renderer_->AddActor(worldAxes_); // Re-add axes
+
+    // Offset axes away from the model corner by 10% of the largest dimension
+    auto axesTransform = vtkSmartPointer<vtkTransform>::New();
+    double offset = maxDim * 0.10;
+    axesTransform->Translate(bounds_[0] - offset, bounds_[2] - offset, bounds_[4] - offset);
+    worldAxes_->SetUserTransform(axesTransform);
+
+    renderer_->AddActor(worldAxes_);  // Re-add axes
   }
 
   // Reinitialize selection manager with updated grid
