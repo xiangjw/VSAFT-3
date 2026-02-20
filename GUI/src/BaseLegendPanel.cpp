@@ -41,7 +41,9 @@ BaseLegendPanel::BaseLegendPanel(const QString& title, QWidget* parent)
 }
 
 void BaseLegendPanel::clear() {
-  qDeleteAll(items_);
+  for (auto* item : items_) {
+    item->deleteLater();
+  }
   items_.clear();
   updateAllCheckBoxState();
 }

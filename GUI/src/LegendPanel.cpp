@@ -41,10 +41,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   // Forward well type visibility changes
   connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
 
-  // ADD THIS: Forward material color changes
-  connect(materialLegend_, &MaterialLegendPanel::materialColorChanged,
-          this, &LegendPanel::materialColorChanged);
-}
+  }
 
 void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
   materialLegend_->setMaterials(materials);

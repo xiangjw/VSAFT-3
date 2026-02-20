@@ -120,6 +120,8 @@ bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& upda
   *materialPtr = updated;
   materialPtr->setId(materialId);
 
+  emit materialsChanged();
+
   // ✅ Generate ONLY the specific properties that need it
   // NOTE: nx, ny, nz are BASE grid dimensions (ignoring refinement)
   // dx, dy, dz are BASE grid UNIFORM spacing values (ignoring refinement)

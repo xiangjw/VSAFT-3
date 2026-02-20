@@ -762,6 +762,15 @@ void MainWindow::createLayout() {
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
   connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
   connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
+  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, const QColor& color) {
+    auto& materialData = Module::ProjectManager::instance().materialData();
+    const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
+    if (originalMat) {
+      Model::MaterialDefinition materialCopy = *originalMat;
+      materialCopy.setColor(color);
+      Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
+    }
+  });
   connect(vtkView_, &VTKView::propertyLegendDoubleClicked, this, &MainWindow::showPropertyLegendDialog);
   // Info Panel - compact at bottom
   infoPanel_ = new InfoPanel(rightWidget);
@@ -961,18 +970,6 @@ void MainWindow::createLayout() {
     materialsPanel_->updateMaterialUsage(cellAssignments);
     setDirty(true);
     statusBar()->showMessage("Material assignments updated", 2000);
-  });
-  // ✅ FIXED: Remove this lambda that gets pointer
-  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [](int materialId, QColor color) {
-    // ✅ FIXED: Get const pointer, create copy, update
-    const auto& materialData = Module::ProjectManager::instance().materialData();
-    const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
-
-    if (originalMat) {
-      Model::MaterialDefinition materialCopy = *originalMat;
-      materialCopy.setColor(color);
-      Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
-    }
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
     vtkView_->enablePolygonSelection();

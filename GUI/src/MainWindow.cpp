@@ -3,13 +3,14 @@
 #include "StressPanel.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
-#include "ViewPanel.h"  // ADD THIS LINE
+#include "ViewPanel.h"  
 #include "StressData.h"
 #include "WellData.h"
 #include "Stress.h"
 #include "GridPanel.h"
 #include "MaterialsPanel.h"
 #include "BCManagerPanel.h"
+#include "SettingsPanel.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -435,6 +436,9 @@ bool MainWindow::loadFile(const QString& fileName) {
         bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
       }
       bcPanel_->refreshBCList();
+    }
+    if (settingsPanel_) {
+      settingsPanel_->loadSettings();
     }
     if (vtkView_) {
       vtkView_->updateGrid();
