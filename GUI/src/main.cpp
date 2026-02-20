@@ -8,12 +8,20 @@
 #include <QLinearGradient>
 #include <QIcon>
 #include "MainWindow.h"
+#include <vtkNew.h>
+#include <vtkOutputWindow.h>
 
 int main(int argc, char* argv[]) {
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
   QCoreApplication::setApplicationName("VSAFT3");
   QApplication app(argc, argv);
+
+  // Replace vtkWin32OutputWindow (shows a GUI popup) with the base class that
+  // writes to stderr, suppressing the popup for all VTK messages.
+  vtkNew<vtkOutputWindow> vtkWin;
+  vtkWin->SetDisplayMode(vtkOutputWindow::ALWAYS_STDERR);
+  vtkOutputWindow::SetInstance(vtkWin);
 
   // Set Windows Vista style
   QApplication::setStyle(QStyleFactory::create("windowsvista"));

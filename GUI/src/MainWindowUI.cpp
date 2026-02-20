@@ -355,10 +355,7 @@ void MainWindow::createToolbar() {
   toolbar->addSeparator();
 
   // Run action
-  actRun_ = toolbar->addAction(QIcon(":/icons/Run.png"), "Run Simulation");
-  actRun_->setStatusTip("Run SLE3D simulation");
-  actRun_->setEnabled(false); // Enable when project is loaded
-  connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
+  toolbar->addAction(actRun_);
 
   toolbar->addSeparator();
   // ========== Undo/Redo actions with spacing ==========

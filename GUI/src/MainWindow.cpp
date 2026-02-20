@@ -445,6 +445,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
 
     QApplication::restoreOverrideCursor();
+    updateSaveState();  // enable actRun_ / actSaveAs_ if grid was loaded
     setDirty(false);
     statusBar()->showMessage("Project loaded", 2000);
     return true;
