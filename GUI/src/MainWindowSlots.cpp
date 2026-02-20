@@ -272,8 +272,7 @@ void MainWindow::onRunSimulation() {
             } else {
               statusBar()->showMessage("Simulation failed or was aborted", 5000);
             }
-          },
-          Qt::UniqueConnection); // Prevents duplicate connections
+          });
 
   runner.exec();
 }

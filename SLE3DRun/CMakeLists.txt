@@ -56,9 +56,8 @@ target_include_directories(RUNSLE3D PRIVATE
     ${CMAKE_BINARY_DIR}/SLE3D/modules  # Fortran module files
 )
 
-# Set output properties
+# Output directory intentionally omitted — inherited from root CMAKE_RUNTIME_OUTPUT_DIRECTORY
 set_target_properties(RUNSLE3D PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
     OUTPUT_NAME "RUNSLE3D"
 )
 
@@ -79,7 +78,7 @@ if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
                     "${INTEL_COMPILER_DIR}/libmmdd.dll"
                     "${INTEL_COMPILER_DIR}/libmmd.dll"
                     "${INTEL_COMPILER_DIR}/libifcoremdd.dll"
-                    ${CMAKE_BINARY_DIR}
+                    $<TARGET_FILE_DIR:RUNSLE3D>
                 COMMENT "Copying Intel Fortran Debug runtime DLLs"
                 VERBATIM
             )
@@ -90,7 +89,7 @@ if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${INTEL_COMPILER_DIR}/libmmd.dll"
                     "${INTEL_COMPILER_DIR}/libifcoremd.dll"
-                    ${CMAKE_BINARY_DIR}
+                    $<TARGET_FILE_DIR:RUNSLE3D>
                 COMMENT "Copying Intel Fortran Release runtime DLLs"
                 VERBATIM
             )
@@ -98,17 +97,6 @@ if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
     else()
         message(WARNING "ONEAPI_ROOT environment variable not set. Intel Fortran runtime DLLs will not be copied automatically.")
     endif()
-endif()
-
-# Optional: Copy SLE3D.dll to output directory
-if(WIN32)
-    add_custom_command(
-        TARGET RUNSLE3D POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:SLE3D>
-            ${CMAKE_BINARY_DIR}
-        COMMENT "Copying SLE3D.dll to output directory"
-    )
 endif()
 
 

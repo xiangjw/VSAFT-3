@@ -66,6 +66,7 @@ void SimulationRunner::startSimulation() {
 
   // Create worker thread
   workerThread_ = std::make_unique<QThread>();
+  workerThread_->setStackSize(64 * 1024 * 1024); // 64 MB — SLE3D uses deep recursion
   worker_ = new SLE3DWorker(dllPath, workingDir_, &abortFlag_);
   worker_->moveToThread(workerThread_.get());
 
