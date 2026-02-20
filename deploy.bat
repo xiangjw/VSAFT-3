@@ -1,1 +1,1 @@
-F:\Qt\6.10.2\msvc2022_64\bin\windeployqt6 binaries\Debug\VSaft3.exe
+F:\Qt\6.10.2\msvc2022_64\bin\windeployqt6 binaries\Release\VSaft3.exe

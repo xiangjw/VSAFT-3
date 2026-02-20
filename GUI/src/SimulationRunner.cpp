@@ -96,11 +96,17 @@ void SimulationRunner::onFinished(bool success) {
   running_ = false;
   success_ = success;
 
+  // Stop the thread's event loop now that the worker has returned.
+  // Without this, QThread::exec() keeps spinning and the destructor crashes.
+  if (workerThread_) {
+    workerThread_->quit();
+  }
+
   buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(true);
 
   if (success) {
-    outputBrowser_->append("\n? Simulation completed successfully!");
+    outputBrowser_->append("\n✓ Simulation completed successfully!");
   }
 
   emit simulationCompleted(success);
@@ -110,7 +116,12 @@ void SimulationRunner::onError(const QString& error) {
   running_ = false;
   success_ = false;
 
-  outputBrowser_->append(QString("\n? Error: %1").arg(error));
+  // Same — stop the event loop on the error path too.
+  if (workerThread_) {
+    workerThread_->quit();
+  }
+
+  outputBrowser_->append(QString("\n✗ Error: %1").arg(error));
   buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(true);
 }
@@ -132,10 +143,16 @@ void SimulationRunner::onAbort() {
 }
 
 void SimulationRunner::cleanup() {
-  if (running_ && workerThread_) {
+  // Use isRunning() rather than the running_ flag — the thread may still be
+  // alive in its event loop even after the worker slot has returned and
+  // running_ has been cleared to false.
+  if (workerThread_ && workerThread_->isRunning()) {
     abortFlag_.storeRelaxed(1);
     workerThread_->quit();
-    workerThread_->wait(3000);
+    if (!workerThread_->wait(5000)) {
+      workerThread_->terminate();
+      workerThread_->wait(2000);
+    }
   }
 }
 
