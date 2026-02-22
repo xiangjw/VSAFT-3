@@ -725,7 +725,7 @@ void WellAssignDialog::loadStress() const {
   }
 }
 
-void WellAssignDialog::loadWells() {
+void WellAssignDialog::loadWells() const {
   // Load existing assignments from the stress FIRST
   auto& pm = Module::ProjectManager::instance();
   const auto* stress = pm.stressData().getStress(stressId_);

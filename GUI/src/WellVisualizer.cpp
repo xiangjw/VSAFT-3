@@ -31,7 +31,7 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
     // ✅ Check if well is in current stress assignments
     auto it = wellAssignments.find(well.id());
     const Model::WellStressAssignment* assignment =
-        (it != wellAssignments.end()) ? &it->second : nullptr;
+        it != wellAssignments.end() ? &it->second : nullptr;
 
     // Determine type and create actor
     WellType type = determineWellType(assignment);

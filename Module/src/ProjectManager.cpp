@@ -48,7 +48,7 @@ ProjectManager::ProjectManager()
 
 // ========== Material Operations ==========
 
-bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
+bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, const int materialId) {
   // Validate material exists (0 is valid for "Not Used")
   if (materialId != 0 && !materialData_->getMaterial(materialId)) {
     return false;
@@ -69,7 +69,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, int
   materialData_->assignMaterialToCells(cellIds, materialId);
 
   // ✅ Update cell properties using MaterialData
-  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
   for (long cellId : cellIds) {
     Model::HydroPropertySet props = materialData_->getCellProperties(
         static_cast<int>(cellId), materialId, isInverseProblem);
@@ -94,13 +94,13 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
   return newId;
 }
 
-bool ProjectManager::updateMaterial(int materialId, const MaterialDefinition& material) {
+bool ProjectManager::updateMaterial(const int materialId, const MaterialDefinition& material) {
   if (!material.isValid()) {
     return false;
   }
 
   bool gridExists = gridData_->isInitialized();
-  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
 
   // ✅ Extract BASE grid parameters (ignoring refinement)
   int baseNx = gridData_->nx(); // Base grid dimensions
@@ -142,7 +142,7 @@ bool ProjectManager::updateMaterial(int materialId, const MaterialDefinition& ma
   return success;
 }
 
-bool ProjectManager::removeMaterial(int materialId) {
+bool ProjectManager::removeMaterial(const int materialId) {
   // Don't allow removing "Not Used" material (ID 0)
   if (materialId <= 0) {
     return false;
@@ -167,7 +167,7 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
   return newId;
 }
 
-bool ProjectManager::removeBC(int bcId) {
+bool ProjectManager::removeBC(const int bcId) {
   if (bcId <= 0) {
     return false;
   }
@@ -186,7 +186,7 @@ bool ProjectManager::removeBC(int bcId) {
   return success;
 }
 
-bool ProjectManager::updateBC(int bcId, const BoundaryCondition& bc) {
+bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return false;
   }
@@ -201,7 +201,7 @@ bool ProjectManager::updateBC(int bcId, const BoundaryCondition& bc) {
 }
 
 
-bool ProjectManager::assignBCToNodes(int bcId, const std::vector<long>& nodeIds) {
+bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& nodeIds) {
   // Check if BC exists
   if (!bcData_->getBC(bcId)) {
     return false;
@@ -251,8 +251,9 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
 
 // ========== Time Step Operations ==========
 
-bool ProjectManager::updateTimeStepSettings(double initialDt, double doubleMaxDt, double multiplier, double totalTime,
-                                            int reductionFactor) {
+bool ProjectManager::updateTimeStepSettings(const double initialDt, const double doubleMaxDt, const double multiplier,
+                                            const double totalTime,
+                                            const int reductionFactor) {
   // Validate inputs
   if (initialDt <= 0.0 || doubleMaxDt < initialDt || multiplier < 1.0 || totalTime <= 0.0 || reductionFactor <= 0) {
     return false;
@@ -269,7 +270,7 @@ bool ProjectManager::updateTimeStepSettings(double initialDt, double doubleMaxDt
   return true;
 }
 
-bool ProjectManager::addOutputTime(double time) {
+bool ProjectManager::addOutputTime(const double time) {
   if (time < 0.0 || time > timeStepData_->totalSimulationTime()) {
     return false;
   }
@@ -774,7 +775,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     quint8 flowActive;
     qint32 flowCount;
     ds >> flowActive >> flowCount;
-    bc.getFlowBC().active = (flowActive != 0);
+    bc.getFlowBC().active = flowActive != 0;
     bc.getFlowBC().values.clear();
     for (qint32 j = 0; j < flowCount; ++j) {
       double t, v;
@@ -785,7 +786,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     quint8 transActive;
     qint32 transCount;
     ds >> transActive >> transCount;
-    bc.getTransportBC().active = (transActive != 0);
+    bc.getTransportBC().active = transActive != 0;
     bc.getTransportBC().values.clear();
     for (qint32 j = 0; j < transCount; ++j) {
       double t, v;
@@ -856,7 +857,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     Model::Stress stress;
     stress.id = id;
     stress.name = name.toStdString();
-    stress.active = (active != 0);
+    stress.active = active != 0;
 
     qint32 numBCAssign;
     ds >> numBCAssign;
@@ -977,13 +978,13 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
 // ========== Private Helpers ==========
 
-void ProjectManager::notifyGridChanged() {
+void ProjectManager::notifyGridChanged() const {
   for (const auto& observer : gridObservers_) {
     observer();
   }
 }
 
-void ProjectManager::notifyTimeStepChanged() {
+void ProjectManager::notifyTimeStepChanged() const {
   for (const auto& observer : timeStepObservers_) {
     observer();
   }
@@ -1005,7 +1006,7 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   return id;
 }
 
-void ProjectManager::updateStress(int stressId, const Model::Stress& stress) {
+void ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
   if (!stress.isValid()) {
     return;
   }
@@ -1014,12 +1015,12 @@ void ProjectManager::updateStress(int stressId, const Model::Stress& stress) {
   markDirty();
 }
 
-void ProjectManager::removeStress(int stressId) {
+void ProjectManager::removeStress(const int stressId) {
   stressData_->removeStress(stressId);
   markDirty();
 }
 
-void ProjectManager::moveStress(int stressId, int newPosition) {
+void ProjectManager::moveStress(const int stressId, const int newPosition) {
   stressData_->moveStress(stressId, newPosition);
   markDirty();
 }
@@ -1033,12 +1034,12 @@ int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
   return index;
 }
 
-void ProjectManager::updateHardDataPoint(int index, const Model::HardDataPoint& point) {
+void ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
   hardData_->updateDataPoint(index, point);
   markDirty();
 }
 
-void ProjectManager::removeHardDataPoint(int index) {
+void ProjectManager::removeHardDataPoint(const int index) {
   hardData_->removeDataPoint(index);
   markDirty();
 }
@@ -1065,7 +1066,7 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
   return newId;
 }
 
-bool ProjectManager::updateWell(int wellId, const Model::WellDefinition& well) {
+bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {
   if (!well.isValid()) {
     return false;
   }
@@ -1075,7 +1076,7 @@ bool ProjectManager::updateWell(int wellId, const Model::WellDefinition& well) {
   return true;
 }
 
-bool ProjectManager::removeWell(int wellId) {
+bool ProjectManager::removeWell(const int wellId) {
   stressData_->removeWellFromAllStresses(wellId);
 
   // Remove well definition
@@ -1097,7 +1098,8 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
 }
 
 // ✅ NEW: Well assignment operations for stresses
-void ProjectManager::assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment) {
+void ProjectManager::assignWellToStress(const int stressId, const int wellId,
+                                        const Model::WellStressAssignment& assignment) {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
     return;
@@ -1109,7 +1111,7 @@ void ProjectManager::assignWellToStress(int stressId, int wellId, const Model::W
   markDirty();
 }
 
-void ProjectManager::removeWellFromStress(int stressId, int wellId) {
+void ProjectManager::removeWellFromStress(const int stressId, const int wellId) {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
     return;
@@ -1118,7 +1120,7 @@ void ProjectManager::removeWellFromStress(int stressId, int wellId) {
   markDirty();
 }
 
-Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressId, int wellId) {
+Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
     return nullptr;
@@ -1126,7 +1128,7 @@ Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressId, int
   return stress->getWellAssignment(wellId);
 }
 
-const Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressId, int wellId) const {
+const Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) const {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
     return nullptr;
@@ -1134,7 +1136,7 @@ const Model::WellStressAssignment* ProjectManager::getWellAssignment(int stressI
   return stress->getWellAssignment(wellId);
 }
 
-void ProjectManager::initializeDefaultData() {
+void ProjectManager::initializeDefaultData() const {
 
   // ✅ CREATE DEFAULT STRESS PERIOD
   Model::Stress defaultStress;
@@ -1212,12 +1214,12 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
 
 // ========== Cell Property Operations ==========
 
-void ProjectManager::updateCellPropertiesFromMaterials() {
+void ProjectManager::updateCellPropertiesFromMaterials() const {
   if (!gridData_->isInitialized()) {
     return;
   }
 
-  bool isInverseProblem = (modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
   int totalCells = gridData_->totalCells();
 
   for (int cellId = 0; cellId < totalCells; ++cellId) {
@@ -1228,20 +1230,20 @@ void ProjectManager::updateCellPropertiesFromMaterials() {
 }
 
 
-double ProjectManager::getCellProperty(long cellId, Model::HydroProperty property) const {
+double ProjectManager::getCellProperty(const long cellId, const Model::HydroProperty property) const {
   return gridData_->getCellProperty(static_cast<int>(cellId), property);
 }
 
-void ProjectManager::setCellProperty(long cellId, Model::HydroProperty property, double value) {
+void ProjectManager::setCellProperty(const long cellId, const Model::HydroProperty property, const double value) {
   gridData_->setCellProperty(static_cast<int>(cellId), property, value);
   markDirty();
 }
 
-Model::HydroPropertySet ProjectManager::getCellProperties(long cellId) const {
+Model::HydroPropertySet ProjectManager::getCellProperties(const long cellId) const {
   return gridData_->getCellProperties(static_cast<int>(cellId));
 }
 
-void ProjectManager::setCellProperties(long cellId, const Model::HydroPropertySet& properties) {
+void ProjectManager::setCellProperties(const long cellId, const Model::HydroPropertySet& properties) {
   gridData_->setCellProperties(static_cast<int>(cellId), properties);
   markDirty();
 }

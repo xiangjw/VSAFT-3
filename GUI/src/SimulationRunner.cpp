@@ -198,7 +198,7 @@ void SLE3DWorker::run() {
   try {
     slemain(messageCallback);
 
-    bool aborted = (abortFlag_->loadRelaxed() != 0);
+    bool aborted = abortFlag_->loadRelaxed() != 0;
     if (aborted) {
       emit progress("Simulation aborted by user.");
     }

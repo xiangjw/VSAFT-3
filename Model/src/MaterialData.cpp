@@ -61,9 +61,10 @@ bool MaterialData::removeMaterial(int materialId) {
 }
 
 
-bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists,
-                                  [[maybe_unused]] bool isInverseProblem, int nx, int ny, int nz, double dx, double dy,
-                                  double dz) {
+bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition& updated, const bool gridExists,
+                                  [[maybe_unused]] bool isInverseProblem, const int nx, const int ny, const int nz,
+                                  const double dx, const double dy,
+                                  const double dz) {
   auto* materialPtr = getMaterial(materialId);
   if (!materialPtr) {
     return false;
@@ -87,9 +88,9 @@ bool MaterialData::updateMaterial(int materialId, const MaterialDefinition& upda
 
       if (newNeedsField) {
         bool parametersChanged =
-        (oldRV.seed != newRV.seed || oldRV.covarianceType != newRV.covarianceType ||
-         oldRV.correlationScaleX != newRV.correlationScaleX || oldRV.correlationScaleY != newRV.correlationScaleY ||
-         oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance);
+            oldRV.seed != newRV.seed || oldRV.covarianceType != newRV.covarianceType ||
+            oldRV.correlationScaleX != newRV.correlationScaleX || oldRV.correlationScaleY != newRV.correlationScaleY ||
+            oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance;
 
         bool becameRandom = !oldNeedsField;
 
@@ -146,7 +147,7 @@ MaterialDefinition* MaterialData::getMaterial(int id) {
                            return mat.id() == id;
                          });
 
-  return (it != materials_.end()) ? &(*it) : nullptr;
+  return it != materials_.end() ? &*it : nullptr;
 }
 
 const MaterialDefinition* MaterialData::getMaterial(int id) const {
@@ -155,7 +156,7 @@ const MaterialDefinition* MaterialData::getMaterial(int id) const {
                            return mat.id() == id;
                          });
 
-  return (it != materials_.end()) ? &(*it) : nullptr;
+  return it != materials_.end() ? &*it : nullptr;
 }
 
 void MaterialData::clearMaterials() {
@@ -170,7 +171,7 @@ void MaterialData::directAddMaterial(const MaterialDefinition& mat) {
   nextMaterialId_ = std::max(nextMaterialId_, mat.id() + 1);
 }
 
-void MaterialData::assignMaterialToCell(long cellId, int materialId) {
+void MaterialData::assignMaterialToCell(const long cellId, const int materialId) {
   if (materialId == 0) {
     // Assigning "Not Used" - remove assignment
     cellMaterialAssignments_.erase(cellId);
@@ -181,23 +182,23 @@ void MaterialData::assignMaterialToCell(long cellId, int materialId) {
 }
 
 
-void MaterialData::assignMaterialToCells(const std::vector<long>& cellIds, int materialId) {
+void MaterialData::assignMaterialToCells(const std::vector<long>& cellIds, const int materialId) {
   for (long cellId : cellIds) {
     assignMaterialToCell(cellId, materialId);
   }
   emit materialAssignmentsChanged();
 }
 
-int MaterialData::getCellMaterialId(long cellId) const {
+int MaterialData::getCellMaterialId(const long cellId) const {
   auto it = cellMaterialAssignments_.find(cellId);
-  return (it != cellMaterialAssignments_.end()) ? it->second : 0;
+  return it != cellMaterialAssignments_.end() ? it->second : 0;
 }
 
 void MaterialData::clearCellAssignments() {
   cellMaterialAssignments_.clear();
 }
 
-void MaterialData::removeCellAssignment(long cellId) {
+void MaterialData::removeCellAssignment(const long cellId) {
   cellMaterialAssignments_.erase(cellId);
   emit materialAssignmentsChanged();
 }
@@ -213,7 +214,7 @@ std::unordered_map<int, int> MaterialData::getMaterialUsageStatistics() const {
   return stats;
 }
 
-std::vector<long> MaterialData::getCellsWithMaterial(int materialId) const {
+std::vector<long> MaterialData::getCellsWithMaterial(const int materialId) const {
   std::vector<long> cells;
 
   for (const auto& [cellId, matId] : cellMaterialAssignments_) {
@@ -225,7 +226,7 @@ std::vector<long> MaterialData::getCellsWithMaterial(int materialId) const {
   return cells;
 }
 
-int MaterialData::countCellsWithMaterial(int materialId) const {
+int MaterialData::countCellsWithMaterial(const int materialId) const {
   int count = 0;
 
   for (const auto& [cellId, matId] : cellMaterialAssignments_) {
@@ -414,7 +415,8 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
   return true;
 }
 
-bool MaterialData::exportMaterialFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const {
+bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
+                                      std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create material.dat";
@@ -445,8 +447,9 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, bool hasTrans
 }
 
 // ✅ NEW: Generate random field for a SINGLE property of a SINGLE material
-bool MaterialData::generateRandomFieldForSingleProperty(int materialId, HydroProperty property, int nx, int ny, int nz,
-                                                        double dx, double dy, double dz) {
+bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, const HydroProperty property,
+                                                        const int nx, const int ny, const int nz,
+                                                        const double dx, const double dy, const double dz) {
   // ✅ Changed to double
   const MaterialDefinition* material = getMaterial(materialId);
   if (!material || material->isHomogeneous()) {
@@ -473,8 +476,8 @@ bool MaterialData::generateRandomFieldForSingleProperty(int materialId, HydroPro
 }
 
 
-double MaterialData::getCellPropertyValue(int cellId, int materialId, HydroProperty property,
-                                          bool isInverseProblem) const {
+double MaterialData::getCellPropertyValue(const int cellId, const int materialId, const HydroProperty property,
+                                          const bool isInverseProblem) const {
   const MaterialDefinition* material = getMaterial(materialId);
   if (!material) {
     return 0.0;
@@ -506,7 +509,8 @@ double MaterialData::getCellPropertyValue(int cellId, int materialId, HydroPrope
   return value;
 }
 
-HydroPropertySet MaterialData::getCellProperties(int cellId, int materialId, bool isInverseProblem) const {
+HydroPropertySet MaterialData::getCellProperties(const int cellId, const int materialId,
+                                                 const bool isInverseProblem) const {
   HydroPropertySet props;
 
   for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
@@ -518,7 +522,7 @@ HydroPropertySet MaterialData::getCellProperties(int cellId, int materialId, boo
   return props;
 }
 
-void MaterialData::clearRandomFieldsForMaterial(int materialId) {
+void MaterialData::clearRandomFieldsForMaterial(const int materialId) {
   auto it = randomFieldCache_.begin();
   while (it != randomFieldCache_.end()) {
     if (it->first.materialId == materialId) {
@@ -533,15 +537,16 @@ void MaterialData::clearAllRandomFields() {
   randomFieldCache_.clear();
 }
 
-bool MaterialData::hasDomainSizeChanged(int nx, int ny, int nz) const {
+bool MaterialData::hasDomainSizeChanged(const int nx, const int ny, const int nz) const {
   return cachedDomainSize_.nx != nx ||
          cachedDomainSize_.ny != ny ||
          cachedDomainSize_.nz != nz;
 }
 
-std::vector<double> MaterialData::generateRandomFieldForProperty(HydroProperty property, const RandomValue& randomValue,
-                                                                 int nx, int ny, int nz,
-                                                                 double dx, double dy, double dz) {
+std::vector<double> MaterialData::generateRandomFieldForProperty(const HydroProperty property,
+                                                                 const RandomValue& randomValue,
+                                                                 const int nx, const int ny, const int nz,
+                                                                 const double dx, const double dy, const double dz) {
   // ✅ Changed to double
   // Safety check
   if (!randomValue.isRandom || randomValue.variance <= 0.0) {
@@ -576,7 +581,7 @@ std::vector<double> MaterialData::generateRandomFieldForProperty(HydroProperty p
   return normalizedLnField;
 }
 
-bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) const {
+bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) {
   // Regenerate only if spatial parameters changed (not mean/variance)
   return oldRV.seed != newRV.seed ||
          oldRV.covarianceType != newRV.covarianceType ||

@@ -9,7 +9,7 @@ namespace Model {
 
 // ========== BCType Conversion ==========
 
-std::string bcTypeToString(BCType type) {
+std::string bcTypeToString(const BCType type) {
   switch (type) {
     case BCType::Head:
       return "Head";
@@ -50,11 +50,11 @@ BCDefinition::BCDefinition() {
   values[0.0] = 0.0; // Default: constant value of 0 at time 0
 }
 
-BCDefinition::BCDefinition(double constantValue) {
+BCDefinition::BCDefinition(const double constantValue) {
   values[0.0] = constantValue;
 }
 
-double BCDefinition::getValueAtTime(double time) const {
+double BCDefinition::getValueAtTime(const double time) const {
   if (values.empty())
     return 0.0;
 
@@ -86,12 +86,12 @@ double BCDefinition::getValueAtTime(double time) const {
   return v1 + (v2 - v1) * (time - t1) / (t2 - t1);
 }
 
-void BCDefinition::setConstantValue(double value) {
+void BCDefinition::setConstantValue(const double value) {
   values.clear();
   values[0.0] = value;
 }
 
-void BCDefinition::addTimeValue(double time, double value) {
+void BCDefinition::addTimeValue(const double time, const double value) {
   values[time] = value;
 }
 
@@ -106,10 +106,10 @@ BoundaryCondition::BoundaryCondition()
   // Default head value
 }
 
-BoundaryCondition::BoundaryCondition(const std::string& name, BCType type)
+BoundaryCondition::BoundaryCondition(const std::string& name, const BCType type)
   : name_(name), type_(type), flowBC_(100.0) {}
 
-void BoundaryCondition::setColor(unsigned char r, unsigned char g, unsigned char b) {
+void BoundaryCondition::setColor(const unsigned char r, const unsigned char g, const unsigned char b) {
   color_[0] = r;
   color_[1] = g;
   color_[2] = b;
@@ -264,14 +264,14 @@ BoundaryCondition* BoundaryConditionData::getBC(int id) {
   auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
                          [id](const BoundaryCondition& bc) { return bc.getId() == id; });
 
-  return (it != boundaryConditions_.end()) ? &(*it) : nullptr;
+  return it != boundaryConditions_.end() ? &*it : nullptr;
 }
 
 const BoundaryCondition* BoundaryConditionData::getBC(int id) const {
   auto it = std::find_if(boundaryConditions_.begin(), boundaryConditions_.end(),
                          [id](const BoundaryCondition& bc) { return bc.getId() == id; });
 
-  return (it != boundaryConditions_.end()) ? &(*it) : nullptr;
+  return it != boundaryConditions_.end() ? &*it : nullptr;
 }
 
 void BoundaryConditionData::clearBCs() {
@@ -304,7 +304,7 @@ std::string BoundaryConditionData::generateNextBCName() const {
   return "BC" + std::to_string(maxNumber + 1);
 }
 
-int BoundaryConditionData::countNodesWithBC(int bcId, const std::map<long, int>& nodeAssignments) const {
+int BoundaryConditionData::countNodesWithBC(const int bcId, const std::map<long, int>& nodeAssignments) {
   int count = 0;
   for (const auto& [nodeId, assignedBcId] : nodeAssignments) {
     if (assignedBcId == bcId) {
@@ -374,7 +374,7 @@ bool BoundaryConditionData::deserialize(std::istream& in) {
 }
 
 
-bool BoundaryConditionData::exportToFile(const std::string& filepath, bool hasTransport,
+bool BoundaryConditionData::exportToFile(const std::string& filepath, const bool hasTransport,
                                          std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -390,7 +390,7 @@ bool BoundaryConditionData::exportToFile(const std::string& filepath, bool hasTr
 
     // Flow BC
     if (flowBC.active && !flowBC.values.empty()) {
-      bool isFlux = (bc.getType() == BCType::Flux);
+      bool isFlux = bc.getType() == BCType::Flux;
       out << QString::number(isFlux ? 1 : 2).rightJustified(15) << "\n";
       out << QString::number(flowBC.values.size()).rightJustified(15) << "\n";
 
@@ -406,7 +406,7 @@ bool BoundaryConditionData::exportToFile(const std::string& filepath, bool hasTr
     if (hasTransport) {
       const auto& transBC = bc.getTransportBC();
       if (transBC.active && !transBC.values.empty()) {
-        bool isFlux = (bc.getType() == BCType::ConcFlux);
+        bool isFlux = bc.getType() == BCType::ConcFlux;
         out << QString::number(isFlux ? 1 : 2).rightJustified(15) << "\n";
         out << QString::number(transBC.values.size()).rightJustified(15) << "\n";
 

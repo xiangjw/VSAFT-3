@@ -18,19 +18,19 @@ public:
 
   // Time step parameters
   double initialTimeStep() const { return initialTimeStep_; }
-  void setInitialTimeStep(double value) { initialTimeStep_ = value; }
+  void setInitialTimeStep(const double value) { initialTimeStep_ = value; }
 
   double maximumTimeStep() const { return maximumTimeStep_; }
-  void setMaximumTimeStep(double value) { maximumTimeStep_ = value; }
+  void setMaximumTimeStep(const double value) { maximumTimeStep_ = value; }
 
   double timeStepMultiplier() const { return timeStepMultiplier_; }
-  void setTimeStepMultiplier(double value) { timeStepMultiplier_ = value; }
+  void setTimeStepMultiplier(const double value) { timeStepMultiplier_ = value; }
 
   double totalSimulationTime() const { return totalSimulationTime_; }
-  void setTotalSimulationTime(double value) { totalSimulationTime_ = value; }
+  void setTotalSimulationTime(const double value) { totalSimulationTime_ = value; }
 
   int reductionFactor() const { return reductionFactor_; }
-  void setReductionFactor(int value) { reductionFactor_ = value; }
+  void setReductionFactor(const int value) { reductionFactor_ = value; }
 
   // Output times
   const std::vector<double>& outputTimes() const { return outputTimes_; }

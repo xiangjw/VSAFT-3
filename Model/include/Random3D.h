@@ -71,7 +71,7 @@ public:
   double getVariance() const { return m_variance; }
 
   /// @brief Set the correlation model
-  void setCorrelationModel(CorrelationModel model) { m_model = model; }
+  void setCorrelationModel(const CorrelationModel model) { m_model = model; }
 
 private:
   /// @brief Calculate spectral density function based on covariance model

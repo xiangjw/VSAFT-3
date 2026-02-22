@@ -1,8 +1,6 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
-#include <QString>
-#include <QMap>
 #include <QVariant>
 
 namespace Model {
@@ -31,15 +29,15 @@ public:
   };
 
   bool exportProblemFile(const std::string& filepath, std::string& errorMessage) const;
-  bool exportSimulationFile(const std::string& filepath, std::string& errorMessage) const;
+  static bool exportSimulationFile(const std::string& filepath, std::string& errorMessage);
   // Problem Definition
   QString title() const { return title_; }
   SimulationType simulationType() const { return simulationType_; }
   ModelType modelType() const { return modelType_; } // ✅ NEW
 
   void setTitle(const QString& title) { title_ = title; }
-  void setSimulationType(SimulationType type) { simulationType_ = type; }
-  void setModelType(ModelType type) { modelType_ = type; } // ✅ NEW
+  void setSimulationType(const SimulationType type) { simulationType_ = type; }
+  void setModelType(const ModelType type) { modelType_ = type; } // ✅ NEW
 
 
   // ✅ NEW: Helper methods to check simulation capabilities
@@ -76,11 +74,11 @@ public:
   int maxIterations() const { return maxIterations_; }
   double headTolerance() const { return headTolerance_; }
 
-  void setIsPicard(bool picard) { isPicard_ = picard; }
-  void setStorageScheme(int scheme) { storageScheme_ = scheme; }
-  void setIsConstantConductivity(bool constant) { isConstantConductivity_ = constant; }
-  void setMaxIterations(int value) { maxIterations_ = value; }
-  void setHeadTolerance(double value) { headTolerance_ = value; }
+  void setIsPicard(const bool picard) { isPicard_ = picard; }
+  void setStorageScheme(const int scheme) { storageScheme_ = scheme; }
+  void setIsConstantConductivity(const bool constant) { isConstantConductivity_ = constant; }
+  void setMaxIterations(const int value) { maxIterations_ = value; }
+  void setHeadTolerance(const double value) { headTolerance_ = value; }
 
   // Time Stepping
   double timeStepInitial() const { return timeStepInitial_; }
@@ -89,11 +87,11 @@ public:
   double totalTime() const { return totalTime_; }
   int maxTimeStepReductions() const { return maxTimeStepReductions_; }
 
-  void setTimeStepInitial(double value) { timeStepInitial_ = value; }
-  void setTimeStepMaximum(double value) { timeStepMaximum_ = value; }
-  void setTimeStepMultiplier(double value) { timeStepMultiplier_ = value; }
-  void setTotalTime(double value) { totalTime_ = value; }
-  void setMaxTimeStepReductions(int value) { maxTimeStepReductions_ = value; }
+  void setTimeStepInitial(const double value) { timeStepInitial_ = value; }
+  void setTimeStepMaximum(const double value) { timeStepMaximum_ = value; }
+  void setTimeStepMultiplier(const double value) { timeStepMultiplier_ = value; }
+  void setTotalTime(const double value) { totalTime_ = value; }
+  void setMaxTimeStepReductions(const int value) { maxTimeStepReductions_ = value; }
 
   // Transport Properties
   bool isPressureHead() const { return isPressureHead_; }
@@ -104,13 +102,13 @@ public:
   double equilibrium() const { return equilibrium_; }
   double decay() const { return decay_; }
 
-  void setIsPressureHead(bool pressure) { isPressureHead_ = pressure; }
-  void setTracePulse(bool trace) { tracePulse_ = trace; }
-  void setPartitioning(double value) { partitioning_ = value; }
-  void setForwardRate(double value) { forwardRate_ = value; }
-  void setBackwardRate(double value) { backwardRate_ = value; }
-  void setEquilibrium(double value) { equilibrium_ = value; }
-  void setDecay(double value) { decay_ = value; }
+  void setIsPressureHead(const bool pressure) { isPressureHead_ = pressure; }
+  void setTracePulse(const bool trace) { tracePulse_ = trace; }
+  void setPartitioning(const double value) { partitioning_ = value; }
+  void setForwardRate(const double value) { forwardRate_ = value; }
+  void setBackwardRate(const double value) { backwardRate_ = value; }
+  void setEquilibrium(const double value) { equilibrium_ = value; }
+  void setDecay(const double value) { decay_ = value; }
 
   // Output Control
   QString outputDirectory() const { return outputDirectory_; }
@@ -119,22 +117,22 @@ public:
   int outputInterval() const { return outputInterval_; }
 
   void setOutputDirectory(const QString& dir) { outputDirectory_ = dir; }
-  void setSaveVTK(bool enable) { saveVTK_ = enable; }
-  void setSaveTecplot(bool enable) { saveTecplot_ = enable; }
-  void setOutputInterval(int value) { outputInterval_ = value; }
+  void setSaveVTK(const bool enable) { saveVTK_ = enable; }
+  void setSaveTecplot(const bool enable) { saveTecplot_ = enable; }
+  void setOutputInterval(const int value) { outputInterval_ = value; }
 
   // Legacy getters (for backward compatibility)
   double convergenceCriteria() const { return headTolerance_; }
-  double relaxationFactor() const { return 1.0; }
+  static double relaxationFactor() { return 1.0; }
   double timeStep() const { return timeStepInitial_; }
 
-  void setConvergenceCriteria(double value) { headTolerance_ = value; }
+  void setConvergenceCriteria(const double value) { headTolerance_ = value; }
 
-  void setRelaxationFactor(double /*value*/) {
+  static void setRelaxationFactor(double /*value*/) {
     /* deprecated */
   }
 
-  void setTimeStep(double value) { timeStepInitial_ = value; }
+  void setTimeStep(const double value) { timeStepInitial_ = value; }
 
   // Generic setting access (for compatibility)
   QVariant getSetting(const QString& key) const;

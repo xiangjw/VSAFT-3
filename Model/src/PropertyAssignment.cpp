@@ -10,7 +10,7 @@ namespace Model {
 void PropertyAssignment::assignPropertiesToCells(
     GridData& gridData,
     const std::map<int, MaterialDefinition>& materials,
-    bool isInverseProblem,
+    const bool isInverseProblem,
     const std::vector<HydroProperty>& estimatedProperties) {
 
   if (!gridData.isInitialized()) {
@@ -81,8 +81,9 @@ void PropertyAssignment::assignPropertiesToCells(
   }
 }
 
-std::vector<double> PropertyAssignment::generateRandomField(const GridData& gridData, int materialId,
-                                                            HydroProperty property, const RandomValue& randomValue) {
+std::vector<double> PropertyAssignment::generateRandomField(const GridData& gridData, const int materialId,
+                                                            const HydroProperty property,
+                                                            const RandomValue& randomValue) {
 
   if (!randomValue.needsRandomField()) {
     throw std::runtime_error("RandomValue does not need random field generation");

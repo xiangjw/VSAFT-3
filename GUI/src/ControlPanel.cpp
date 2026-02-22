@@ -236,7 +236,7 @@ void ControlPanel::setupUI() {
   connect(btnAdvanced_, &QPushButton::toggled, this, &ControlPanel::onAdvancedToggled);
 }
 
-void ControlPanel::onOutputOptionChanged() {
+void ControlPanel::onOutputOptionChanged() const {
   int index = cmbOutputOption_->currentIndex();
 
   switch (index) {
@@ -277,7 +277,7 @@ void ControlPanel::onAddOutputTime() {
   }
 }
 
-void ControlPanel::onRemoveOutputTime() {
+void ControlPanel::onRemoveOutputTime() const {
   int row = lstOutputTimes_->currentRow();
   if (row != -1) {
     delete lstOutputTimes_->takeItem(row);

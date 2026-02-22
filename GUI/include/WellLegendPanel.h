@@ -24,9 +24,9 @@ public:
    * @param monitoringOnly Number of wells used only for monitoring
    * @param both Number of wells used for both pumping and monitoring
    */
-  void updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both);
+  void updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both) const;
   QMap<QString, bool> getVisibilityStates() const;
-  void setVisibilityStates(const QMap<QString, bool>& states);
+  void setVisibilityStates(const QMap<QString, bool>& states) const;
 signals:
   void categoryVisibilityChanged(int category, bool visible);
   void wellVisibilityChanged(int wellId, bool visible);

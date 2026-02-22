@@ -86,7 +86,7 @@ private slots:
   // Help
   void onTecplotDirectory();
   void onUserGuide() const;
-  void onCurrentStressChanged(int stressId);
+  void onCurrentStressChanged(int stressId) const;
   void onSaveView();
   void onLoadView();
   void updateMaterialComboBox() const;
@@ -110,7 +110,7 @@ private:
   bool loadFile(const QString& fileName);
   bool saveFile(const QString& fileName);
   void setCurrentFile(const QString& fileName);
-  void updateRecentFileActions();
+  void updateRecentFileActions() const;
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
   void updateMenuState() const;

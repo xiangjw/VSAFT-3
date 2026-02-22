@@ -18,7 +18,7 @@ int WellData::addWell(const WellDefinition& well) {
   return nextId_++;
 }
 
-void WellData::updateWell(int wellId, const WellDefinition& well) {
+void WellData::updateWell(const int wellId, const WellDefinition& well) {
   int index = findWellIndex(wellId);
   if (index >= 0) {
     WellDefinition updated = well;
@@ -50,14 +50,14 @@ void WellData::removeWell(int wellId) {
   emit wellsChanged();
 }*/
 
-WellDefinition* WellData::getWell(int wellId) {
+WellDefinition* WellData::getWell(const int wellId) {
   int index = findWellIndex(wellId);
-  return (index >= 0) ? &wells_[index] : nullptr;
+  return index >= 0 ? &wells_[index] : nullptr;
 }
 
-const WellDefinition* WellData::getWell(int wellId) const {
+const WellDefinition* WellData::getWell(const int wellId) const {
   int index = findWellIndex(wellId);
-  return (index >= 0) ? &wells_[index] : nullptr;
+  return index >= 0 ? &wells_[index] : nullptr;
 }
 
 int WellData::findWellByName(const std::string& name) const {
@@ -67,10 +67,10 @@ int WellData::findWellByName(const std::string& name) const {
   auto it = std::find_if(wells_.begin(), wells_.end(),
                          [&name](const WellDefinition& w) { return w.name() == name; });
 
-  return (it != wells_.end()) ? it->id() : -1;
+  return it != wells_.end() ? it->id() : -1;
 }
 
-std::vector<int> WellData::findWellsNear(double x, double y, double radius) const {
+std::vector<int> WellData::findWellsNear(const double x, const double y, const double radius) const {
   std::vector<int> result;
   double radiusSq = radius * radius;
 
@@ -84,7 +84,7 @@ std::vector<int> WellData::findWellsNear(double x, double y, double radius) cons
   return result;
 }
 
-int WellData::findClosestWell(double x, double y) const {
+int WellData::findClosestWell(const double x, const double y) const {
   if (wells_.empty())
     return -1;
 
@@ -269,7 +269,7 @@ bool WellData::exportToCSV(const std::string& filename, std::string& errorMessag
   return true;
 }
 
-int WellData::findWellIndex(int wellId) const {
+int WellData::findWellIndex(const int wellId) const {
   for (size_t i = 0; i < wells_.size(); ++i) {
     if (wells_[i].id() == wellId) {
       return static_cast<int>(i);
@@ -278,7 +278,7 @@ int WellData::findWellIndex(int wellId) const {
   return -1;
 }
 
-double WellData::distanceSquared(double x1, double y1, double x2, double y2) const {
+double WellData::distanceSquared(const double x1, const double y1, const double x2, const double y2) {
   double dx = x2 - x1;
   double dy = y2 - y1;
   return dx * dx + dy * dy;

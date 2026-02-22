@@ -5,7 +5,7 @@ namespace Model {
 
 InitialConditionData::InitialConditionData() = default;
 
-void InitialConditionData::setUniformHead(double head) {
+void InitialConditionData::setUniformHead(const double head) {
   if (uniformHead_ != head) {
     // Only emit if changed
     uniformHead_ = head;
@@ -13,7 +13,7 @@ void InitialConditionData::setUniformHead(double head) {
   }
 }
 
-void InitialConditionData::setUniformConcentration(double conc) {
+void InitialConditionData::setUniformConcentration(const double conc) {
   if (uniformConcentration_ != conc) {
     // Only emit if changed
     uniformConcentration_ = conc;
@@ -21,27 +21,27 @@ void InitialConditionData::setUniformConcentration(double conc) {
   }
 }
 
-void InitialConditionData::setNodeState(long nodeId, const State& state) {
+void InitialConditionData::setNodeState(const long nodeId, const State& state) {
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
 
 }
 
-void InitialConditionData::setNodeHead(long nodeId, double head) {
+void InitialConditionData::setNodeHead(const long nodeId, const double head) {
   State state = getNodeState(nodeId);
   state.setHead(head);
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
 }
 
-void InitialConditionData::setNodeConcentration(long nodeId, double concentration) {
+void InitialConditionData::setNodeConcentration(const long nodeId, const double concentration) {
   State state = getNodeState(nodeId);
   state.setConcentration(concentration);
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
 }
 
-State InitialConditionData::getNodeState(long nodeId) const {
+State InitialConditionData::getNodeState(const long nodeId) const {
   auto it = nodeStates_.find(nodeId);
   if (it != nodeStates_.end()) {
     return it->second;
@@ -54,7 +54,7 @@ State InitialConditionData::getNodeState(long nodeId) const {
   return state;
 }
 
-double InitialConditionData::getNodeHead(long nodeId) const {
+double InitialConditionData::getNodeHead(const long nodeId) const {
   auto it = nodeStates_.find(nodeId);
   if (it != nodeStates_.end() && it->second.hasHead()) {
     return *it->second.head();
@@ -62,7 +62,7 @@ double InitialConditionData::getNodeHead(long nodeId) const {
   return uniformHead_;
 }
 
-double InitialConditionData::getNodeConcentration(long nodeId) const {
+double InitialConditionData::getNodeConcentration(const long nodeId) const {
   auto it = nodeStates_.find(nodeId);
   if (it != nodeStates_.end() && it->second.hasConcentration()) {
     return *it->second.concentration();
@@ -70,11 +70,11 @@ double InitialConditionData::getNodeConcentration(long nodeId) const {
   return uniformConcentration_;
 }
 
-bool InitialConditionData::hasNodeOverride(long nodeId) const {
+bool InitialConditionData::hasNodeOverride(const long nodeId) const {
   return nodeStates_.contains(nodeId);
 }
 
-void InitialConditionData::removeNodeOverride(long nodeId) {
+void InitialConditionData::removeNodeOverride(const long nodeId) {
   nodeStates_.erase(nodeId);
   emit initialConditionsChanged();
 }
@@ -84,7 +84,7 @@ void InitialConditionData::clearAllOverrides() {
   emit initialConditionsChanged();
 }
 
-void InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, double head) {
+void InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, const double head) {
   blockSignals(true);
   for (long nodeId : nodeIds) {
     setNodeHead(nodeId, head);
@@ -93,7 +93,7 @@ void InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, double
   emit initialConditionsChanged();
 }
 
-void InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, double concentration) {
+void InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, const double concentration) {
   blockSignals(true);
   for (long nodeId : nodeIds) {
     setNodeConcentration(nodeId, concentration);

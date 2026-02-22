@@ -258,7 +258,7 @@ QMap<QString, QVariant> ModelSettings::getAllSettings() const {
   return settings;
 }
 
-QString modelTypeToString(ModelSettings::ModelType type) {
+QString modelTypeToString(const ModelSettings::ModelType type) {
   switch (type) {
     case ModelSettings::ModelType::Forward:
       return "Forward";
@@ -277,7 +277,7 @@ ModelSettings::ModelType stringToModelType(const QString& str) {
   return ModelSettings::ModelType::Forward; // Default
 }
 
-QString simulationTypeToString(ModelSettings::SimulationType type) {
+QString simulationTypeToString(const ModelSettings::SimulationType type) {
   switch (type) {
     case ModelSettings::SimulationType::SteadyStateFlow:
       return "Steady State Flow";
@@ -306,7 +306,7 @@ bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& 
   return true;
 }
 
-bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) const {
+bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create simulation.dat";

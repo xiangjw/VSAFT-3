@@ -40,7 +40,7 @@ public:
   // Prevent copying
   ProjectManager(const ProjectManager&) = delete;
   ProjectManager& operator=(const ProjectManager&) = delete;
-  void initializeDefaultData();
+  void initializeDefaultData() const;
   bool exportSimulationFiles(const std::string& directory, std::string& errorMessage) const;
 
   // Data accessors (read-only for presentation layer)
@@ -78,7 +78,7 @@ public:
    * @brief Update all cell properties from current material assignments
    * Call after material assignment or material property changes
    */
-  void updateCellPropertiesFromMaterials();
+  void updateCellPropertiesFromMaterials() const;
 
 
   /**
@@ -224,16 +224,16 @@ private:
   std::vector<DataChangeCallback> timeStepObservers_;
 
   // Helper methods for notifications
-  void notifyGridChanged();
-  void notifyTimeStepChanged();
+  void notifyGridChanged() const;
+  void notifyTimeStepChanged() const;
 
   // Helper methods for grid refinement
   std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(
       char direction, int start, int end, unsigned char level);
 
-  long calculateNewCellId(int i, int j, int k, int subIndex,
-                          char direction, int refineStart, int splitFactor,
-                          int nx, int ny, int nz);
+  static long calculateNewCellId(int i, int j, int k, int subIndex,
+                                 char direction, int refineStart, int splitFactor,
+                                 int nx, int ny, int nz);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;

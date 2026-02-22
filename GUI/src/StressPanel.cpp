@@ -224,7 +224,7 @@ void StressPanel::onStressSelectionChanged() {
   }
 
   // Update button states
-  bool hasSelection = (row >= 0);
+  bool hasSelection = row >= 0;
   btnEdit_->setEnabled(hasSelection);
   btnDuplicate_->setEnabled(hasSelection);
 

@@ -20,7 +20,7 @@ bool WellStressAssignment::isValid() const {
   }
 
   // Helper lambda to validate time series
-  auto validateTimeSeries = [](const std::vector<TimeValue>& series, bool allowNegative = true) -> bool {
+  auto validateTimeSeries = [](const std::vector<TimeValue>& series, const bool allowNegative = true) -> bool {
     for (const auto& tv : series) {
       if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {
         return false;
@@ -77,7 +77,7 @@ std::string WellStressAssignment::validationMessage() const {
 
   // Helper lambda to validate and report time series errors
   auto validateTimeSeries = [](const std::vector<TimeValue>& series, const std::string& name,
-                               bool allowNegative = true) -> std::string {
+                               const bool allowNegative = true) -> std::string {
     for (size_t i = 0; i < series.size(); ++i) {
       const auto& tv = series[i];
       if (std::isnan(tv.time) || std::isinf(tv.time) || tv.time < 0.0) {

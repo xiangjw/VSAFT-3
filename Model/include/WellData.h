@@ -61,7 +61,7 @@ private:
   int nextId_{1};
 
   int findWellIndex(int wellId) const;
-  double distanceSquared(double x1, double y1, double x2, double y2) const;
+  static double distanceSquared(double x1, double y1, double x2, double y2);
 };
 
 } // namespace Model

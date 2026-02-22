@@ -10,16 +10,16 @@ Stress::Stress() = default;
 
 // ========== BC Assignments ==========
 
-void Stress::assignBCToNode(long nodeId, int bcDefinitionId) {
+void Stress::assignBCToNode(const long nodeId, const int bcDefinitionId) {
   nodeBCAssignments[nodeId] = bcDefinitionId;
 }
 
 
-void Stress::removeBCFromNode(long nodeId) {
+void Stress::removeBCFromNode(const long nodeId) {
   nodeBCAssignments.erase(nodeId);
 }
 
-void Stress::removeBCFromAllNodes(int bcId) {
+void Stress::removeBCFromAllNodes(const int bcId) {
   // Remove all node assignments for this BC
   for (auto it = nodeBCAssignments.begin(); it != nodeBCAssignments.end();) {
     if (it->second == bcId) {
@@ -36,13 +36,13 @@ void Stress::clearBCAssignments() {
 
 // ========== Well Assignments ==========
 
-void Stress::assignWell(int wellId, const WellStressAssignment& assignment) {
+void Stress::assignWell(const int wellId, const WellStressAssignment& assignment) {
   WellStressAssignment newAssignment = assignment;
   newAssignment.setWellId(wellId);
   wellAssignments[wellId] = newAssignment;
 }
 
-void Stress::removeWellAssignment(int wellId) {
+void Stress::removeWellAssignment(const int wellId) {
   wellAssignments.erase(wellId);
 }
 
@@ -50,17 +50,17 @@ void Stress::clearWellAssignments() {
   wellAssignments.clear();
 }
 
-WellStressAssignment* Stress::getWellAssignment(int wellId) {
+WellStressAssignment* Stress::getWellAssignment(const int wellId) {
   auto it = wellAssignments.find(wellId);
-  return (it != wellAssignments.end()) ? &it->second : nullptr;
+  return it != wellAssignments.end() ? &it->second : nullptr;
 }
 
-const WellStressAssignment* Stress::getWellAssignment(int wellId) const {
+const WellStressAssignment* Stress::getWellAssignment(const int wellId) const {
   auto it = wellAssignments.find(wellId);
-  return (it != wellAssignments.end()) ? &it->second : nullptr;
+  return it != wellAssignments.end() ? &it->second : nullptr;
 }
 
-bool Stress::hasWell(int wellId) const {
+bool Stress::hasWell(const int wellId) const {
   return wellAssignments.contains(wellId);
 }
 

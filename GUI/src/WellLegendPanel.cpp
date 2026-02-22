@@ -104,7 +104,8 @@ void WellLegendPanel::setupUI() {
   mainLayout_->addStretch();
 }
 
-void WellLegendPanel::updateCounts(const int notUsed, const int pumpingOnly, const int monitoringOnly, const int both) {
+void WellLegendPanel::updateCounts(const int notUsed, const int pumpingOnly, const int monitoringOnly,
+                                   const int both) const {
   updateCategoryCount(PumpingOnly, pumpingOnly);
   updateCategoryCount(MonitoringOnly, monitoringOnly);
   updateCategoryCount(Both, both);
@@ -195,7 +196,7 @@ QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) {
+void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) const {
   // Block signals
   for (int i = 0; i < 4; ++i) {
     if (items_[i].checkbox) {

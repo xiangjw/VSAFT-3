@@ -33,9 +33,9 @@ signals:
 
 private slots:
   // Output Control
-  void onOutputOptionChanged();
+  void onOutputOptionChanged() const;
   void onAddOutputTime();
-  void onRemoveOutputTime();
+  void onRemoveOutputTime() const;
   void onImportOutputTimes();
 
   // Advanced Options

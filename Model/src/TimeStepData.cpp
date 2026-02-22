@@ -10,7 +10,7 @@ TimeStepData::TimeStepData() {
   // Initialize with default values (already done in header)
 }
 
-void TimeStepData::addOutputTime(double time) {
+void TimeStepData::addOutputTime(const double time) {
   // Add in sorted order and avoid duplicates
   auto it = std::lower_bound(outputTimes_.begin(), outputTimes_.end(), time);
   if (it == outputTimes_.end() || *it != time) {
@@ -18,7 +18,7 @@ void TimeStepData::addOutputTime(double time) {
   }
 }
 
-void TimeStepData::removeOutputTime(size_t index) {
+void TimeStepData::removeOutputTime(const size_t index) {
   if (index < outputTimes_.size()) {
     outputTimes_.erase(outputTimes_.begin() + index);
   }
@@ -114,7 +114,7 @@ void TimeStepData::deserialize(const SerializedData& data) {
   outputTimes_ = data.outputTimes;
 }
 
-bool TimeStepData::exportToFile(const std::string& filepath, bool isTransient, std::string& errorMessage) const {
+bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransient, std::string& errorMessage) const {
   if (!isTransient) {
     // No time file needed for steady-state
     return true;

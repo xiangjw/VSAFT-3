@@ -64,7 +64,7 @@ private slots:
 private:
   void setupUI();
   void loadStress() const;
-  void loadWells();
+  void loadWells() const;
   void updateWellView(int wellId);
   void updateWellStatus(int wellId) const;
   void saveCurrentWell();

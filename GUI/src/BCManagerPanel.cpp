@@ -72,7 +72,7 @@ void BCManagerPanel::setupUI() {
   assignButton_->setEnabled(false);
 }
 
-void BCManagerPanel::refreshBCList() {
+void BCManagerPanel::refreshBCList() const {
   updateBCTable();
 }
 
@@ -209,7 +209,7 @@ void BCManagerPanel::onAssignToNodesClicked() {
 
 void BCManagerPanel::onBCTableSelectionChanged() {
   int bcId = getSelectedBCId();
-  bool hasSelection = (bcId >= 0);
+  bool hasSelection = bcId >= 0;
 
   editButton_->setEnabled(hasSelection);
   deleteButton_->setEnabled(hasSelection);

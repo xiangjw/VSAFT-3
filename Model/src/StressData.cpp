@@ -18,7 +18,7 @@ StressData::StressData() {
   currentStressId_ = 0;
 }
 
-void StressData::updateStress(int stressId, const Stress& stress) {
+void StressData::updateStress(const int stressId, const Stress& stress) {
   auto it = findStress(stressId);
   if (it != stresses_.end()) {
     Stress updated = stress;
@@ -28,15 +28,15 @@ void StressData::updateStress(int stressId, const Stress& stress) {
   }
 }
 
-void StressData::removeBCFromAllStresses(int bcId) {
+void StressData::removeBCFromAllStresses(const int bcId) {
   for (auto& stress : stresses_) {
     stress.removeBCFromAllNodes(bcId);
   }
 }
 
-const Stress* StressData::getStress(int stressId) const {
+const Stress* StressData::getStress(const int stressId) const {
   auto it = findStress(stressId);
-  return (it != stresses_.end()) ? &(*it) : nullptr;
+  return it != stresses_.end() ? &*it : nullptr;
 }
 
 void StressData::clearAllBCAssignments() {
@@ -45,12 +45,12 @@ void StressData::clearAllBCAssignments() {
   }
 }
 
-Stress* StressData::getStress(int stressId) {
+Stress* StressData::getStress(const int stressId) {
   auto it = findStress(stressId);
-  return (it != stresses_.end()) ? &(*it) : nullptr;
+  return it != stresses_.end() ? &*it : nullptr;
 }
 
-void StressData::moveStress(int stressId, int newPosition) {
+void StressData::moveStress(const int stressId, int newPosition) {
   auto it = findStress(stressId);
   if (it == stresses_.end())
     return;
@@ -83,7 +83,7 @@ std::string StressData::validationMessage() const {
   return "Valid";
 }
 
-void StressData::setCurrentStress(int stressId) {
+void StressData::setCurrentStress(const int stressId) {
   for (const auto& stress : stresses_) {
     if (stress.id == stressId) {
       if (currentStressId_ != stressId) {
@@ -104,7 +104,7 @@ void StressData::setCurrentStress(int stressId) {
 
 const Stress* StressData::getCurrentStress() const {
   // Improved - O(1) with unordered map:
-  static const auto cache = [this]() {
+  static const auto cache = [this] {
     std::unordered_map<int, const Stress*> map;
     for (const auto& stress : stresses_) {
       map[stress.id] = &stress;
@@ -116,7 +116,7 @@ const Stress* StressData::getCurrentStress() const {
     return nullptr;
 
   auto it = cache.find(currentStressId_);
-  return (it != cache.end()) ? it->second : nullptr;
+  return it != cache.end() ? it->second : nullptr;
 }
 
 Stress* StressData::getCurrentStress() {
@@ -135,7 +135,7 @@ bool StressData::canRemoveStress([[maybe_unused]] int stressId) const {
   return stresses_.size() > 1;
 }
 
-bool StressData::removeStress(int stressId) {
+bool StressData::removeStress(const int stressId) {
   if (stresses_.size() <= 1) {
     return false;
   }
@@ -186,7 +186,7 @@ void StressData::directAddStress(const Stress& stress) {
   nextStressId_ = std::max(nextStressId_, stress.id + 1);
 }
 
-void StressData::removeWellFromAllStresses(int wellId) {
+void StressData::removeWellFromAllStresses(const int wellId) {
   for (auto& stress : stresses_) {
     stress.removeWellAssignment(wellId);
   }
@@ -218,7 +218,7 @@ bool StressData::exportBoundaryFile(const std::string& filepath, std::string& er
   return true;
 }
 
-bool StressData::exportSourcesFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+bool StressData::exportSourcesFile(const std::string& filepath, const WellData& wellData, const bool hasTransport,
                                    std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -277,7 +277,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
   return true;
 }
 
-bool StressData::exportMonitoringFile(const std::string& filepath, const WellData& wellData, bool hasTransport,
+bool StressData::exportMonitoringFile(const std::string& filepath, const WellData& wellData, const bool hasTransport,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -354,7 +354,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
 }
 
 bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData,
-                                       const GridData& gridData, bool hasTransport,
+                                       const GridData& gridData, const bool hasTransport,
                                        std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -426,7 +426,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
           auto findValue = [time](const std::vector<TimeValue>& series) -> double {
             auto it = std::find_if(series.begin(), series.end(),
                                    [time](const TimeValue& tv) { return std::abs(tv.time - time) < 1e-9; });
-            return (it != series.end()) ? it->value : 0.0;
+            return it != series.end() ? it->value : 0.0;
           };
 
           double fluxX = assignment.hasMeasuredFluxX() ? findValue(assignment.measuredFluxX()) : 0.0;

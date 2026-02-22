@@ -51,7 +51,7 @@ std::string HardDataPoint::validationMessage() const {
 
   if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
     return "Porosity must be between 0 and 1";
-  if (specificStorage.has_value() && (*specificStorage < 0.0))
+  if (specificStorage.has_value() && *specificStorage < 0.0)
     return "Specific storage cannot be negative";
 
   return "Valid";
@@ -83,42 +83,42 @@ int HardData::addDataPoint(const HardDataPoint& point) {
   return static_cast<int>(dataPoints_.size()) - 1;
 }
 
-void HardData::updateDataPoint(int index, const HardDataPoint& point) {
+void HardData::updateDataPoint(const int index, const HardDataPoint& point) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     emit hardDataChanged();
     dataPoints_[index] = point;
   }
 }
 
-void HardData::removeDataPoint(int index) {
+void HardData::removeDataPoint(const int index) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     dataPoints_.erase(dataPoints_.begin() + index);
     emit hardDataChanged();
   }
 }
 
-const HardDataPoint* HardData::getDataPoint(int index) const {
+const HardDataPoint* HardData::getDataPoint(const int index) const {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     return &dataPoints_[index];
   }
   return nullptr;
 }
 
-HardDataPoint* HardData::getDataPoint(int index) {
+HardDataPoint* HardData::getDataPoint(const int index) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     return &dataPoints_[index];
   }
   return nullptr;
 }
 
-double HardData::distance(const HardDataPoint& point, double x, double y, double z) {
+double HardData::distance(const HardDataPoint& point, const double x, const double y, const double z) {
   double dx = point.x - x;
   double dy = point.y - y;
   double dz = point.z - z;
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-std::vector<int> HardData::findNearby(double x, double y, double z, double radius) const {
+std::vector<int> HardData::findNearby(const double x, const double y, const double z, const double radius) const {
   std::vector<int> result;
   double radiusSq = radius * radius;
 
@@ -132,7 +132,7 @@ std::vector<int> HardData::findNearby(double x, double y, double z, double radiu
   return result;
 }
 
-int HardData::findClosest(double x, double y, double z) const {
+int HardData::findClosest(const double x, const double y, const double z) const {
   if (dataPoints_.empty())
     return -1;
 

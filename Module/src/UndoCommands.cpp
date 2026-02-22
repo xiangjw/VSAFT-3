@@ -15,7 +15,7 @@ namespace Module {
 // ============================================================================
 
 AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
-                                             int newMaterialId,
+                                             const int newMaterialId,
                                              ProjectManager* manager,
                                              QUndoCommand* parent)
   : QUndoCommand(parent)
@@ -82,7 +82,7 @@ void AddMaterialCommand::redo() {
 // UpdateMaterialCommand
 // ============================================================================
 
-UpdateMaterialCommand::UpdateMaterialCommand(int materialId,
+UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
                                              const Model::MaterialDefinition& oldMaterial,
                                              const Model::MaterialDefinition& newMaterial,
                                              ProjectManager* manager,
@@ -107,7 +107,7 @@ void UpdateMaterialCommand::redo() {
 // RemoveMaterialCommand
 // ============================================================================
 
-RemoveMaterialCommand::RemoveMaterialCommand(int materialId,
+RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
                                              const Model::MaterialDefinition& material,
                                              ProjectManager* manager,
                                              QUndoCommand* parent)
@@ -151,7 +151,7 @@ void RemoveMaterialCommand::redo() {
 // AssignBCCommand
 // ============================================================================
 
-AssignBCCommand::AssignBCCommand(int bcId,
+AssignBCCommand::AssignBCCommand(const int bcId,
                                  const std::vector<long>& nodeIds,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
@@ -286,7 +286,7 @@ void AddBCCommand::redo() {
 // UpdateBCCommand
 // ============================================================================
 
-UpdateBCCommand::UpdateBCCommand(int bcId,
+UpdateBCCommand::UpdateBCCommand(const int bcId,
                                  const Model::BoundaryCondition& oldBC,
                                  const Model::BoundaryCondition& newBC,
                                  ProjectManager* manager,
@@ -311,7 +311,7 @@ void UpdateBCCommand::redo() {
 // RemoveBCCommand
 // ============================================================================
 
-RemoveBCCommand::RemoveBCCommand(int bcId,
+RemoveBCCommand::RemoveBCCommand(const int bcId,
                                  const Model::BoundaryCondition& bc,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
@@ -396,7 +396,7 @@ void AddWellCommand::redo() {
 // UpdateWellCommand
 // ============================================================================
 
-UpdateWellCommand::UpdateWellCommand(int wellId,
+UpdateWellCommand::UpdateWellCommand(const int wellId,
                                      const Model::WellDefinition& oldWell,
                                      const Model::WellDefinition& newWell,
                                      ProjectManager* manager,
@@ -421,7 +421,7 @@ void UpdateWellCommand::redo() {
 // RemoveWellCommand
 // ============================================================================
 
-RemoveWellCommand::RemoveWellCommand(int wellId,
+RemoveWellCommand::RemoveWellCommand(const int wellId,
                                      const Model::WellDefinition& well,
                                      ProjectManager* manager,
                                      QUndoCommand* parent)
@@ -446,8 +446,8 @@ void RemoveWellCommand::redo() {
 // AssignWellToStressCommand
 // ============================================================================
 
-AssignWellToStressCommand::AssignWellToStressCommand(int stressId,
-                                                     int wellId,
+AssignWellToStressCommand::AssignWellToStressCommand(const int stressId,
+                                                     const int wellId,
                                                      const Model::WellStressAssignment& assignment,
                                                      ProjectManager* manager,
                                                      QUndoCommand* parent)
@@ -493,8 +493,8 @@ void AssignWellToStressCommand::redo() {
 // RemoveWellFromStressCommand
 // ============================================================================
 
-RemoveWellFromStressCommand::RemoveWellFromStressCommand(int stressId,
-                                                         int wellId,
+RemoveWellFromStressCommand::RemoveWellFromStressCommand(const int stressId,
+                                                         const int wellId,
                                                          const Model::WellStressAssignment& assignment,
                                                          ProjectManager* manager,
                                                          QUndoCommand* parent)

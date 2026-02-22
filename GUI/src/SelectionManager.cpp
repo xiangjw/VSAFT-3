@@ -219,11 +219,11 @@ void SelectionManager::SelectCellLayers(const Axis axis, const bool fromMin, con
       for (int i = 0; i < nx_; ++i) {
         int layerIndex = 0;
         if (axis == Axis::X)
-          layerIndex = (fromMin ? i : (nx_ - 1 - i));
+          layerIndex = fromMin ? i : nx_ - 1 - i;
         else if (axis == Axis::Y)
-          layerIndex = (fromMin ? j : (ny_ - 1 - j));
+          layerIndex = fromMin ? j : ny_ - 1 - j;
         else
-          layerIndex = (fromMin ? k : (nz_ - 1 - k));
+          layerIndex = fromMin ? k : nz_ - 1 - k;
         if (layerIndex < layers) {
           long cellId = k * nx_ * ny_ + j * nx_ + i;
           pickedCells_.insert(cellId);

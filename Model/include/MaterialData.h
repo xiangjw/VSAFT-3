@@ -198,7 +198,7 @@ private:
    */
   struct RandomFieldKeyHash {
     std::size_t operator()(const RandomFieldKey& key) const {
-      return std::hash<int>()(key.materialId) ^ (std::hash<int>()(static_cast<int>(key.property)) << 1);
+      return std::hash<int>()(key.materialId) ^ std::hash<int>()(static_cast<int>(key.property)) << 1;
     }
   };
 
@@ -230,10 +230,10 @@ private:
  /// @param nx, ny, nz Grid dimensions
  /// @param dx, dy, dz Uniform grid spacing (meters)
  /// @return Normalized lognormal field in ln-space
-  std::vector<double> generateRandomFieldForProperty(HydroProperty property,
-                                                     const RandomValue& randomValue,
-                                                     int nx, int ny, int nz,
-                                                     double dx, double dy, double dz); // 
+  static std::vector<double> generateRandomFieldForProperty(HydroProperty property,
+                                                            const RandomValue& randomValue,
+                                                            int nx, int ny, int nz,
+                                                            double dx, double dy, double dz); // 
   /**
    * @brief Check if material property requires random field regeneration
    * Compares spatial parameters (not mean/variance)
@@ -241,7 +241,7 @@ private:
    * @param newRV New RandomValue
    * @return true if regeneration needed
    */
-  bool needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) const;
+  static bool needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV);
 };
 
 } // namespace Model

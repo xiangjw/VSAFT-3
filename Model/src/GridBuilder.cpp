@@ -8,7 +8,7 @@
 namespace Model {
 
 vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildStructuredHexGrid(
-    int nx, int ny, int nz, double dx, double dy, double dz) {
+    const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
@@ -72,7 +72,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
     const std::vector<double>& xSpacing,
     const std::vector<double>& ySpacing,
     const std::vector<double>& zSpacing,
-    double originX, double originY, double originZ) {
+    const double originX, const double originY, const double originZ) {
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
@@ -167,7 +167,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     const std::vector<unsigned char>& xRefinement,
     const std::vector<unsigned char>& yRefinement,
     const std::vector<unsigned char>& zRefinement,
-    double originX, double originY, double originZ) {
+    const double originX, const double originY, const double originZ) {
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
@@ -180,7 +180,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
   xCoords.push_back(x);
   for (size_t i = 0; i < xSpacing.size(); ++i) {
     unsigned char level = xRefinement[i];
-    int subdivisions = (level == 0) ? 1 : level; // ✅ Direct subdivision count
+    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
     double subDx = xSpacing[i] / subdivisions;
 
     for (int sub = 0; sub < subdivisions; ++sub) {
@@ -194,7 +194,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
   yCoords.push_back(y);
   for (size_t j = 0; j < ySpacing.size(); ++j) {
     unsigned char level = yRefinement[j];
-    int subdivisions = (level == 0) ? 1 : level; // ✅ Direct subdivision count
+    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
     double subDy = ySpacing[j] / subdivisions;
 
     for (int sub = 0; sub < subdivisions; ++sub) {
@@ -208,7 +208,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
   zCoords.push_back(z);
   for (size_t k = 0; k < zSpacing.size(); ++k) {
     unsigned char level = zRefinement[k];
-    int subdivisions = (level == 0) ? 1 : level; // ✅ Direct subdivision count
+    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
     double subDz = zSpacing[k] / subdivisions;
 
     for (int sub = 0; sub < subdivisions; ++sub) {

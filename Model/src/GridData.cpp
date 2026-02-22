@@ -20,7 +20,7 @@ GridData::GridData() {
 
 // ========== Initialization ==========
 
-void GridData::initialize(int nx, int ny, int nz, double dx, double dy, double dz) {
+void GridData::initialize(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
   if (nx <= 0 || ny <= 0 || nz <= 0) {
     throw std::invalid_argument("Grid dimensions must be positive");
   }
@@ -46,7 +46,7 @@ void GridData::initialize(int nx, int ny, int nz, double dx, double dy, double d
   invalidateCache();
 }
 
-void GridData::initialize(int nx, int ny, int nz,
+void GridData::initialize(const int nx, const int ny, const int nz,
                           const std::vector<double>& dx,
                           const std::vector<double>& dy,
                           const std::vector<double>& dz) {
@@ -95,7 +95,7 @@ void GridData::clear() {
 
 // ========== Grid Dimensions (legacy compatibility) ==========
 
-void GridData::setDimensions(int nx, int ny, int nz) {
+void GridData::setDimensions(const int nx, const int ny, const int nz) {
   if (nx <= 0 || ny <= 0 || nz <= 0) {
     throw std::invalid_argument("Grid dimensions must be positive");
   }
@@ -116,7 +116,7 @@ void GridData::setDimensions(int nx, int ny, int nz) {
 
 // ========== Origin ==========
 
-void GridData::setOrigin(double x, double y, double z) {
+void GridData::setOrigin(const double x, const double y, const double z) {
   originX_ = x;
   originY_ = y;
   originZ_ = z;
@@ -124,7 +124,7 @@ void GridData::setOrigin(double x, double y, double z) {
 
 // ========== Spacing ==========
 
-void GridData::setUniformSpacing(double dx, double dy, double dz) {
+void GridData::setUniformSpacing(const double dx, const double dy, const double dz) {
   if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
     throw std::invalid_argument("Spacing must be positive");
   }
@@ -157,7 +157,7 @@ void GridData::setZSpacing(const std::vector<double>& spacing) {
 
 // ========== Material Assignment ==========
 
-void GridData::setCellMaterial(int cellIndex, int materialId) {
+void GridData::setCellMaterial(const int cellIndex, const int materialId) {
   if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
     throw std::out_of_range("Cell index out of range");
   }
@@ -165,14 +165,14 @@ void GridData::setCellMaterial(int cellIndex, int materialId) {
   invalidateCache();
 }
 
-int GridData::getCellMaterial(int cellIndex) const {
+int GridData::getCellMaterial(const int cellIndex) const {
   if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellMaterials_[cellIndex];
 }
 
-std::vector<int> GridData::getCellsWithMaterial(int materialId) const {
+std::vector<int> GridData::getCellsWithMaterial(const int materialId) const {
   if (!cacheValid_) {
     rebuildCache();
   }
@@ -186,28 +186,28 @@ std::vector<int> GridData::getCellsWithMaterial(int materialId) const {
 
 // ========== Property Assignment ==========
 
-void GridData::setCellProperty(int cellIndex, HydroProperty property, double value) {
+void GridData::setCellProperty(const int cellIndex, const HydroProperty property, const double value) {
   if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex].setValue(property, value);
 }
 
-double GridData::getCellProperty(int cellIndex, HydroProperty property) const {
+double GridData::getCellProperty(const int cellIndex, const HydroProperty property) const {
   if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex].getValue(property);
 }
 
-HydroPropertySet GridData::getCellProperties(int cellIndex) const {
+HydroPropertySet GridData::getCellProperties(const int cellIndex) const {
   if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex];
 }
 
-void GridData::setCellProperties(int cellIndex, const HydroPropertySet& properties) {
+void GridData::setCellProperties(const int cellIndex, const HydroPropertySet& properties) {
   if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     throw std::out_of_range("Cell index out of range");
   }
@@ -216,14 +216,14 @@ void GridData::setCellProperties(int cellIndex, const HydroPropertySet& properti
 
 // ========== Coordinate Conversion ==========
 
-int GridData::getIndex(int i, int j, int k) const {
+int GridData::getIndex(const int i, const int j, const int k) const {
   if (i < 0 || i >= nx_ || j < 0 || j >= ny_ || k < 0 || k >= nz_) {
     return -1;
   }
   return k * (nx_ * ny_) + j * nx_ + i;
 }
 
-void GridData::getIJK(int cellIndex, int& i, int& j, int& k) const {
+void GridData::getIJK(const int cellIndex, int& i, int& j, int& k) const {
   if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
     i = j = k = -1;
     return;
@@ -239,7 +239,7 @@ void GridData::getIJK(int cellIndex, int& i, int& j, int& k) const {
 // ========== Grid Refinement ==========
 
 
-void GridData::updateSpacing(char direction, const std::vector<double>& spacing) {
+void GridData::updateSpacing(const char direction, const std::vector<double>& spacing) {
   switch (direction) {
     case 'X':
     case 'x':
@@ -258,7 +258,8 @@ void GridData::updateSpacing(char direction, const std::vector<double>& spacing)
   }
 }
 
-void GridData::refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level) {
+void GridData::refineCellsInDirection(const char direction, const int startLayer, const int endLayer,
+                                      const unsigned char level) {
   switch (direction) {
     case 'X':
     case 'x':
@@ -291,27 +292,27 @@ int GridData::getTotalCellsWithRefinement() const {
   int totalX = 0, totalY = 0, totalZ = 0;
 
   for (unsigned char level : xRefinement_) {
-    totalX += (level == 0) ? 1 : level;
+    totalX += level == 0 ? 1 : level;
   }
 
   for (unsigned char level : yRefinement_) {
-    totalY += (level == 0) ? 1 : level;
+    totalY += level == 0 ? 1 : level;
   }
 
   for (unsigned char level : zRefinement_) {
-    totalZ += (level == 0) ? 1 : level;
+    totalZ += level == 0 ? 1 : level;
   }
 
   return totalX * totalY * totalZ;
 }
 
-std::unordered_map<long, std::vector<long>> GridData::calculateCellMapping() const {
+std::unordered_map<long, std::vector<long>> GridData::calculateCellMapping() {
   std::unordered_map<long, std::vector<long>> mapping;
   // TODO: Implement cell mapping calculation
   return mapping;
 }
 
-void GridData::refineCell(int i, int j, int k, unsigned char level) {
+void GridData::refineCell(const int i, const int j, const int k, const unsigned char level) {
   if (i >= 0 && i < nx_)
     xRefinement_[i] = level;
   if (j >= 0 && j < ny_)
@@ -340,25 +341,25 @@ std::vector<double> GridData::getZCoordinates() const {
   return coords;
 }
 
-double GridData::getXSpacing(int i) const {
+double GridData::getXSpacing(const int i) const {
   if (i < 0 || i >= static_cast<int>(xSpacing_.size()))
     return 0.0;
   return xSpacing_[i];
 }
 
-double GridData::getYSpacing(int j) const {
+double GridData::getYSpacing(const int j) const {
   if (j < 0 || j >= static_cast<int>(ySpacing_.size()))
     return 0.0;
   return ySpacing_[j];
 }
 
-double GridData::getZSpacing(int k) const {
+double GridData::getZSpacing(const int k) const {
   if (k < 0 || k >= static_cast<int>(zSpacing_.size()))
     return 0.0;
   return zSpacing_[k];
 }
 
-double GridData::getXCoordinate(int i) const {
+double GridData::getXCoordinate(const int i) const {
   if (i < 0 || i > static_cast<int>(xSpacing_.size()))
     return originX_;
   double coord = originX_;
@@ -368,7 +369,7 @@ double GridData::getXCoordinate(int i) const {
   return coord;
 }
 
-double GridData::getYCoordinate(int j) const {
+double GridData::getYCoordinate(const int j) const {
   if (j < 0 || j > static_cast<int>(ySpacing_.size()))
     return originY_;
   double coord = originY_;
@@ -378,7 +379,7 @@ double GridData::getYCoordinate(int j) const {
   return coord;
 }
 
-double GridData::getZCoordinate(int k) const {
+double GridData::getZCoordinate(const int k) const {
   if (k < 0 || k > static_cast<int>(zSpacing_.size()))
     return originZ_;
   double coord = originZ_;
@@ -410,7 +411,7 @@ double GridData::extentZ() const {
 
 // ========== Spatial Queries ==========
 
-int GridData::getCellID(double x, double y, double z) const {
+int GridData::getCellID(const double x, const double y, const double z) const {
   if (nx_ <= 0 || ny_ <= 0 || nz_ <= 0) {
     return -1;
   }
@@ -426,7 +427,7 @@ int GridData::getCellID(double x, double y, double z) const {
   return k * (nx_ * ny_) + j * nx_ + i;
 }
 
-int GridData::getNodeID(double x, double y, double z) const {
+int GridData::getNodeID(const double x, const double y, const double z) const {
   if (nx_ <= 0 || ny_ <= 0 || nz_ <= 0) {
     return -1;
   }
@@ -446,9 +447,9 @@ int GridData::getNodeID(double x, double y, double z) const {
   double z0 = getZCoordinate(cellK);
   double z1 = getZCoordinate(cellK + 1);
 
-  int i = (std::abs(x - x0) <= std::abs(x - x1)) ? cellI : cellI + 1;
-  int j = (std::abs(y - y0) <= std::abs(y - y1)) ? cellJ : cellJ + 1;
-  int k = (std::abs(z - z0) <= std::abs(z - z1)) ? cellK : cellK + 1;
+  int i = std::abs(x - x0) <= std::abs(x - x1) ? cellI : cellI + 1;
+  int j = std::abs(y - y0) <= std::abs(y - y1) ? cellJ : cellJ + 1;
+  int k = std::abs(z - z0) <= std::abs(z - z1) ? cellK : cellK + 1;
 
   i = std::clamp(i, 0, nx_);
   j = std::clamp(j, 0, ny_);
@@ -459,7 +460,7 @@ int GridData::getNodeID(double x, double y, double z) const {
 
 // ========== VTK Grid ==========
 
-void GridData::setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid) {
+void GridData::setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid) {
   grid_ = grid;
   if (grid_) {
     grid_->GetBounds(bounds_);
@@ -559,7 +560,7 @@ void GridData::updateSpacingArrays() {
   zSpacing_.assign(nz_, 1.0);
 }
 
-void GridData::computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const {
+void GridData::computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) {
   coords.clear();
   coords.reserve(spacing.size() + 1);
 
@@ -591,7 +592,7 @@ void GridData::rebuildCache() const {
   cacheValid_ = true;
 }
 
-void GridData::invalidateCache() {
+void GridData::invalidateCache() const {
   cacheValid_ = false;
 }
 
@@ -637,7 +638,7 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   return true;
 }
 
-int GridData::findIndexInDirection(double coord, double origin, const std::vector<double>& spacing) const {
+int GridData::findIndexInDirection(const double coord, const double origin, const std::vector<double>& spacing) {
   double relativeCoord = coord - origin;
 
   if (relativeCoord < 0.0) {
@@ -661,15 +662,15 @@ int CellView::materialId() const {
   return grid_->getCellMaterial(cellId_);
 }
 
-void CellView::setMaterialId(int id) {
+void CellView::setMaterialId(const int id) const {
   grid_->setCellMaterial(cellId_, id);
 }
 
-double CellView::property(HydroProperty prop) const {
+double CellView::property(const HydroProperty prop) const {
   return grid_->getCellProperty(cellId_, prop);
 }
 
-void CellView::setProperty(HydroProperty prop, double value) {
+void CellView::setProperty(const HydroProperty prop, const double value) const {
   grid_->setCellProperty(cellId_, prop, value);
 }
 
@@ -677,7 +678,7 @@ HydroPropertySet CellView::properties() const {
   return grid_->getCellProperties(cellId_);
 }
 
-void CellView::setProperties(const HydroPropertySet& props) {
+void CellView::setProperties(const HydroPropertySet& props) const {
   grid_->setCellProperties(cellId_, props);
 }
 
@@ -687,7 +688,7 @@ void CellView::getIJK(int& i, int& j, int& k) const {
 
 // ========== GridData CellView Methods ==========
 
-CellRange GridData::cellsWithMaterial(int materialId) {
+CellRange GridData::cellsWithMaterial(const int materialId) {
   // Build a filtered range (this is a simplified version)
   // For performance, you might want to cache this or use a different approach
   auto cells = getCellsWithMaterial(materialId);
@@ -703,8 +704,8 @@ CellRange GridData::cellsWithMaterial(int materialId) {
 }
 
 
-void GridData::updateMaterialProperties(const std::vector<long>& cellIds, int materialId,
-                                        const MaterialData& materialData, bool isInverseProblem) {
+void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
+                                        const MaterialData& materialData, const bool isInverseProblem) {
 
   for (long cellId : cellIds) {
     HydroPropertySet props = materialData.getCellProperties(cellId, materialId, isInverseProblem);

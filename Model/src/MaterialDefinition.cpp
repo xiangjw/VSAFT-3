@@ -8,7 +8,7 @@ MaterialDefinition::MaterialDefinition() {
   initializeDefaultProperties();
 }
 
-MaterialDefinition::MaterialDefinition(int id, const std::string& name)
+MaterialDefinition::MaterialDefinition(const int id, const std::string& name)
   : id_(id), name_(name) {
   initializeDefaultProperties();
 }
@@ -43,7 +43,7 @@ void MaterialDefinition::initializeDefaultProperties() {
   properties_[HydroProperty::DistributionCoef] = RandomValue(0.0); // 0.0 m³/kg (distribution coefficient)
 }
 
-double MaterialDefinition::getPropertyValue(HydroProperty property) const {
+double MaterialDefinition::getPropertyValue(const HydroProperty property) const {
   auto it = properties_.find(property);
   if (it != properties_.end()) {
     return it->second.mean;
@@ -51,7 +51,7 @@ double MaterialDefinition::getPropertyValue(HydroProperty property) const {
   return 0.0;
 }
 
-const RandomValue& MaterialDefinition::getProperty(HydroProperty property) const {
+const RandomValue& MaterialDefinition::getProperty(const HydroProperty property) const {
   auto it = properties_.find(property);
   if (it != properties_.end()) {
     return it->second;
@@ -62,11 +62,11 @@ const RandomValue& MaterialDefinition::getProperty(HydroProperty property) const
   return defaultValue;
 }
 
-void MaterialDefinition::setProperty(HydroProperty property, double value) {
+void MaterialDefinition::setProperty(const HydroProperty property, const double value) {
   properties_[property] = RandomValue(value);
 }
 
-void MaterialDefinition::setProperty(HydroProperty property, const RandomValue& value) {
+void MaterialDefinition::setProperty(const HydroProperty property, const RandomValue& value) {
   properties_[property] = value;
 }
 
@@ -158,7 +158,7 @@ bool MaterialDefinition::deserialize(std::istream& in) {
   color_.setGreen(g);
   color_.setBlue(b);
 
-  isHomogeneous_ = (homogeneous != 0);
+  isHomogeneous_ = homogeneous != 0;
   constitutiveModel_ = static_cast<ConstitutiveModel>(constModel);
 
   // Read properties until next material or EOF
@@ -175,7 +175,7 @@ bool MaterialDefinition::deserialize(std::istream& in) {
 
     auto prop = static_cast<HydroProperty>(propInt);
     RandomValue rv(mean);
-    rv.isRandom = (isRandom != 0);
+    rv.isRandom = isRandom != 0;
     rv.variance = variance;
 
     if (rv.isRandom) {
@@ -196,12 +196,12 @@ bool MaterialDefinition::deserialize(std::istream& in) {
   return true;
 }
 
-bool MaterialDefinition::isPropertyEstimated(HydroProperty property) const {
+bool MaterialDefinition::isPropertyEstimated(const HydroProperty property) const {
   auto it = estimationFlags_.find(property);
   return it != estimationFlags_.end() ? it->second : false;
 }
 
-void MaterialDefinition::setPropertyEstimation(HydroProperty property, bool estimate) {
+void MaterialDefinition::setPropertyEstimation(const HydroProperty property, const bool estimate) {
   estimationFlags_[property] = estimate;
 }
 

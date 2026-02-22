@@ -122,7 +122,7 @@ void PropertyLegendDialog::setPropertyInfo(const QString& propertyName,
   spinMax_->setValue(maxValue);
 
   // Auto-detect if log scale makes sense (span > 2 orders of magnitude)
-  bool suggestLog = dataMin_ > 0 && (dataMax_ / dataMin_) > 100.0;
+  bool suggestLog = dataMin_ > 0 && dataMax_ / dataMin_ > 100.0;
   chkLogScale_->setChecked(suggestLog);
   chkLogScale_->setEnabled(dataMin_ > 0);
 }
@@ -178,7 +178,7 @@ void PropertyLegendDialog::onReset() const {
   spinMin_->setValue(originalMin_);
   spinMax_->setValue(originalMax_);
   spinIntervals_->setValue(5);
-  chkLogScale_->setChecked(dataMin_ > 0 && (dataMax_ / dataMin_) > 100.0);
+  chkLogScale_->setChecked(dataMin_ > 0 && dataMax_ / dataMin_ > 100.0);
 }
 
 void PropertyLegendDialog::onAutoRange() const {

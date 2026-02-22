@@ -225,7 +225,7 @@ void MainWindow::setCurrentFile(const QString& fileName) {
   updateSaveState();
 }
 
-void MainWindow::updateRecentFileActions() {
+void MainWindow::updateRecentFileActions() const {
   QSettings settings(QCoreApplication::organizationName(),
                      QCoreApplication::applicationName());
   settings.beginGroup("Files");
@@ -584,7 +584,7 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
 }
 
 
-void MainWindow::onCurrentStressChanged(const int stressId) {
+void MainWindow::onCurrentStressChanged(const int stressId) const {
   Q_UNUSED(stressId);
 
   // ✅ ADD THIS: Update BC node visualization when stress changes

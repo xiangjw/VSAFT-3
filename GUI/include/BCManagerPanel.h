@@ -30,7 +30,7 @@ public:
   ~BCManagerPanel() override = default;
 
   // Refresh display from ProjectManager data
-  void refreshBCList();
+  void refreshBCList() const;
   void updateBCUsage(const std::map<long, int>& nodeBCMap) const;
 signals:
   void bcSelectionChanged(int bcId);

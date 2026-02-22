@@ -218,7 +218,7 @@ private:
   void updateBCColors();
   // updateWellsVisualization() MOVED TO PUBLIC
 
-  void setMaterialColoring();
+  void setMaterialColoring() const;
 
 
   // VTK callbacks

@@ -5,7 +5,6 @@
 #ifdef USE_FFTW
 #include "Random3D.h"
 #endif
-#include <numeric>
 #include <random>
 #include <algorithm>
 
@@ -42,7 +41,7 @@ HydroPropertySet::HydroPropertySet() {
   properties[static_cast<int>(HydroProperty::DistributionCoef)] = RandomValue(0.0);
 }
 
-std::string hydroPropertyToString(HydroProperty property) {
+std::string hydroPropertyToString(const HydroProperty property) {
   static const std::map<HydroProperty, std::string> propertyNames = {
       {HydroProperty::Kx, "Kx"},
       {HydroProperty::Ky, "Ky"},
@@ -102,7 +101,7 @@ HydroProperty stringToHydroProperty(const std::string& str) {
   throw std::runtime_error("Unknown hydraulic property string: " + str);
 }
 
-std::string covarianceTypeToString(CovarianceType type) {
+std::string covarianceTypeToString(const CovarianceType type) {
   switch (type) {
     case CovarianceType::Exponential:
       return "Exponential";
@@ -125,7 +124,7 @@ CovarianceType stringToCovarianceType(const std::string& str) {
   throw std::runtime_error("Unknown covariance type string: " + str);
 }
 
-std::string constitutiveModelToString(ConstitutiveModel model) {
+std::string constitutiveModelToString(const ConstitutiveModel model) {
   switch (model) {
     case ConstitutiveModel::VanGenuchten:
       return "VanGenuchten";
@@ -148,7 +147,7 @@ ConstitutiveModel stringToConstitutiveModel(const std::string& str) {
   throw std::runtime_error("Unknown constitutive model string: " + str);
 }
 
-std::string getHydroPropertyDisplayName(HydroProperty property) {
+std::string getHydroPropertyDisplayName(const HydroProperty property) {
   static const std::map<HydroProperty, std::string> displayNames = {
       {HydroProperty::Kx, "Hydraulic Conductivity X"},
       {HydroProperty::Ky, "Hydraulic Conductivity Y"},
@@ -179,7 +178,7 @@ std::string getHydroPropertyDisplayName(HydroProperty property) {
 }
 
 
-bool isEstimatedProperty(HydroProperty property) noexcept {
+bool isEstimatedProperty(const HydroProperty property) noexcept {
   // Properties typically estimated in inverse problems
   switch (property) {
     case HydroProperty::Kx:
@@ -195,7 +194,7 @@ bool isEstimatedProperty(HydroProperty property) noexcept {
   }
 }
 
-std::vector<double> generateRandomField3D(int nx, int ny, int nz, double dx, double dy, double dz,
+std::vector<double> generateRandomField3D(int nx, int ny, int nz, const double dx, const double dy, const double dz,
                                           const RandomValue& params) {
   int totalCells = nx * ny * nz;
 

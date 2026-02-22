@@ -132,7 +132,7 @@ void WellPanel::showEditDialog(const int wellId) {
 
   // Get existing well data if editing
   Model::WellDefinition existingWell;
-  bool isEdit = (wellId >= 0);
+  bool isEdit = wellId >= 0;
   if (isEdit) {
     auto* well = wellData.getWell(wellId);
     if (!well)

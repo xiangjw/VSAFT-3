@@ -6,7 +6,6 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
-#include <QObject>
 #include "HydroProperties.h"
 #include "MaterialData.h"
 
@@ -22,18 +21,18 @@ class GridData;
  */
 class MODEL_EXPORT CellView {
 public:
-  CellView(GridData* grid, int cellId) : grid_(grid), cellId_(cellId) {}
+  CellView(GridData* grid, const int cellId) : grid_(grid), cellId_(cellId) {}
 
   // ========== Material ==========
   int materialId() const;
-  void setMaterialId(int id);
+  void setMaterialId(int id) const;
 
   // ========== Properties ==========
   double property(HydroProperty prop) const;
-  void setProperty(HydroProperty prop, double value);
+  void setProperty(HydroProperty prop, double value) const;
 
   HydroPropertySet properties() const;
-  void setProperties(const HydroPropertySet& props);
+  void setProperties(const HydroPropertySet& props) const;
 
   // ========== Specific Properties (convenience) ==========
   double Kx() const { return property(HydroProperty::Kx); }
@@ -42,11 +41,11 @@ public:
   double porosity() const { return property(HydroProperty::Porosity); }
   double specificStorage() const { return property(HydroProperty::Ss); }
 
-  void setKx(double value) { setProperty(HydroProperty::Kx, value); }
-  void setKy(double value) { setProperty(HydroProperty::Ky, value); }
-  void setKz(double value) { setProperty(HydroProperty::Kz, value); }
-  void setPorosity(double value) { setProperty(HydroProperty::Porosity, value); }
-  void setSpecificStorage(double value) { setProperty(HydroProperty::Ss, value); }
+  void setKx(const double value) { setProperty(HydroProperty::Kx, value); }
+  void setKy(const double value) { setProperty(HydroProperty::Ky, value); }
+  void setKz(const double value) { setProperty(HydroProperty::Kz, value); }
+  void setPorosity(const double value) { setProperty(HydroProperty::Porosity, value); }
+  void setSpecificStorage(const double value) { setProperty(HydroProperty::Ss, value); }
 
   // ========== Spatial Info ==========
   int cellId() const { return cellId_; }
@@ -77,7 +76,7 @@ public:
   using pointer = CellView*;
   using reference = CellView;
 
-  CellIterator(GridData* grid, int cellId) : grid_(grid), cellId_(cellId) {}
+  CellIterator(GridData* grid, const int cellId) : grid_(grid), cellId_(cellId) {}
 
   CellView operator*() const { return CellView(grid_, cellId_); }
   CellView operator->() const { return CellView(grid_, cellId_); }
@@ -104,18 +103,18 @@ public:
     return tmp;
   }
 
-  CellIterator& operator+=(difference_type n) {
+  CellIterator& operator+=(const difference_type n) {
     cellId_ += n;
     return *this;
   }
 
-  CellIterator& operator-=(difference_type n) {
+  CellIterator& operator-=(const difference_type n) {
     cellId_ -= n;
     return *this;
   }
 
-  CellIterator operator+(difference_type n) const { return CellIterator(grid_, cellId_ + n); }
-  CellIterator operator-(difference_type n) const { return CellIterator(grid_, cellId_ - n); }
+  CellIterator operator+(const difference_type n) const { return CellIterator(grid_, cellId_ + n); }
+  CellIterator operator-(const difference_type n) const { return CellIterator(grid_, cellId_ - n); }
 
   difference_type operator-(const CellIterator& other) const { return cellId_ - other.cellId_; }
 
@@ -139,7 +138,7 @@ private:
  */
 class MODEL_EXPORT CellRange {
 public:
-  CellRange(GridData* grid, int start, int end)
+  CellRange(GridData* grid, const int start, const int end)
     : grid_(grid), start_(start), end_(end) {}
 
   CellIterator begin() const { return CellIterator(grid_, start_); }
@@ -220,7 +219,7 @@ public:
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
   int getTotalCellsWithRefinement() const;
-  std::unordered_map<long, std::vector<long>> calculateCellMapping() const;
+  static std::unordered_map<long, std::vector<long>> calculateCellMapping();
   void refineCell(int i, int j, int k, unsigned char level);
 
 
@@ -263,12 +262,12 @@ public:
    * @param cellId Cell index (0 to totalCells()-1)
    * @return CellView lightweight reference
    */
-  CellView cell(int cellId) { return CellView(this, cellId); }
+  CellView cell(const int cellId) { return CellView(this, cellId); }
 
   /**
    * @brief Get a view to a cell by i,j,k coordinates
    */
-  CellView cell(int i, int j, int k) { return CellView(this, getIndex(i, j, k)); }
+  CellView cell(const int i, const int j, const int k) { return CellView(this, getIndex(i, j, k)); }
 
   /**
    * @brief Get range for all cells (enables range-based for)
@@ -287,7 +286,7 @@ public:
 
   // ========== VTK Grid ==========
   vtkUnstructuredGrid* grid() const { return grid_.Get(); }
-  void setGrid(vtkSmartPointer<vtkUnstructuredGrid> grid);
+  void setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid);
 
   // ========== Bounds ==========
   void getBounds(double bounds[6]) const;
@@ -351,12 +350,12 @@ private:
 
   // Helper methods
   void updateSpacingArrays();
-  void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords) const;
+  static void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords);
   void initializeRefinement();
-  int findIndexInDirection(double coord, double origin, const std::vector<double>& spacing) const;
+  static int findIndexInDirection(double coord, double origin, const std::vector<double>& spacing);
 
   void rebuildCache() const;
-  void invalidateCache();
+  void invalidateCache() const;
 signals:
   void cellPropertiesChanged();
 };

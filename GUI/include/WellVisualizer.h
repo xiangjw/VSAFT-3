@@ -81,9 +81,9 @@ private:
   int monitoringCount_{0};
   int bothCount_{0};
 
-  WellActor createWellActor(double x, double y, double z,
-                            WellType wellType,
-                            const double gridBounds[6]);
+  static WellActor createWellActor(double x, double y, double z,
+                                   WellType wellType,
+                                   const double gridBounds[6]);
 
   static void calculateDimensions(const double gridBounds[6],
                                   double& radius, double& length);

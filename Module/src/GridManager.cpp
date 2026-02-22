@@ -9,7 +9,8 @@ namespace Module {
 
 // ========== Grid Operations ==========
 
-bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
+bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
+                                   const double dz) {
   // Business rule validation
   if (nx <= 0 || ny <= 0 || nz <= 0) {
     return false;
@@ -67,9 +68,9 @@ bool ProjectManager::createVariableGrid(
     const std::vector<double>& xSpacing,
     const std::vector<double>& ySpacing,
     const std::vector<double>& zSpacing,
-    double originX,
-    double originY,
-    double originZ) {
+    const double originX,
+    const double originY,
+    const double originZ) {
 
   // Validation
   if (xSpacing.empty() || ySpacing.empty() || zSpacing.empty()) {
@@ -133,7 +134,7 @@ bool ProjectManager::createVariableGrid(
   return true;
 }
 
-bool ProjectManager::refineGridCells(char direction, int start, int end, unsigned char level) {
+bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {
   if (!gridData_->isInitialized()) {
     return false;
   }
@@ -220,7 +221,7 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
 // ========== Helper Methods ==========
 
 std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
-    char direction, int start, int end, unsigned char level) {
+    const char direction, const int start, const int end, const unsigned char level) {
 
   std::unordered_map<long, std::vector<long>> mapping;
 
@@ -266,9 +267,9 @@ std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMapping
   return mapping;
 }
 
-long ProjectManager::calculateNewCellId(int i, int j, int k, int subIndex,
-                                        char direction, int refineStart, int splitFactor,
-                                        int nx, int ny, [[maybe_unused]] int nz) {
+long ProjectManager::calculateNewCellId(const int i, const int j, const int k, const int subIndex,
+                                        const char direction, const int refineStart, const int splitFactor,
+                                        const int nx, const int ny, [[maybe_unused]] int nz) {
   // Calculate the new cell ID considering the refinement
   int newI = i, newJ = j, newK = k;
 

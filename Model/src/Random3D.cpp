@@ -1,17 +1,16 @@
 ﻿#include "Random3D.h"
 #include <stdexcept>
 #include <cmath>
-#include <algorithm>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
-Random3D::Random3D(int n_size, double dx, double dy, double dz,
-                   double correlation_length_x,
-                   double correlation_length_y,
-                   double correlation_length_z,
-                   double variance)
+Random3D::Random3D(const int n_size, const double dx, const double dy, const double dz,
+                   const double correlation_length_x,
+                   const double correlation_length_y,
+                   const double correlation_length_z,
+                   const double variance)
 #ifdef USE_FFTW
   : m_N(n_size),
     m_dx(dx),
@@ -25,7 +24,7 @@ Random3D::Random3D(int n_size, double dx, double dy, double dz,
 {
 #ifdef USE_FFTW
   // Validate input parameters
-  if (m_N <= 0 || (m_N & (m_N - 1)) != 0) {
+  if (m_N <= 0 || (m_N & m_N - 1) != 0) {
     throw std::invalid_argument("Grid size must be a positive power of 2");
   }
 
@@ -91,7 +90,7 @@ void Random3D::freeBuffers() {
   }
 }
 
-double Random3D::spectrumGaussian(double kx, double ky, double kz) const {
+double Random3D::spectrumGaussian(const double kx, const double ky, const double kz) const {
   // Anisotropic Gaussian spectrum with different correlation scales
   // 3D Fourier Transform of Gaussian Covariance:
   // S(k) = (variance * scale_x * scale_y * scale_z / (8 * pi^1.5)) * 
@@ -113,7 +112,7 @@ double Random3D::spectrumGaussian(double kx, double ky, double kz) const {
   return factor * std::exp(exponent);
 }
 
-double Random3D::spectrumExponential(double kx, double ky, double kz) const {
+double Random3D::spectrumExponential(const double kx, const double ky, const double kz) const {
   // Anisotropic Exponential spectrum
   // Approximation for anisotropic case using directional scaling
 
@@ -134,7 +133,7 @@ double Random3D::spectrumExponential(double kx, double ky, double kz) const {
   return m_variance * 8.0 * scale_product / denominator;
 }
 
-double Random3D::spectrumSpherical(double kx, double ky, double kz) const {
+double Random3D::spectrumSpherical(const double kx, const double ky, const double kz) const {
   // Anisotropic Spherical spectrum
   // Transform to isotropic equivalent using geometric mean
 
@@ -165,7 +164,7 @@ double Random3D::spectrumSpherical(double kx, double ky, double kz) const {
   return m_variance * scale_product * std::pow(numerator / k3, 2.0);
 }
 
-double Random3D::calculateSpectrum(double kx, double ky, double kz) const {
+double Random3D::calculateSpectrum(const double kx, const double ky, const double kz) const {
   switch (m_model) {
     case CorrelationModel::Gaussian:
       return spectrumGaussian(kx, ky, kz);
@@ -178,7 +177,7 @@ double Random3D::calculateSpectrum(double kx, double ky, double kz) const {
   }
 }
 
-std::vector<double> Random3D::generate(unsigned int seed) {
+std::vector<double> Random3D::generate(const unsigned int seed) {
   // Initialize random number generator
   if (seed == 0) {
     std::random_device rd;
@@ -196,9 +195,9 @@ std::vector<double> Random3D::generate(unsigned int seed) {
     for (int j = 0; j < m_N; ++j) {
       for (int k = 0; k < m_N; ++k) {
         // Calculate wavenumber components (handle FFT periodicity)
-        const double kx_idx = (i > m_N / 2) ? (i - m_N) : i;
-        const double ky_idx = (j > m_N / 2) ? (j - m_N) : j;
-        const double kz_idx = (k > m_N / 2) ? (k - m_N) : k;
+        const double kx_idx = i > m_N / 2 ? i - m_N : i;
+        const double ky_idx = j > m_N / 2 ? j - m_N : j;
+        const double kz_idx = k > m_N / 2 ? k - m_N : k;
 
         // Calculate wavenumber components in physical units
         const double kx = 2.0 * M_PI * kx_idx / (m_N * m_dx);

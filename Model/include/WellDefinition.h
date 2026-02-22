@@ -30,11 +30,11 @@ public:
   double z() const { return z_; } // Elevation
 
   // Setters
-  void setId(int id) { id_ = id; }
+  void setId(const int id) { id_ = id; }
   void setName(const std::string& name) { name_ = name; }
-  void setX(double x) { x_ = x; }
-  void setY(double y) { y_ = y; }
-  void setZ(double z) { z_ = z; }
+  void setX(const double x) { x_ = x; }
+  void setY(const double y) { y_ = y; }
+  void setZ(const double z) { z_ = z; }
 
   // Validation
   bool isValid() const;

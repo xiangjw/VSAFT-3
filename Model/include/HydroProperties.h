@@ -81,12 +81,13 @@ struct MODEL_EXPORT RandomValue {
   RandomValue() = default;
 
   // Constructor with mean value only
-  explicit RandomValue(double meanValue) noexcept
-    : isRandom(false), mean(meanValue) {}
+  explicit RandomValue(const double meanValue) noexcept
+    : mean(meanValue) {}
 
   // Constructor with full random field specification (without property)
-  RandomValue(double meanValue, double varianceValue, unsigned int seedValue, CovarianceType covType, double corrX,
-              double corrY, double corrZ)
+  RandomValue(const double meanValue, const double varianceValue, const unsigned int seedValue,
+              const CovarianceType covType, const double corrX,
+              const double corrY, const double corrZ)
     : isRandom(true),
       mean(meanValue),
       variance(varianceValue),
@@ -104,8 +105,9 @@ struct MODEL_EXPORT RandomValue {
   }
 
   // Constructor with property specification (for random field generation)
-  RandomValue(double meanValue, double varianceValue, unsigned int seedValue, CovarianceType covType, double corrX,
-              double corrY, double corrZ, HydroProperty prop)
+  RandomValue(const double meanValue, const double varianceValue, const unsigned int seedValue,
+              const CovarianceType covType, const double corrX,
+              const double corrY, const double corrZ, HydroProperty prop)
     : isRandom(true),
       mean(meanValue),
       variance(varianceValue),
@@ -165,14 +167,14 @@ struct MODEL_EXPORT HydroPropertySet {
   }
 
   // Set property value (deterministic)
-  void setValue(HydroProperty prop, double value) {
+  void setValue(HydroProperty prop, const double value) {
     properties[static_cast<int>(prop)] = RandomValue(value);
   }
 
   // Set property as random
-  void setRandom(HydroProperty prop, double mean, double variance,
-                 unsigned int seed, CovarianceType covType,
-                 double corrX, double corrY, double corrZ) {
+  void setRandom(HydroProperty prop, const double mean, const double variance,
+                 const unsigned int seed, const CovarianceType covType,
+                 const double corrX, const double corrY, const double corrZ) {
     properties[static_cast<int>(prop)] = RandomValue(mean, variance, seed,
                                                      covType, corrX, corrY, corrZ, prop);
   }

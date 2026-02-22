@@ -383,13 +383,13 @@ void SettingsPanel::blockAllSignals(const bool block) const {
   spnDecay_->blockSignals(block);
 }
 
-void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
+void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) const {
   updateTransientControls();
   updateTransportControls();
 }
 
 void SettingsPanel::updateTransientControls() const {
-  bool isTransient = (cmbSimulationType_->currentIndex() == 1 || cmbSimulationType_->currentIndex() == 3);
+  bool isTransient = cmbSimulationType_->currentIndex() == 1 || cmbSimulationType_->currentIndex() == 3;
   timeGroup_->setEnabled(isTransient);
 }
 

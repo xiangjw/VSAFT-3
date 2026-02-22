@@ -296,21 +296,21 @@ void BCDefinitionDialog::onBCTypeChanged(const int index) {
 }
 
 void BCDefinitionDialog::onFlowActiveChanged(const int state) const {
-  bool active = (state == Qt::Checked);
+  bool active = state == Qt::Checked;
   flowTimeTable_->setEnabled(active);
   addFlowTimeButton_->setEnabled(active);
   deleteFlowTimeButton_->setEnabled(active);
 }
 
 void BCDefinitionDialog::onTransportActiveChanged(const int state) const {
-  bool active = (state == Qt::Checked);
+  bool active = state == Qt::Checked;
   transportTimeTable_->setEnabled(active);
   addTransportTimeButton_->setEnabled(active);
   deleteTransportTimeButton_->setEnabled(active);
 }
 
 void BCDefinitionDialog::onAddTimeValueClicked() const {
-  QTableWidget* table = (sender() == addFlowTimeButton_) ? flowTimeTable_ : transportTimeTable_;
+  QTableWidget* table = sender() == addFlowTimeButton_ ? flowTimeTable_ : transportTimeTable_;
 
   int row = table->rowCount();
   table->insertRow(row);
@@ -320,7 +320,7 @@ void BCDefinitionDialog::onAddTimeValueClicked() const {
 }
 
 void BCDefinitionDialog::onDeleteTimeValueClicked() const {
-  QTableWidget* table = (sender() == deleteFlowTimeButton_) ? flowTimeTable_ : transportTimeTable_;
+  QTableWidget* table = sender() == deleteFlowTimeButton_ ? flowTimeTable_ : transportTimeTable_;
 
   auto selectedItems = table->selectedItems();
   if (selectedItems.isEmpty()) {

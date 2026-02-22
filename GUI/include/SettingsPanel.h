@@ -28,7 +28,7 @@ signals:
   void signalSettingsChanged();
 
 private slots:
-  void onSimulationTypeChanged(int index);
+  void onSimulationTypeChanged(int index) const;
 
 private:
   void setupUI();

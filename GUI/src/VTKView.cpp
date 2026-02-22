@@ -396,7 +396,7 @@ bool VTKView::isFirstPolygonPoint(const int x, const int y) const {
   int dx = x - polygonPoints_[0].GetX();
   int dy = y - polygonPoints_[0].GetY();
 
-  return (dx * dx + dy * dy) < (SNAP_DISTANCE * SNAP_DISTANCE);
+  return dx * dx + dy * dy < SNAP_DISTANCE * SNAP_DISTANCE;
 }
 
 void VTKView::completePolygonSelection() {
@@ -531,7 +531,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
               wellType = "No Active Stress";
             }
             auto nameIt = wellNameCache_.find(wellId);
-            const QString& wellName = (nameIt != wellNameCache_.end())
+            const QString& wellName = nameIt != wellNameCache_.end()
                                         ? nameIt->second
                                         : QString::fromStdString(well->name()); // Fallback if cache miss
             emit signalWellHovered(wellId, wellName, wellType, well->x(), well->y(),
@@ -1050,7 +1050,7 @@ void VTKView::refreshMaterialIndexArray() const {
   matIdx->Modified();
 }
 
-void VTKView::setMaterialColoring() {
+void VTKView::setMaterialColoring() const {
   if (!volumeActor_ || !grid_)
     return;
 
@@ -1133,7 +1133,7 @@ void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int 
 }
 
 void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
-  int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
+  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
   clipEnabled_[idx] = enabled;
   rebuildClipPipeline();
   renderer_->RemoveActor(surfaceActor_);
@@ -1161,13 +1161,13 @@ void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
 }
 
 void VTKView::onClipPosition(const Axis axis, const double normalized01) {
-  int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
-  clipNorm01_[idx] = (normalized01 < 0.0) ? 0.0 : (normalized01 > 1.0) ? 1.0 : normalized01;
+  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
+  clipNorm01_[idx] = normalized01 < 0.0 ? 0.0 : normalized01 > 1.0 ? 1.0 : normalized01;
   onClipEnabled(axis, clipEnabled_[idx]);
 }
 
 void VTKView::onClipFromMin(const Axis axis, const bool fromMin) {
-  int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
+  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
   clipFromMin_[idx] = fromMin;
   onClipEnabled(axis, clipEnabled_[idx]);
 }
@@ -1601,7 +1601,7 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
 
   for (long cellId : selectedCells) {
     int k = cellId / (nx * ny);
-    int j = (cellId % (nx * ny)) / nx;
+    int j = cellId % (nx * ny) / nx;
     int i = cellId % nx;
 
     int selectedCellLayer = 0;
@@ -1632,7 +1632,7 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
       long targetCellId;
       switch (config.layerAxis) {
         case Axis::X:
-          targetCellId = (targetCellLayer - 1) + j * nx + k * nx * ny;
+          targetCellId = targetCellLayer - 1 + j * nx + k * nx * ny;
           break;
         case Axis::Y:
           targetCellId = i + (targetCellLayer - 1) * nx + k * nx * ny;
@@ -1802,7 +1802,7 @@ void VTKView::setPropertyToVisualize(const Model::HydroProperty property) {
   }
 
   // ✅ Check if property changed
-  bool propertyChanged = (currentProperty_ != property);
+  bool propertyChanged = currentProperty_ != property;
 
   currentProperty_ = property;
 
@@ -2169,7 +2169,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
 
       switch (layerAxis) {
         case Axis::X:
-          targetNodeId = (targetNodeLayer - 1) + j * (nx + 1) + k * (nx + 1) * (ny + 1);
+          targetNodeId = targetNodeLayer - 1 + j * (nx + 1) + k * (nx + 1) * (ny + 1);
           break;
         case Axis::Y:
           targetNodeId = i + (targetNodeLayer - 1) * (nx + 1) + k * (nx + 1) * (ny + 1);
@@ -2319,7 +2319,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
 
       switch (layerAxis) {
         case Axis::X:
-          targetNodeId = (targetNodeLayer - 1) + j * (nx + 1) + k * (nx + 1) * (ny + 1);
+          targetNodeId = targetNodeLayer - 1 + j * (nx + 1) + k * (nx + 1) * (ny + 1);
           break;
         case Axis::Y:
           targetNodeId = i + (targetNodeLayer - 1) * (nx + 1) + k * (nx + 1) * (ny + 1);
@@ -2609,7 +2609,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
         break;
       }
       case Axis::Y: {
-        int j = (cellId % (nx * ny)) / nx;
+        int j = cellId % (nx * ny) / nx;
         layerIndex = j + 1;
         break;
       }
@@ -2915,13 +2915,13 @@ bool VTKView::isPointInPolygon(const int x, const int y) const {
     int y2 = polygonPoints_[j].GetY();
 
     // Check if the ray crosses this edge
-    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)) {
+    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) {
       intersections++;
     }
   }
 
   // Odd number of intersections = inside polygon
-  return (intersections % 2) == 1;
+  return intersections % 2 == 1;
 }
 
 void VTKView::setupDefaultPipeline() {
@@ -3331,7 +3331,7 @@ bool VTKView::isNodeOnBoundary(const vtkIdType nodeId) const {
   }
 
   // Check if on material interface
-  return (hasActiveCell && hasNotUsedOrEmptyCell);
+  return hasActiveCell && hasNotUsedOrEmptyCell;
 }
 
 void VTKView::ensurePropertyArrays() const {

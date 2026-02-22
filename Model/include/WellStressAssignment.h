@@ -15,7 +15,7 @@ struct TimeValue {
 
   TimeValue() = default;
 
-  TimeValue(double t, double v) : time(t), value(v) {}
+  TimeValue(const double t, const double v) : time(t), value(v) {}
 
   // Enable sorting
   bool operator<(const TimeValue& other) const { return time < other.time; }
@@ -42,11 +42,11 @@ public:
 
   // Well reference
   int wellId() const { return wellId_; }
-  void setWellId(int id) { wellId_ = id; }
+  void setWellId(const int id) { wellId_ = id; }
 
   // Active state (can disable temporarily without removing)
   bool isActive() const { return isActive_; }
-  void setActive(bool active) { isActive_ = active; }
+  void setActive(const bool active) { isActive_ = active; }
 
   // ========== Pumping/Injection ========= =
 
@@ -102,7 +102,7 @@ public:
   // ========== Monitoring/Observation ========= =
 
   bool isMonitoring() const { return isMonitoring_; }
-  void setMonitoring(bool monitoring) { isMonitoring_ = monitoring; }
+  void setMonitoring(const bool monitoring) { isMonitoring_ = monitoring; }
 
   // ========== Flow-Related Measurements (for inverse problems) ========= =
 

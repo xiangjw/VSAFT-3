@@ -64,13 +64,13 @@ public:
 
   // ========== Basic Properties ==========
   int getId() const { return id_; }
-  void setId(int id) { id_ = id; }
+  void setId(const int id) { id_ = id; }
 
   const std::string& getName() const { return name_; }
   void setName(const std::string& name) { name_ = name; }
 
   BCType getType() const { return type_; }
-  void setType(BCType type) { type_ = type; }
+  void setType(const BCType type) { type_ = type; }
 
   // ========== Color (for visualization) ==========
   void setColor(unsigned char r, unsigned char g, unsigned char b);
@@ -143,7 +143,7 @@ public:
   // ========== Statistics (requires current stress) ==========
 
   // Count nodes with specific BC in given stress
-  int countNodesWithBC(int bcId, const std::map<long, int>& nodeAssignments) const;
+  static int countNodesWithBC(int bcId, const std::map<long, int>& nodeAssignments);
 
   // ========== Validation ==========
   bool isValid() const;

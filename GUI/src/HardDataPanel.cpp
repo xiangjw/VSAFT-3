@@ -183,7 +183,7 @@ void HardDataPanel::showEditDialog(const int index) {
 
   // Get existing data if editing
   Model::HardDataPoint existingPoint;
-  bool isEdit = (index >= 0);
+  bool isEdit = index >= 0;
   if (isEdit) {
     auto* point = Module::ProjectManager::instance().hardData().getDataPoint(index);
     if (!point)

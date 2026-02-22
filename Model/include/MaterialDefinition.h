@@ -42,7 +42,7 @@ public:
   /**
    * @brief Check if a specific property is configured as random
    */
-  bool isPropertyRandom(HydroProperty prop) const {
+  bool isPropertyRandom(const HydroProperty prop) const {
     auto it = properties_.find(prop);
     return it != properties_.end() && it->second.needsRandomField();
   }
@@ -55,7 +55,7 @@ public:
 
   // ========== Basic Properties ==========
   int id() const { return id_; }
-  void setId(int id) { id_ = id; }
+  void setId(const int id) { id_ = id; }
 
   std::string name() const { return name_; }
   void setName(const std::string& name) { name_ = name; }
@@ -65,10 +65,10 @@ public:
   void setColor(const QColor& color) { color_ = color; }
 
   bool isHomogeneous() const { return isHomogeneous_; }
-  void setHomogeneous(bool homogeneous) { isHomogeneous_ = homogeneous; }
+  void setHomogeneous(const bool homogeneous) { isHomogeneous_ = homogeneous; }
 
   ConstitutiveModel constitutiveModel() const { return constitutiveModel_; }
-  void setConstitutiveModel(ConstitutiveModel model) { constitutiveModel_ = model; }
+  void setConstitutiveModel(const ConstitutiveModel model) { constitutiveModel_ = model; }
 
   // ========== Property Access ==========
 
@@ -110,17 +110,17 @@ public:
   double Kx() const { return getPropertyValue(HydroProperty::Kx); }
   double Ky() const { return getPropertyValue(HydroProperty::Ky); }
   double Kz() const { return getPropertyValue(HydroProperty::Kz); }
-  void setKx(double kx) { setProperty(HydroProperty::Kx, kx); }
-  void setKy(double ky) { setProperty(HydroProperty::Ky, ky); }
-  void setKz(double kz) { setProperty(HydroProperty::Kz, kz); }
+  void setKx(const double kx) { setProperty(HydroProperty::Kx, kx); }
+  void setKy(const double ky) { setProperty(HydroProperty::Ky, ky); }
+  void setKz(const double kz) { setProperty(HydroProperty::Kz, kz); }
 
   // Porosity (dimensionless, 0-1)
   double porosity() const { return getPropertyValue(HydroProperty::Porosity); }
-  void setPorosity(double porosity) { setProperty(HydroProperty::Porosity, porosity); }
+  void setPorosity(const double porosity) { setProperty(HydroProperty::Porosity, porosity); }
 
   // Specific storage (1/m)
   double specificStorage() const { return getPropertyValue(HydroProperty::Ss); }
-  void setSpecificStorage(double ss) { setProperty(HydroProperty::Ss, ss); }
+  void setSpecificStorage(const double ss) { setProperty(HydroProperty::Ss, ss); }
 
   // ========== Validation ==========
   bool isValid() const;
