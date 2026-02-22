@@ -1,15 +1,12 @@
 #include "PropertyLegendWidget.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QGroupBox>
 #include <cmath>
 
 PropertyLegendWidget::PropertyLegendWidget(QWidget* parent)
@@ -58,24 +55,24 @@ void PropertyLegendWidget::setPropertyName(const QString& name) {
   lblPropertyName_->setText(QString("Property: %1").arg(name));
 }
 
-void PropertyLegendWidget::setRange(double minValue, double maxValue) {
+void PropertyLegendWidget::setRange(const double minValue, const double maxValue) {
   minValue_ = minValue;
   maxValue_ = maxValue;
   updateDisplay();
 }
 
-void PropertyLegendWidget::setIntervals(int intervals) {
+void PropertyLegendWidget::setIntervals(const int intervals) {
   intervals_ = intervals;
 }
 
-void PropertyLegendWidget::setLogScale(bool enabled) {
+void PropertyLegendWidget::setLogScale(const bool enabled) {
   logScale_ = enabled;
   updateDisplay();
 }
 
-void PropertyLegendWidget::updateDisplay() {
+void PropertyLegendWidget::updateDisplay() const {
   // Format based on magnitude
-  auto formatValue = [](double value) -> QString {
+  auto formatValue = [](const double value) -> QString {
     if (std::abs(value) < 0.001 || std::abs(value) > 1000.0) {
       return QString::number(value, 'e', 2);
     }

@@ -145,7 +145,7 @@ void InitialConditionPanel::loadInitialConditions() {
 }
 
 
-void InitialConditionPanel::onUniformValueChanged() {
+void InitialConditionPanel::onUniformValueChanged() const {
   if (isLoading_)
     return;
 

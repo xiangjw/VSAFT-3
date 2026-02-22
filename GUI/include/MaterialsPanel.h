@@ -25,8 +25,8 @@ public:
   explicit MaterialsPanel(QWidget* parent = nullptr); //  CHANGED: Removed materials parameter
   ~MaterialsPanel() override = default;
 
-  void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap);
-  void updateMaterialsList(); // Public so MainWindow can call it
+  void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) const;
+  void updateMaterialsList() const; // Public so MainWindow can call it
 
 signals:
   //  KEEP: View-only signal (doesn't modify data)

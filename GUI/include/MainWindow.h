@@ -46,20 +46,20 @@ private slots:
   void onOpenRecentFile();
 
   // Edit operations
-  void onEditBoundary();
-  void onEditWell();
-  void onEditPump();
-  void onEditMonitoring();
-  void onEditObservation();
-  void onEditHardData();
-  void onEditGroup();
-  void onEditMaterials();
+  void onEditBoundary() const;
+  void onEditWell() const;
+  void onEditPump() const;
+  void onEditMonitoring() const;
+  void onEditObservation() const;
+  void onEditHardData() const;
+  void onEditGroup() const;
+  void onEditMaterials() const;
 
   // View operations
-  void onResetView();
-  void onToggleWireframe(bool enabled);
-  void onToggleEdges(bool enabled);
-  void onSetView(ViewDirection direction);
+  void onResetView() const;
+  void onToggleWireframe(bool enabled) const;
+  void onToggleEdges(bool enabled) const;
+  void onSetView(ViewDirection direction) const;
 
   // Theme
   void onThemeDefault();
@@ -85,38 +85,38 @@ private slots:
 
   // Help
   void onTecplotDirectory();
-  void onUserGuide();
+  void onUserGuide() const;
   void onCurrentStressChanged(int stressId);
   void onSaveView();
   void onLoadView();
-  void updateMaterialComboBox();
-  void updateMaterialLegend();
+  void updateMaterialComboBox() const;
+  void updateMaterialLegend() const;
 
-  void onViewModeChanged(QAction* action);
-  void onPropertySelectionChanged(int index);
+  void onViewModeChanged(QAction* action) const;
+  void onPropertySelectionChanged(int index) const;
   void showPropertyLegendDialog();
 
 private:
   void createMenus();
   void createToolbar();
-  void createStatusBar();
+  void createStatusBar() const;
   void createLayout();
   void readSettings();
-  void writeSettings();
+  void writeSettings() const;
   void applyTheme(const QString& themeName);
 
   // File operations helpers
-  QString addExtension(const QString& fileName, const QString& nameFilter);
+  static QString addExtension(const QString& fileName, const QString& nameFilter);
   bool loadFile(const QString& fileName);
   bool saveFile(const QString& fileName);
   void setCurrentFile(const QString& fileName);
   void updateRecentFileActions();
-  QString strippedName(const QString& fullFileName);
+  static QString strippedName(const QString& fullFileName);
   bool checkDirty();
-  void updateMenuState();
-  void updateSaveState();
-  void updateBCLegend();
-  void updateBCComboBox();
+  void updateMenuState() const;
+  void updateSaveState() const;
+  void updateBCLegend() const;
+  void updateBCComboBox() const;
   void setDirty(bool dirty);
 
   // UI Components
@@ -167,9 +167,9 @@ private:
   void showNewGridDialog();
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
   void loadStyleSheet(const QString& resourcePath);
-  void updateWellLegendCounts();
+  void updateWellLegendCounts() const;
 
   // Helper method
   bool selectSimulationDirectory();
-  void generateSimulationFiles();
+  void generateSimulationFiles() const;
 };

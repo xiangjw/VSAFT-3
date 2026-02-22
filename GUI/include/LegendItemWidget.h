@@ -27,13 +27,13 @@ public:
 
   void setName(const QString& name);
   void setColor(const QColor& color);
-  void setChecked(bool checked);
+  void setChecked(bool checked) const;
 
   /**
    * @brief Update the count display
    * @param count Number of cells using this material/BC
    */
-  void updateCount(int count);
+  static void updateCount(int count);
 
 signals:
   void colorChanged(int id, QColor color);
@@ -44,7 +44,7 @@ private slots:
   void onCheckBoxToggled(bool checked);
 
 private:
-  void updateColorButtonStyle();
+  void updateColorButtonStyle() const;
 
   int id_;
   QString name_;

@@ -42,15 +42,16 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
 }
 
-void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
+void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) const {
   materialLegend_->setMaterials(materials);
 }
 
-void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const {
   bcLegend_->setBoundaryConditions(bcs);
 }
 
-void LegendPanel::updateWellCounts(int notAssigned, int pumping, int monitoring, int both) {
+void LegendPanel::updateWellCounts(const int notAssigned, const int pumping, const int monitoring,
+                                   const int both) const {
   wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
 
@@ -64,7 +65,7 @@ QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
 }
 
 //  ADD: Set material visibility states
-void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) {
+void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) const {
   if (materialLegend_) {
     materialLegend_->setVisibilityStates(states);
   }
@@ -79,7 +80,7 @@ QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
 }
 
 //  ADD: Set BC visibility states
-void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) {
+void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) const {
   if (bcLegend_) {
     bcLegend_->setVisibilityStates(states);
   }
@@ -94,7 +95,7 @@ QMap<QString, bool> LegendPanel::getWellTypeVisibilityStates() const {
 }
 
 //  ADD: Set well type visibility states
-void LegendPanel::setWellTypeVisibilityStates(const QMap<QString, bool>& states) {
+void LegendPanel::setWellTypeVisibilityStates(const QMap<QString, bool>& states) const {
   if (wellLegend_) {
     wellLegend_->setVisibilityStates(states);
   }

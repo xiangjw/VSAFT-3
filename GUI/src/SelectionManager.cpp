@@ -24,7 +24,8 @@
 static auto kOrigCellIdsName = "vtkOriginalCellIds";
 static auto kOrigPointIdsName = "vtkOriginalPointIds";
 
-void SelectionManager::Init(vtkUnstructuredGrid* grid, vtkActor* surfaceActor, int nx, int ny, int nz) {
+void SelectionManager::Init(vtkUnstructuredGrid* grid, vtkActor* surfaceActor, const int nx, const int ny,
+                            const int nz) {
   grid_ = grid;
   surfaceActor_ = surfaceActor;
 
@@ -47,7 +48,7 @@ void SelectionManager::computeBounds() {
     grid_->GetBounds(bounds_);
 }
 
-long SelectionManager::MapSurfaceCellToVolumeCell(long surfaceCellId) const {
+long SelectionManager::MapSurfaceCellToVolumeCell(const long surfaceCellId) const {
   if (!surfaceData_)
     return surfaceCellId;
   auto a = surfaceData_->GetCellData()->GetArray(kOrigCellIdsName);
@@ -56,7 +57,7 @@ long SelectionManager::MapSurfaceCellToVolumeCell(long surfaceCellId) const {
   return static_cast<long>(a->GetComponent(surfaceCellId, 0));
 }
 
-long SelectionManager::MapSurfacePointToVolumePoint(long surfacePointId) const {
+long SelectionManager::MapSurfacePointToVolumePoint(const long surfacePointId) const {
   if (!surfaceData_)
     return surfacePointId;
   auto a = surfaceData_->GetPointData()->GetArray(kOrigPointIdsName);
@@ -65,7 +66,7 @@ long SelectionManager::MapSurfacePointToVolumePoint(long surfacePointId) const {
   return static_cast<long>(a->GetComponent(surfacePointId, 0));
 }
 
-void SelectionManager::AddPickedFace(long volCellId, long surfaceCellId) {
+void SelectionManager::AddPickedFace(const long volCellId, const long surfaceCellId) {
   pickedFaces_.push_back({volCellId, surfaceCellId});
 }
 
@@ -78,13 +79,13 @@ void SelectionManager::RemovePickedFace(long volCellId, long surfaceCellId) {
                 });
 }
 
-void SelectionManager::AddPickedNode(long pointId) { pickedNodes_.insert(pointId); }
+void SelectionManager::AddPickedNode(const long pointId) { pickedNodes_.insert(pointId); }
 void SelectionManager::ClearPickedNodes() { pickedNodes_.clear(); }
-void SelectionManager::RemovePickedNode(long pointId) { pickedNodes_.erase(pointId); }
+void SelectionManager::RemovePickedNode(const long pointId) { pickedNodes_.erase(pointId); }
 
-void SelectionManager::AddPickedCell(long cellId) { pickedCells_.insert(cellId); }
+void SelectionManager::AddPickedCell(const long cellId) { pickedCells_.insert(cellId); }
 void SelectionManager::ClearCellSelection() { pickedCells_.clear(); }
-void SelectionManager::RemovePickedCell(long cellId) { pickedCells_.erase(cellId); }
+void SelectionManager::RemovePickedCell(const long cellId) { pickedCells_.erase(cellId); }
 
 void SelectionManager::UpdateFaceOverlay(vtkRenderer* renderer) {
   vtkNew<vtkIdTypeArray> ids;
@@ -212,7 +213,7 @@ void SelectionManager::UpdateCellOverlay(vtkRenderer* renderer, vtkUnstructuredG
 }
 
 
-void SelectionManager::SelectCellLayers(Axis axis, bool fromMin, int layers) {
+void SelectionManager::SelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
   for (int k = 0; k < nz_; ++k)
     for (int j = 0; j < ny_; ++j)
       for (int i = 0; i < nx_; ++i) {
@@ -230,7 +231,7 @@ void SelectionManager::SelectCellLayers(Axis axis, bool fromMin, int layers) {
       }
 }
 
-void SelectionManager::ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int materialId) {
+void SelectionManager::ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, const int materialId) const {
   auto matId = vtkIntArray::SafeDownCast(grid->GetCellData()->GetArray("MaterialId"));
   if (!matId)
     return;
@@ -239,7 +240,7 @@ void SelectionManager::ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int
 }
 
 void SelectionManager::ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId,
-                                                      const std::vector<Model::MaterialDefinition>& defs) {
+                                                      const std::vector<Model::MaterialDefinition>& defs) const {
   auto it = std::find_if(defs.begin(), defs.end(),
                          [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
   if (it == defs.end())
@@ -262,7 +263,7 @@ void SelectionManager::ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid,
 
 void SelectionManager::ApplyMaterialPropertiesToCell(
     vtkUnstructuredGrid* grid,
-    long cellId,
+    const long cellId,
     int materialId,
     const std::vector<Model::MaterialDefinition>& defs
     ) {
@@ -304,11 +305,11 @@ void SelectionManager::SetNodeOverlayColor(const QColor& wellColor, const QColor
     nodeOverlayActor_->GetProperty()->SetColor(nodeWellColor_);
 }
 
-bool SelectionManager::IsNodeSelected(long nodeId) const {
+bool SelectionManager::IsNodeSelected(const long nodeId) const {
   return selectedNodes_.contains(nodeId);
 }
 
-bool SelectionManager::IsCellSelected(long cellId) const {
+bool SelectionManager::IsCellSelected(const long cellId) const {
   return pickedCells_.contains(cellId);
 }
 
@@ -316,7 +317,7 @@ const std::unordered_set<long>& SelectionManager::GetPickedCells() const {
   return pickedCells_;
 }
 
-void SelectionManager::ApplyMaterialToCell(vtkUnstructuredGrid* grid, long cellId, int materialId) {
+void SelectionManager::ApplyMaterialToCell(vtkUnstructuredGrid* grid, const long cellId, const int materialId) {
   auto matId = vtkIntArray::SafeDownCast(grid->GetCellData()->GetArray("MaterialId"));
   if (!matId)
     return;

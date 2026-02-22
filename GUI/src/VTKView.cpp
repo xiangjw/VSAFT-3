@@ -46,7 +46,6 @@
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
 #include <vtkScalarBarActor.h>
-#include <vtkLookupTable.h>
 #include <vtkTransform.h>
 
 struct LayerPropagationConfig {
@@ -54,7 +53,8 @@ struct LayerPropagationConfig {
   int maxCellLayers;
   bool propagateIncreasing;
 
-  static LayerPropagationConfig fromViewDirection(ViewDirection direction, int nx, int ny, int nz) {
+  static LayerPropagationConfig fromViewDirection(const ViewDirection direction, const int nx, const int ny,
+                                                  const int nz) {
     LayerPropagationConfig config;
 
     switch (direction) {
@@ -339,7 +339,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 
 // ========== HELPER METHODS ==========
 
-void VTKView::toggleNodeSelection(vtkIdType nodeId) {
+void VTKView::toggleNodeSelection(const vtkIdType nodeId) {
   auto it = selectedNodes_.find(nodeId);
   if (it != selectedNodes_.end()) {
     // Already selected - remove it
@@ -352,7 +352,7 @@ void VTKView::toggleNodeSelection(vtkIdType nodeId) {
   }
 }
 
-void VTKView::toggleCellSelection(long cellId) {
+void VTKView::toggleCellSelection(const long cellId) const {
   const auto& pickedCells = selection_->GetPickedCells();
 
   if (pickedCells.contains(cellId)) {
@@ -366,7 +366,7 @@ void VTKView::toggleCellSelection(long cellId) {
   }
 }
 
-void VTKView::addPolygonPoint(int x, int y) {
+void VTKView::addPolygonPoint(const int x, const int y) {
   polygonPoints_.push_back(vtkVector2i(x, y));
   isDrawingPolygon_ = true;
   drawPolygonFeedback();
@@ -388,7 +388,7 @@ void VTKView::removeLastPolygonPoint() {
   }
 }
 
-bool VTKView::isFirstPolygonPoint(int x, int y) const {
+bool VTKView::isFirstPolygonPoint(const int x, const int y) const {
   if (polygonPoints_.empty())
     return false;
 
@@ -751,7 +751,7 @@ void VTKView::updateNodeSelectionOverlay() {
   qDebug() << "Updated node overlay:" << selectedNodes_.size() << "nodes";
 }
 
-void VTKView::buildGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
+void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
   nx_ = nx;
   ny_ = ny;
   nz_ = nz;
@@ -827,7 +827,7 @@ void VTKView::rebuildClipPipeline() {
   planeY_ = vtkSmartPointer<vtkPlane>::New();
   planeZ_ = vtkSmartPointer<vtkPlane>::New();
 
-  auto setPlane = [&](Axis ax, vtkPlane* p) {
+  auto setPlane = [&](const Axis ax, vtkPlane* p) {
     double origin[3] = {0, 0, 0}, normal[3] = {0, 0, 0};
     double min = 0, max = 0;
     if (ax == Axis::X) {
@@ -946,13 +946,13 @@ void VTKView::rebuildSurfaceAndVolumeActors() {
   renderer_->AddActor(volumeActor_);
 }
 
-void VTKView::resetCamera() {
+void VTKView::resetCamera() const {
   renderer_->ResetCamera();
   vtkWidget_->renderWindow()->Render();
 }
 
 
-void VTKView::ensureHeadArray() {
+void VTKView::ensureHeadArray() const {
   if (!grid_)
     return;
   auto pd = grid_->GetPointData();
@@ -975,7 +975,7 @@ void VTKView::ensureHeadArray() {
 }
 
 
-void VTKView::applyMaterialLUTColors() {
+void VTKView::applyMaterialLUTColors() const {
   auto lut = vtkSmartPointer<vtkLookupTable>::New();
 
   // ✅ CHANGED: Get materials when needed
@@ -1011,7 +1011,7 @@ void VTKView::applyMaterialLUTColors() {
   }
 }
 
-void VTKView::refreshMaterialIndexArray() {
+void VTKView::refreshMaterialIndexArray() const {
   if (!grid_)
     return;
   auto cd = grid_->GetCellData();
@@ -1105,7 +1105,7 @@ void VTKView::onMaterialsModified() {
   }
 }
 
-void VTKView::onAssignMaterialToSelection(int materialId) {
+void VTKView::onAssignMaterialToSelection(const int materialId) {
   if (!grid_ || !selection_)
     return;
 
@@ -1126,13 +1126,13 @@ void VTKView::onAssignMaterialToSelection(int materialId) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::onSelectCellLayers(Axis axis, bool fromMin, int layers) {
+void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) const {
   selection_->SelectCellLayers(axis, fromMin, layers);
   selection_->UpdateCellOverlay(renderer_, grid_);
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::onClipEnabled(Axis axis, bool enabled) {
+void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
   int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
   clipEnabled_[idx] = enabled;
   rebuildClipPipeline();
@@ -1160,19 +1160,19 @@ void VTKView::onClipEnabled(Axis axis, bool enabled) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::onClipPosition(Axis axis, double normalized01) {
+void VTKView::onClipPosition(const Axis axis, const double normalized01) {
   int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
   clipNorm01_[idx] = (normalized01 < 0.0) ? 0.0 : (normalized01 > 1.0) ? 1.0 : normalized01;
   onClipEnabled(axis, clipEnabled_[idx]);
 }
 
-void VTKView::onClipFromMin(Axis axis, bool fromMin) {
+void VTKView::onClipFromMin(const Axis axis, const bool fromMin) {
   int idx = (axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2);
   clipFromMin_[idx] = fromMin;
   onClipEnabled(axis, clipEnabled_[idx]);
 }
 
-void VTKView::onBCColorChanged(int bcId, const QColor& color) {
+void VTKView::onBCColorChanged(const int bcId, const QColor& color) {
   bcColors_[bcId] = color;
   applyBCOverlayColors();
   vtkWidget_->renderWindow()->Render();
@@ -1225,7 +1225,7 @@ void VTKView::updateMaterialColors() {
 }
 
 
-void VTKView::onToggleCellBoundaries(bool on) {
+void VTKView::onToggleCellBoundaries(const bool on) {
   cellBoundariesVisible_ = on;
 
   if (surfaceActor_) {
@@ -1374,7 +1374,7 @@ void VTKView::updateGrid() {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::setView(ViewDirection direction) {
+void VTKView::setView(const ViewDirection direction) {
   if (!renderer_ || !renderer_->GetActiveCamera())
     return;
 
@@ -1575,7 +1575,7 @@ void VTKView::ensureMaterialArrays() {
   setMaterialColoring();
 }
 
-void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer) {
+void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
   if (!grid_ || !selection_)
     return;
 
@@ -1662,7 +1662,7 @@ void VTKView::onAssignMaterialToSelectionAllLayers(int materialId, int minLayer,
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::onAssignBCToSelection(int bcId) {
+void VTKView::onAssignBCToSelection(const int bcId) {
   if (selectedNodes_.empty()) {
     qDebug() << "No nodes selected for BC assignment";
     return;
@@ -1730,7 +1730,7 @@ void VTKView::onRemoveBCFromSelection() {
 }
 
 
-void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
+void VTKView::setViewMode(const ViewMode mode, Model::HydroProperty property) {
   currentViewMode_ = mode;
   currentProperty_ = property;
 
@@ -1796,7 +1796,7 @@ void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
   emit viewModeChanged(mode);
 }
 
-void VTKView::setPropertyToVisualize(Model::HydroProperty property) {
+void VTKView::setPropertyToVisualize(const Model::HydroProperty property) {
   if (currentViewMode_ != ViewMode::Property) {
     return; // Only applies in property view mode
   }
@@ -1993,7 +1993,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool logScale) {
+void VTKView::createPropertyLookupTable(const double minValue, const double maxValue, const bool logScale) {
   auto lut = vtkSmartPointer<vtkLookupTable>::New();
 
   if (logScale && minValue > 0) {
@@ -2051,7 +2051,7 @@ void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool l
   propertyLegendActor_->SetVisibility(true);
 }
 
-void VTKView::onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer) {
+void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int maxLayer) {
   if (selectedNodes_.empty()) {
     qDebug() << "No nodes selected for BC assignment";
     return;
@@ -2349,7 +2349,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   updateBCNodeOverlay();
 }
 
-void VTKView::setMaterialVisible(int materialId, bool visible) {
+void VTKView::setMaterialVisible(const int materialId, const bool visible) {
   if (!grid_ || !volumeActor_ || !renderer_) {
     qDebug() << "Cannot set material visibility: grid or actors not ready";
     return;
@@ -2403,7 +2403,7 @@ void VTKView::setMaterialVisible(int materialId, bool visible) {
   // ✅ DEBOUNCE: Only rebuild if not already scheduled
   if (!rebuildScheduled_) {
     rebuildScheduled_ = true;
-    QTimer::singleShot(50, this, [this]() {
+    QTimer::singleShot(50, this, [this] {
       rebuildActorsWithVisibilityFilter();
       rebuildScheduled_ = false;
     });
@@ -2412,14 +2412,14 @@ void VTKView::setMaterialVisible(int materialId, bool visible) {
   qDebug() << "Material" << materialId << (visible ? "shown" : "hidden");
 }
 
-void VTKView::setWellVisible(int wellId, bool visible) {
+void VTKView::setWellVisible(const int wellId, const bool visible) const {
   if (wellVisualizer_) {
     wellVisualizer_->setWellVisible(wellId, visible);
     vtkWidget_->renderWindow()->Render();
   }
 }
 
-void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
+void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) const {
   if (!wellVisualizer_) {
     return;
   }
@@ -2474,7 +2474,7 @@ void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::setBoundaryConditionVisible(int bcId, bool visible) {
+void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
   bcVisibility_[bcId] = visible;
 
   qDebug() << "BC" << bcId << (visible ? "shown" : "hidden");
@@ -2750,7 +2750,7 @@ void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint, QV
 }
 
 void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& focalPoint, const QVector3D& viewUp,
-                                  [[maybe_unused]] double distance) {
+                                  [[maybe_unused]] double distance) const {
   if (!renderer_ || !renderer_->GetActiveCamera())
     return;
 
@@ -2844,7 +2844,7 @@ void VTKView::selectNodesInPolygon() {
   qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << selectedNodes_.size();
 }
 
-void VTKView::selectCellsInPolygon() {
+void VTKView::selectCellsInPolygon() const {
   if (!grid_ || !selection_ || polygonPoints_.empty())
     return;
 
@@ -2898,7 +2898,7 @@ void VTKView::selectCellsInPolygon() {
   qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
 }
 
-bool VTKView::isPointInPolygon(int x, int y) const {
+bool VTKView::isPointInPolygon(const int x, const int y) const {
   if (polygonPoints_.size() < 3)
     return false;
 
@@ -3283,7 +3283,7 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   qDebug() << "Actors rebuilt with visibility filter";
 }
 
-bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
+bool VTKView::isNodeOnBoundary(const vtkIdType nodeId) const {
   if (!grid_)
     return false;
 
@@ -3334,7 +3334,7 @@ bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
   return (hasActiveCell && hasNotUsedOrEmptyCell);
 }
 
-void VTKView::ensurePropertyArrays() {
+void VTKView::ensurePropertyArrays() const {
   if (!grid_)
     return;
 
@@ -3442,8 +3442,8 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
   }
 }
 
-void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal,
-                                            bool logScale) {
+void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, const double minVal, const double maxVal,
+                                            const bool logScale) {
   // ✅ Store custom settings
   hasCustomColorScale_ = true;
   customMinValue_ = minVal;

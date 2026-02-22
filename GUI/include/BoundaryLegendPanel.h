@@ -17,7 +17,7 @@ public:
   // Updated to use BoundaryCondition instead of BoundaryConditionDefinition
   void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
   QMap<int, bool> getVisibilityStates() const;
-  void setVisibilityStates(const QMap<int, bool>& states);
+  void setVisibilityStates(const QMap<int, bool>& states) const;
 signals:
   void bcColorChanged(int bcId, QColor color);
   void bcVisibilityChanged(int bcId, bool visible);

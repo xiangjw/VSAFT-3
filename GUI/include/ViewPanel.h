@@ -17,10 +17,10 @@ public:
   explicit ViewPanel(QWidget* parent = nullptr);
   ~ViewPanel() override = default;
 
-  void updateWellLegend(int notAssigned, int pumping, int monitoring, int both);
+  void updateWellLegend(int notAssigned, int pumping, int monitoring, int both) const;
   void updateLayerRange(int maxLayers);
 
-  void setViewDirection(ViewDirection direction);
+  void setViewDirection(ViewDirection direction) const;
 
   // Getters for layer range
   int getMinLayer() const { return spinMinLayer_ ? spinMinLayer_->value() : 1; }
@@ -31,7 +31,7 @@ public:
 
   // Display settings
   bool getShowCellBoundaries() const;
-  void setShowCellBoundaries(bool show);
+  void setShowCellBoundaries(bool show) const;
 
   // NEW: Public methods for external control
   void setPickingMode(SelectionMode mode);

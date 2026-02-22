@@ -360,7 +360,7 @@ void SettingsPanel::saveSettings() {
   emit signalSettingsChanged();
 }
 
-void SettingsPanel::blockAllSignals(bool block) {
+void SettingsPanel::blockAllSignals(const bool block) const {
   txtTitle_->blockSignals(block);
   cmbSimulationType_->blockSignals(block);
   rbForward_->blockSignals(block);
@@ -388,12 +388,12 @@ void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
   updateTransportControls();
 }
 
-void SettingsPanel::updateTransientControls() {
+void SettingsPanel::updateTransientControls() const {
   bool isTransient = (cmbSimulationType_->currentIndex() == 1 || cmbSimulationType_->currentIndex() == 3);
   timeGroup_->setEnabled(isTransient);
 }
 
-void SettingsPanel::updateTransportControls() {
+void SettingsPanel::updateTransportControls() const {
   const auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
   transportGroup_->setEnabled(hasTransport);

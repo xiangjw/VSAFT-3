@@ -15,10 +15,10 @@ InfoPanel::InfoPanel(QWidget* parent) : QWidget(parent) {
   clearInfo();
 }
 
-void InfoPanel::setInfo(const QString& html) {
+void InfoPanel::setInfo(const QString& html) const {
   browser_->setHtml(html);
 }
 
-void InfoPanel::clearInfo() {
+void InfoPanel::clearInfo() const {
   browser_->setHtml("<i>Hover over a cell to see information</i>");
 }

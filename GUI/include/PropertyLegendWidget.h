@@ -40,7 +40,7 @@ private slots:
 
 private:
   void setupUI();
-  void updateDisplay();
+  void updateDisplay() const;
 
   QLabel* lblPropertyName_{nullptr};
   QLabel* lblMinValue_{nullptr};

@@ -30,8 +30,8 @@ signals:
 
 private slots:
   void onApply();
-  void onReset();
-  void onAutoRange();
+  void onReset() const;
+  void onAutoRange() const;
 
 private:
   QString propertyName_;

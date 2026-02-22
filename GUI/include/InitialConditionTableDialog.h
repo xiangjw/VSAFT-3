@@ -14,7 +14,7 @@ public:
   explicit InitialConditionTableDialog(QWidget* parent = nullptr);
 
   void loadTable();
-  void saveTable();
+  void saveTable() const;
 
 private:
   void setupUI();

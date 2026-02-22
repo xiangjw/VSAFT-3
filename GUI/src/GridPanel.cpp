@@ -198,7 +198,7 @@ void GridPanel::onEditZSpacing() {
   showSpacingEditor('Z', "Z-Direction Cell Spacing");
 }
 
-void GridPanel::showSpacingEditor(char direction, const QString& title) {
+void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 

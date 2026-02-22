@@ -25,14 +25,14 @@ private slots:
   void onAddWell();
   void onEditWell();
   void onRemoveWell();
-  void onSelectionChanged(); //  RENAMED from onWellSelectionChanged
+  void onSelectionChanged() const; //  RENAMED from onWellSelectionChanged
   void onImportWells(); // NEW
   void onExportWells();
 
 private:
   void setupUI();
   void loadWells();
-  void refreshTable(); // RENAMED from refreshWellTable
+  void refreshTable() const; // RENAMED from refreshWellTable
   void showEditDialog(int wellId); // NEW: -1 for add, >=0 for edit
 
   // Well management group

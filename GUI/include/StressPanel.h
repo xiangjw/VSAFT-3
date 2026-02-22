@@ -32,7 +32,7 @@ private:
   void refreshTable();
   void showStressEditDialog(int stressId);
   void ensureStressSelected();
-  void updateInfoPanel(int stressId);
+  void updateInfoPanel(int stressId) const;
 
   QTableWidget* tblStresses_{nullptr};
   QPushButton* btnAdd_{nullptr};

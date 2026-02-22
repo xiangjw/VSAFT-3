@@ -96,7 +96,7 @@ void MaterialsPanel::setupUI() {
   connect(btnDefine_, &QPushButton::clicked, this, &MaterialsPanel::onDefineMaterial);
 }
 
-void MaterialsPanel::updateMaterialsList() {
+void MaterialsPanel::updateMaterialsList() const {
   tblMaterials_->blockSignals(true);
   tblMaterials_->setRowCount(0);
 
@@ -193,7 +193,7 @@ void MaterialsPanel::onMaterialCellClicked(int row, int col) {
 }
 
 
-void MaterialsPanel::onMaterialCellDoubleClicked(int row, [[maybe_unused]] int column) {
+void MaterialsPanel::onMaterialCellDoubleClicked(const int row, [[maybe_unused]] int column) {
   if (row >= 0) {
     // Double-click on any column opens Edit dialog
     onDefineMaterial();
@@ -329,7 +329,7 @@ void MaterialsPanel::onDefineMaterial() {
   }
 }
 
-void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) {
+void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) const {
   // Count cells for each material
   std::unordered_map<int, int> materialCellCount;
   for (const auto& [cellId, materialId] : cellMaterialMap) {

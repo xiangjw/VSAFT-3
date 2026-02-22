@@ -12,7 +12,7 @@
 #include <QPalette>
 #include <QPushButton>
 
-BCDefinitionDialog::BCDefinitionDialog(int bcId, QWidget* parent)
+BCDefinitionDialog::BCDefinitionDialog(const int bcId, QWidget* parent)
   : QDialog(parent)
     , bcId_(bcId)
     , selectedColor_(128, 128, 128) {
@@ -249,7 +249,7 @@ void BCDefinitionDialog::updateUIForBCType() {
   }
 }
 
-void BCDefinitionDialog::updateColorButton() {
+void BCDefinitionDialog::updateColorButton() const {
   QString colorStyle = QString(
           "QPushButton { "
           "  background-color: rgb(%1, %2, %3); "
@@ -290,26 +290,26 @@ void BCDefinitionDialog::extractTimeValues(QTableWidget* table, Model::BCDefinit
   }
 }
 
-void BCDefinitionDialog::onBCTypeChanged(int index) {
+void BCDefinitionDialog::onBCTypeChanged(const int index) {
   Q_UNUSED(index);
   updateUIForBCType();
 }
 
-void BCDefinitionDialog::onFlowActiveChanged(int state) {
+void BCDefinitionDialog::onFlowActiveChanged(const int state) const {
   bool active = (state == Qt::Checked);
   flowTimeTable_->setEnabled(active);
   addFlowTimeButton_->setEnabled(active);
   deleteFlowTimeButton_->setEnabled(active);
 }
 
-void BCDefinitionDialog::onTransportActiveChanged(int state) {
+void BCDefinitionDialog::onTransportActiveChanged(const int state) const {
   bool active = (state == Qt::Checked);
   transportTimeTable_->setEnabled(active);
   addTransportTimeButton_->setEnabled(active);
   deleteTransportTimeButton_->setEnabled(active);
 }
 
-void BCDefinitionDialog::onAddTimeValueClicked() {
+void BCDefinitionDialog::onAddTimeValueClicked() const {
   QTableWidget* table = (sender() == addFlowTimeButton_) ? flowTimeTable_ : transportTimeTable_;
 
   int row = table->rowCount();
@@ -319,7 +319,7 @@ void BCDefinitionDialog::onAddTimeValueClicked() {
   table->setItem(row, 1, new QTableWidgetItem("0.0"));
 }
 
-void BCDefinitionDialog::onDeleteTimeValueClicked() {
+void BCDefinitionDialog::onDeleteTimeValueClicked() const {
   QTableWidget* table = (sender() == deleteFlowTimeButton_) ? flowTimeTable_ : transportTimeTable_;
 
   auto selectedItems = table->selectedItems();

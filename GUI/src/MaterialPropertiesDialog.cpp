@@ -16,7 +16,7 @@
 #include <cmath>
 
 MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& material,
-                                                   bool isNewMaterial,
+                                                   const bool isNewMaterial,
                                                    QWidget* parent)
   : QDialog(parent), material_(material), isNewMaterial_(isNewMaterial) {
 
@@ -28,10 +28,10 @@ MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& ma
 
 void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
                                                  const QString& labelText,
-                                                 double defaultValue,
-                                                 double minValue,
-                                                 double maxValue,
-                                                 int decimals,
+                                                 const double defaultValue,
+                                                 const double minValue,
+                                                 const double maxValue,
+                                                 const int decimals,
                                                  int propertyIndex) {
   // Main property row: Label | Value | Random | Estimate | Mean(ln) label | Mean(ln) value
   layout->addWidget(new QLabel(labelText), row, 0);
@@ -46,7 +46,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinMean->setMaximumWidth(120);
   // ✅ NEW: Connect mean value changes to update mean(ln) and variance(ln)
   connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](double mean) {
+          this, [this, propertyIndex](const double mean) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             if (mean > 0.0) {
               double variance = w.spinVariance->value();
@@ -71,7 +71,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
 
   widgets.chkRandom = new QCheckBox("Random", this);
   connect(widgets.chkRandom, &QCheckBox::toggled, this,
-          [this, propertyIndex](bool checked) {
+          [this, propertyIndex](const bool checked) {
             onRandomCheckboxChanged(propertyIndex, checked);
           });
   layout->addWidget(widgets.chkRandom, row, 2);
@@ -97,7 +97,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
 
   // ✅ NEW: Connect mean(ln) changes to update mean and variance
   connect(widgets.spinMeanLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](double meanLn) {
+          this, [this, propertyIndex](const double meanLn) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double varianceLn = w.spinVarianceLn->value();
 
@@ -134,7 +134,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
 
   // ✅ UPDATED: Connect variance changes to update both ln values
   connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](double variance) {
+          this, [this, propertyIndex](const double variance) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double mean = w.spinMean->value();
 
@@ -173,7 +173,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
 
   // ✅ NEW: Connect variance(ln) changes to update mean and variance
   connect(widgets.spinVarianceLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](double varianceLn) {
+          this, [this, propertyIndex](const double varianceLn) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double meanLn = w.spinMeanLn->value();
 
@@ -277,7 +277,7 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   row++;
 }
 
-void MaterialPropertiesDialog::onRandomCheckboxChanged(int propertyIndex, bool checked) {
+void MaterialPropertiesDialog::onRandomCheckboxChanged(const int propertyIndex, const bool checked) {
   PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
 
   // Show/hide extended random field parameters
@@ -507,7 +507,7 @@ void MaterialPropertiesDialog::onColorButtonClicked() {
   }
 }
 
-void MaterialPropertiesDialog::onConstitutiveModelChanged(int index) {
+void MaterialPropertiesDialog::onConstitutiveModelChanged(const int index) {
   Q_UNUSED(index);
 }
 

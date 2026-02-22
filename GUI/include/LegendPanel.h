@@ -1,7 +1,5 @@
 ﻿#pragma once
 
-#include <QWidget>
-#include "Types.h"
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
 #include <vector>
@@ -26,23 +24,23 @@ public:
    * @brief Update material legend items
    * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
    */
-  void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
+  void setMaterials(const std::vector<Model::MaterialDefinition>& materials) const;
 
   /**
    * @brief Update boundary condition legend items
    * @param bcs Boundary condition definitions from Model namespace
    */
-  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
+  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const;
 
-  void updateWellCounts(int notAssigned, int pumping, int monitoring, int both);
+  void updateWellCounts(int notAssigned, int pumping, int monitoring, int both) const;
   QMap<int, bool> getMaterialVisibilityStates() const;
-  void setMaterialVisibilityStates(const QMap<int, bool>& states);
+  void setMaterialVisibilityStates(const QMap<int, bool>& states) const;
 
   QMap<int, bool> getBCVisibilityStates() const;
-  void setBCVisibilityStates(const QMap<int, bool>& states);
+  void setBCVisibilityStates(const QMap<int, bool>& states) const;
 
   QMap<QString, bool> getWellTypeVisibilityStates() const;
-  void setWellTypeVisibilityStates(const QMap<QString, bool>& states);
+  void setWellTypeVisibilityStates(const QMap<QString, bool>& states) const;
 
 signals:
   // Visibility signals (for VTK view)

@@ -96,7 +96,7 @@ void MainWindow::readSettings() {
   statusBar()->showMessage("Settings loaded", 2000);
 }
 
-void MainWindow::writeSettings() {
+void MainWindow::writeSettings() const {
   QSettings settings(QCoreApplication::organizationName(),
                      QCoreApplication::applicationName());
 
@@ -163,20 +163,20 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   }
 }
 
-void MainWindow::setDirty(bool dirty) {
+void MainWindow::setDirty(const bool dirty) {
   if (isDirty_ != dirty) {
     isDirty_ = dirty;
     updateMenuState();
   }
 }
 
-void MainWindow::updateMenuState() {
+void MainWindow::updateMenuState() const {
   if (actSave_) {
     actSave_->setEnabled(isDirty_ && !currentFile_.isEmpty());
   }
 }
 
-void MainWindow::updateSaveState() {
+void MainWindow::updateSaveState() const {
   // Enable Save As and Run if we have a grid
   auto& gridData = Module::ProjectManager::instance().gridData();
   bool hasGrid = gridData.nx() > 0 && gridData.ny() > 0 && gridData.nz() > 0;
@@ -584,7 +584,7 @@ void MainWindow::loadStyleSheet(const QString& resourcePath) {
 }
 
 
-void MainWindow::onCurrentStressChanged(int stressId) {
+void MainWindow::onCurrentStressChanged(const int stressId) {
   Q_UNUSED(stressId);
 
   // ✅ ADD THIS: Update BC node visualization when stress changes
@@ -609,7 +609,7 @@ void MainWindow::onCurrentStressChanged(int stressId) {
   }
 }
 
-void MainWindow::updateWellLegendCounts() {
+void MainWindow::updateWellLegendCounts() const {
   auto& wellData = Module::ProjectManager::instance().wellData();
   auto& stressData = Module::ProjectManager::instance().stressData();
 
@@ -660,7 +660,7 @@ void MainWindow::updateWellLegendCounts() {
   }
 }
 
-void MainWindow::updateMaterialComboBox() {
+void MainWindow::updateMaterialComboBox() const {
   if (!materialCombo_)
     return;
 
@@ -700,7 +700,7 @@ void MainWindow::updateMaterialComboBox() {
   }
 }
 
-void MainWindow::updateMaterialLegend() {
+void MainWindow::updateMaterialLegend() const {
   if (!legendPanel_)
     return;
 
@@ -709,7 +709,7 @@ void MainWindow::updateMaterialLegend() {
 }
 
 //Helper method to update BC legend
-void MainWindow::updateBCLegend() {
+void MainWindow::updateBCLegend() const {
   if (!legendPanel_)
     return;
 
@@ -717,7 +717,7 @@ void MainWindow::updateBCLegend() {
   legendPanel_->setBoundaryConditions(bcData.getAllBCs());
 }
 
-void MainWindow::updateBCComboBox() {
+void MainWindow::updateBCComboBox() const {
   if (!bcCombo_)
     return;
 

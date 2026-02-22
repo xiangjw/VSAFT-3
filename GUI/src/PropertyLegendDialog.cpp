@@ -1,8 +1,6 @@
 ﻿#include "PropertyLegendDialog.h"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
-#include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QLabel>
@@ -95,9 +93,9 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
 }
 
 void PropertyLegendDialog::setPropertyInfo(const QString& propertyName,
-                                           Model::HydroProperty property,
-                                           double minValue,
-                                           double maxValue) {
+                                           const Model::HydroProperty property,
+                                           const double minValue,
+                                           const double maxValue) {
   propertyName_ = propertyName;
   property_ = property;
   dataMin_ = minValue;
@@ -167,7 +165,7 @@ void PropertyLegendDialog::onApply() {
   lblDataRange_->setStyleSheet("color: #060; font-size: 10pt;");
   lblDataRange_->setText("✓ Settings applied");
 
-  QTimer::singleShot(2000, this, [this]() {
+  QTimer::singleShot(2000, this, [this] {
     lblDataRange_->setStyleSheet("color: #666; font-size: 10pt;");
     QString rangeText = QString("Data Range: %1 to %2")
                         .arg(dataMin_, 0, 'g', 4)
@@ -176,14 +174,14 @@ void PropertyLegendDialog::onApply() {
   });
 }
 
-void PropertyLegendDialog::onReset() {
+void PropertyLegendDialog::onReset() const {
   spinMin_->setValue(originalMin_);
   spinMax_->setValue(originalMax_);
   spinIntervals_->setValue(5);
   chkLogScale_->setChecked(dataMin_ > 0 && (dataMax_ / dataMin_) > 100.0);
 }
 
-void PropertyLegendDialog::onAutoRange() {
+void PropertyLegendDialog::onAutoRange() const {
   spinMin_->setValue(dataMin_);
   spinMax_->setValue(dataMax_);
 }

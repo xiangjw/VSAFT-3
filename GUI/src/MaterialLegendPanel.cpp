@@ -12,7 +12,7 @@ MaterialLegendPanel::MaterialLegendPanel(QWidget* parent)
   connect(this, &BaseLegendPanel::itemVisibilityChanged, this, &MaterialLegendPanel::onItemVisibilityChanged);
 }
 
-void MaterialLegendPanel::onItemVisibilityChanged(int materialId, bool visible) {
+void MaterialLegendPanel::onItemVisibilityChanged(const int materialId, const bool visible) {
   emit materialVisibilityChanged(materialId, visible);
 }
 
@@ -42,7 +42,7 @@ QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
+void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) const {
   const auto& items = getItems();
 
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {

@@ -22,7 +22,7 @@ public:
   explicit SettingsPanel(QWidget* parent = nullptr);
 
   void loadSettings();
-  bool validateSettings(QString& errorMessage);
+  static bool validateSettings(QString& errorMessage);
 
 signals:
   void signalSettingsChanged();
@@ -34,9 +34,9 @@ private:
   void setupUI();
   void saveSettings();
   void connectAutoSave();
-  void blockAllSignals(bool block);
-  void updateTransientControls();
-  void updateTransportControls();
+  void blockAllSignals(bool block) const;
+  void updateTransientControls() const;
+  void updateTransportControls() const;
 
   // UI Components
   QGroupBox* problemGroup_;

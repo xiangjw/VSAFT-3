@@ -59,9 +59,9 @@ private:
   CategoryItem items_[4];
 
   void setupUI();
-  void updateCategoryCount(int category, int count);
-  QString getCategoryName(int category) const;
-  QString getCategoryTypeName(int category) const; // ✅ ADD: Get type name for signals
-  QColor getDefaultColor(int category) const;
-  void updateAllCheckboxState(); // ✅ ADD: Update "All" checkbox based on individual states
+  void updateCategoryCount(int category, int count) const;
+  static QString getCategoryName(int category);
+  static QString getCategoryTypeName(int category); // ✅ ADD: Get type name for signals
+  static QColor getDefaultColor(int category);
+  void updateAllCheckboxState() const; // ✅ ADD: Update "All" checkbox based on individual states
 };

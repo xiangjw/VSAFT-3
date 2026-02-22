@@ -335,7 +335,7 @@ void ControlPanel::onImportOutputTimes() {
   saveSettings();
 }
 
-void ControlPanel::onAdvancedToggled(bool checked) {
+void ControlPanel::onAdvancedToggled(const bool checked) const {
   advancedGroup_->setVisible(checked);
 }
 

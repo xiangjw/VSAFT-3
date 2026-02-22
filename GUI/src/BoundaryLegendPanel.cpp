@@ -44,7 +44,7 @@ QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
+void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) const {
   const auto& items = getItems();
 
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {

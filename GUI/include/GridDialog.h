@@ -53,7 +53,7 @@ public:
   double getOriginZ() const;
 
 private slots:
-  void onGenerateVariable();
+  static void onGenerateVariable();
   void onImportSpacing();
   void onValidateAndAccept();
 

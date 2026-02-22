@@ -11,8 +11,8 @@ public:
   explicit InfoPanel(QWidget* parent = nullptr);
   ~InfoPanel() override = default;
 
-  void setInfo(const QString& html);
-  void clearInfo();
+  void setInfo(const QString& html) const;
+  void clearInfo() const;
 
 private:
   QTextBrowser* browser_{nullptr};

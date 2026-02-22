@@ -18,7 +18,7 @@ public:
   explicit HardDataPanel(QWidget* parent = nullptr);
   ~HardDataPanel() override = default;
 
-  void refreshTable();
+  void refreshTable() const;
   void updateVisibility(); // ✅ Public method to update based on simulation settings
 
 signals:
@@ -30,7 +30,7 @@ private slots:
   void onRemovePoint();
   void onImportCSV();
   void onExportCSV();
-  void onSelectionChanged();
+  void onSelectionChanged() const;
 
 private:
   void setupUI();

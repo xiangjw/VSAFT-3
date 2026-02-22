@@ -60,7 +60,7 @@ private slots:
   void onAbort();
   void onFinished(bool success);
   void onError(const QString& error);
-  void onProgress(const QString& message);
+  void onProgress(const QString& message) const;
 
 private:
   void startSimulation();

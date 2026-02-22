@@ -85,8 +85,8 @@ void WellVisualizer::clearWells(vtkRenderer* renderer) {
   bothCount_ = 0;
 }
 
-WellVisualizer::WellActor WellVisualizer::createWellActor(double x, double y, double bottomZ,
-                                                          WellType wellType,
+WellVisualizer::WellActor WellVisualizer::createWellActor(const double x, const double y, const double bottomZ,
+                                                          const WellType wellType,
                                                           const double gridBounds[6]) {
   WellActor wellActor;
 
@@ -166,7 +166,7 @@ WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* as
   return WellType::NotAssigned; // Treat as unassigned
 }
 
-QColor WellVisualizer::getWellColor(WellType wellType) {
+QColor WellVisualizer::getWellColor(const WellType wellType) {
   switch (wellType) {
     case WellType::Pumping:
       return QColor(255, 0, 0); // Red
@@ -180,13 +180,13 @@ QColor WellVisualizer::getWellColor(WellType wellType) {
   }
 }
 
-void WellVisualizer::setVisibility(bool visible) {
+void WellVisualizer::setVisibility(const bool visible) {
   for (auto& [wellId, wellActor] : wellActors_) {
     wellActor.actor->SetVisibility(visible);
   }
 }
 
-void WellVisualizer::setWellVisible(int wellId, bool visible) {
+void WellVisualizer::setWellVisible(const int wellId, const bool visible) {
   wellVisibility_[wellId] = visible;
 
   auto it = wellActors_.find(wellId);

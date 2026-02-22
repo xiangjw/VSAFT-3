@@ -469,7 +469,7 @@ void MainWindow::createToolbar() {
 
 // ============ Status Bar Creation ============
 
-void MainWindow::createStatusBar() {
+void MainWindow::createStatusBar() const {
   statusBar()->showMessage("Ready");
 }
 
@@ -513,7 +513,7 @@ void MainWindow::createLayout() {
 
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
   connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
-          [this](char direction, const std::vector<double>& spacing) {
+          [this](const char direction, const std::vector<double>& spacing) {
             auto& gridData = Module::ProjectManager::instance().gridData();
             if (direction == 'X') {
               gridData.setXSpacing(spacing);
@@ -526,20 +526,22 @@ void MainWindow::createLayout() {
             setDirty(true);
           });
 
-  connect(gridPanel_, &GridPanel::signalRefineLayer, this, [this](char direction, int layer, unsigned char level) {
-    auto& gridData = Module::ProjectManager::instance().gridData();
-    gridData.refineCellsInDirection(direction, layer, layer, level);
-    vtkView_->updateGrid();
-    if (viewPanel_) {
-      viewPanel_->updateLayerRange(gridData.nz());
-    }
-    if (initialConditionPanel_) {
-      initialConditionPanel_->onGridChanged();
-    }
-    statusBar()->showMessage(QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
-                             3000);
-    setDirty(true);
-  });
+  connect(gridPanel_, &GridPanel::signalRefineLayer, this,
+          [this](const char direction, const int layer, const unsigned char level) {
+            auto& gridData = Module::ProjectManager::instance().gridData();
+            gridData.refineCellsInDirection(direction, layer, layer, level);
+            vtkView_->updateGrid();
+            if (viewPanel_) {
+              viewPanel_->updateLayerRange(gridData.nz());
+            }
+            if (initialConditionPanel_) {
+              initialConditionPanel_->onGridChanged();
+            }
+            statusBar()->showMessage(
+                QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
+                3000);
+            setDirty(true);
+          });
 
   // Settings panel
   settingsPanel_ = new SettingsPanel(generalContent);
@@ -665,7 +667,7 @@ void MainWindow::createLayout() {
   auto btnAssignMat = new QPushButton("Assign to Selected", rightWidget);
   btnAssignMat->setToolTip("Apply material to selected cells");
   btnAssignMat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  connect(btnAssignMat, &QPushButton::clicked, this, [this]() {
+  connect(btnAssignMat, &QPushButton::clicked, this, [this] {
     int materialId = materialCombo_->currentData().toInt();
     if (applyToAllLayers_) {
       int minLayer = viewPanel_->getMinLayer();
@@ -698,7 +700,7 @@ void MainWindow::createLayout() {
   auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
   btnAssignBC->setToolTip("Apply BC to selected boundary nodes");
   btnAssignBC->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  connect(btnAssignBC, &QPushButton::clicked, this, [this]() {
+  connect(btnAssignBC, &QPushButton::clicked, this, [this] {
     int bcId = bcCombo_->currentData().toInt();
     auto& stressData = Module::ProjectManager::instance().stressData();
     if (!stressData.getCurrentStress()) {
@@ -759,7 +761,7 @@ void MainWindow::createLayout() {
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
   connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
   connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
-  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](int materialId, const QColor& color) {
+  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](const int materialId, const QColor& color) {
     auto& materialData = Module::ProjectManager::instance().materialData();
     const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
     if (originalMat) {
@@ -797,52 +799,54 @@ void MainWindow::createLayout() {
 
   // [Rest of the signal connections remain the same...]
   // Connect VTKView signals to InfoPanel
-  connect(vtkView_, &VTKView::signalCellHovered, this, [this](long cellId, double x, double y, double z) {
-    if (cellId < 0) {
-      infoPanel_->clearInfo();
-    } else {
-      auto& materialData = Module::ProjectManager::instance().materialData();
-      auto& gridData = Module::ProjectManager::instance().gridData();
-      int materialId = materialData.getCellMaterialId(cellId);
-      QString materialName = "Not Assigned";
-      if (materialId == 0) {
-        materialName = "Not_Used";
-      } else {
-        const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
-        if (mat) {
-          materialName = QString::fromStdString(mat->name());
-        } else {
-          materialName = QString("ID %1 (Not Found)").arg(materialId);
-        }
-      }
+  connect(vtkView_, &VTKView::signalCellHovered, this,
+          [this](const long cellId, const double x, const double y, const double z) {
+            if (cellId < 0) {
+              infoPanel_->clearInfo();
+            } else {
+              auto& materialData = Module::ProjectManager::instance().materialData();
+              auto& gridData = Module::ProjectManager::instance().gridData();
+              int materialId = materialData.getCellMaterialId(cellId);
+              QString materialName = "Not Assigned";
+              if (materialId == 0) {
+                materialName = "Not_Used";
+              } else {
+                const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+                if (mat) {
+                  materialName = QString::fromStdString(mat->name());
+                } else {
+                  materialName = QString("ID %1 (Not Found)").arg(materialId);
+                }
+              }
 
-      // ✅ NEW: Show property value if in property view mode
-      QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                     .arg(cellId)
-                     .arg(x, 0, 'f', 2)
-                     .arg(y, 0, 'f', 2)
-                     .arg(z, 0, 'f', 2)
-                     .arg(materialName);
+              // ✅ NEW: Show property value if in property view mode
+              QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
+                             .arg(cellId)
+                             .arg(x, 0, 'f', 2)
+                             .arg(y, 0, 'f', 2)
+                             .arg(z, 0, 'f', 2)
+                             .arg(materialName);
 
-      // ✅ ADD: Show current property value in property view mode
-      if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
-        Model::HydroProperty currentProp = vtkView_->getCurrentProperty();
-        QString propName = QString::fromStdString(Model::getHydroPropertyDisplayName(currentProp));
+              // ✅ ADD: Show current property value in property view mode
+              if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
+                Model::HydroProperty currentProp = vtkView_->getCurrentProperty();
+                QString propName = QString::fromStdString(Model::getHydroPropertyDisplayName(currentProp));
 
-        // Get the actual cell property value from GridData
-        double propValue = gridData.getCellProperty(cellId, currentProp);
+                // Get the actual cell property value from GridData
+                double propValue = gridData.getCellProperty(cellId, currentProp);
 
-        html += QString("<br><b>%1:</b> %2")
-                .arg(propName)
-                .arg(propValue, 0, 'E', 4); // Scientific notation with 4 decimals
-      }
+                html += QString("<br><b>%1:</b> %2")
+                        .arg(propName)
+                        .arg(propValue, 0, 'E', 4); // Scientific notation with 4 decimals
+              }
 
-      infoPanel_->setInfo(html);
-    }
-  });
+              infoPanel_->setInfo(html);
+            }
+          });
 
   connect(vtkView_, &VTKView::signalNodeHovered, this,
-          [this](vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, double x, double y, double z) {
+          [this](const vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, const double x,
+                 const double y, const double z) {
             QString html = QString("<b>BC Node:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>BC Type:</b> %5")
                            .arg(nodeId)
                            .arg(x, 0, 'f', 2)
@@ -853,8 +857,9 @@ void MainWindow::createLayout() {
           });
 
   connect(vtkView_, &VTKView::signalWellHovered, this,
-          [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, double x, double y,
-                 double z) {
+          [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, const double x,
+                 const double y,
+                 const double z) {
             QString html = QString("<b>Well:</b> %1<br><b>Type:</b> %2<br><b>Coordinates:</b> (%3, %4, %5)")
                            .arg(wellName)
                            .arg(wellType)
@@ -864,34 +869,36 @@ void MainWindow::createLayout() {
             infoPanel_->setInfo(html);
           });
 
-  connect(vtkView_, &VTKView::signalCellPicked, this, [this](long cellId, double x, double y, double z) {
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    int materialId = materialData.getCellMaterialId(cellId);
-    QString materialName = "Not Assigned";
-    if (materialId == 0) {
-      materialName = "Not_Used";
-    } else {
-      const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
-      if (mat) {
-        materialName = QString::fromStdString(mat->name());
-      } else {
-        materialName = QString("ID %1 (Not Found)").arg(materialId);
-      }
-    }
-    QString html = QString("<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                   .arg(cellId)
-                   .arg(x, 0, 'f', 2)
-                   .arg(y, 0, 'f', 2)
-                   .arg(z, 0, 'f', 2)
-                   .arg(materialName);
-    infoPanel_->setInfo(html);
-  });
+  connect(vtkView_, &VTKView::signalCellPicked, this,
+          [this](const long cellId, const double x, const double y, const double z) {
+            auto& materialData = Module::ProjectManager::instance().materialData();
+            int materialId = materialData.getCellMaterialId(cellId);
+            QString materialName = "Not Assigned";
+            if (materialId == 0) {
+              materialName = "Not_Used";
+            } else {
+              const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
+              if (mat) {
+                materialName = QString::fromStdString(mat->name());
+              } else {
+                materialName = QString("ID %1 (Not Found)").arg(materialId);
+              }
+            }
+            QString html = QString(
+                               "<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
+                           .arg(cellId)
+                           .arg(x, 0, 'f', 2)
+                           .arg(y, 0, 'f', 2)
+                           .arg(z, 0, 'f', 2)
+                           .arg(materialName);
+            infoPanel_->setInfo(html);
+          });
 
   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
           &VTKView::updatePropertyVisualization);
 
   // ViewPanel signal connections
-  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this]() {
+  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this] {
     vtkView_->resetCamera();
     vtkView_->setView(ViewDirection::Top);
     viewPanel_->setViewDirection(ViewDirection::Top);
@@ -921,12 +928,12 @@ void MainWindow::createLayout() {
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });
 
-  connect(viewPanel_, &ViewPanel::signalLayerRangeChanged, this, [this](int minLayer, int maxLayer) {
+  connect(viewPanel_, &ViewPanel::signalLayerRangeChanged, this, [this](const int minLayer, const int maxLayer) {
     vtkView_->setVisibleLayerRange(minLayer, maxLayer);
     statusBar()->showMessage(QString("Visible layers: %1 to %2").arg(minLayer).arg(maxLayer), 2000);
   });
 
-  connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, [this](bool enabled) {
+  connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, [this](const bool enabled) {
     applyToAllLayers_ = enabled;
     statusBar()->showMessage(
         enabled ? "Material assignment will apply to all visible layers" : "Material assignment only to selected cells",
@@ -935,19 +942,19 @@ void MainWindow::createLayout() {
 
   if (viewPanel_ && vtkView_) {
     connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
-    connect(viewPanel_, &ViewPanel::signalEnableCellPicking, this, [this]() {
+    connect(viewPanel_, &ViewPanel::signalEnableCellPicking, this, [this] {
       vtkView_->enableCellPicking();
       statusBar()->showMessage("Cell picking enabled (Shift=add, Ctrl=remove)", 2000);
     });
-    connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this]() { vtkView_->enableNodePicking(); });
+    connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this] { vtkView_->enableNodePicking(); });
     connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this,
-            [this]() { vtkView_->enablePolygonSelection(); });
-    connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this]() { vtkView_->disablePickingMode(); });
-    connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this]() { vtkView_->onClearCellSelection(); });
+            [this] { vtkView_->enablePolygonSelection(); });
+    connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });
+    connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this] { vtkView_->onClearCellSelection(); });
   }
 
   // MaterialData signal connections
-  connect(&materialData, &Model::MaterialData::materialsChanged, this, [this]() {
+  connect(&materialData, &Model::MaterialData::materialsChanged, this, [this] {
     auto& matData = Module::ProjectManager::instance().materialData();
     const auto& materials = matData.getAllMaterials();
     materialsPanel_->updateMaterialsList();
@@ -961,31 +968,32 @@ void MainWindow::createLayout() {
     statusBar()->showMessage("Materials updated", 2000);
   });
 
-  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this]() {
+  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this] {
     auto& matData = Module::ProjectManager::instance().materialData();
     auto cellAssignments = matData.getAllCellAssignments();
     materialsPanel_->updateMaterialUsage(cellAssignments);
     setDirty(true);
     statusBar()->showMessage("Material assignments updated", 2000);
   });
-  connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this]() {
+  connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     vtkView_->enablePolygonSelection();
     statusBar()->showMessage("Polygon selection enabled", 2000);
   });
 
-  connect(vtkView_, &VTKView::signalNodePicked, this, [this](vtkIdType nodeId, double x, double y, double z) {
-    QString html = QString("<b>Selected Node ID:</b> %1<br><b>Position:</b> (%2, %3, %4)")
-                   .arg(nodeId)
-                   .arg(x, 0, 'f', 2)
-                   .arg(y, 0, 'f', 2)
-                   .arg(z, 0, 'f', 2);
-    infoPanel_->setInfo(html);
-    statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
-  });
+  connect(vtkView_, &VTKView::signalNodePicked, this,
+          [this](const vtkIdType nodeId, const double x, const double y, const double z) {
+            QString html = QString("<b>Selected Node ID:</b> %1<br><b>Position:</b> (%2, %3, %4)")
+                           .arg(nodeId)
+                           .arg(x, 0, 'f', 2)
+                           .arg(y, 0, 'f', 2)
+                           .arg(z, 0, 'f', 2);
+            infoPanel_->setInfo(html);
+            statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
+          });
 
   // BoundaryConditionData signal connections
   auto& bcData = Module::ProjectManager::instance().bcData();
-  connect(&bcData, &Model::BoundaryConditionData::bcsChanged, this, [this]() {
+  connect(&bcData, &Model::BoundaryConditionData::bcsChanged, this, [this] {
     auto& bcData = Module::ProjectManager::instance().bcData();
     if (bcPanel_) {
       bcPanel_->refreshBCList();
@@ -998,7 +1006,7 @@ void MainWindow::createLayout() {
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
   // Refresh BC node counts whenever assignments change (assign/remove from nodes)
-  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::bcAssignmentsChanged, this, [this]() {
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::bcAssignmentsChanged, this, [this] {
     if (bcPanel_) {
       bcPanel_->refreshBCList();
     }
@@ -1006,16 +1014,16 @@ void MainWindow::createLayout() {
   });
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
-  connect(&stressData, &Model::StressData::stressesChanged, this, [this]() {
+  connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
     setDirty(true);
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
-          [this](int stressId) { onCurrentStressChanged(stressId); });
+          [this](const int stressId) { onCurrentStressChanged(stressId); });
 
   // HardData signal connections
   auto& hardData = Module::ProjectManager::instance().hardData();
-  connect(&hardData, &Model::HardData::hardDataChanged, this, [this]() {
+  connect(&hardData, &Model::HardData::hardDataChanged, this, [this] {
     if (hardDataPanel_) {
       hardDataPanel_->refreshTable();
     }
@@ -1025,14 +1033,14 @@ void MainWindow::createLayout() {
 
   // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
-  connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this]() {
+  connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
     setDirty(true);
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
 
   // WellData signal connections
   auto& wellData = Module::ProjectManager::instance().wellData();
-  connect(&wellData, &Model::WellData::wellsChanged, this, [this]() {
+  connect(&wellData, &Model::WellData::wellsChanged, this, [this] {
     if (vtkView_) {
       vtkView_->updateWellsVisualization();
     }
@@ -1045,7 +1053,7 @@ void MainWindow::createLayout() {
 
 // Implement these new slots in MainWindow.cpp
 
-void MainWindow::onViewModeChanged(QAction* action) {
+void MainWindow::onViewModeChanged(QAction* action) const {
   QString mode = action->data().toString();
 
   if (mode == "material") {
@@ -1069,7 +1077,7 @@ void MainWindow::onViewModeChanged(QAction* action) {
 }
 
 
-void MainWindow::onPropertySelectionChanged(int index) {
+void MainWindow::onPropertySelectionChanged(const int index) const {
   if (index < 0 || !propertyCombo_->isEnabled()) {
     return;
   }

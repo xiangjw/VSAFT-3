@@ -39,12 +39,12 @@ private slots:
   void onImportOutputTimes();
 
   // Advanced Options
-  void onAdvancedToggled(bool checked);
+  void onAdvancedToggled(bool checked) const;
 
 private:
   void setupUI();
-  void loadSettings();
-  void saveSettings();
+  static void loadSettings();
+  static void saveSettings();
 
   // Wells and Stresses panels (always visible)
   WellPanel* wellPanel_{nullptr};

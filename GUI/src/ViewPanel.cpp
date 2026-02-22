@@ -214,7 +214,7 @@ void ViewPanel::onViewDirectionChanged(int index) {
   // For now, just emit the signal
 }
 
-void ViewPanel::onMinLayerChanged(int value) {
+void ViewPanel::onMinLayerChanged(const int value) {
   if (!spinMaxLayer_)
     return;
 
@@ -222,14 +222,14 @@ void ViewPanel::onMinLayerChanged(int value) {
   emit signalLayerRangeChanged(value, spinMaxLayer_->value());
 }
 
-void ViewPanel::onMaxLayerChanged(int value) {
+void ViewPanel::onMaxLayerChanged(const int value) {
   if (!spinMinLayer_)
     return;
   spinMinLayer_->setMaximum(value);
   emit signalLayerRangeChanged(spinMinLayer_->value(), value);
 }
 
-void ViewPanel::updateLayerRange(int maxLayers) {
+void ViewPanel::updateLayerRange(const int maxLayers) {
   if (!spinMinLayer_ || !spinMaxLayer_)
     return;
 
@@ -259,7 +259,7 @@ void ViewPanel::updateLayerRange(int maxLayers) {
   emit signalLayerRangeChanged(1, maxLayers);
 }
 
-void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, int both) {
+void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const int monitoring, const int both) const {
   static auto notAssignedFmt = QStringLiteral("Not Assigned: %1");
   static auto pumpingFmt = QStringLiteral("Pumping: %1");
   static auto monitoringFmt = QStringLiteral("Monitoring: %1");
@@ -279,7 +279,7 @@ void ViewPanel::updateWellLegend(int notAssigned, int pumping, int monitoring, i
   }
 }
 
-void ViewPanel::setViewDirection(ViewDirection direction) {
+void ViewPanel::setViewDirection(const ViewDirection direction) const {
   // Find the index that matches this direction
   for (int i = 0; i < cmbViewDirection_->count(); ++i) {
     if (static_cast<ViewDirection>(cmbViewDirection_->itemData(i).toInt()) == direction) {
@@ -323,7 +323,7 @@ bool ViewPanel::getShowCellBoundaries() const {
   return chkShowGridLines_ ? chkShowGridLines_->isChecked() : true;
 }
 
-void ViewPanel::setShowCellBoundaries(bool show) {
+void ViewPanel::setShowCellBoundaries(const bool show) const {
   if (chkShowGridLines_) {
     chkShowGridLines_->blockSignals(true);
     chkShowGridLines_->setChecked(show);
@@ -331,7 +331,7 @@ void ViewPanel::setShowCellBoundaries(bool show) {
   }
 }
 
-void ViewPanel::setPickingMode(SelectionMode mode) {
+void ViewPanel::setPickingMode(const SelectionMode mode) {
   // Update current mode
   currentPickingMode_ = mode;
 

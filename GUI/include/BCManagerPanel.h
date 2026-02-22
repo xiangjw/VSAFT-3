@@ -31,7 +31,7 @@ public:
 
   // Refresh display from ProjectManager data
   void refreshBCList();
-  void updateBCUsage(const std::map<long, int>& nodeBCMap);
+  void updateBCUsage(const std::map<long, int>& nodeBCMap) const;
 signals:
   void bcSelectionChanged(int bcId);
   void assignBCRequested(int bcId);
@@ -46,7 +46,7 @@ private slots:
 
 private:
   void setupUI();
-  void updateBCTable();
+  void updateBCTable() const;
   int getSelectedBCId() const;
   void showBCDialog(int bcId = -1); // -1 for new BC
 

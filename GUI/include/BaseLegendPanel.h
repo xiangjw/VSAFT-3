@@ -30,7 +30,7 @@ public:
   void clear();
   QColor getItemColor(int id) const;
   bool isItemVisible(int id) const;
-  void setItemVisible(int id, bool visible);
+  void setItemVisible(int id, bool visible) const;
 
   // ✅ Set all items visible/invisible
   void setAllVisible(bool visible);
@@ -41,12 +41,12 @@ signals:
 
 protected:
   void addLegendItem(int id, const QString& name, const QColor& color, bool visible = true);
-  void updateLegendItem(int id, const QString& name, const QColor& color);
+  void updateLegendItem(int id, const QString& name, const QColor& color) const;
   void removeLegendItem(int id);
 
   const QMap<int, LegendItemWidget*>& getItems() const { return items_; }
   // Protected access to items for derived classes
-  LegendItemWidget* getItem(int id) const { return items_.value(id, nullptr); }
+  LegendItemWidget* getItem(const int id) const { return items_.value(id, nullptr); }
   QList<int> getAllItemIds() const { return items_.keys(); }
 
   QString title() const { return title_; }

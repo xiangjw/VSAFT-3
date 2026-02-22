@@ -35,7 +35,7 @@ namespace ColorUtils {
  * @param index Index in the color sequence (wraps around if exceeds palette size)
  * @return Distinct QColor
  */
-inline QColor getDistinctColor(int index) {
+inline QColor getDistinctColor(const int index) {
   // Distinct color sequence for materials and BCs
   // Using primary and secondary colors to maximize visual distinction
   static constexpr QColor distinctColors[] = {

@@ -92,7 +92,7 @@ void HardDataPanel::setupUI() {
   connect(tblHardData_, &QTableWidget::cellDoubleClicked, this, &HardDataPanel::onEditPoint);
 }
 
-void HardDataPanel::refreshTable() {
+void HardDataPanel::refreshTable() const {
   tblHardData_->setRowCount(0);
 
   auto& hardData = Module::ProjectManager::instance().hardData();
@@ -177,7 +177,7 @@ void HardDataPanel::onEditPoint() {
   showEditDialog(index);
 }
 
-void HardDataPanel::showEditDialog(int index) {
+void HardDataPanel::showEditDialog(const int index) {
   auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
 
@@ -234,9 +234,9 @@ void HardDataPanel::showEditDialog(int index) {
 
   std::vector<PropertyWidget> propertyWidgets;
 
-  auto addProperty = [&](Model::HydroProperty prop, const QString& label,
-                         double min, double max, double defaultVal, int decimals,
-                         std::optional<double> existingValue) {
+  auto addProperty = [&](const Model::HydroProperty prop, const QString& label,
+                         const double min, const double max, double defaultVal, const int decimals,
+                         const std::optional<double> existingValue) {
     auto* chk = new QCheckBox("Measured", &dialog);
     auto* spn = new QDoubleSpinBox(&dialog);
     spn->setRange(min, max);
@@ -474,7 +474,7 @@ void HardDataPanel::onExportCSV() {
   }
 }
 
-void HardDataPanel::onSelectionChanged() {
+void HardDataPanel::onSelectionChanged() const {
   auto items = tblHardData_->selectedItems();
   bool has = !items.isEmpty();
 

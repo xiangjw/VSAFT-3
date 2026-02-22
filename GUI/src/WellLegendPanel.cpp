@@ -42,7 +42,7 @@ void WellLegendPanel::setupUI() {
   mainLayout_->addLayout(allLayout);
 
   // Connect "All" checkbox
-  connect(allCheckbox_, &QCheckBox::toggled, this, [this](bool checked) {
+  connect(allCheckbox_, &QCheckBox::toggled, this, [this](const bool checked) {
     // Update all category checkboxes
     for (int i = 0; i < 4; ++i) {
       items_[i].checkbox->setChecked(checked);
@@ -91,7 +91,7 @@ void WellLegendPanel::setupUI() {
     mainLayout_->addLayout(itemLayout);
 
     // ✅ FIXED: Connect checkbox to emit wellTypeVisibilityChanged with correct type name
-    connect(items_[i].checkbox, &QCheckBox::toggled, this, [this, i](bool checked) {
+    connect(items_[i].checkbox, &QCheckBox::toggled, this, [this, i](const bool checked) {
       // Emit signal with well type name (matches VTKView expectations)
       QString typeName = getCategoryTypeName(i);
       emit wellTypeVisibilityChanged(typeName, checked);
@@ -104,20 +104,20 @@ void WellLegendPanel::setupUI() {
   mainLayout_->addStretch();
 }
 
-void WellLegendPanel::updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both) {
+void WellLegendPanel::updateCounts(const int notUsed, const int pumpingOnly, const int monitoringOnly, const int both) {
   updateCategoryCount(PumpingOnly, pumpingOnly);
   updateCategoryCount(MonitoringOnly, monitoringOnly);
   updateCategoryCount(Both, both);
   updateCategoryCount(NotUsed, notUsed);
 }
 
-void WellLegendPanel::updateCategoryCount(int category, int count) {
+void WellLegendPanel::updateCategoryCount(const int category, const int count) const {
   if (category >= 0 && category < 4) {
     items_[category].countLabel->setText(QString("(%1)").arg(count));
   }
 }
 
-QString WellLegendPanel::getCategoryName(int category) const {
+QString WellLegendPanel::getCategoryName(const int category) {
   switch (category) {
     case PumpingOnly:
       return "Pumping Wells";
@@ -132,7 +132,7 @@ QString WellLegendPanel::getCategoryName(int category) const {
   }
 }
 
-QString WellLegendPanel::getCategoryTypeName(int category) const {
+QString WellLegendPanel::getCategoryTypeName(const int category) {
   switch (category) {
     case PumpingOnly:
       return "Pumping";
@@ -147,7 +147,7 @@ QString WellLegendPanel::getCategoryTypeName(int category) const {
   }
 }
 
-QColor WellLegendPanel::getDefaultColor(int category) const {
+QColor WellLegendPanel::getDefaultColor(const int category) {
   switch (category) {
     case PumpingOnly:
       return QColor(255, 0, 0); // Red - pumping
@@ -162,7 +162,7 @@ QColor WellLegendPanel::getDefaultColor(int category) const {
   }
 }
 
-void WellLegendPanel::updateAllCheckboxState() {
+void WellLegendPanel::updateAllCheckboxState() const {
   // ✅ Update "All" checkbox based on individual checkboxes
   // If all are checked, "All" should be checked
   // If none are checked, "All" should be unchecked

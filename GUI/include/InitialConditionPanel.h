@@ -25,7 +25,7 @@ public slots:
 
 
 private slots:
-  void onUniformValueChanged();
+  void onUniformValueChanged() const;
   void onApplyUniform();
   void onEditTable();
   void onImport();

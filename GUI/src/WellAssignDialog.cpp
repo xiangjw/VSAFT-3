@@ -31,7 +31,7 @@ int TimeSeriesModel::columnCount(const QModelIndex& parent) const {
   return parent.isValid() ? 0 : 2; // Time, Value
 }
 
-QVariant TimeSeriesModel::data(const QModelIndex& index, int role) const {
+QVariant TimeSeriesModel::data(const QModelIndex& index, const int role) const {
   if (!index.isValid() || index.row() >= static_cast<int>(timeSeries_.size()))
     return QVariant();
 
@@ -46,7 +46,7 @@ QVariant TimeSeriesModel::data(const QModelIndex& index, int role) const {
   return QVariant();
 }
 
-QVariant TimeSeriesModel::headerData(int section, Qt::Orientation orientation, int role) const {
+QVariant TimeSeriesModel::headerData(const int section, const Qt::Orientation orientation, const int role) const {
   if (role == Qt::DisplayRole && orientation == Qt::Horizontal) {
     return section == 0 ? "Time" : "Value";
   }
@@ -60,7 +60,7 @@ Qt::ItemFlags TimeSeriesModel::flags(const QModelIndex& index) const {
   return Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable;
 }
 
-bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, int role) {
+bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, const int role) {
   if (!index.isValid() || role != Qt::EditRole)
     return false;
 
@@ -102,7 +102,7 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
   return timeSeries_;
 }
 
-void TimeSeriesModel::addPoint(double time, double value) {
+void TimeSeriesModel::addPoint(const double time, const double value) {
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});
@@ -115,7 +115,7 @@ void TimeSeriesModel::addPoint(double time, double value) {
   emit timeSeriesChanged();
 }
 
-void TimeSeriesModel::removePoint(int row) {
+void TimeSeriesModel::removePoint(const int row) {
   if (row < 0 || row >= static_cast<int>(timeSeries_.size()))
     return;
 
@@ -134,7 +134,7 @@ void TimeSeriesModel::clear() {
 
 // ========== WellAssignDialog Implementation ==========
 
-WellAssignDialog::WellAssignDialog(int stressId, QWidget* parent)
+WellAssignDialog::WellAssignDialog(const int stressId, QWidget* parent)
   : QDialog(parent)
     , stressId_(stressId)
     , assignments_(std::make_unique<std::map<int, Model::WellStressAssignment>>()) {
@@ -242,7 +242,7 @@ void WellAssignDialog::setupUI() {
 
   // Dialog buttons
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-  connect(buttonBox, &QDialogButtonBox::accepted, this, [this]() {
+  connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
     saveCurrentWell();
     accept();
   });
@@ -262,7 +262,7 @@ void WellAssignDialog::setupUI() {
   connect(btnExport_, &QPushButton::clicked, this, &WellAssignDialog::onExportData);
 }
 
-void WellAssignDialog::updateWellView(int wellId) {
+void WellAssignDialog::updateWellView(const int wellId) {
   if (wellId < 0 || !assignments_->contains(wellId)) {
     chkActive_->setEnabled(false);
     chkPumping_->setEnabled(false);
@@ -509,7 +509,7 @@ void WellAssignDialog::clearEditorTabs() {
   currentTabName_.clear();
 }
 
-void WellAssignDialog::onCurrentTabChanged(int index) {
+void WellAssignDialog::onCurrentTabChanged(const int index) {
   if (index < 0 || index >= editorTabs_->count()) {
     currentTabName_.clear();
     return;
@@ -713,7 +713,7 @@ void WellAssignDialog::saveCurrentWell() {
   }
 }
 
-void WellAssignDialog::loadStress() {
+void WellAssignDialog::loadStress() const {
   // Load stress period data from ProjectManager
   auto& pm = Module::ProjectManager::instance();
   const auto& stresses = pm.stressData().getAllStresses();
@@ -763,7 +763,7 @@ void WellAssignDialog::loadWells() {
   }
 }
 
-void WellAssignDialog::updateWellStatus(int wellId) {
+void WellAssignDialog::updateWellStatus(const int wellId) const {
   if (!assignments_->contains(wellId)) {
     return;
   }
@@ -804,7 +804,7 @@ void WellAssignDialog::onWellSelectionChanged() {
   updateWellView(currentWellId_);
 }
 
-void WellAssignDialog::onActiveToggled(bool checked) {
+void WellAssignDialog::onActiveToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
@@ -814,7 +814,7 @@ void WellAssignDialog::onActiveToggled(bool checked) {
   updateWellStatus(currentWellId_);
 }
 
-void WellAssignDialog::onPumpingToggled(bool checked) {
+void WellAssignDialog::onPumpingToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
@@ -830,7 +830,7 @@ void WellAssignDialog::onPumpingToggled(bool checked) {
   updateWellStatus(currentWellId_);
 }
 
-void WellAssignDialog::onMonitoringToggled(bool checked) {
+void WellAssignDialog::onMonitoringToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 

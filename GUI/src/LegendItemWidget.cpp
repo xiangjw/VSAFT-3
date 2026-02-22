@@ -5,8 +5,8 @@
 #include <QLabel>
 #include <QColorDialog>
 
-LegendItemWidget::LegendItemWidget(int id, const QString& name, const QColor& color,
-                                   bool checked, QWidget* parent)
+LegendItemWidget::LegendItemWidget(const int id, const QString& name, const QColor& color,
+                                   const bool checked, QWidget* parent)
   : QWidget(parent), id_(id), name_(name), color_(color) {
   layout_ = new QHBoxLayout(this);
   layout_->setContentsMargins(2, 2, 2, 2);
@@ -57,20 +57,20 @@ void LegendItemWidget::setColor(const QColor& color) {
   emit colorChanged(id_, color_);
 }
 
-void LegendItemWidget::setChecked(bool checked) {
+void LegendItemWidget::setChecked(const bool checked) const {
   if (checkBox_) {
     checkBox_->setChecked(checked);
   }
 }
 
-void LegendItemWidget::updateCount(int count) {
+void LegendItemWidget::updateCount(const int count) {
   Q_UNUSED(count);
   /* if (countLabel_) {
         countLabel_->setText(QString("(%1)").arg(count));
     }*/
 }
 
-void LegendItemWidget::updateColorButtonStyle() {
+void LegendItemWidget::updateColorButtonStyle() const {
   if (colorButton_) {
     colorButton_->setStyleSheet(
         QString("QPushButton { background-color: %1; border: 1px solid #555; }")
@@ -86,6 +86,6 @@ void LegendItemWidget::onColorButtonClicked() {
   }
 }
 
-void LegendItemWidget::onCheckBoxToggled(bool checked) {
+void LegendItemWidget::onCheckBoxToggled(const bool checked) {
   emit toggled(id_, checked);
 }

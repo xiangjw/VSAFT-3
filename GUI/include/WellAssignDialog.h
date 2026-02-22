@@ -1,8 +1,5 @@
 ﻿#pragma once
 
-#include <QWidget>
-#include <QAbstractTableModel>
-#include <QTabWidget>
 #include <QtCharts>
 #include <map>
 #include <memory>
@@ -66,10 +63,10 @@ private slots:
 
 private:
   void setupUI();
-  void loadStress();
+  void loadStress() const;
   void loadWells();
   void updateWellView(int wellId);
-  void updateWellStatus(int wellId);
+  void updateWellStatus(int wellId) const;
   void saveCurrentWell();
 
   // Editor management

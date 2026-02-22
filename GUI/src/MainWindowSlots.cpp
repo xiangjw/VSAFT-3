@@ -115,7 +115,8 @@ void MainWindow::showNewGridDialog() {
   }
 }
 
-void MainWindow::createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz) {
+void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
+                                   const double dz) {
   // 1. Create grid in ProjectManager
   bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
 
@@ -159,57 +160,57 @@ void MainWindow::createUniformGrid(int nx, int ny, int nz, double dx, double dy,
 
 // ============ Edit Menu Slots ============
 
-void MainWindow::onEditBoundary() {
+void MainWindow::onEditBoundary() const {
   statusBar()->showMessage("Edit boundary conditions", 2000);
 }
 
-void MainWindow::onEditMaterials() {
+void MainWindow::onEditMaterials() const {
   statusBar()->showMessage("Edit materials", 2000);
 }
 
-void MainWindow::onEditWell() {
+void MainWindow::onEditWell() const {
   statusBar()->showMessage("Edit wells", 2000);
 }
 
-void MainWindow::onEditPump() {
+void MainWindow::onEditPump() const {
   statusBar()->showMessage("Edit pumping/injection", 2000);
 }
 
-void MainWindow::onEditMonitoring() {
+void MainWindow::onEditMonitoring() const {
   statusBar()->showMessage("Edit monitoring points", 2000);
 }
 
-void MainWindow::onEditObservation() {
+void MainWindow::onEditObservation() const {
   statusBar()->showMessage("Edit observation points", 2000);
 }
 
-void MainWindow::onEditHardData() {
+void MainWindow::onEditHardData() const {
   statusBar()->showMessage("Edit hard data", 2000);
 }
 
-void MainWindow::onEditGroup() {
+void MainWindow::onEditGroup() const {
   statusBar()->showMessage("Edit group definition", 2000);
 }
 
 // ============ View Menu Slots ============
 
-void MainWindow::onResetView() {
+void MainWindow::onResetView() const {
   vtkView_->resetCamera();
   statusBar()->showMessage("Camera reset");
 }
 
-void MainWindow::onToggleWireframe(bool enabled) {
+void MainWindow::onToggleWireframe(const bool enabled) const {
   statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
 }
 
-void MainWindow::onToggleEdges(bool enabled) {
+void MainWindow::onToggleEdges(const bool enabled) const {
   if (vtkView_) {
     vtkView_->onToggleCellBoundaries(enabled);
     statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);
   }
 }
 
-void MainWindow::onSetView(ViewDirection direction) {
+void MainWindow::onSetView(ViewDirection direction) const {
   const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
   statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(direction)]), 2000);
 }
@@ -266,7 +267,7 @@ void MainWindow::onRunSimulation() {
   SimulationRunner runner(simulationDirectory_, this);
 
   connect(&runner, &SimulationRunner::simulationCompleted,
-          this, [this](bool success) {
+          this, [this](const bool success) {
             if (success) {
               statusBar()->showMessage("Simulation completed successfully!", 5000);
             } else {
@@ -296,7 +297,7 @@ bool MainWindow::selectSimulationDirectory() {
   return true;
 }
 
-void MainWindow::generateSimulationFiles() {
+void MainWindow::generateSimulationFiles() const {
   try {
     auto& pm = Module::ProjectManager::instance();
     std::string errorMsg;
@@ -566,7 +567,7 @@ void MainWindow::onTecplotDirectory() {
   }
 }
 
-void MainWindow::onUserGuide() {
+void MainWindow::onUserGuide() const {
   statusBar()->showMessage("Opening user guide...", 2000);
 }
 
@@ -770,7 +771,7 @@ void MainWindow::showPropertyLegendDialog() {
     propertyLegendDialog_ = new PropertyLegendDialog(this);
 
     connect(propertyLegendDialog_, &PropertyLegendDialog::settingsApplied, this,
-            [this](double minVal, double maxVal, int intervals, bool logScale) {
+            [this](const double minVal, const double maxVal, const int intervals, const bool logScale) {
               Q_UNUSED(intervals); // Not used yet, but available for future
 
               if (vtkView_) {

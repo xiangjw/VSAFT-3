@@ -48,7 +48,7 @@ void BaseLegendPanel::clear() {
   updateAllCheckBoxState();
 }
 
-void BaseLegendPanel::addLegendItem(int id, const QString& name, const QColor& color, bool visible) {
+void BaseLegendPanel::addLegendItem(const int id, const QString& name, const QColor& color, const bool visible) {
   if (items_.contains(id)) {
     updateLegendItem(id, name, color);
     return;
@@ -64,41 +64,41 @@ void BaseLegendPanel::addLegendItem(int id, const QString& name, const QColor& c
   updateAllCheckBoxState();
 }
 
-void BaseLegendPanel::updateLegendItem(int id, const QString& name, const QColor& color) {
+void BaseLegendPanel::updateLegendItem(const int id, const QString& name, const QColor& color) const {
   if (auto* item = items_.value(id)) {
     item->setName(name);
     item->setColor(color);
   }
 }
 
-void BaseLegendPanel::removeLegendItem(int id) {
+void BaseLegendPanel::removeLegendItem(const int id) {
   if (auto* item = items_.take(id)) {
     item->deleteLater();
   }
   updateAllCheckBoxState();
 }
 
-QColor BaseLegendPanel::getItemColor(int id) const {
+QColor BaseLegendPanel::getItemColor(const int id) const {
   if (auto* item = items_.value(id)) {
     return item->color();
   }
   return Qt::gray;
 }
 
-bool BaseLegendPanel::isItemVisible(int id) const {
+bool BaseLegendPanel::isItemVisible(const int id) const {
   if (auto* item = items_.value(id)) {
     return item->isChecked();
   }
   return true;
 }
 
-void BaseLegendPanel::setItemVisible(int id, bool visible) {
+void BaseLegendPanel::setItemVisible(const int id, const bool visible) const {
   if (auto* item = items_.value(id)) {
     item->setChecked(visible);
   }
 }
 
-void BaseLegendPanel::setAllVisible(bool visible) {
+void BaseLegendPanel::setAllVisible(const bool visible) {
   updatingAll_ = true;
 
   for (auto* item : items_) {
@@ -109,18 +109,18 @@ void BaseLegendPanel::setAllVisible(bool visible) {
   updatingAll_ = false;
 }
 
-void BaseLegendPanel::onItemColorChanged(int id, QColor color) {
+void BaseLegendPanel::onItemColorChanged(const int id, const QColor color) {
   emit itemColorChanged(id, color);
 }
 
-void BaseLegendPanel::onItemToggled(int id, bool checked) {
+void BaseLegendPanel::onItemToggled(const int id, const bool checked) {
   if (!updatingAll_) {
     updateAllCheckBoxState();
   }
   emit itemVisibilityChanged(id, checked);
 }
 
-void BaseLegendPanel::onAllCheckBoxToggled(bool checked) {
+void BaseLegendPanel::onAllCheckBoxToggled(const bool checked) {
   if (updatingAll_) {
     return;
   }

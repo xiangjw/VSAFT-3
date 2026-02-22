@@ -65,7 +65,7 @@ void InitialConditionTableDialog::setupUI() {
 
   // Connect table signal
   connect(tableNodes_, &QTableWidget::cellChanged,
-          [this](int row, int column) {
+          [this](const int row, const int column) {
             if (isLoading_)
               return;
             if (column == 0)
@@ -141,7 +141,7 @@ void InitialConditionTableDialog::loadTable() {
   isLoading_ = false;
 }
 
-void InitialConditionTableDialog::saveTable() {
+void InitialConditionTableDialog::saveTable() const {
   auto& icData = Module::ProjectManager::instance().initialConditionData();
 
   for (int row = 0; row < tableNodes_->rowCount(); ++row) {

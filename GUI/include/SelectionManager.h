@@ -47,12 +47,12 @@ public:
   void SelectCellLayers(Axis axis, bool fromMin, int layers);
 
   // Materials application
-  void ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int materialId);
+  void ApplyMaterialToPickedCells(vtkUnstructuredGrid* grid, int materialId) const;
   void ApplyMaterialPropertiesToCells(vtkUnstructuredGrid* grid, int materialId,
-                                      const std::vector<Model::MaterialDefinition>& defs);
-  void ApplyMaterialPropertiesToCell(vtkUnstructuredGrid* grid, long cellId, int materialId,
-                                     const std::vector<Model::MaterialDefinition>& defs);
-  void ApplyMaterialToCell(vtkUnstructuredGrid* grid, long cellId, int materialId);
+                                      const std::vector<Model::MaterialDefinition>& defs) const;
+  static void ApplyMaterialPropertiesToCell(vtkUnstructuredGrid* grid, long cellId, int materialId,
+                                            const std::vector<Model::MaterialDefinition>& defs);
+  static void ApplyMaterialToCell(vtkUnstructuredGrid* grid, long cellId, int materialId);
   // Colors
   void SetFaceOverlayColor(const QColor& c);
   void SetNodeOverlayColor(const QColor& wellColor, const QColor& headColor);

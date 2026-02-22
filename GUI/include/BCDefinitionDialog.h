@@ -28,10 +28,10 @@ public:
 
 private slots:
   void onBCTypeChanged(int index);
-  void onFlowActiveChanged(int state);
-  void onTransportActiveChanged(int state);
-  void onAddTimeValueClicked();
-  void onDeleteTimeValueClicked();
+  void onFlowActiveChanged(int state) const;
+  void onTransportActiveChanged(int state) const;
+  void onAddTimeValueClicked() const;
+  void onDeleteTimeValueClicked() const;
   void onColorButtonClicked();
   void onAccepted();
 
@@ -39,9 +39,9 @@ private:
   void setupUI();
   void loadBCData();
   void updateUIForBCType();
-  void populateTimeValueTable(const Model::BCDefinition& bcDef, QTableWidget* table);
-  void extractTimeValues(QTableWidget* table, Model::BCDefinition& bcDef);
-  void updateColorButton(); // ? Helper to show color on button
+  static void populateTimeValueTable(const Model::BCDefinition& bcDef, QTableWidget* table);
+  static void extractTimeValues(QTableWidget* table, Model::BCDefinition& bcDef);
+  void updateColorButton() const; // ? Helper to show color on button
 
   int bcId_;
   Model::BoundaryCondition currentBC_;

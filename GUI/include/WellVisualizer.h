@@ -85,8 +85,8 @@ private:
                             WellType wellType,
                             const double gridBounds[6]);
 
-  void calculateDimensions(const double gridBounds[6],
-                           double& radius, double& length);
+  static void calculateDimensions(const double gridBounds[6],
+                                  double& radius, double& length);
 
   /**
    * @brief Determine well type from stress assignment

@@ -9,7 +9,6 @@
 #include "SelectionManager.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
-#include <vtkAreaPicker.h>
 #include <vtkRenderedAreaPicker.h>
 #include <vtkVector.h>  // ADD THIS - Defines vtkVector2i, vtkVector3d, etc.
 #include <vtkScalarBarActor.h>
@@ -39,14 +38,14 @@ public:
   explicit VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent = nullptr);
   ~VTKView() override;
   void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-  void resetCamera();
+  void resetCamera() const;
   void setView(ViewDirection direction);
 
   // NEW: Layer-based visibility
   void setVisibleLayerRange(int minLayer, int maxLayer);
 
   // Well visualizer access
-  WellVisualizer& getWellVisualizer() { return *wellVisualizer_; }
+  WellVisualizer& getWellVisualizer() const { return *wellVisualizer_; }
 
   /**
    * @brief Update the grid visualization after grid structure changes (e.g., refinement).
@@ -59,13 +58,13 @@ public:
    */
   void updateWellsVisualization(); // MOVED FROM PRIVATE TO PUBLIC
 
-  void setHoverEnabled(bool enabled) { hoverEnabled_ = enabled; }
+  void setHoverEnabled(const bool enabled) { hoverEnabled_ = enabled; }
 
   // NEW: Camera property access for save/load
   void getCameraProperties(QVector3D& position, QVector3D& focalPoint,
                            QVector3D& viewUp, double& distance) const;
   void setCameraProperties(const QVector3D& position, const QVector3D& focalPoint,
-                           const QVector3D& viewUp, double distance);
+                           const QVector3D& viewUp, double distance) const;
 
   // Get current view direction
   ViewDirection getCurrentViewDirection() const { return currentViewDirection_; }
@@ -125,7 +124,7 @@ public slots:
   void disablePickingMode();
 
   void onClearCellSelection();
-  void onSelectCellLayers(Axis axis, bool fromMin, int layers);
+  void onSelectCellLayers(Axis axis, bool fromMin, int layers) const;
   void onToggleCellBoundaries(bool on);
 
   // Clipping
@@ -155,8 +154,8 @@ public slots:
   // NEW: Visibility control
   void setMaterialVisible(int materialId, bool visible);
   void setBoundaryConditionVisible(int bcId, bool visible);
-  void setWellVisible(int wellId, bool visible);
-  void setWellTypeVisible(const QString& wellType, bool visible); // "Pumping", "Monitoring", "Both"
+  void setWellVisible(int wellId, bool visible) const;
+  void setWellTypeVisible(const QString& wellType, bool visible) const; // "Pumping", "Monitoring", "Both"
   void updatePropertyVisualization();
 
 private:
@@ -180,7 +179,7 @@ private:
   bool cellBoundariesVisible_{false};
 
   //std::vector<Model::MaterialDefinition>* materialDefs_;
-  const std::vector<Model::MaterialDefinition>& getMaterials() const {
+  static const std::vector<Model::MaterialDefinition>& getMaterials() {
     return Module::ProjectManager::instance().materialData().getAllMaterials();
   }
 
@@ -207,13 +206,13 @@ private:
   void installInteractorStyle();
   void rebuildClipPipeline();
   void rebuildSurfaceAndVolumeActors();
-  void ensureHeadArray();
+  void ensureHeadArray() const;
   void ensureMaterialArrays();
-  void ensurePropertyArrays();
+  void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
-  void refreshMaterialIndexArray();
+  void refreshMaterialIndexArray() const;
   void updateMaterialColors();
-  void applyMaterialLUTColors();
+  void applyMaterialLUTColors() const;
   void applyBCOverlayColors();
 
   void updateBCColors();
@@ -254,7 +253,7 @@ private:
 
   // Helper methods
   void toggleNodeSelection(vtkIdType nodeId);
-  void toggleCellSelection(long cellId);
+  void toggleCellSelection(long cellId) const;
   void addPolygonPoint(int x, int y);
   void removeLastPolygonPoint();
   void completePolygonSelection();
@@ -272,7 +271,7 @@ private:
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   void selectNodesInPolygon(); // ADD
-  void selectCellsInPolygon(); // ADD
+  void selectCellsInPolygon() const; // ADD
   bool isPointInPolygon(int x, int y) const; // ADD
   bool isNodeOnBoundary(vtkIdType nodeId) const;
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;

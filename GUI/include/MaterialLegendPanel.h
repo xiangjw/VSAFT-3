@@ -1,7 +1,6 @@
 #pragma once
 
 #include "BaseLegendPanel.h"
-#include "Types.h"
 #include <vector>
 #include "MaterialDefinition.h"
 /**
@@ -16,7 +15,7 @@ public:
 
   void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
   QMap<int, bool> getVisibilityStates() const;
-  void setVisibilityStates(const QMap<int, bool>& states);
+  void setVisibilityStates(const QMap<int, bool>& states) const;
   /**
    * @brief Update material usage counts from cell assignments
    * @param cellMaterialMap Map of cell ID -> material ID

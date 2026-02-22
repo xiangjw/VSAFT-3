@@ -76,7 +76,7 @@ void BCManagerPanel::refreshBCList() {
   updateBCTable();
 }
 
-void BCManagerPanel::updateBCTable() {
+void BCManagerPanel::updateBCTable() const {
   bcTable_->clearContents();
   bcTable_->setRowCount(0);
 
@@ -220,14 +220,14 @@ void BCManagerPanel::onBCTableSelectionChanged() {
   }
 }
 
-void BCManagerPanel::onBCTableCellDoubleClicked(int row, int column) {
+void BCManagerPanel::onBCTableCellDoubleClicked(const int row, const int column) {
   Q_UNUSED(column);
 
   int bcId = bcTable_->item(row, COL_NAME)->data(Qt::UserRole).toInt();
   showBCDialog(bcId);
 }
 
-void BCManagerPanel::showBCDialog(int bcId) {
+void BCManagerPanel::showBCDialog(const int bcId) {
   auto* dialog = new BCDefinitionDialog(bcId, this);
 
   if (dialog->exec() == QDialog::Accepted) {}
@@ -235,7 +235,7 @@ void BCManagerPanel::showBCDialog(int bcId) {
   dialog->deleteLater();
 }
 
-void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) {
+void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) const {
   // Count nodes for each BC
   std::unordered_map<int, int> bcNodeCount;
   for (const auto& [nodeId, bcId] : nodeBCMap) {

@@ -143,21 +143,21 @@ void GridDialog::createUniformTab() {
   layout->addWidget(sizeGroup);
 
   // Update summary when values change
-  connect(spinNX_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this]() {
+  connect(spinNX_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
     lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
                          .arg(spinNY_->value() * spinDY_->value(), 0, 'f', 1)
                          .arg(spinNZ_->value() * spinDZ_->value(), 0, 'f', 1));
   });
-  connect(spinNY_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this]() {
+  connect(spinNY_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
     lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
                          .arg(spinNY_->value() * spinDY_->value(), 0, 'f', 1)
                          .arg(spinNZ_->value() * spinDZ_->value(), 0, 'f', 1));
   });
-  connect(spinNZ_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this]() {
+  connect(spinNZ_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
     lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
@@ -212,7 +212,7 @@ void GridDialog::createVariableTab() {
   tableXSpacing_->horizontalHeader()->setStretchLastSection(true);
   xLayout->addWidget(tableXSpacing_);
   btnGenerateX_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateX_, &QPushButton::clicked, this, [this]() { generateVariableSpacing('X'); });
+  connect(btnGenerateX_, &QPushButton::clicked, this, [this] { generateVariableSpacing('X'); });
   xLayout->addWidget(btnGenerateX_);
   spacingTabs->addTab(xWidget, "X Spacing");
 
@@ -224,7 +224,7 @@ void GridDialog::createVariableTab() {
   tableYSpacing_->horizontalHeader()->setStretchLastSection(true);
   yLayout->addWidget(tableYSpacing_);
   btnGenerateY_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateY_, &QPushButton::clicked, this, [this]() { generateVariableSpacing('Y'); });
+  connect(btnGenerateY_, &QPushButton::clicked, this, [this] { generateVariableSpacing('Y'); });
   yLayout->addWidget(btnGenerateY_);
   spacingTabs->addTab(yWidget, "Y Spacing");
 
@@ -236,7 +236,7 @@ void GridDialog::createVariableTab() {
   tableZSpacing_->horizontalHeader()->setStretchLastSection(true);
   zLayout->addWidget(tableZSpacing_);
   btnGenerateZ_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateZ_, &QPushButton::clicked, this, [this]() { generateVariableSpacing('Z'); });
+  connect(btnGenerateZ_, &QPushButton::clicked, this, [this] { generateVariableSpacing('Z'); });
   zLayout->addWidget(btnGenerateZ_);
   spacingTabs->addTab(zWidget, "Z Spacing");
 
@@ -261,7 +261,7 @@ void GridDialog::createFromFileTab() {
   fileLayout->addWidget(editFilePath_);
 
   btnBrowseFile_ = new QPushButton("Browse...", this);
-  connect(btnBrowseFile_, &QPushButton::clicked, this, [this]() {
+  connect(btnBrowseFile_, &QPushButton::clicked, this, [this] {
     QString fileName = QFileDialog::getOpenFileName(this, "Select Grid File",
                                                     QString(), "Text Files (*.txt *.csv);;All Files (*.*)");
     if (!fileName.isEmpty()) {
@@ -280,7 +280,7 @@ void GridDialog::createFromFileTab() {
   tabWidget_->addTab(fileWidget, "From File");
 }
 
-void GridDialog::generateVariableSpacing(char direction) {
+void GridDialog::generateVariableSpacing(const char direction) {
   QTableWidget* table = nullptr;
   int count = 0;
 

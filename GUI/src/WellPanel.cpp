@@ -85,7 +85,7 @@ void WellPanel::setupUI() {
   connect(tblWells_, &QTableWidget::cellDoubleClicked, this, &WellPanel::onEditWell);
 }
 
-void WellPanel::refreshTable() {
+void WellPanel::refreshTable() const {
   tblWells_->setRowCount(0);
 
   auto& wellData = Module::ProjectManager::instance().wellData();
@@ -127,7 +127,7 @@ void WellPanel::onEditWell() {
   showEditDialog(wellId);
 }
 
-void WellPanel::showEditDialog(int wellId) {
+void WellPanel::showEditDialog(const int wellId) {
   auto& wellData = Module::ProjectManager::instance().wellData();
 
   // Get existing well data if editing
@@ -282,7 +282,7 @@ void WellPanel::onExportWells() {
   }
 }
 
-void WellPanel::onSelectionChanged() {
+void WellPanel::onSelectionChanged() const {
   auto items = tblWells_->selectedItems();
   bool hasSelection = !items.isEmpty();
 

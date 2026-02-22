@@ -86,13 +86,13 @@ void SimulationRunner::startSimulation() {
   outputBrowser_->append("Simulation started...\n");
 }
 
-void SimulationRunner::onProgress(const QString& message) {
+void SimulationRunner::onProgress(const QString& message) const {
   outputBrowser_->append(message);
   outputBrowser_->verticalScrollBar()->setValue(
       outputBrowser_->verticalScrollBar()->maximum());
 }
 
-void SimulationRunner::onFinished(bool success) {
+void SimulationRunner::onFinished(const bool success) {
   running_ = false;
   success_ = success;
 

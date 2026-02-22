@@ -134,7 +134,7 @@ void StressPanel::onEditStress() {
   showStressEditDialog(stressId);
 }
 
-void StressPanel::showStressEditDialog(int stressId) {
+void StressPanel::showStressEditDialog(const int stressId) {
   // Use the combined WellAssignDialog which now includes stress properties
   WellAssignDialog dialog(stressId, this);
 
@@ -339,7 +339,7 @@ void StressPanel::ensureStressSelected() {
   }
 }
 
-void StressPanel::updateInfoPanel(int stressId) {
+void StressPanel::updateInfoPanel(const int stressId) const {
   auto& stressData = Module::ProjectManager::instance().stressData();
   const auto* stress = stressData.getStress(stressId);
 
