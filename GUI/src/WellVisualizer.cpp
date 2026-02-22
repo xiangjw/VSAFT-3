@@ -169,14 +169,14 @@ WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* as
 QColor WellVisualizer::getWellColor(const WellType wellType) {
   switch (wellType) {
     case WellType::Pumping:
-      return QColor(255, 0, 0); // Red
+      return {255, 0, 0}; // Red
     case WellType::Monitoring:
-      return QColor(0, 0, 255); // Blue
+      return {0, 0, 255}; // Blue
     case WellType::Both:
-      return QColor(255, 128, 0); // Orange
+      return {255, 128, 0}; // Orange
     case WellType::NotAssigned:
     default:
-      return QColor(128, 128, 128); // Gray
+      return {128, 128, 128}; // Gray
   }
 }
 

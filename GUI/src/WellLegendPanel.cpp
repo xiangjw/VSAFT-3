@@ -152,15 +152,15 @@ QString WellLegendPanel::getCategoryTypeName(const int category) {
 QColor WellLegendPanel::getDefaultColor(const int category) {
   switch (category) {
     case PumpingOnly:
-      return QColor(255, 0, 0); // Red - pumping
+      return {255, 0, 0}; // Red - pumping
     case MonitoringOnly:
-      return QColor(0, 0, 255); // Blue - monitoring
+      return {0, 0, 255}; // Blue - monitoring
     case Both:
-      return QColor(255, 128, 0); // Orange - both
+      return {255, 128, 0}; // Orange - both
     case NotUsed:
-      return QColor(128, 128, 128); // Gray - not assigned
+      return {128, 128, 128}; // Gray - not assigned
     default:
-      return QColor(0, 0, 0);
+      return {0, 0, 0};
   }
 }
 

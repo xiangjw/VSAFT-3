@@ -33,7 +33,7 @@ int TimeSeriesModel::columnCount(const QModelIndex& parent) const {
 
 QVariant TimeSeriesModel::data(const QModelIndex& index, const int role) const {
   if (!index.isValid() || index.row() >= static_cast<int>(timeSeries_.size()))
-    return QVariant();
+    return {};
 
   if (role == Qt::DisplayRole || role == Qt::EditRole) {
     const auto& tv = timeSeries_[index.row()];
@@ -43,14 +43,14 @@ QVariant TimeSeriesModel::data(const QModelIndex& index, const int role) const {
     return tv.value;
   }
 
-  return QVariant();
+  return {};
 }
 
 QVariant TimeSeriesModel::headerData(const int section, const Qt::Orientation orientation, const int role) const {
   if (role == Qt::DisplayRole && orientation == Qt::Horizontal) {
     return section == 0 ? "Time" : "Value";
   }
-  return QVariant();
+  return {};
 }
 
 Qt::ItemFlags TimeSeriesModel::flags(const QModelIndex& index) const {

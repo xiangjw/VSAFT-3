@@ -61,7 +61,7 @@ QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
   if (materialLegend_) {
     return materialLegend_->getVisibilityStates();
   }
-  return QMap<int, bool>();
+  return {};
 }
 
 //  ADD: Set material visibility states
@@ -76,7 +76,7 @@ QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
   if (bcLegend_) {
     return bcLegend_->getVisibilityStates();
   }
-  return QMap<int, bool>();
+  return {};
 }
 
 //  ADD: Set BC visibility states
@@ -91,7 +91,7 @@ QMap<QString, bool> LegendPanel::getWellTypeVisibilityStates() const {
   if (wellLegend_) {
     return wellLegend_->getVisibilityStates();
   }
-  return QMap<QString, bool>();
+  return {};
 }
 
 //  ADD: Set well type visibility states

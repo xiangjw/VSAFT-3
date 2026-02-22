@@ -181,7 +181,7 @@ std::vector<int> GridData::getCellsWithMaterial(const int materialId) const {
   if (it != materialToCells_.end()) {
     return it->second;
   }
-  return std::vector<int>();
+  return {};
 }
 
 // ========== Property Assignment ==========

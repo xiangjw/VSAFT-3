@@ -120,7 +120,7 @@ QString ModelSettings::validationError() const {
     return "Output interval must be at least 1";
   }
 
-  return QString();
+  return {};
 }
 
 QVariant ModelSettings::getSetting(const QString& key) const {
@@ -173,7 +173,7 @@ QVariant ModelSettings::getSetting(const QString& key) const {
   if (key == "Output Interval")
     return outputInterval_;
 
-  return QVariant();
+  return {};
 }
 
 void ModelSettings::setSetting(const QString& key, const QVariant& value) {
