@@ -34,7 +34,7 @@ private:
   void setupUI();
   void loadMaterialData();
   void updateRandomCheckboxVisibility();
-  void updateEstimateCheckboxVisibility();
+  void updateEstimateCheckboxVisibility() const;
   void createPropertyRow(QGridLayout* layout, int& row,
                          const QString& labelText,
                          double defaultValue,

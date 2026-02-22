@@ -147,8 +147,7 @@ void StressPanel::showStressEditDialog(const int stressId) {
 
     // Update stress
     auto& stressData = Module::ProjectManager::instance().stressData();
-    const auto* stress = stressData.getStress(stressId);
-    if (stress) {
+    if (const auto* stress = stressData.getStress(stressId)) {
       Model::Stress updated = *stress;
       updated.name = name.toStdString();
       updated.wellAssignments = assignments;
@@ -206,8 +205,7 @@ void StressPanel::onRemoveStress() {
       emit signalStressesChanged();
 
       // Auto-select another stress (there must be at least one)
-      const auto* newCurrent = stressData.getCurrentStress();
-      if (newCurrent) {
+      if (const auto* newCurrent = stressData.getCurrentStress()) {
         emit signalCurrentStressChanged(newCurrent->id);
       }
     }

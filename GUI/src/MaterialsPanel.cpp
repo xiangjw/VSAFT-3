@@ -113,9 +113,7 @@ void MaterialsPanel::updateMaterialsList() const {
   }
 
   // Skip "Not_Used" material (ID 0)
-  for (size_t i = 0; i < materials.size(); ++i) {
-    const auto& mat = materials[i];
-
+  for (const auto& mat : materials) {
     if (mat.id() == 0) {
       qDebug() << "  Skipping Not_Used material (ID 0)";
       continue;
@@ -211,9 +209,8 @@ void MaterialsPanel::onMaterialSelectionChanged() {
 
     // ✅ CHANGED: Get material from Module
     auto& materialData = Module::ProjectManager::instance().materialData();
-    const Model::MaterialDefinition* mat = materialData.getMaterial(selectedMaterialId_);
 
-    if (mat) {
+    if (const Model::MaterialDefinition* mat = materialData.getMaterial(selectedMaterialId_)) {
       emit signalMaterialSelected(mat->id(), mat->Kx(), mat->Ky(), mat->Kz(), mat->specificStorage());
     }
   } else {

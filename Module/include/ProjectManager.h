@@ -229,7 +229,7 @@ private:
 
   // Helper methods for grid refinement
   std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(
-      char direction, int start, int end, unsigned char level);
+      char direction, int start, int end, unsigned char level) const;
 
   static long calculateNewCellId(int i, int j, int k, int subIndex,
                                  char direction, int refineStart, int splitFactor,

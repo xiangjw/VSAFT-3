@@ -207,11 +207,11 @@ private:
   void rebuildClipPipeline();
   void rebuildSurfaceAndVolumeActors();
   void ensureHeadArray() const;
-  void ensureMaterialArrays();
+  void ensureMaterialArrays() const;
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;
-  void updateMaterialColors();
+  void updateMaterialColors() const;
   void applyMaterialLUTColors() const;
   void applyBCOverlayColors();
 

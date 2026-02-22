@@ -529,13 +529,12 @@ void MaterialPropertiesDialog::updateRandomCheckboxVisibility() {
   }
 }
 
-void MaterialPropertiesDialog::updateEstimateCheckboxVisibility() {
+void MaterialPropertiesDialog::updateEstimateCheckboxVisibility() const {
   // Check if we're in inverse model mode
   auto& settings = Module::ProjectManager::instance().modelSettings();
   bool isInverse = settings.isInverse();
 
-  for (size_t i = 0; i < propertyWidgets_.size(); ++i) {
-    PropertyWidgets& widgets = propertyWidgets_[i];
+  for (auto& widgets : propertyWidgets_) {
     if (widgets.chkEstimate) {
       widgets.chkEstimate->setVisible(isInverse);
     }

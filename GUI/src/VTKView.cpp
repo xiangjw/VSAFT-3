@@ -495,25 +495,22 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
     // Try to pick any actor at this position
     if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-      vtkActor* pickedActor = cellPicker_->GetActor();
 
-      if (pickedActor) {
+      if (vtkActor* pickedActor = cellPicker_->GetActor()) {
         // Check if this actor belongs to a well
         int wellId = wellVisualizer_->getWellIdFromActor(pickedActor);
 
         if (wellId >= 0) {
           // Found a well - emit hover signal with well info
           auto& wellData = Module::ProjectManager::instance().wellData();
-          const Model::WellDefinition* well = wellData.getWell(wellId);
 
-          if (well) {
+          if (const Model::WellDefinition* well = wellData.getWell(wellId)) {
             QString wellType;
 
             // Get well type from current stress assignment
             auto& stressData = Module::ProjectManager::instance().stressData();
-            const Model::Stress* currentStress = stressData.getCurrentStress();
 
-            if (currentStress) {
+            if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
               const Model::WellStressAssignment* assignment = currentStress->getWellAssignment(wellId);
 
               if (!assignment || !assignment->isActive()) {
@@ -556,9 +553,8 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
       // Find the closest BC node to the pick position
       auto& stressData = Module::ProjectManager::instance().stressData();
-      const Model::Stress* currentStress = stressData.getCurrentStress();
 
-      if (currentStress) {
+      if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
         const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
 
         double minDist = VTK_DOUBLE_MAX;
@@ -904,10 +900,8 @@ void VTKView::rebuildClipPipeline() {
   surfFilter_->Update();
 
   // ✅ DEBUG: Verify the array exists
-  auto surfOutput = surfFilter_->GetOutput();
-  if (surfOutput) {
-    auto origPointIds = surfOutput->GetPointData()->GetArray("vtkOriginalPointIds");
-    if (origPointIds) {
+  if (auto surfOutput = surfFilter_->GetOutput()) {
+    if (auto origPointIds = surfOutput->GetPointData()->GetArray("vtkOriginalPointIds")) {
       qDebug() << "✓ vtkOriginalPointIds array created with" << origPointIds->GetNumberOfTuples() << "entries";
     } else {
       qDebug() << "✗ WARNING: vtkOriginalPointIds array NOT created!";
@@ -1070,8 +1064,7 @@ void VTKView::setMaterialColoring() const {
 
   // Work with surface mapper
   if (surfaceActor_) {
-    auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    if (surfMapper) {
+    if (auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())) {
       surfMapper->SetScalarModeToUseCellFieldData();
       surfMapper->SelectColorArray("MaterialIndex");
       surfMapper->SetScalarVisibility(true);
@@ -1214,7 +1207,7 @@ void VTKView::applyBCOverlayColors() {
 }
 
 
-void VTKView::updateMaterialColors() {
+void VTKView::updateMaterialColors() const {
   if (!grid_)
     return;
 
@@ -1463,9 +1456,8 @@ void VTKView::updateWellsVisualization() {
   std::map<int, Model::WellStressAssignment> wellAssignments;
 
   auto& stressData = Module::ProjectManager::instance().stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     // Use assignments from current stress
     wellAssignments = currentStress->wellAssignments;
   }
@@ -1501,7 +1493,7 @@ void VTKView::onWellsModified() {
   updateWellsVisualization();
 }
 
-void VTKView::ensureMaterialArrays() {
+void VTKView::ensureMaterialArrays() const {
   if (!grid_)
     return;
 
@@ -1589,12 +1581,9 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
   auto config = LayerPropagationConfig::fromViewDirection(currentViewDirection_, nx, ny, nz);
 
   // Validate layer range
-  if (minLayer < 1)
-    minLayer = 1;
-  if (maxLayer > config.maxCellLayers)
-    maxLayer = config.maxCellLayers;
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
+  minLayer = std::max(minLayer, 1);
+  maxLayer = std::min(maxLayer, config.maxCellLayers);
+  minLayer = std::min(minLayer, maxLayer);
 
   // Collect all target cell IDs to assign
   std::vector<long> allTargetCellIds;
@@ -1953,8 +1942,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
 
   // ✅ Apply to surface mapper
   if (surfaceActor_ && surfaceData && surfaceData->GetCellData()->GetArray(arrayName)) {
-    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    if (mapper) {
+    if (auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
@@ -1967,8 +1955,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
 
   // ✅ Apply to volume mapper
   if (volumeActor_ && volumeData && volumeData->GetCellData()->GetArray(arrayName)) {
-    auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
-    if (mapper) {
+    if (auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper())) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
@@ -1982,8 +1969,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   // Update property legend
   if (propertyLegendActor_) {
     if (surfaceActor_) {
-      auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-      if (mapper) {
+      if (auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())) {
         propertyLegendActor_->SetLookupTable(mapper->GetLookupTable());
       }
     }
@@ -2012,16 +1998,14 @@ void VTKView::createPropertyLookupTable(const double minValue, const double maxV
 
   // ✅ Apply to BOTH surface and volume mappers
   if (surfaceActor_) {
-    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    if (mapper) {
+    if (auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())) {
       mapper->SetLookupTable(lut);
       mapper->SetScalarRange(minValue, maxValue); // ✅ Set explicit range
     }
   }
 
   if (volumeActor_) {
-    auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
-    if (volMapper) {
+    if (auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper())) {
       volMapper->SetLookupTable(lut);
       volMapper->SetScalarRange(minValue, maxValue); // ✅ Set explicit range
     }
@@ -2110,12 +2094,9 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
   }
 
   // Validate CELL layer range
-  if (minLayer < 1)
-    minLayer = 1;
-  if (maxLayer > maxCellLayers)
-    maxLayer = maxCellLayers;
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
+  minLayer = std::max(minLayer, 1);
+  maxLayer = std::min(maxLayer, maxCellLayers);
+  minLayer = std::min(minLayer, maxLayer);
 
   qDebug() << "=== BC Assignment All Layers ===";
   qDebug() << "View direction:" << static_cast<int>(currentViewDirection_);
@@ -2270,12 +2251,9 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   }
 
   // Validate CELL layer range
-  if (minLayer < 1)
-    minLayer = 1;
-  if (maxLayer > maxCellLayers)
-    maxLayer = maxCellLayers;
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
+  minLayer = std::max(minLayer, 1);
+  maxLayer = std::min(maxLayer, maxCellLayers);
+  minLayer = std::min(minLayer, maxLayer);
 
   // Collect all nodes across layers
   std::unordered_set<vtkIdType> allLayerNodes;
@@ -2522,12 +2500,9 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   }
 
   // Validate layer range
-  if (minLayer < 1)
-    minLayer = 1;
-  if (maxLayer > maxLayers)
-    maxLayer = maxLayers;
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
+  minLayer = std::max(minLayer, 1);
+  maxLayer = std::min(maxLayer, maxLayers);
+  minLayer = std::min(minLayer, maxLayer);
 
   // If showing all layers, disable filtering
   if (minLayer == 1 && maxLayer == maxLayers) {
@@ -3318,9 +3293,8 @@ bool VTKView::isNodeOnBoundary(const vtkIdType nodeId) const {
   // Check if node is on surface using surface filter
   if (surfFilter_) {
     auto surfOutput = surfFilter_->GetOutput();
-    auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
 
-    if (origPointIds) {
+    if (auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"))) {
       // If node appears in surface output, it's on the boundary
       for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
         if (origPointIds->GetValue(i) == nodeId) {
@@ -3346,26 +3320,6 @@ void VTKView::ensurePropertyArrays() const {
   auto& gridData = Module::ProjectManager::instance().gridData();
 
   // Create arrays for all 20 properties
-  const char* propertyNames[] = {"Kx",
-                                 "Ky",
-                                 "Kz",
-                                 "Porosity",
-                                 "Ss",
-                                 "AlphaX",
-                                 "BetaX",
-                                 "AlphaY",
-                                 "BetaY",
-                                 "AlphaZ",
-                                 "BetaZ",
-                                 "AlphaM",
-                                 "BetaM",
-                                 "SaturatedContent",
-                                 "ResidualContent",
-                                 "Longitudinal",
-                                 "Transverse",
-                                 "Diffusion",
-                                 "BulkDensity",
-                                 "DistributionCoef"};
 
   Model::HydroProperty properties[] = {Model::HydroProperty::Kx,
                                        Model::HydroProperty::Ky,
@@ -3389,6 +3343,26 @@ void VTKView::ensurePropertyArrays() const {
                                        Model::HydroProperty::DistributionCoef};
 
   for (int i = 0; i < 20; ++i) {
+    const char* propertyNames[] = {"Kx",
+                                   "Ky",
+                                   "Kz",
+                                   "Porosity",
+                                   "Ss",
+                                   "AlphaX",
+                                   "BetaX",
+                                   "AlphaY",
+                                   "BetaY",
+                                   "AlphaZ",
+                                   "BetaZ",
+                                   "AlphaM",
+                                   "BetaM",
+                                   "SaturatedContent",
+                                   "ResidualContent",
+                                   "Longitudinal",
+                                   "Transverse",
+                                   "Diffusion",
+                                   "BulkDensity",
+                                   "DistributionCoef"};
     vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[i]));
 
     if (!propArray) {
@@ -3483,8 +3457,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, const
   const char* arrayName = propertyNames[propIndex];
 
   if (surfaceActor_) {
-    auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-    if (mapper) {
+    if (auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper())) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
@@ -3494,8 +3467,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, const
   }
 
   if (volumeActor_) {
-    auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
-    if (mapper) {
+    if (auto mapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper())) {
       mapper->SetScalarModeToUseCellFieldData();
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
@@ -3545,26 +3517,6 @@ void VTKView::updatePropertyArraysFromGridData() {
   qDebug() << "Property arrays updated from GridData - custom color scale reset";
 
   // Update ALL property arrays from GridData
-  const char* propertyNames[] = {"Kx",
-                                 "Ky",
-                                 "Kz",
-                                 "Porosity",
-                                 "Ss",
-                                 "AlphaX",
-                                 "BetaX",
-                                 "AlphaY",
-                                 "BetaY",
-                                 "AlphaZ",
-                                 "BetaZ",
-                                 "AlphaM",
-                                 "BetaM",
-                                 "SaturatedContent",
-                                 "ResidualContent",
-                                 "Longitudinal",
-                                 "Transverse",
-                                 "Diffusion",
-                                 "BulkDensity",
-                                 "DistributionCoef"};
 
   Model::HydroProperty properties[] = {Model::HydroProperty::Kx,
                                        Model::HydroProperty::Ky,
@@ -3588,6 +3540,26 @@ void VTKView::updatePropertyArraysFromGridData() {
                                        Model::HydroProperty::DistributionCoef};
 
   for (int i = 0; i < 20; ++i) {
+    const char* propertyNames[] = {"Kx",
+                                   "Ky",
+                                   "Kz",
+                                   "Porosity",
+                                   "Ss",
+                                   "AlphaX",
+                                   "BetaX",
+                                   "AlphaY",
+                                   "BetaY",
+                                   "AlphaZ",
+                                   "BetaZ",
+                                   "AlphaM",
+                                   "BetaM",
+                                   "SaturatedContent",
+                                   "ResidualContent",
+                                   "Longitudinal",
+                                   "Transverse",
+                                   "Diffusion",
+                                   "BulkDensity",
+                                   "DistributionCoef"};
     auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(propertyNames[i]));
     if (!propArray) {
       continue;

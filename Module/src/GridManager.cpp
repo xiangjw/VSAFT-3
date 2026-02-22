@@ -221,7 +221,7 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
 // ========== Helper Methods ==========
 
 std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
-    const char direction, const int start, const int end, const unsigned char level) {
+    const char direction, const int start, const int end, const unsigned char level) const {
 
   std::unordered_map<long, std::vector<long>> mapping;
 

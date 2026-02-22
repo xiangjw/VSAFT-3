@@ -64,11 +64,11 @@ void MainWindow::createMenus() {
   fileMenu->addSeparator();
 
   separatorAct_ = fileMenu->addSeparator();
-  for (int i = 0; i < MaxRecentFiles; ++i) {
-    recentFileActs_[i] = new QAction(this);
-    recentFileActs_[i]->setVisible(false);
-    connect(recentFileActs_[i], &QAction::triggered, this, &MainWindow::onOpenRecentFile);
-    fileMenu->addAction(recentFileActs_[i]);
+  for (auto& recentFileAct : recentFileActs_) {
+    recentFileAct = new QAction(this);
+    recentFileAct->setVisible(false);
+    connect(recentFileAct, &QAction::triggered, this, &MainWindow::onOpenRecentFile);
+    fileMenu->addAction(recentFileAct);
   }
 
   fileMenu->addSeparator();
@@ -811,8 +811,7 @@ void MainWindow::createLayout() {
               if (materialId == 0) {
                 materialName = "Not_Used";
               } else {
-                const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
-                if (mat) {
+                if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
                   materialName = QString::fromStdString(mat->name());
                 } else {
                   materialName = QString("ID %1 (Not Found)").arg(materialId);
@@ -877,8 +876,7 @@ void MainWindow::createLayout() {
             if (materialId == 0) {
               materialName = "Not_Used";
             } else {
-              const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);
-              if (mat) {
+              if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
                 materialName = QString::fromStdString(mat->name());
               } else {
                 materialName = QString("ID %1 (Not Found)").arg(materialId);

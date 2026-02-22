@@ -35,8 +35,7 @@ QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
   const auto& items = getItems();
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
     int bcId = it.key();
-    LegendItemWidget* item = it.value();
-    if (item) {
+    if (LegendItemWidget* item = it.value()) {
       states[bcId] = item->isChecked();
     }
   }

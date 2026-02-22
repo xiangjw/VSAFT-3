@@ -252,8 +252,7 @@ void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) const {
 
     // Optionally gray out unused BCs
     for (int col = 0; col < bcTable_->columnCount(); ++col) {
-      auto* item = bcTable_->item(row, col);
-      if (item) {
+      if (auto* item = bcTable_->item(row, col)) {
         item->setForeground(nodeCount == 0 ? QColor(150, 150, 150) : Qt::black);
       }
     }

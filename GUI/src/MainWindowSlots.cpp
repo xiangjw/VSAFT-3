@@ -118,9 +118,8 @@ void MainWindow::showNewGridDialog() {
 void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
                                    const double dz) {
   // 1. Create grid in ProjectManager
-  bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz);
 
-  if (success) {
+  if (bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
     // 2. Build grid in VTKView
     if (vtkView_) {
       vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);

@@ -44,8 +44,9 @@ void WellLegendPanel::setupUI() {
   // Connect "All" checkbox
   connect(allCheckbox_, &QCheckBox::toggled, this, [this](const bool checked) {
     // Update all category checkboxes
-    for (int i = 0; i < 4; ++i) {
-      items_[i].checkbox->setChecked(checked);
+    
+      for (auto& item : items_) {
+      item.checkbox->setChecked(checked);
     }
   });
 
@@ -170,8 +171,8 @@ void WellLegendPanel::updateAllCheckboxState() const {
   // If some are checked, "All" should be unchecked
 
   bool allChecked = true;
-  for (int i = 0; i < 4; ++i) {
-    if (!items_[i].checkbox->isChecked()) {
+  for (const auto& item : items_) {
+    if (!item.checkbox->isChecked()) {
       allChecked = false;
       break;
     }
@@ -198,9 +199,9 @@ QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
 // ✅ ADD: Set visibility states
 void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) const {
   // Block signals
-  for (int i = 0; i < 4; ++i) {
-    if (items_[i].checkbox) {
-      items_[i].checkbox->blockSignals(true);
+  for (const auto& item : items_) {
+    if (item.checkbox) {
+      item.checkbox->blockSignals(true);
     }
   }
 
@@ -219,9 +220,9 @@ void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) con
   }
 
   // Unblock signals
-  for (int i = 0; i < 4; ++i) {
-    if (items_[i].checkbox) {
-      items_[i].checkbox->blockSignals(false);
+  for (const auto& item : items_) {
+    if (item.checkbox) {
+      item.checkbox->blockSignals(false);
     }
   }
 

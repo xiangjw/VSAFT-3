@@ -211,10 +211,9 @@ void BCDefinitionDialog::loadBCData() {
 }
 
 void BCDefinitionDialog::updateUIForBCType() {
-  auto bcType = static_cast<Model::BCType>(typeCombo_->currentData().toInt());
 
   // ✅ Show/hide groups based on BC type
-  switch (bcType) {
+  switch (auto bcType = static_cast<Model::BCType>(typeCombo_->currentData().toInt())) {
     case Model::BCType::Head:
     case Model::BCType::Flux:
       flowGroup_->setVisible(true);

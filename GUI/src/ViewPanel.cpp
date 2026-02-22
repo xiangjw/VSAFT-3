@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QSpinBox>
+#include <algorithm>
 
 ViewPanel::ViewPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
@@ -300,12 +301,9 @@ void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
   spinMaxLayer_->blockSignals(true);
 
   // Validate range
-  if (minLayer < spinMinLayer_->minimum())
-    minLayer = spinMinLayer_->minimum();
-  if (maxLayer > spinMaxLayer_->maximum())
-    maxLayer = spinMaxLayer_->maximum();
-  if (minLayer > maxLayer)
-    minLayer = maxLayer;
+  minLayer = std::max(minLayer, spinMinLayer_->minimum());
+  maxLayer = std::min(maxLayer, spinMaxLayer_->maximum());
+  minLayer = std::min(minLayer, maxLayer);
 
   // Update values
   spinMinLayer_->setValue(minLayer);

@@ -434,8 +434,7 @@ bool MainWindow::loadFile(const QString& fileName) {
       materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
     }
     if (bcPanel_) {
-      const Model::Stress* currentStress = stressData.getCurrentStress();
-      if (currentStress) {
+      if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
         bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
       }
       bcPanel_->refreshBCList();
@@ -602,9 +601,8 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
 
   // ✅ ADD THIS: Show current stress name in status bar
   auto& stressData = Module::ProjectManager::instance().stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     statusBar()->showMessage(QString("Current stress: %1").arg(QString::fromStdString(currentStress->name)), 3000);
   }
 }

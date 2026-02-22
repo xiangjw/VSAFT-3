@@ -33,8 +33,7 @@ QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
   const auto& items = getItems();
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
     int materialId = it.key();
-    LegendItemWidget* item = it.value();
-    if (item) {
+    if (LegendItemWidget* item = it.value()) {
       states[materialId] = item->isChecked();
     }
   }

@@ -237,9 +237,8 @@ void ControlPanel::setupUI() {
 }
 
 void ControlPanel::onOutputOptionChanged() const {
-  int index = cmbOutputOption_->currentIndex();
 
-  switch (index) {
+  switch (int index = cmbOutputOption_->currentIndex()) {
     case 0: // Every Time Step
       spnTimeInterval_->setEnabled(false);
       lstOutputTimes_->setEnabled(false);

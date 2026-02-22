@@ -41,11 +41,11 @@ public:
   double porosity() const { return property(HydroProperty::Porosity); }
   double specificStorage() const { return property(HydroProperty::Ss); }
 
-  void setKx(const double value) { setProperty(HydroProperty::Kx, value); }
-  void setKy(const double value) { setProperty(HydroProperty::Ky, value); }
-  void setKz(const double value) { setProperty(HydroProperty::Kz, value); }
-  void setPorosity(const double value) { setProperty(HydroProperty::Porosity, value); }
-  void setSpecificStorage(const double value) { setProperty(HydroProperty::Ss, value); }
+  void setKx(const double value) const { setProperty(HydroProperty::Kx, value); }
+  void setKy(const double value) const { setProperty(HydroProperty::Ky, value); }
+  void setKz(const double value) const { setProperty(HydroProperty::Kz, value); }
+  void setPorosity(const double value) const { setProperty(HydroProperty::Porosity, value); }
+  void setSpecificStorage(const double value) const { setProperty(HydroProperty::Ss, value); }
 
   // ========== Spatial Info ==========
   int cellId() const { return cellId_; }
