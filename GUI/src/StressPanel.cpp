@@ -22,7 +22,7 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
 void StressPanel::setupUI() {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(5, 5, 5, 5);
-  layout->setSpacing(3);  // Reduced spacing
+  layout->setSpacing(3); // Reduced spacing
 
   auto* infoLabel = new QLabel(
       "<b>Stress</b><br>"
@@ -42,7 +42,7 @@ void StressPanel::setupUI() {
   tblStresses_->setAlternatingRowColors(true);
   tblStresses_->setColumnWidth(0, 20);
   tblStresses_->setColumnWidth(2, 40);
-  tblStresses_->setMaximumHeight(120);  // Limit height to ~4 rows to prevent scrollbar
+  tblStresses_->setMaximumHeight(120); // Limit height to ~4 rows to prevent scrollbar
   tblStresses_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   tblStresses_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   tblStresses_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
@@ -55,9 +55,9 @@ void StressPanel::setupUI() {
   btnAdd_ = new QPushButton("Add", this);
   btnEdit_ = new QPushButton("Edit", this);
   btnDuplicate_ = new QPushButton("Copy", this);
-  btnRemove_ = new QPushButton("Del", this);  // Shortened
+  btnRemove_ = new QPushButton("Del", this); // Shortened
 
-  btnAdd_->setMaximumWidth(60);  // Constrain width
+  btnAdd_->setMaximumWidth(60); // Constrain width
   btnEdit_->setMaximumWidth(60);
   btnDuplicate_->setMaximumWidth(60);
   btnRemove_->setMaximumWidth(60);
@@ -77,10 +77,10 @@ void StressPanel::setupUI() {
   // Info - COMPACT HEIGHT
   txtInfo_ = new QTextEdit(this);
   txtInfo_->setReadOnly(true);
-  txtInfo_->setMaximumHeight(60);  // Reduced from 80
+  txtInfo_->setMaximumHeight(60); // Reduced from 80
   txtInfo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  txtInfo_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // No scrollbar in info
+  txtInfo_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // No scrollbar in info
   txtInfo_->setHtml("<i>Select a stress to view details</i>");
   layout->addWidget(txtInfo_);
 

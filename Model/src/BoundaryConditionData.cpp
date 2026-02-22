@@ -255,7 +255,7 @@ bool BoundaryConditionData::updateBC(int bcId, const BoundaryCondition& updated)
 
   *it = updatedBC;
 
-  emit bcsChanged();  // ✅ Signal emission
+  emit bcsChanged(); // ✅ Signal emission
 
   return true;
 }
@@ -372,7 +372,6 @@ bool BoundaryConditionData::deserialize(std::istream& in) {
 
   return true;
 }
-
 
 
 bool BoundaryConditionData::exportToFile(const std::string& filepath, bool hasTransport,

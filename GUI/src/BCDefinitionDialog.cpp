@@ -1,7 +1,7 @@
 ﻿#include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
 #include "Types.h"
-#include "ModelSettings.h"  
+#include "ModelSettings.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>

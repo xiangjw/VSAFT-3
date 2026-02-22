@@ -5,6 +5,7 @@
 #include <vector>
 #include <string>
 #include <QObject>
+
 namespace Model {
 
 /**
@@ -16,15 +17,16 @@ namespace Model {
  */
 class MODEL_EXPORT WellData : public QObject {
   Q_OBJECT
- public:
+
+public:
   WellData();
-  ~WellData() override = default; 
+  ~WellData() override = default;
 
   // Well management
   int addWell(const WellDefinition& well);
   void updateWell(int wellId, const WellDefinition& well);
   void removeWell(int wellId);
- // void clear();
+  // void clear();
   bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
   // Access
   WellDefinition* getWell(int wellId);
@@ -47,14 +49,14 @@ class MODEL_EXPORT WellData : public QObject {
   // Import/Export
   bool importFromCSV(const std::string& filename, std::string& errorMessage);
   bool exportToCSV(const std::string& filename, std::string& errorMessage) const;
- signals:
+signals:
   /**
    * @brief Emitted when well definitions change (add/remove/update/import/clear)
    * Triggers: Well panel table refresh, well visualization update, well legend update
    */
   void wellsChanged();
 
- private:
+private:
   std::vector<WellDefinition> wells_;
   int nextId_{1};
 

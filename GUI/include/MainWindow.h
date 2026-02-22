@@ -96,7 +96,7 @@ private slots:
   void onPropertySelectionChanged(int index);
   void showPropertyLegendDialog();
 
- private:
+private:
   void createMenus();
   void createToolbar();
   void createStatusBar();
@@ -141,8 +141,8 @@ private slots:
   QAction* actSave_{nullptr};
   QAction* actSaveAs_{nullptr};
   QAction* actRun_{nullptr};
-  QAction* actUndo_{nullptr};  // ADD
-  QAction* actRedo_{nullptr};  // ADD
+  QAction* actUndo_{nullptr}; // ADD
+  QAction* actRedo_{nullptr}; // ADD
   QAction* actThemeDefault_{nullptr};
   QAction* actThemeDark_{nullptr};
   QAction* actThemeBlue_{nullptr};
@@ -161,7 +161,7 @@ private slots:
 
   QString simulationDirectory_; // Store last used simulation directory
 
-  QComboBox* propertyCombo_{nullptr};  // NEW: Property selection dropdown
+  QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown
   PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
   void showNewGridDialog();

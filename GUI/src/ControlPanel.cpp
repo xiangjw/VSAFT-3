@@ -37,7 +37,7 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
 
 void ControlPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(3);  // Reduced from 5
+  mainLayout->setSpacing(3); // Reduced from 5
   mainLayout->setContentsMargins(5, 5, 5, 5);
 
   // ========== Wells Panel (always visible) ==========
@@ -54,13 +54,13 @@ void ControlPanel::setupUI() {
   // ========== Output Control ==========
   outputGroup_ = new QGroupBox("Output Control", this);
   auto* outputLayout = new QVBoxLayout(outputGroup_);
-  outputLayout->setSpacing(3);  // Reduced from 5
+  outputLayout->setSpacing(3); // Reduced from 5
 
   chkCreateLog_ = new QCheckBox("Create LOG File", this);
   chkCreateLog_->setChecked(true);
   outputLayout->addWidget(chkCreateLog_);
 
-  lblOutputOption_ = new QLabel("Result Output:", this);  // Shortened label
+  lblOutputOption_ = new QLabel("Result Output:", this); // Shortened label
   outputLayout->addWidget(lblOutputOption_);
 
   cmbOutputOption_ = new QComboBox(this);
@@ -74,7 +74,7 @@ void ControlPanel::setupUI() {
   spnTimeInterval_->setRange(1e-10, 2147483647.0);
   spnTimeInterval_->setDecimals(6);
   spnTimeInterval_->setValue(0.004);
-  spnTimeInterval_->setMaximumWidth(120);  // Constrain width
+  spnTimeInterval_->setMaximumWidth(120); // Constrain width
   spnTimeInterval_->setEnabled(false);
   outputLayout->addWidget(spnTimeInterval_);
 
@@ -89,19 +89,19 @@ void ControlPanel::setupUI() {
 
   // Compact button layout
   auto* timeButtonLayout = new QHBoxLayout();
-  btnAddTime_ = new QPushButton("Add", this);  // Removed icon
+  btnAddTime_ = new QPushButton("Add", this); // Removed icon
   btnAddTime_->setMaximumWidth(70);
-  btnRemoveTime_ = new QPushButton("Del", this);  // Shortened + removed icon
+  btnRemoveTime_ = new QPushButton("Del", this); // Shortened + removed icon
   btnRemoveTime_->setMaximumWidth(70);
-  btnImportTimes_ = new QPushButton("Import", this);  // Removed icon
+  btnImportTimes_ = new QPushButton("Import", this); // Removed icon
   btnImportTimes_->setMaximumWidth(70);
-  
+
   timeButtonLayout->addWidget(btnImportTimes_);
   timeButtonLayout->addWidget(btnAddTime_);
   timeButtonLayout->addWidget(btnRemoveTime_);
   timeButtonLayout->addStretch();
   timeButtonLayout->setSpacing(3);
-  
+
   outputLayout->addLayout(timeButtonLayout);
 
   mainLayout->addWidget(outputGroup_);
@@ -113,69 +113,69 @@ void ControlPanel::setupUI() {
   connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
 
   // ========== SLE Control ==========
-  sleGroup_ = new QGroupBox("SLE Control", this);  // Shortened title
+  sleGroup_ = new QGroupBox("SLE Control", this); // Shortened title
   auto* sleLayout = new QFormLayout(sleGroup_);
-  sleLayout->setSpacing(3);  // Reduced from 5
+  sleLayout->setSpacing(3); // Reduced from 5
 
   // SLE Method
   auto* sleMethodGroup = new QGroupBox(this);
   auto* sleMethodLayout = new QHBoxLayout(sleMethodGroup);
-  rdoSimultaneous_ = new QRadioButton("Simult.", this);  // Shortened
-  rdoSequential_ = new QRadioButton("Seq.", this);  // Shortened
+  rdoSimultaneous_ = new QRadioButton("Simult.", this); // Shortened
+  rdoSequential_ = new QRadioButton("Seq.", this); // Shortened
   rdoSimultaneous_->setChecked(true);
   sleMethodLayout->addWidget(rdoSimultaneous_);
   sleMethodLayout->addStretch();
   sleMethodLayout->addWidget(rdoSequential_);
-  sleLayout->addRow("Method:", sleMethodGroup);  // Shortened label
+  sleLayout->addRow("Method:", sleMethodGroup); // Shortened label
 
   spnMaxIterations_ = new QSpinBox(this);
   spnMaxIterations_->setMinimum(1);
   spnMaxIterations_->setMaximum(10000);
   spnMaxIterations_->setValue(50);
-  spnMaxIterations_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Max Iter:", spnMaxIterations_);  // Shortened label
+  spnMaxIterations_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Max Iter:", spnMaxIterations_); // Shortened label
 
   spnMaxLoops_ = new QSpinBox(this);
   spnMaxLoops_->setMinimum(1);
   spnMaxLoops_->setMaximum(10000);
   spnMaxLoops_->setValue(10);
-  spnMaxLoops_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Max Loops:", spnMaxLoops_);  // Shortened label
+  spnMaxLoops_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Max Loops:", spnMaxLoops_); // Shortened label
 
   spnConductivityStabilizer_ = new QDoubleSpinBox(this);
   spnConductivityStabilizer_->setRange(0.01, 1000.0);
   spnConductivityStabilizer_->setDecimals(4);
   spnConductivityStabilizer_->setValue(1.0);
-  spnConductivityStabilizer_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Cond. Stab:", spnConductivityStabilizer_);  // Shortened label
+  spnConductivityStabilizer_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Cond. Stab:", spnConductivityStabilizer_); // Shortened label
 
   spnHeadStabilizer_ = new QDoubleSpinBox(this);
   spnHeadStabilizer_->setRange(0.01, 1000.0);
   spnHeadStabilizer_->setDecimals(4);
   spnHeadStabilizer_->setValue(1.0);
-  spnHeadStabilizer_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Head Stab:", spnHeadStabilizer_);  // Shortened label
+  spnHeadStabilizer_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Head Stab:", spnHeadStabilizer_); // Shortened label
 
   spnDynamicStabilizer_ = new QDoubleSpinBox(this);
   spnDynamicStabilizer_->setRange(0.01, 1000.0);
   spnDynamicStabilizer_->setDecimals(4);
   spnDynamicStabilizer_->setValue(1.0);
-  spnDynamicStabilizer_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Dyn. Stab:", spnDynamicStabilizer_);  // Shortened label
+  spnDynamicStabilizer_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Dyn. Stab:", spnDynamicStabilizer_); // Shortened label
 
   spnVarianceTolerance_ = new QDoubleSpinBox(this);
   spnVarianceTolerance_->setRange(1e-10, 1.0);
   spnVarianceTolerance_->setDecimals(10);
   spnVarianceTolerance_->setValue(1e-6);
-  spnVarianceTolerance_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Var. Tol:", spnVarianceTolerance_);  // Shortened label
+  spnVarianceTolerance_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Var. Tol:", spnVarianceTolerance_); // Shortened label
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
   spnHeadTolerance_->setRange(1e-10, 1.0);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(0.0001);
-  spnHeadTolerance_->setMaximumWidth(100);  // Constrain width
-  sleLayout->addRow("Head Tol:", spnHeadTolerance_);  // Shortened label
+  spnHeadTolerance_->setMaximumWidth(100); // Constrain width
+  sleLayout->addRow("Head Tol:", spnHeadTolerance_); // Shortened label
 
   cmbSolver_ = new QComboBox(this);
   cmbSolver_->addItems(SolverOptions);
@@ -184,7 +184,7 @@ void ControlPanel::setupUI() {
   mainLayout->addWidget(sleGroup_);
 
   // ========== Advanced Options ==========
-  btnAdvanced_ = new QPushButton("Advanced", this);  // Shortened
+  btnAdvanced_ = new QPushButton("Advanced", this); // Shortened
   btnAdvanced_->setCheckable(true);
   btnAdvanced_->setChecked(false);
   QIcon advIcon;
@@ -195,21 +195,21 @@ void ControlPanel::setupUI() {
 
   advancedGroup_ = new QGroupBox("Advanced Options", this);
   auto* advancedLayout = new QVBoxLayout(advancedGroup_);
-  advancedLayout->setSpacing(3);  // Reduced from 5
+  advancedLayout->setSpacing(3); // Reduced from 5
 
-  chkPerturbations_ = new QCheckBox("Calc Linearized Perturbations", this);  // Shortened
+  chkPerturbations_ = new QCheckBox("Calc Linearized Perturbations", this); // Shortened
   advancedLayout->addWidget(chkPerturbations_);
 
-  chkSensitivity_ = new QCheckBox("Stop After Sensitivity", this);  // Shortened
+  chkSensitivity_ = new QCheckBox("Stop After Sensitivity", this); // Shortened
   advancedLayout->addWidget(chkSensitivity_);
 
-  chkCovariance_ = new QCheckBox("Stop After Covariance", this);  // Shortened
+  chkCovariance_ = new QCheckBox("Stop After Covariance", this); // Shortened
   advancedLayout->addWidget(chkCovariance_);
 
-  chkCokriging_ = new QCheckBox("Stop After Cokriging", this);  // Shortened
+  chkCokriging_ = new QCheckBox("Stop After Cokriging", this); // Shortened
   advancedLayout->addWidget(chkCokriging_);
 
-  chkPrintout_ = new QCheckBox("Printout Debug Files", this);  // Shortened
+  chkPrintout_ = new QCheckBox("Printout Debug Files", this); // Shortened
   advancedLayout->addWidget(chkPrintout_);
 
   // Advanced Output Data
@@ -220,10 +220,10 @@ void ControlPanel::setupUI() {
   chkHeadCovariance_ = new QCheckBox("Head Covariance", this);
   advOutLayout->addWidget(chkHeadCovariance_);
 
-  chkWaterContentCovariance_ = new QCheckBox("Water Content Cov.", this);  // Shortened
+  chkWaterContentCovariance_ = new QCheckBox("Water Content Cov.", this); // Shortened
   advOutLayout->addWidget(chkWaterContentCovariance_);
 
-  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Cov.", this);  // Shortened
+  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Cov.", this); // Shortened
   advOutLayout->addWidget(chkUnsaturatedCovariance_);
 
   advancedLayout->addWidget(advancedOutputGroup_);

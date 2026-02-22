@@ -1342,7 +1342,7 @@ void VTKView::updateGrid() {
     axesTransform->Translate(bounds_[0] - offset, bounds_[2] - offset, bounds_[4] - offset);
     worldAxes_->SetUserTransform(axesTransform);
 
-    renderer_->AddActor(worldAxes_);  // Re-add axes
+    renderer_->AddActor(worldAxes_); // Re-add axes
   }
 
   // Reinitialize selection manager with updated grid
@@ -1526,9 +1526,9 @@ void VTKView::ensureMaterialArrays() {
   for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
     auto it = cellAssignments.find(i);
     if (it != cellAssignments.end()) {
-      matId->SetValue(i, it->second);  // Use assigned material
+      matId->SetValue(i, it->second); // Use assigned material
     } else {
-      matId->SetValue(i, 0);  // Default to "Not_Used"
+      matId->SetValue(i, 0); // Default to "Not_Used"
     }
   }
 
@@ -1798,7 +1798,7 @@ void VTKView::setViewMode(ViewMode mode, Model::HydroProperty property) {
 
 void VTKView::setPropertyToVisualize(Model::HydroProperty property) {
   if (currentViewMode_ != ViewMode::Property) {
-    return;  // Only applies in property view mode
+    return; // Only applies in property view mode
   }
 
   // ✅ Check if property changed
@@ -1932,7 +1932,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   if (surfaceData) {
     auto arr = surfaceData->GetCellData()->GetArray(arrayName);
     qDebug() << "Surface data has" << arrayName << "array:" << (arr != nullptr)
-             << "(cells:" << surfaceData->GetNumberOfCells() << ")";
+        << "(cells:" << surfaceData->GetNumberOfCells() << ")";
     if (arr) {
       double r[2];
       arr->GetRange(r);
@@ -1943,7 +1943,7 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   if (volumeData) {
     auto arr = volumeData->GetCellData()->GetArray(arrayName);
     qDebug() << "Volume data has" << arrayName << "array:" << (arr != nullptr)
-             << "(cells:" << volumeData->GetNumberOfCells() << ")";
+        << "(cells:" << volumeData->GetNumberOfCells() << ")";
     if (arr) {
       double r[2];
       arr->GetRange(r);
@@ -2015,7 +2015,7 @@ void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool l
     auto mapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
     if (mapper) {
       mapper->SetLookupTable(lut);
-      mapper->SetScalarRange(minValue, maxValue);  // ✅ Set explicit range
+      mapper->SetScalarRange(minValue, maxValue); // ✅ Set explicit range
     }
   }
 
@@ -2023,7 +2023,7 @@ void VTKView::createPropertyLookupTable(double minValue, double maxValue, bool l
     auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
     if (volMapper) {
       volMapper->SetLookupTable(lut);
-      volMapper->SetScalarRange(minValue, maxValue);  // ✅ Set explicit range
+      volMapper->SetScalarRange(minValue, maxValue); // ✅ Set explicit range
     }
   }
 
@@ -2448,13 +2448,13 @@ void VTKView::setWellTypeVisible(const QString& wellType, bool visible) {
 
   // ✅ Handle assigned well types (requires active stress)
   if (!stress) {
-    return;  // No stress - no assigned wells to show/hide
+    return; // No stress - no assigned wells to show/hide
   }
 
   for (const auto& well : wells) {
     const auto* assignment = stress->getWellAssignment(well.id());
     if (!assignment || !assignment->isActive()) {
-      continue;  // Skip not assigned wells
+      continue; // Skip not assigned wells
     }
 
     bool matches = false;
@@ -2932,7 +2932,7 @@ void VTKView::setupDefaultPipeline() {
   auto omw = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
   omw->SetOrientationMarker(orientationAxes);
   omw->SetInteractor(vtkWidget_->interactor());
-  omw->SetViewport(0.0, 0.0, 0.2, 0.2);  // Bottom-left corner, 20% size
+  omw->SetViewport(0.0, 0.0, 0.2, 0.2); // Bottom-left corner, 20% size
   omw->SetEnabled(1);
   omw->SetInteractive(0);
 
@@ -2942,7 +2942,7 @@ void VTKView::setupDefaultPipeline() {
   // Set initial length (will be updated when grid is created)
   worldAxes_->SetTotalLength(100.0, 100.0, 100.0);
   worldAxes_->SetShaftTypeToLine();
-  worldAxes_->SetAxisLabels(1);  // Show X, Y, Z labels
+  worldAxes_->SetAxisLabels(1); // Show X, Y, Z labels
   worldAxes_->SetCylinderRadius(0.02);
 
   // Set axis colors - Red X, Green Y, Blue Z
@@ -2953,9 +2953,9 @@ void VTKView::setupDefaultPipeline() {
   // Control text size using FontSize AND FontFamilyAsString
   auto setupTextProperty = [](vtkCaptionActor2D* caption) {
     auto textProp = caption->GetCaptionTextProperty();
-    textProp->SetFontSize(10);  // Try smaller size
+    textProp->SetFontSize(10); // Try smaller size
     textProp->BoldOn();
-    textProp->ShadowOff();  // Remove shadow for cleaner look
+    textProp->ShadowOff(); // Remove shadow for cleaner look
     textProp->ItalicOff();
     // Set font family to ensure consistent sizing
     textProp->SetFontFamilyToArial();
@@ -2971,7 +2971,7 @@ void VTKView::setupDefaultPipeline() {
   worldAxes_->GetZAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
 
   // Alternative: Scale down the entire caption actor
-  worldAxes_->GetXAxisCaptionActor2D()->SetHeight(0.05);  // Height as fraction of viewport
+  worldAxes_->GetXAxisCaptionActor2D()->SetHeight(0.05); // Height as fraction of viewport
   worldAxes_->GetYAxisCaptionActor2D()->SetHeight(0.05);
   worldAxes_->GetZAxisCaptionActor2D()->SetHeight(0.05);
 
@@ -3031,7 +3031,7 @@ void VTKView::updateBCNodeOverlay() {
     // ✅ CHECK VISIBILITY - skip hidden BCs
     auto visIt = bcVisibility_.find(bcId);
     if (visIt != bcVisibility_.end() && !visIt->second) {
-      continue;  // Skip this BC - it's hidden
+      continue; // Skip this BC - it's hidden
     }
 
     if (nodeId >= grid_->GetNumberOfPoints()) {
@@ -3091,7 +3091,7 @@ void VTKView::updateBCNodeOverlay() {
   vtkWidget_->renderWindow()->Render();
 
   qDebug() << "Updated BC node overlay:" << validNodeCount
-           << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
+      << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
 }
 
 std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
@@ -3219,10 +3219,10 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   auto newSurfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
   newSurfFilter->SetInputData(finalDataSet);
   newSurfFilter->PassThroughCellIdsOn();
-  newSurfFilter->PassThroughPointIdsOn();  // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
+  newSurfFilter->PassThroughPointIdsOn(); // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
   newSurfFilter->Update();
 
-  surfFilter_ = newSurfFilter;  // ✅ Update the member variable so node picking uses the new filter
+  surfFilter_ = newSurfFilter; // ✅ Update the member variable so node picking uses the new filter
 
   auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
   surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
@@ -3324,7 +3324,7 @@ bool VTKView::isNodeOnBoundary(vtkIdType nodeId) const {
       // If node appears in surface output, it's on the boundary
       for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
         if (origPointIds->GetValue(i) == nodeId) {
-          return true;  // Node is on model surface
+          return true; // Node is on model surface
         }
       }
     }
@@ -3432,7 +3432,7 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
     // Check if click is within legend bounds
     if (pos[0] >= legendX && pos[0] <= legendX + legendW && pos[1] >= legendY && pos[1] <= legendY + legendH) {
       emit propertyLegendDoubleClicked();
-      return;  // Don't process as polygon completion
+      return; // Don't process as polygon completion
     }
   }
 
@@ -3489,7 +3489,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, doubl
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
       mapper->SetColorModeToMapScalars();
-      mapper->SetScalarRange(minVal, maxVal);  // ✅ Use custom range
+      mapper->SetScalarRange(minVal, maxVal); // ✅ Use custom range
     }
   }
 
@@ -3500,7 +3500,7 @@ void VTKView::setPropertyVisualizationRange(Model::HydroProperty property, doubl
       mapper->SelectColorArray(arrayName);
       mapper->SetScalarVisibility(true);
       mapper->SetColorModeToMapScalars();
-      mapper->SetScalarRange(minVal, maxVal);  // ✅ Use custom range
+      mapper->SetScalarRange(minVal, maxVal); // ✅ Use custom range
     }
   }
 

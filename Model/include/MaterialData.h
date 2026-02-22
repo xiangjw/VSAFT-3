@@ -3,7 +3,7 @@
 #include "ModelExport.h"
 #include "MaterialDefinition.h"
 #include "HydroProperties.h"
-#include <QObject> 
+#include <QObject>
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -22,7 +22,8 @@ namespace Model {
  */
 class MODEL_EXPORT MaterialData : public QObject {
   Q_OBJECT
- public:
+
+public:
   MaterialData();
   ~MaterialData() override = default;
 
@@ -78,17 +79,17 @@ class MODEL_EXPORT MaterialData : public QObject {
 
   // ========== Random Field Generation ==========
 
-    /**
-   * @brief Generate random field for a single property of a material
-   * @param materialId Material ID
-   * @param property Property to generate
-   * @param nx, ny, nz Grid dimensions
-   * @param dx, dy, dz Uniform grid spacing (meters)
-   * @return True if successful
-   */
-  bool generateRandomFieldForSingleProperty(int materialId, HydroProperty property, 
-                                           int nx, int ny, int nz,
-                                           double dx, double dy, double dz);
+  /**
+ * @brief Generate random field for a single property of a material
+ * @param materialId Material ID
+ * @param property Property to generate
+ * @param nx, ny, nz Grid dimensions
+ * @param dx, dy, dz Uniform grid spacing (meters)
+ * @return True if successful
+ */
+  bool generateRandomFieldForSingleProperty(int materialId, HydroProperty property,
+                                            int nx, int ny, int nz,
+                                            double dx, double dy, double dz);
   /**
    * @brief Get property value for a cell (includes random field if applicable)
    * @param cellId Cell index
@@ -164,13 +165,13 @@ signals:
    * Observers should refresh their material lists/views
    */
   void materialsChanged();
- /**
-   * @brief Emitted when cell-to-material assignments change
-   * Triggers: Usage count update only (NOT legend/colors)
-   */
+  /**
+    * @brief Emitted when cell-to-material assignments change
+    * Triggers: Usage count update only (NOT legend/colors)
+    */
   void materialAssignmentsChanged();
 
- private:
+private:
   std::vector<MaterialDefinition> materials_;
   std::unordered_map<long, int> cellMaterialAssignments_; // cellId -> materialId
   int nextMaterialId_{1}; // ID 0 is reserved for "Not Used"
@@ -186,7 +187,7 @@ signals:
   struct RandomFieldKey {
     int materialId;
     HydroProperty property;
-    
+
     bool operator==(const RandomFieldKey& other) const {
       return materialId == other.materialId && property == other.property;
     }
@@ -223,16 +224,16 @@ signals:
    */
   DomainSize cachedDomainSize_;
 
-   /// @brief Generate random field for a single property
-  /// @param property Property to generate field for
-  /// @param randomValue Random value parameters
-  /// @param nx, ny, nz Grid dimensions
-  /// @param dx, dy, dz Uniform grid spacing (meters)
-  /// @return Normalized lognormal field in ln-space
-  std::vector<double> generateRandomFieldForProperty(HydroProperty property, 
+  /// @brief Generate random field for a single property
+ /// @param property Property to generate field for
+ /// @param randomValue Random value parameters
+ /// @param nx, ny, nz Grid dimensions
+ /// @param dx, dy, dz Uniform grid spacing (meters)
+ /// @return Normalized lognormal field in ln-space
+  std::vector<double> generateRandomFieldForProperty(HydroProperty property,
                                                      const RandomValue& randomValue,
-                                                     int nx, int ny, int nz, 
-                                                     double dx, double dy, double dz);  // 
+                                                     int nx, int ny, int nz,
+                                                     double dx, double dy, double dz); // 
   /**
    * @brief Check if material property requires random field regeneration
    * Compares spatial parameters (not mean/variance)

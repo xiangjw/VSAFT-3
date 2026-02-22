@@ -179,7 +179,6 @@ std::string getHydroPropertyDisplayName(HydroProperty property) {
 }
 
 
-
 bool isEstimatedProperty(HydroProperty property) noexcept {
   // Properties typically estimated in inverse problems
   switch (property) {
@@ -214,18 +213,18 @@ std::vector<double> generateRandomField3D(int nx, int ny, int nz, double dx, dou
   int n_size = std::max({nx, ny, nz});
   int power = 1;
   while (power < n_size) {
-      power *= 2;
+    power *= 2;
   }
   n_size = power;
-  
+
   // Create Random3D generator
   // Assuming constructor: Random3D(gridSize, correlationScales..., gridSpacing..., variance)
-  Random3D generator(n_size, 
-                    params.correlationScaleX, 
-                    params.correlationScaleY, 
-                    params.correlationScaleZ,
-                    dx, dy, dz,
-                    params.variance);
+  Random3D generator(n_size,
+                     params.correlationScaleX,
+                     params.correlationScaleY,
+                     params.correlationScaleZ,
+                     dx, dy, dz,
+                     params.variance);
 
   // Set correlation model
   switch (params.covarianceType) {

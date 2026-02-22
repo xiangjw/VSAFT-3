@@ -43,12 +43,11 @@ bool ProjectManager::createNewGrid(int nx, int ny, int nz, double dx, double dy,
   // Just update cell assignments to Material1
   materialData_->clearCellAssignments();
   for (int i = 0; i < numCells; ++i) {
-    materialData_->assignMaterialToCell(i, 1);  // Assign all to Material1
+    materialData_->assignMaterialToCell(i, 1); // Assign all to Material1
   }
 
   // ✅ Clear random fields in MaterialData (domain size changed)
   materialData_->clearAllRandomFields();
-
 
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
@@ -121,8 +120,6 @@ bool ProjectManager::createVariableGrid(
   // ✅ Clear random fields in MaterialData (domain size changed)
   materialData_->clearAllRandomFields();
 
-
-
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
@@ -178,7 +175,7 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
 
   for (const auto& [oldCellId, newCellIds] : cellMapping) {
     // Get material from old cell
-    int materialId = 1;  // Default
+    int materialId = 1; // Default
     auto it = oldAssignments.find(oldCellId);
     if (it != oldAssignments.end()) {
       materialId = it->second;
@@ -197,14 +194,14 @@ bool ProjectManager::refineGridCells(char direction, int start, int end, unsigne
 
   // ✅ Rebuild VTK grid with refinement
   auto grid = GridBuilder::BuildRefinedGrid(
-      gridData_->xSpacing(), 
-      gridData_->ySpacing(), 
+      gridData_->xSpacing(),
+      gridData_->ySpacing(),
       gridData_->zSpacing(),
-      gridData_->xRefinement(), 
-      gridData_->yRefinement(), 
+      gridData_->xRefinement(),
+      gridData_->yRefinement(),
       gridData_->zRefinement(),
-      gridData_->originX(), 
-      gridData_->originY(), 
+      gridData_->originX(),
+      gridData_->originY(),
       gridData_->originZ());
 
   if (!grid) {

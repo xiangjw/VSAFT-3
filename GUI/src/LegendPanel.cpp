@@ -27,7 +27,6 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   splitter->setSizes({100, 100, 100});
 
   mainLayout->addWidget(splitter);
-  
 
   connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
           &LegendPanel::materialVisibilityChanged);
@@ -41,7 +40,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   // Forward well type visibility changes
   connect(wellLegend_, &WellLegendPanel::wellTypeVisibilityChanged, this, &LegendPanel::wellTypeVisibilityChanged);
 
-  }
+}
 
 void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
   materialLegend_->setMaterials(materials);

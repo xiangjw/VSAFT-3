@@ -34,7 +34,6 @@ bool HardDataPoint::isValid() const {
   if (!checkOptional(specificStorage))
     return false;
 
-
   // Porosity must be between 0 and 1
   if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
     return false;
@@ -50,18 +49,17 @@ std::string HardDataPoint::validationMessage() const {
   if (std::isnan(z) || std::isinf(z))
     return "Invalid Z coordinate";
 
-  
   if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
     return "Porosity must be between 0 and 1";
   if (specificStorage.has_value() && (*specificStorage < 0.0))
     return "Specific storage cannot be negative";
-  
+
   return "Valid";
 }
 
 bool HardDataPoint::hasMeasurements() const {
   return porosity.has_value() ||
-         specificStorage.has_value() ;
+         specificStorage.has_value();
 }
 
 int HardDataPoint::measurementCount() const {
@@ -81,13 +79,13 @@ HardData::HardData() {
 
 int HardData::addDataPoint(const HardDataPoint& point) {
   dataPoints_.push_back(point);
-  emit hardDataChanged();  
+  emit hardDataChanged();
   return static_cast<int>(dataPoints_.size()) - 1;
 }
 
 void HardData::updateDataPoint(int index, const HardDataPoint& point) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
-    emit hardDataChanged();  
+    emit hardDataChanged();
     dataPoints_[index] = point;
   }
 }
@@ -95,7 +93,7 @@ void HardData::updateDataPoint(int index, const HardDataPoint& point) {
 void HardData::removeDataPoint(int index) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     dataPoints_.erase(dataPoints_.begin() + index);
-    emit hardDataChanged();  
+    emit hardDataChanged();
   }
 }
 
@@ -153,7 +151,6 @@ int HardData::findClosest(double x, double y, double z) const {
 }
 
 
-
 std::vector<int> HardData::getPointsWithPorosity() const {
   std::vector<int> result;
   for (int i = 0; i < static_cast<int>(dataPoints_.size()); ++i) {
@@ -173,7 +170,6 @@ std::vector<int> HardData::getPointsWithSpecificStorage() const {
   }
   return result;
 }
-
 
 
 std::optional<HardData::Statistics> HardData::getStatistics(
@@ -213,7 +209,7 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     return false;
   }
   blockSignals(true);
-  dataPoints_.clear(); 
+  dataPoints_.clear();
   std::string line;
 
   // Skip header if present
@@ -239,14 +235,14 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     point.z = std::stod(token);
 
     // Optional properties
-   
+
     if (std::getline(iss, token, ',') && !token.empty()) {
       point.porosity = std::stod(token);
     }
     if (std::getline(iss, token, ',') && !token.empty()) {
       point.specificStorage = std::stod(token);
     }
-   
+
     if (point.isValid()) {
       addDataPoint(point);
     }
@@ -279,8 +275,6 @@ bool HardData::exportToCSV(const std::string& filename, std::string& errorMessag
     if (point.specificStorage.has_value())
       file << *point.specificStorage;
     file << ",";
-
-   
 
     file << "\n";
   }

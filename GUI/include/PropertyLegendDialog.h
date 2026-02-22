@@ -15,9 +15,9 @@ class PropertyLegendDialog : public QDialog {
 public:
   explicit PropertyLegendDialog(QWidget* parent = nullptr);
 
-  void setPropertyInfo(const QString& propertyName, 
+  void setPropertyInfo(const QString& propertyName,
                        Model::HydroProperty property,
-                       double minValue, 
+                       double minValue,
                        double maxValue);
 
   double getMinValue() const;

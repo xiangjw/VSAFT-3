@@ -110,7 +110,7 @@ void GridData::setDimensions(int nx, int ny, int nz) {
   cellProperties_.resize(totalCells);
 
   initializeRefinement();
-  initialized_ = true; 
+  initialized_ = true;
   invalidateCache();
 }
 
@@ -580,14 +580,14 @@ void GridData::initializeRefinement() {
 
 void GridData::rebuildCache() const {
   materialToCells_.clear();
-  
+
   for (size_t i = 0; i < cellMaterials_.size(); ++i) {
     int materialId = cellMaterials_[i];
     if (materialId >= 0) {
       materialToCells_[materialId].push_back(static_cast<int>(i));
     }
   }
-  
+
   cacheValid_ = true;
 }
 
@@ -629,7 +629,7 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     double p[3];
     points->GetPoint(i, p);
-    out << QString::number(p[0], 'G', 8).rightJustified(15) 
+    out << QString::number(p[0], 'G', 8).rightJustified(15)
         << QString::number(p[1], 'G', 8).rightJustified(15)
         << QString::number(p[2], 'G', 8).rightJustified(15) << "\n";
   }
@@ -691,14 +691,14 @@ CellRange GridData::cellsWithMaterial(int materialId) {
   // Build a filtered range (this is a simplified version)
   // For performance, you might want to cache this or use a different approach
   auto cells = getCellsWithMaterial(materialId);
-  
+
   // Note: This returns a basic range. For a filtered range, you'd need
   // a custom iterator that skips non-matching cells
   // For now, this is a placeholder - you can iterate manually:
   // for (int cellId : gridData.getCellsWithMaterial(matId)) {
   //   auto cell = gridData.cell(cellId);
   // }
-  
+
   return CellRange(this, 0, totalCells()); // Simplified
 }
 
@@ -707,7 +707,7 @@ void GridData::updateMaterialProperties(const std::vector<long>& cellIds, int ma
                                         const MaterialData& materialData, bool isInverseProblem) {
 
   for (long cellId : cellIds) {
-    Model::HydroPropertySet props = materialData.getCellProperties(cellId, materialId, isInverseProblem);
+    HydroPropertySet props = materialData.getCellProperties(cellId, materialId, isInverseProblem);
     setCellProperties(cellId, props);
   }
 

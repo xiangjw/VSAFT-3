@@ -4,7 +4,8 @@
 #include <string>
 #include <vector>
 #include <optional>
-#include <QObject> 
+#include <QObject>
+
 namespace Model {
 
 /**
@@ -45,7 +46,7 @@ struct MODEL_EXPORT HardDataPoint {
   std::optional<double> bulkDensity;
   std::optional<double> distributionCoefficient;
 
-  
+
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
@@ -61,7 +62,8 @@ struct MODEL_EXPORT HardDataPoint {
  */
 class MODEL_EXPORT HardData : public QObject {
   Q_OBJECT
- public:
+
+public:
   HardData();
   ~HardData() override = default;
 
@@ -97,10 +99,10 @@ class MODEL_EXPORT HardData : public QObject {
   // ========== Filtering ==========
 
   // Get data points with specific property measured
-  
+
   std::vector<int> getPointsWithPorosity() const;
   std::vector<int> getPointsWithSpecificStorage() const;
-  
+
   // ========== Statistics ==========
 
   int count() const { return static_cast<int>(dataPoints_.size()); }
@@ -131,16 +133,15 @@ class MODEL_EXPORT HardData : public QObject {
   bool isValid() const;
   std::string validationMessage() const;
 
- 
 
- signals:
+signals:
   /**
    * @brief Emitted when hard data points change (add/remove/update/import/clear)
    * Triggers: Hard data panel table refresh
    */
   void hardDataChanged();
 
- private:
+private:
   std::vector<HardDataPoint> dataPoints_;
 };
 

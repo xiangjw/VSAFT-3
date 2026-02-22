@@ -13,7 +13,8 @@
 #include <vtkRenderedAreaPicker.h>
 #include <vtkVector.h>  // ADD THIS - Defines vtkVector2i, vtkVector3d, etc.
 #include <vtkScalarBarActor.h>
-#include "ProjectManager.h" 
+#include "ProjectManager.h"
+
 namespace Model {
 struct BoundaryConditionDefinition;
 }
@@ -74,12 +75,11 @@ public:
 
   // Add to VTKView class:
 
-public:
   enum class ViewMode {
-    Material,   // Color by material assignment
-    Property    // Color by hydraulic property value
+    Material, // Color by material assignment
+    Property // Color by hydraulic property value
   };
-  
+
   void setViewMode(ViewMode mode, Model::HydroProperty property = Model::HydroProperty::Kx);
   void setPropertyToVisualize(Model::HydroProperty property);
   void setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal, bool logScale);
@@ -93,15 +93,15 @@ public:
 
   Model::HydroProperty getCurrentProperty() const { return currentProperty_; }
 
- private:
+private:
   ViewMode currentViewMode_{ViewMode::Material};
   Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
-  
+
   // Property visualization helpers
   void applyPropertyColoring(Model::HydroProperty property);
   void createPropertyLookupTable(double minValue, double maxValue, bool logScale = false);
   vtkSmartPointer<vtkScalarBarActor> propertyLegendActor_;
-  
+
   // NEW: Track custom color scale settings
   bool hasCustomColorScale_{false};
   bool useLogScale_{false};
@@ -111,15 +111,15 @@ public:
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
   void signalCellHovered(long cellId, double x, double y, double z);
-  void signalNodePicked(vtkIdType nodeId, double x, double y, double z); 
+  void signalNodePicked(vtkIdType nodeId, double x, double y, double z);
   void signalPickingModeChanged(const QString& modeDescription); // ✅ NEW: Status bar message
-  void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z); 
+  void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z);
   void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
-                         double z); 
+                         double z);
   void viewModeChanged(ViewMode mode);
-  void propertyLegendDoubleClicked();  
+  void propertyLegendDoubleClicked();
 
- public slots:
+public slots:
   void enableNodePicking();
   void enableCellPicking();
   void disablePickingMode();
@@ -183,6 +183,7 @@ private:
   const std::vector<Model::MaterialDefinition>& getMaterials() const {
     return Module::ProjectManager::instance().materialData().getAllMaterials();
   }
+
   std::map<int, QColor> materialColors_;
 
   int nx_{0}, ny_{0}, nz_{0};
@@ -208,8 +209,8 @@ private:
   void rebuildSurfaceAndVolumeActors();
   void ensureHeadArray();
   void ensureMaterialArrays();
-  void ensurePropertyArrays();  
-  void updatePropertyArraysFromGridData();  
+  void ensurePropertyArrays();
+  void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray();
   void updateMaterialColors();
   void applyMaterialLUTColors();

@@ -1,7 +1,7 @@
 ﻿#include "HardDataPanel.h"
 #include "ProjectManager.h"
-#include "ModelSettings.h"  
-#include "HydroProperties.h" 
+#include "ModelSettings.h"
+#include "HydroProperties.h"
 #include "HardData.h"
 #include <QHBoxLayout>
 #include <QTableWidget>

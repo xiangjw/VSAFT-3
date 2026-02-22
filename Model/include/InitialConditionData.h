@@ -5,7 +5,8 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
-#include <QObject> 
+#include <QObject>
+
 namespace Model {
 
 /**
@@ -17,8 +18,9 @@ namespace Model {
  * - Efficient storage with optional per-node overrides
  */
 class MODEL_EXPORT InitialConditionData : public QObject {
-Q_OBJECT 
- public:
+  Q_OBJECT
+
+public:
   InitialConditionData();
   ~InitialConditionData() override = default;
 
@@ -79,7 +81,7 @@ Q_OBJECT
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
 
- signals:
+signals:
   /**
    * @brief Emitted when initial conditions change
    * Triggers: Initial condition panel refresh (if needed)
@@ -88,7 +90,7 @@ Q_OBJECT
    */
   void initialConditionsChanged();
 
- private:
+private:
   double uniformHead_{100.0};
   double uniformConcentration_{0.0};
   std::unordered_map<long, State> nodeStates_;

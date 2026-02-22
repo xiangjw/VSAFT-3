@@ -5,6 +5,7 @@
 #include <vector>
 #include <map>
 #include <QObject>
+
 namespace Model {
 
 /**
@@ -107,10 +108,11 @@ private:
  * Emits signals when BCs are modified to update observers.
  */
 class MODEL_EXPORT BoundaryConditionData : public QObject {
-  Q_OBJECT  
- public:
+  Q_OBJECT
+
+public:
   BoundaryConditionData();
-  ~BoundaryConditionData() = default;
+  ~BoundaryConditionData() override = default;
 
   // ========== BC Management ==========
 
@@ -157,7 +159,7 @@ class MODEL_EXPORT BoundaryConditionData : public QObject {
 
   // For deserialization: add BC with its existing ID preserved
   void directAddBC(const BoundaryCondition& bc);
- signals:
+signals:
   /**
    * @brief Emitted when BC definitions change (add/remove/update properties)
    * Triggers: Legend update, BC combo box refresh, BC list refresh
@@ -171,7 +173,7 @@ class MODEL_EXPORT BoundaryConditionData : public QObject {
    */
   void bcAssignmentsChanged();
 
- private:
+private:
   std::vector<BoundaryCondition> boundaryConditions_;
   int nextBCId_{1};
 };

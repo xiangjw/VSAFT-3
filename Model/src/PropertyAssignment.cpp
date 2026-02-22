@@ -12,31 +12,31 @@ void PropertyAssignment::assignPropertiesToCells(
     const std::map<int, MaterialDefinition>& materials,
     bool isInverseProblem,
     const std::vector<HydroProperty>& estimatedProperties) {
-  
+
   if (!gridData.isInitialized()) {
     throw std::runtime_error("Grid data not initialized");
   }
 
   // Get cell material assignments
   const auto& cellMaterials = gridData.getCellMaterialAssignments();
-  
+
   // For each material
   for (const auto& [materialId, material] : materials) {
-    
+
     // For each of the 20 hydraulic properties
     for (int propIdx = 0; propIdx < HYDRO_PROPERTY_COUNT; ++propIdx) {
-      HydroProperty prop = static_cast<HydroProperty>(propIdx);
+      auto prop = static_cast<HydroProperty>(propIdx);
       const RandomValue& rv = material.getProperty(prop);
-      
+
       // Check if property is estimated in inverse problem
-      bool isEstimated = isInverseProblem && 
-                        std::find(estimatedProperties.begin(), 
-                                 estimatedProperties.end(), 
-                                 prop) != estimatedProperties.end();
-      
+      bool isEstimated = isInverseProblem &&
+                         std::find(estimatedProperties.begin(),
+                                   estimatedProperties.end(),
+                                   prop) != estimatedProperties.end();
+
       // Determine if we need to generate random field
       bool generateRandom = false;
-      
+
       if (material.isHomogeneous()) {
         // Homogeneous: Always use mean value
         generateRandom = false;
@@ -55,11 +55,11 @@ void PropertyAssignment::assignPropertiesToCells(
           generateRandom = false;
         }
       }
-      
+
       if (generateRandom && rv.needsRandomField()) {
         // Generate random field for this property
         auto fieldValues = generateRandomField(gridData, materialId, prop, rv);
-        
+
         // Assign to cells
         int cellIndex = 0;
         for (size_t i = 0; i < cellMaterials.size(); ++i) {

@@ -18,15 +18,15 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
                                              int newMaterialId,
                                              ProjectManager* manager,
                                              QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , cellIds_(cellIds)
     , newMaterialId_(newMaterialId)
     , manager_(manager) {
-  
+
   // Store old assignments
   auto& materialData = manager_->materialData();
   const auto& allAssignments = materialData.getAllCellAssignments();
-  
+
   for (long cellId : cellIds_) {
     auto it = allAssignments.find(cellId);
     if (it != allAssignments.end()) {
@@ -35,7 +35,7 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
       oldMaterialIds_[cellId] = 0; // Not_Used
     }
   }
-  
+
   setText(QString("Assign Material to %1 cells").arg(cellIds_.size()));
 }
 
@@ -59,7 +59,7 @@ void AssignMaterialCommand::redo() {
 AddMaterialCommand::AddMaterialCommand(const Model::MaterialDefinition& material,
                                        ProjectManager* manager,
                                        QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , material_(material)
     , materialId_(-1)
     , manager_(manager) {
@@ -87,7 +87,7 @@ UpdateMaterialCommand::UpdateMaterialCommand(int materialId,
                                              const Model::MaterialDefinition& newMaterial,
                                              ProjectManager* manager,
                                              QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , materialId_(materialId)
     , oldMaterial_(oldMaterial)
     , newMaterial_(newMaterial)
@@ -111,28 +111,28 @@ RemoveMaterialCommand::RemoveMaterialCommand(int materialId,
                                              const Model::MaterialDefinition& material,
                                              ProjectManager* manager,
                                              QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , materialId_(materialId)
     , material_(material)
     , manager_(manager) {
-  
+
   // Store all cells assigned to this material
   auto& materialData = manager_->materialData();
   const auto& allAssignments = materialData.getAllCellAssignments();
-  
+
   for (const auto& [cellId, matId] : allAssignments) {
     if (matId == materialId) {
       cellAssignments_[cellId] = materialId;
     }
   }
-  
+
   setText(QString("Remove Material: %1").arg(QString::fromStdString(material.name())));
 }
 
 void RemoveMaterialCommand::undo() {
   // Re-add the material
   int newId = manager_->materialData().addMaterial(material_);
-  
+
   // Restore cell assignments if the ID matches
   if (newId == materialId_) {
     for (const auto& [cellId, matId] : cellAssignments_) {
@@ -155,15 +155,15 @@ AssignBCCommand::AssignBCCommand(int bcId,
                                  const std::vector<long>& nodeIds,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , bcId_(bcId)
     , nodeIds_(nodeIds)
     , manager_(manager) {
-  
+
   // Store old BC assignments from current stress
   auto& stressData = manager_->stressData();
   const Model::Stress* currentStress = stressData.getCurrentStress();
-  
+
   if (currentStress) {
     for (long nodeId : nodeIds_) {
       auto it = currentStress->nodeBCAssignments.find(nodeId);
@@ -174,15 +174,15 @@ AssignBCCommand::AssignBCCommand(int bcId,
       }
     }
   }
-  
+
   setText(QString("Assign BC to %1 nodes").arg(nodeIds_.size()));
 }
 
 void AssignBCCommand::undo() {
   // Restore old BC assignments
   auto& stressData = manager_->stressData();
-  Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-  
+  auto currentStress = stressData.getCurrentStress();
+
   if (currentStress) {
     for (const auto& [nodeId, oldBCId] : oldBCAssignments_) {
       if (oldBCId == -1) {
@@ -197,8 +197,8 @@ void AssignBCCommand::undo() {
 
 void AssignBCCommand::redo() {
   auto& stressData = manager_->stressData();
-  Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-  
+  auto currentStress = stressData.getCurrentStress();
+
   if (currentStress) {
     for (long nodeId : nodeIds_) {
       currentStress->nodeBCAssignments[nodeId] = bcId_;
@@ -214,14 +214,14 @@ void AssignBCCommand::redo() {
 RemoveBCAssignmentCommand::RemoveBCAssignmentCommand(const std::vector<long>& nodeIds,
                                                      ProjectManager* manager,
                                                      QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , nodeIds_(nodeIds)
     , manager_(manager) {
-  
+
   // Store old BC assignments
   auto& stressData = manager_->stressData();
   const Model::Stress* currentStress = stressData.getCurrentStress();
-  
+
   if (currentStress) {
     for (long nodeId : nodeIds_) {
       auto it = currentStress->nodeBCAssignments.find(nodeId);
@@ -230,14 +230,14 @@ RemoveBCAssignmentCommand::RemoveBCAssignmentCommand(const std::vector<long>& no
       }
     }
   }
-  
+
   setText(QString("Remove BC from %1 nodes").arg(nodeIds_.size()));
 }
 
 void RemoveBCAssignmentCommand::undo() {
   auto& stressData = manager_->stressData();
-  Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-  
+  auto currentStress = stressData.getCurrentStress();
+
   if (currentStress) {
     for (const auto& [nodeId, bcId] : oldBCAssignments_) {
       currentStress->nodeBCAssignments[nodeId] = bcId;
@@ -248,8 +248,8 @@ void RemoveBCAssignmentCommand::undo() {
 
 void RemoveBCAssignmentCommand::redo() {
   auto& stressData = manager_->stressData();
-  Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-  
+  auto currentStress = stressData.getCurrentStress();
+
   if (currentStress) {
     for (long nodeId : nodeIds_) {
       currentStress->nodeBCAssignments.erase(nodeId);
@@ -265,7 +265,7 @@ void RemoveBCAssignmentCommand::redo() {
 AddBCCommand::AddBCCommand(const Model::BoundaryCondition& bc,
                            ProjectManager* manager,
                            QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , bc_(bc)
     , bcId_(-1)
     , manager_(manager) {
@@ -291,7 +291,7 @@ UpdateBCCommand::UpdateBCCommand(int bcId,
                                  const Model::BoundaryCondition& newBC,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , bcId_(bcId)
     , oldBC_(oldBC)
     , newBC_(newBC)
@@ -315,15 +315,15 @@ RemoveBCCommand::RemoveBCCommand(int bcId,
                                  const Model::BoundaryCondition& bc,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , bcId_(bcId)
     , bc_(bc)
     , manager_(manager) {
-  
+
   // Store all nodes assigned to this BC in current stress
   auto& stressData = manager_->stressData();
   const Model::Stress* currentStress = stressData.getCurrentStress();
-  
+
   if (currentStress) {
     for (const auto& [nodeId, assignedBCId] : currentStress->nodeBCAssignments) {
       if (assignedBCId == bcId) {
@@ -331,19 +331,19 @@ RemoveBCCommand::RemoveBCCommand(int bcId,
       }
     }
   }
-  
+
   setText(QString("Remove BC: %1").arg(QString::fromStdString(bc.getName())));
 }
 
 void RemoveBCCommand::undo() {
   // Re-add the BC
   int newId = manager_->bcData().addBC(bc_);
-  
+
   // Restore node assignments if ID matches
   if (newId == bcId_) {
     auto& stressData = manager_->stressData();
-    Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-    
+    auto currentStress = stressData.getCurrentStress();
+
     if (currentStress) {
       for (const auto& [nodeId, bcId] : nodeAssignments_) {
         currentStress->nodeBCAssignments[nodeId] = bcId;
@@ -355,11 +355,11 @@ void RemoveBCCommand::undo() {
 
 void RemoveBCCommand::redo() {
   manager_->bcData().removeBC(bcId_);
-  
+
   // Remove assignments from current stress
   auto& stressData = manager_->stressData();
-  Model::Stress* currentStress = const_cast<Model::Stress*>(stressData.getCurrentStress());
-  
+  auto currentStress = stressData.getCurrentStress();
+
   if (currentStress) {
     for (const auto& [nodeId, bcId] : nodeAssignments_) {
       currentStress->nodeBCAssignments.erase(nodeId);
@@ -375,7 +375,7 @@ void RemoveBCCommand::redo() {
 AddWellCommand::AddWellCommand(const Model::WellDefinition& well,
                                ProjectManager* manager,
                                QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , well_(well)
     , wellId_(-1)
     , manager_(manager) {
@@ -401,7 +401,7 @@ UpdateWellCommand::UpdateWellCommand(int wellId,
                                      const Model::WellDefinition& newWell,
                                      ProjectManager* manager,
                                      QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , wellId_(wellId)
     , oldWell_(oldWell)
     , newWell_(newWell)
@@ -425,7 +425,7 @@ RemoveWellCommand::RemoveWellCommand(int wellId,
                                      const Model::WellDefinition& well,
                                      ProjectManager* manager,
                                      QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , wellId_(wellId)
     , well_(well)
     , manager_(manager) {
@@ -433,7 +433,7 @@ RemoveWellCommand::RemoveWellCommand(int wellId,
 }
 
 void RemoveWellCommand::undo() {
- // int newId = manager_->wellData().addWell(well_);
+  // int newId = manager_->wellData().addWell(well_);
   // Note: Well assignments to stresses are not restored automatically
   // User would need to re-assign wells to stresses manually
 }
@@ -451,13 +451,13 @@ AssignWellToStressCommand::AssignWellToStressCommand(int stressId,
                                                      const Model::WellStressAssignment& assignment,
                                                      ProjectManager* manager,
                                                      QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , stressId_(stressId)
     , wellId_(wellId)
     , assignment_(assignment)
     , hadPreviousAssignment_(false)
     , manager_(manager) {
-  
+
   // Check if there was a previous assignment
   auto* stress = manager_->stressData().getStress(stressId);
   if (stress) {
@@ -467,7 +467,7 @@ AssignWellToStressCommand::AssignWellToStressCommand(int stressId,
       oldAssignment_ = *existingAssignment;
     }
   }
-  
+
   setText(QString("Assign Well to Stress"));
 }
 
@@ -498,7 +498,7 @@ RemoveWellFromStressCommand::RemoveWellFromStressCommand(int stressId,
                                                          const Model::WellStressAssignment& assignment,
                                                          ProjectManager* manager,
                                                          QUndoCommand* parent)
-    : QUndoCommand(parent)
+  : QUndoCommand(parent)
     , stressId_(stressId)
     , wellId_(wellId)
     , assignment_(assignment)

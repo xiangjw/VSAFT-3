@@ -55,21 +55,21 @@ void GridPanel::setupUI() {
   spinNX_ = new QSpinBox(this);
   spinNX_->setRange(1, 500);
   spinNX_->setValue(10);
-  spinNX_->setMaximumWidth(70);  // Constrain width
+  spinNX_->setMaximumWidth(70); // Constrain width
   nLayout->addWidget(spinNX_);
 
   nLayout->addWidget(new QLabel("NY:", this));
   spinNY_ = new QSpinBox(this);
   spinNY_->setRange(1, 500);
   spinNY_->setValue(10);
-  spinNY_->setMaximumWidth(70);  // Constrain width
+  spinNY_->setMaximumWidth(70); // Constrain width
   nLayout->addWidget(spinNY_);
 
   nLayout->addWidget(new QLabel("NZ:", this));
   spinNZ_ = new QSpinBox(this);
   spinNZ_->setRange(1, 200);
   spinNZ_->setValue(5);
-  spinNZ_->setMaximumWidth(70);  // Constrain width
+  spinNZ_->setMaximumWidth(70); // Constrain width
   nLayout->addWidget(spinNZ_);
 
   createLayout->addLayout(nLayout);
@@ -78,26 +78,26 @@ void GridPanel::setupUI() {
   auto* dLayout = new QHBoxLayout();
   dLayout->addWidget(new QLabel("ΔX:", this));
   spinDX_ = new QDoubleSpinBox(this);
-  spinDX_->setRange(0.001, 999.99);  // Reduced from 1e6
-  spinDX_->setDecimals(2);  // Reduced from 3 for more compact display
+  spinDX_->setRange(0.001, 999.99); // Reduced from 1e6
+  spinDX_->setDecimals(2); // Reduced from 3 for more compact display
   spinDX_->setValue(1.0);
-  spinDX_->setMaximumWidth(85);  // Constrain width
+  spinDX_->setMaximumWidth(85); // Constrain width
   dLayout->addWidget(spinDX_);
 
   dLayout->addWidget(new QLabel("ΔY:", this));
   spinDY_ = new QDoubleSpinBox(this);
-  spinDY_->setRange(0.001, 999.99);  // Reduced from 1e6
-  spinDY_->setDecimals(2);  // Reduced from 3 for more compact display
+  spinDY_->setRange(0.001, 999.99); // Reduced from 1e6
+  spinDY_->setDecimals(2); // Reduced from 3 for more compact display
   spinDY_->setValue(1.0);
-  spinDY_->setMaximumWidth(85);  // Constrain width
+  spinDY_->setMaximumWidth(85); // Constrain width
   dLayout->addWidget(spinDY_);
 
   dLayout->addWidget(new QLabel("ΔZ:", this));
   spinDZ_ = new QDoubleSpinBox(this);
-  spinDZ_->setRange(0.001, 999.99);  // Reduced from 1e6
-  spinDZ_->setDecimals(2);  // Reduced from 3 for more compact display
+  spinDZ_->setRange(0.001, 999.99); // Reduced from 1e6
+  spinDZ_->setDecimals(2); // Reduced from 3 for more compact display
   spinDZ_->setValue(1.0);
-  spinDZ_->setMaximumWidth(85);  // Constrain width
+  spinDZ_->setMaximumWidth(85); // Constrain width
   dLayout->addWidget(spinDZ_);
 
   createLayout->addLayout(dLayout);
@@ -352,6 +352,6 @@ void GridPanel::updateGridInfo() {
   lblTotalCells_->setText(QString("Total Cells: %1").arg(totalCells));
   lblDomainSize_->setText(QString("Domain Size: %1 × %2 × %3")
                           .arg(domainX, 0, 'f', 2).arg(domainY, 0, 'f', 2).arg(domainZ, 0, 'f', 2));
-  lblMinCellSize_->setText(QString("Min Cell: %1").arg(minCell, 0, 'f', 2));  // Changed to 2 decimals
-  lblMaxCellSize_->setText(QString("Max Cell: %1").arg(maxCell, 0, 'f', 2));  // Changed to 2 decimals
+  lblMinCellSize_->setText(QString("Min Cell: %1").arg(minCell, 0, 'f', 2)); // Changed to 2 decimals
+  lblMaxCellSize_->setText(QString("Max Cell: %1").arg(maxCell, 0, 'f', 2)); // Changed to 2 decimals
 }

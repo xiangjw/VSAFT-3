@@ -78,9 +78,8 @@ void PropertyLegendWidget::updateDisplay() {
   auto formatValue = [](double value) -> QString {
     if (std::abs(value) < 0.001 || std::abs(value) > 1000.0) {
       return QString::number(value, 'e', 2);
-    } else {
-      return QString::number(value, 'f', 3);
     }
+    return QString::number(value, 'f', 3);
   };
 
   lblMinValue_->setText(formatValue(minValue_));
@@ -163,7 +162,7 @@ void PropertyLegendWidget::onApplySettings() {
 
 void PropertyLegendWidget::onResetToAuto() {
   autoRange_ = true;
-  
+
   // Signal to recalculate from data
   emit settingsChanged(-1.0, -1.0, intervals_, logScale_); // -1 means auto-calculate
 }

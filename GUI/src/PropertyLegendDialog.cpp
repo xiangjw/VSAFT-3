@@ -11,7 +11,7 @@
 #include <QTimer>
 
 PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
-    : QDialog(parent) {
+  : QDialog(parent) {
   setWindowTitle("Property Legend Settings");
   setMinimumWidth(450);
 
@@ -20,7 +20,7 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
   // Property info
   auto* infoGroup = new QGroupBox("Property Information", this);
   auto* infoLayout = new QVBoxLayout(infoGroup);
-  
+
   lblPropertyName_ = new QLabel(this);
   lblPropertyName_->setStyleSheet("font-weight: bold; font-size: 12pt; color: #2a7fff;");
   infoLayout->addWidget(lblPropertyName_);
@@ -62,17 +62,17 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
 
   // Buttons
   auto* btnLayout = new QHBoxLayout();
-  
+
   btnAutoRange_ = new QPushButton("Auto Range", this);
   btnAutoRange_->setToolTip("Reset to actual data min/max");
-  
+
   btnReset_ = new QPushButton("Reset", this);
   btnReset_->setToolTip("Reset to original values");
-  
+
   btnApply_ = new QPushButton("Apply", this);
   btnApply_->setDefault(true);
   btnApply_->setStyleSheet("QPushButton { font-weight: bold; }");
-  
+
   btnClose_ = new QPushButton("Close", this);
 
   btnLayout->addWidget(btnAutoRange_);
@@ -88,7 +88,7 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
   connect(btnReset_, &QPushButton::clicked, this, &PropertyLegendDialog::onReset);
   connect(btnApply_, &QPushButton::clicked, this, &PropertyLegendDialog::onApply);
   connect(btnClose_, &QPushButton::clicked, this, &QDialog::accept);
-  
+
   // Apply on Enter in spinboxes
   connect(spinMin_, &QDoubleSpinBox::editingFinished, this, &PropertyLegendDialog::onApply);
   connect(spinMax_, &QDoubleSpinBox::editingFinished, this, &PropertyLegendDialog::onApply);
@@ -106,7 +106,7 @@ void PropertyLegendDialog::setPropertyInfo(const QString& propertyName,
   originalMax_ = maxValue;
 
   lblPropertyName_->setText(propertyName);
-  
+
   QString rangeText;
   if (std::abs(dataMin_) < 0.001 || std::abs(dataMin_) > 1000.0 ||
       std::abs(dataMax_) < 0.001 || std::abs(dataMax_) > 1000.0) {
@@ -148,25 +148,25 @@ bool PropertyLegendDialog::isLogScale() const {
 void PropertyLegendDialog::onApply() {
   double minVal = getMinValue();
   double maxVal = getMaxValue();
-  
+
   // Validate range
   if (minVal >= maxVal) {
     lblDataRange_->setText("<font color='red'>Error: Min must be less than Max!</font>");
     return;
   }
-  
+
   if (isLogScale() && minVal <= 0) {
     lblDataRange_->setText("<font color='red'>Error: Log scale requires positive values!</font>");
     chkLogScale_->setChecked(false);
     return;
   }
-  
+
   emit settingsApplied(minVal, maxVal, getIntervals(), isLogScale());
-  
+
   // Update status
   lblDataRange_->setStyleSheet("color: #060; font-size: 10pt;");
   lblDataRange_->setText("✓ Settings applied");
-  
+
   QTimer::singleShot(2000, this, [this]() {
     lblDataRange_->setStyleSheet("color: #666; font-size: 10pt;");
     QString rangeText = QString("Data Range: %1 to %2")

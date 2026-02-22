@@ -14,7 +14,7 @@ int WellData::addWell(const WellDefinition& well) {
   WellDefinition newWell = well;
   newWell.setId(nextId_);
   wells_.push_back(newWell);
-  emit wellsChanged(); 
+  emit wellsChanged();
   return nextId_++;
 }
 
@@ -24,7 +24,7 @@ void WellData::updateWell(int wellId, const WellDefinition& well) {
     WellDefinition updated = well;
     updated.setId(wellId); // Preserve ID
     wells_[index] = updated;
-    emit wellsChanged(); 
+    emit wellsChanged();
   }
 }
 
@@ -40,7 +40,7 @@ void WellData::removeWell(int wellId) {
 
   // Only emit if something was actually removed
   if (wells_.size() < oldSize) {
-    emit wellsChanged();  // ✅ ADD THIS
+    emit wellsChanged(); // ✅ ADD THIS
   }
 }
 
@@ -192,7 +192,7 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
     return false;
   }
   blockSignals(true);
-  wells_.clear();  
+  wells_.clear();
   std::string line;
   int lineNum = 0;
 

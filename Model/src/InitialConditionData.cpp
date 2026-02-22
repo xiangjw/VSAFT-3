@@ -6,14 +6,16 @@ namespace Model {
 InitialConditionData::InitialConditionData() = default;
 
 void InitialConditionData::setUniformHead(double head) {
-  if (uniformHead_ != head) {  // Only emit if changed
+  if (uniformHead_ != head) {
+    // Only emit if changed
     uniformHead_ = head;
     emit initialConditionsChanged();
   }
 }
 
 void InitialConditionData::setUniformConcentration(double conc) {
-  if (uniformConcentration_ != conc) {  // Only emit if changed
+  if (uniformConcentration_ != conc) {
+    // Only emit if changed
     uniformConcentration_ = conc;
     emit initialConditionsChanged();
   }
@@ -22,7 +24,7 @@ void InitialConditionData::setUniformConcentration(double conc) {
 void InitialConditionData::setNodeState(long nodeId, const State& state) {
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
-  
+
 }
 
 void InitialConditionData::setNodeHead(long nodeId, double head) {
@@ -30,7 +32,7 @@ void InitialConditionData::setNodeHead(long nodeId, double head) {
   state.setHead(head);
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
- }
+}
 
 void InitialConditionData::setNodeConcentration(long nodeId, double concentration) {
   State state = getNodeState(nodeId);
@@ -102,7 +104,7 @@ void InitialConditionData::setNodesConcentration(const std::vector<long>& nodeId
 
 void InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const State& state) {
   blockSignals(true);
-    for (long nodeId : nodeIds) {
+  for (long nodeId : nodeIds) {
     nodeStates_[nodeId] = state;
   }
   blockSignals(false);
@@ -166,7 +168,7 @@ void InitialConditionData::deserialize(const SerializedData& data) {
   uniformHead_ = data.uniformHead;
   uniformConcentration_ = data.uniformConcentration;
   nodeStates_ = data.nodeOverrides;
-  emit initialConditionsChanged();  //
+  emit initialConditionsChanged(); //
 }
 
 } // namespace Model

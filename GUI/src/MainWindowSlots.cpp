@@ -771,16 +771,16 @@ void MainWindow::showPropertyLegendDialog() {
 
     connect(propertyLegendDialog_, &PropertyLegendDialog::settingsApplied, this,
             [this](double minVal, double maxVal, int intervals, bool logScale) {
-              Q_UNUSED(intervals);  // Not used yet, but available for future
+              Q_UNUSED(intervals); // Not used yet, but available for future
 
               if (vtkView_) {
                 auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
                 vtkView_->setPropertyVisualizationRange(property, minVal, maxVal, logScale);
 
                 statusBar()->showMessage(QString("Property range updated: %1 to %2 %3")
-                                             .arg(minVal, 0, 'g', 4)
-                                             .arg(maxVal, 0, 'g', 4)
-                                             .arg(logScale ? "(log scale)" : ""),
+                                         .arg(minVal, 0, 'g', 4)
+                                         .arg(maxVal, 0, 'g', 4)
+                                         .arg(logScale ? "(log scale)" : ""),
                                          3000);
               }
             });
@@ -788,7 +788,7 @@ void MainWindow::showPropertyLegendDialog() {
 
   // Get current property info
   auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-  QString propertyName = QString::fromStdString(Model::getHydroPropertyDisplayName(property));  // ✅ FIX
+  QString propertyName = QString::fromStdString(Model::getHydroPropertyDisplayName(property)); // ✅ FIX
 
   // Set dialog values
   propertyLegendDialog_->setPropertyInfo(propertyName, property, vtkView_->getCurrentPropertyMin(),

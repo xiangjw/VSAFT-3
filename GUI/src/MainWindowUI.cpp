@@ -361,7 +361,7 @@ void MainWindow::createToolbar() {
   // ========== Undo/Redo actions with spacing ==========
   // Add a spacer widget for visual distance
   auto spacer1 = new QWidget(toolbar);
-  spacer1->setFixedWidth(10);  // 10 pixels spacing
+  spacer1->setFixedWidth(10); // 10 pixels spacing
   toolbar->addWidget(spacer1);
 
   // Add undo/redo actions from the ProjectManager's undo stack
@@ -375,7 +375,7 @@ void MainWindow::createToolbar() {
 
   // Add another spacer after undo/redo
   auto spacer2 = new QWidget(toolbar);
-  spacer2->setFixedWidth(30);  
+  spacer2->setFixedWidth(30);
   toolbar->addWidget(spacer2);
 
   toolbar->addSeparator();
@@ -400,7 +400,7 @@ void MainWindow::createToolbar() {
 
   // Add spacer widget for visual distance before view model controls
   auto spacer3 = new QWidget(toolbar);
-  spacer3->setFixedWidth(15);  // 15 pixels spacing
+  spacer3->setFixedWidth(15); // 15 pixels spacing
   toolbar->addWidget(spacer3);
 
   auto* lblViewMode = new QLabel("View Mode:", this);
@@ -409,14 +409,14 @@ void MainWindow::createToolbar() {
   // View mode toggle button group
   auto* viewModeGroup = new QActionGroup(this);
 
-  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View");  // ✅ CHANGED: layers icon
+  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View"); // ✅ CHANGED: layers icon
   actMaterialView->setCheckable(true);
   actMaterialView->setChecked(true);
   actMaterialView->setToolTip("Color cells by material");
   actMaterialView->setData("material");
   viewModeGroup->addAction(actMaterialView);
 
-  auto* actPropertyView = toolbar->addAction(QIcon(":/icons/list.png"), "Property View");  // ✅ CHANGED: list icon
+  auto* actPropertyView = toolbar->addAction(QIcon(":/icons/list.png"), "Property View"); // ✅ CHANGED: list icon
   actPropertyView->setCheckable(true);
   actPropertyView->setToolTip("Color cells by hydraulic property");
   actPropertyView->setData("property");
@@ -457,8 +457,8 @@ void MainWindow::createToolbar() {
   propertyCombo_->addItem("Bulk Density", static_cast<int>(Model::HydroProperty::BulkDensity));
   propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
 
-  propertyCombo_->setEnabled(false);     // Disabled in material view mode
-  propertyCombo_->setMinimumWidth(200);  // INCREASED: wider to show full names
+  propertyCombo_->setEnabled(false); // Disabled in material view mode
+  propertyCombo_->setMinimumWidth(200); // INCREASED: wider to show full names
   propertyCombo_->setMaximumWidth(350);
 
   toolbar->addWidget(propertyCombo_);
@@ -485,14 +485,14 @@ void MainWindow::createLayout() {
 
   // ========== LEFT PANEL: Optimized for 1920x1080 ==========
   auto leftTabs = new QTabWidget(splitter);
-  leftTabs->setMaximumWidth(320);  // Reduced from 350
-  leftTabs->setMinimumWidth(300);  // Reduced from 280
+  leftTabs->setMaximumWidth(320); // Reduced from 350
+  leftTabs->setMinimumWidth(300); // Reduced from 280
 
   // ========== TAB 1: GENERAL (with scrollable area) ==========
   auto generalWidget = new QWidget(leftTabs);
   auto generalLayout = new QVBoxLayout(generalWidget);
   generalLayout->setContentsMargins(0, 0, 0, 0);
-  generalLayout->setSpacing(3);  // Reduced spacing
+  generalLayout->setSpacing(3); // Reduced spacing
 
   // Make general tab scrollable
   auto generalScrollArea = new QScrollArea(generalWidget);
@@ -564,7 +564,7 @@ void MainWindow::createLayout() {
 
   auto settingContentWidget = new QWidget();
   auto settingContentLayout = new QVBoxLayout(settingContentWidget);
-  settingContentLayout->setSpacing(3);  // Reduced spacing
+  settingContentLayout->setSpacing(3); // Reduced spacing
   settingContentLayout->setContentsMargins(5, 5, 5, 5);
 
   materialsPanel_ = new MaterialsPanel(settingContentWidget);
@@ -628,8 +628,8 @@ void MainWindow::createLayout() {
 
   // ========== RIGHT SIDE: Optimized for 1920x1080 ==========
   auto rightWidget = new QWidget(splitter);
-  rightWidget->setMaximumWidth(280);  // Reduced from 300
-  rightWidget->setMinimumWidth(230);  // Reduced from 250
+  rightWidget->setMaximumWidth(280); // Reduced from 300
+  rightWidget->setMinimumWidth(230); // Reduced from 250
 
   // Make entire right panel scrollable
   auto rightScrollArea = new QScrollArea(splitter);
@@ -643,7 +643,7 @@ void MainWindow::createLayout() {
 
   auto rightLayout = new QVBoxLayout(rightWidget);
   rightLayout->setContentsMargins(5, 5, 5, 5);
-  rightLayout->setSpacing(3);  // Reduced spacing
+  rightLayout->setSpacing(3); // Reduced spacing
 
   // View Controls - make more compact
   viewPanel_ = new ViewPanel(rightWidget);
@@ -790,7 +790,7 @@ void MainWindow::createLayout() {
 
   // Optimized initial sizes for 1920x1080 (total width ~1920)
   QList<int> sizes;
-  sizes << 280 << 1380 << 260;  // Total: 1920px
+  sizes << 280 << 1380 << 260; // Total: 1920px
   splitter->setSizes(sizes);
 
   setCentralWidget(splitter);
@@ -818,11 +818,11 @@ void MainWindow::createLayout() {
 
       // ✅ NEW: Show property value if in property view mode
       QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                         .arg(cellId)
-                         .arg(x, 0, 'f', 2)
-                         .arg(y, 0, 'f', 2)
-                         .arg(z, 0, 'f', 2)
-                         .arg(materialName);
+                     .arg(cellId)
+                     .arg(x, 0, 'f', 2)
+                     .arg(y, 0, 'f', 2)
+                     .arg(z, 0, 'f', 2)
+                     .arg(materialName);
 
       // ✅ ADD: Show current property value in property view mode
       if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
@@ -833,8 +833,8 @@ void MainWindow::createLayout() {
         double propValue = gridData.getCellProperty(cellId, currentProp);
 
         html += QString("<br><b>%1:</b> %2")
-                    .arg(propName)
-                    .arg(propValue, 0, 'E', 4);  // Scientific notation with 4 decimals
+                .arg(propName)
+                .arg(propValue, 0, 'E', 4); // Scientific notation with 4 decimals
       }
 
       infoPanel_->setInfo(html);
@@ -844,11 +844,11 @@ void MainWindow::createLayout() {
   connect(vtkView_, &VTKView::signalNodeHovered, this,
           [this](vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, double x, double y, double z) {
             QString html = QString("<b>BC Node:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>BC Type:</b> %5")
-                               .arg(nodeId)
-                               .arg(x, 0, 'f', 2)
-                               .arg(y, 0, 'f', 2)
-                               .arg(z, 0, 'f', 2)
-                               .arg(bcType);
+                           .arg(nodeId)
+                           .arg(x, 0, 'f', 2)
+                           .arg(y, 0, 'f', 2)
+                           .arg(z, 0, 'f', 2)
+                           .arg(bcType);
             infoPanel_->setInfo(html);
           });
 
@@ -856,11 +856,11 @@ void MainWindow::createLayout() {
           [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, double x, double y,
                  double z) {
             QString html = QString("<b>Well:</b> %1<br><b>Type:</b> %2<br><b>Coordinates:</b> (%3, %4, %5)")
-                               .arg(wellName)
-                               .arg(wellType)
-                               .arg(x, 0, 'f', 2)
-                               .arg(y, 0, 'f', 2)
-                               .arg(z, 0, 'f', 2);
+                           .arg(wellName)
+                           .arg(wellType)
+                           .arg(x, 0, 'f', 2)
+                           .arg(y, 0, 'f', 2)
+                           .arg(z, 0, 'f', 2);
             infoPanel_->setInfo(html);
           });
 
@@ -879,15 +879,15 @@ void MainWindow::createLayout() {
       }
     }
     QString html = QString("<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                       .arg(cellId)
-                       .arg(x, 0, 'f', 2)
-                       .arg(y, 0, 'f', 2)
-                       .arg(z, 0, 'f', 2)
-                       .arg(materialName);
+                   .arg(cellId)
+                   .arg(x, 0, 'f', 2)
+                   .arg(y, 0, 'f', 2)
+                   .arg(z, 0, 'f', 2)
+                   .arg(materialName);
     infoPanel_->setInfo(html);
   });
 
-   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
+  connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
           &VTKView::updatePropertyVisualization);
 
   // ViewPanel signal connections
@@ -975,10 +975,10 @@ void MainWindow::createLayout() {
 
   connect(vtkView_, &VTKView::signalNodePicked, this, [this](vtkIdType nodeId, double x, double y, double z) {
     QString html = QString("<b>Selected Node ID:</b> %1<br><b>Position:</b> (%2, %3, %4)")
-                       .arg(nodeId)
-                       .arg(x, 0, 'f', 2)
-                       .arg(y, 0, 'f', 2)
-                       .arg(z, 0, 'f', 2);
+                   .arg(nodeId)
+                   .arg(x, 0, 'f', 2)
+                   .arg(y, 0, 'f', 2)
+                   .arg(z, 0, 'f', 2);
     infoPanel_->setInfo(html);
     statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
   });
@@ -1054,7 +1054,7 @@ void MainWindow::onViewModeChanged(QAction* action) {
     if (vtkView_) {
       vtkView_->setViewMode(VTKView::ViewMode::Material);
     }
-   
+
     statusBar()->showMessage("Material View: Cells colored by material assignment");
 
   } else if (mode == "property") {

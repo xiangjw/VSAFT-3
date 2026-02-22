@@ -3,7 +3,7 @@
 #include "StressPanel.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
-#include "ViewPanel.h"  
+#include "ViewPanel.h"
 #include "StressData.h"
 #include "WellData.h"
 #include "Stress.h"
@@ -422,9 +422,12 @@ bool MainWindow::loadFile(const QString& fileName) {
       gridPanel_->updateGridInfo();
     }
     if (legendPanel_) {
-      if (!matVis.isEmpty())      legendPanel_->setMaterialVisibilityStates(matVis);
-      if (!bcVis.isEmpty())       legendPanel_->setBCVisibilityStates(bcVis);
-      if (!wellTypeVis.isEmpty()) legendPanel_->setWellTypeVisibilityStates(wellTypeVis);
+      if (!matVis.isEmpty())
+        legendPanel_->setMaterialVisibilityStates(matVis);
+      if (!bcVis.isEmpty())
+        legendPanel_->setBCVisibilityStates(bcVis);
+      if (!wellTypeVis.isEmpty())
+        legendPanel_->setWellTypeVisibilityStates(wellTypeVis);
     }
     if (materialsPanel_) {
       materialsPanel_->updateMaterialsList();
@@ -445,7 +448,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
 
     QApplication::restoreOverrideCursor();
-    updateSaveState();  // enable actRun_ / actSaveAs_ if grid was loaded
+    updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
     setDirty(false);
     statusBar()->showMessage("Project loaded", 2000);
     return true;
@@ -497,8 +500,9 @@ bool MainWindow::saveFile(const QString& fileName) {
     quint32 viewMagic = 0x56534656; // "VSFV"
     ds << viewMagic;
 
-    qint32 viewDir = static_cast<qint32>(vtkView_ ? vtkView_->getCurrentViewDirection()
-                                                   : ViewDirection::Top);
+    qint32 viewDir = static_cast<qint32>(vtkView_
+                                           ? vtkView_->getCurrentViewDirection()
+                                           : ViewDirection::Top);
     qint32 minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
     qint32 maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
     quint8 showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
@@ -514,8 +518,8 @@ bool MainWindow::saveFile(const QString& fileName) {
     QMap<int, bool> matVis, bcVis;
     QMap<QString, bool> wellTypeVis;
     if (legendPanel_) {
-      matVis     = legendPanel_->getMaterialVisibilityStates();
-      bcVis      = legendPanel_->getBCVisibilityStates();
+      matVis = legendPanel_->getMaterialVisibilityStates();
+      bcVis = legendPanel_->getBCVisibilityStates();
       wellTypeVis = legendPanel_->getWellTypeVisibilityStates();
     }
     ds << matVis << bcVis << wellTypeVis;

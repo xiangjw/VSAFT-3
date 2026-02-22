@@ -305,7 +305,7 @@ void MaterialsPanel::onDefineMaterial() {
 
   // ✅ Get material from Module
   auto& materialData = Module::ProjectManager::instance().materialData();
-  const Model::MaterialDefinition* mat = materialData.getMaterial(materialId);  // ✅ Get const pointer
+  const Model::MaterialDefinition* mat = materialData.getMaterial(materialId); // ✅ Get const pointer
 
   if (!mat)
     return;
@@ -314,7 +314,7 @@ void MaterialsPanel::onDefineMaterial() {
   Model::MaterialDefinition materialCopy = *mat;
 
   // Open the Define dialog with the COPY
-  MaterialPropertiesDialog dialog(materialCopy, false, this);  // ✅ Pass copy
+  MaterialPropertiesDialog dialog(materialCopy, false, this); // ✅ Pass copy
   if (dialog.exec() == QDialog::Accepted) {
     // ✅ Now materialCopy contains the modified values, original is untouched
     Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);

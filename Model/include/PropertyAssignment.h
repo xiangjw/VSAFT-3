@@ -34,12 +34,12 @@ public:
    * @param estimatedProperties Properties to be estimated (only for inverse)
    */
   static void assignPropertiesToCells(
-    GridData& gridData,
-    const std::map<int, MaterialDefinition>& materials,
-    bool isInverseProblem,
-    const std::vector<HydroProperty>& estimatedProperties
-  );
-  
+      GridData& gridData,
+      const std::map<int, MaterialDefinition>& materials,
+      bool isInverseProblem,
+      const std::vector<HydroProperty>& estimatedProperties
+      );
+
   /**
    * @brief Generate random field for a specific property and material
    * @param gridData Grid structure
@@ -49,11 +49,11 @@ public:
    * @return Vector of property values for each cell with this material
    */
   static std::vector<double> generateRandomField(
-    const GridData& gridData,
-    int materialId,
-    HydroProperty property,
-    const RandomValue& randomValue
-  );
+      const GridData& gridData,
+      int materialId,
+      HydroProperty property,
+      const RandomValue& randomValue
+      );
 };
 
 } // namespace Model

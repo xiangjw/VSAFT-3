@@ -51,22 +51,22 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
             if (mean > 0.0) {
               double variance = w.spinVariance->value();
               double meanSquared = mean * mean;
-              
+
               // Block signals to prevent circular updates
               w.spinMeanLn->blockSignals(true);
               w.spinVarianceLn->blockSignals(true);
-              
+
               double meanLn = std::log(meanSquared / std::sqrt(variance + meanSquared));
               double varianceLn = std::log(1.0 + variance / meanSquared);
-              
+
               w.spinMeanLn->setValue(meanLn);
               w.spinVarianceLn->setValue(varianceLn);
-              
+
               w.spinMeanLn->blockSignals(false);
               w.spinVarianceLn->blockSignals(false);
             }
           });
-  
+
   layout->addWidget(widgets.spinMean, row, 1);
 
   widgets.chkRandom = new QCheckBox("Random", this);
@@ -87,35 +87,35 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   layout->addWidget(widgets.lblMeanLn, row, 4);
 
   widgets.spinMeanLn = new QDoubleSpinBox(this);
-  widgets.spinMeanLn->setRange(-1e10, 1e10);  // ✅ Allows negative values
+  widgets.spinMeanLn->setRange(-1e10, 1e10); // ✅ Allows negative values
   widgets.spinMeanLn->setDecimals(10);
-  widgets.spinMeanLn->setReadOnly(false);  // ✅ Make editable
-  widgets.spinMeanLn->setStyleSheet("");    // ✅ Remove gray background
+  widgets.spinMeanLn->setReadOnly(false); // ✅ Make editable
+  widgets.spinMeanLn->setStyleSheet(""); // ✅ Remove gray background
   widgets.spinMeanLn->setMinimumWidth(120);
   widgets.spinMeanLn->setMaximumWidth(120);
   widgets.spinMeanLn->setVisible(false);
-  
+
   // ✅ NEW: Connect mean(ln) changes to update mean and variance
   connect(widgets.spinMeanLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
           this, [this, propertyIndex](double meanLn) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double varianceLn = w.spinVarianceLn->value();
-            
+
             // Block signals to prevent circular updates
             w.spinMean->blockSignals(true);
             w.spinVariance->blockSignals(true);
-            
+
             // Calculate mean and variance from ln values
             double mean = std::exp(meanLn + varianceLn / 2.0);
             double variance = (std::exp(varianceLn) - 1.0) * std::exp(2.0 * meanLn + varianceLn);
-            
+
             w.spinMean->setValue(mean);
             w.spinVariance->setValue(variance);
-            
+
             w.spinMean->blockSignals(false);
             w.spinVariance->blockSignals(false);
           });
-  
+
   layout->addWidget(widgets.spinMeanLn, row, 5);
   row++;
 
@@ -131,31 +131,31 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinVariance->setMinimumWidth(120);
   widgets.spinVariance->setMaximumWidth(120);
   widgets.spinVariance->setVisible(false);
-  
+
   // ✅ UPDATED: Connect variance changes to update both ln values
   connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
           this, [this, propertyIndex](double variance) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double mean = w.spinMean->value();
-            
+
             if (mean > 0.0) {
               double meanSquared = mean * mean;
-              
+
               // Block signals to prevent circular updates
               w.spinMeanLn->blockSignals(true);
               w.spinVarianceLn->blockSignals(true);
-              
+
               double varianceLn = std::log(1.0 + variance / meanSquared);
               double meanLn = std::log(meanSquared / std::sqrt(variance + meanSquared));
-              
+
               w.spinMeanLn->setValue(meanLn);
               w.spinVarianceLn->setValue(varianceLn);
-              
+
               w.spinMeanLn->blockSignals(false);
               w.spinVarianceLn->blockSignals(false);
             }
           });
-  
+
   layout->addWidget(widgets.spinVariance, row, 1);
 
   widgets.lblVarianceLn = new QLabel("Variance(ln):", this);
@@ -163,35 +163,35 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   layout->addWidget(widgets.lblVarianceLn, row, 4);
 
   widgets.spinVarianceLn = new QDoubleSpinBox(this);
-  widgets.spinVarianceLn->setRange(-1e10, 1e10);  // ✅ Cannot be negative
+  widgets.spinVarianceLn->setRange(-1e10, 1e10); // ✅ Cannot be negative
   widgets.spinVarianceLn->setDecimals(10);
-  widgets.spinVarianceLn->setReadOnly(false);  // ✅ Make editable
-  widgets.spinVarianceLn->setStyleSheet("");    // ✅ Remove gray background
+  widgets.spinVarianceLn->setReadOnly(false); // ✅ Make editable
+  widgets.spinVarianceLn->setStyleSheet(""); // ✅ Remove gray background
   widgets.spinVarianceLn->setMinimumWidth(120);
   widgets.spinVarianceLn->setMaximumWidth(120);
   widgets.spinVarianceLn->setVisible(false);
-  
+
   // ✅ NEW: Connect variance(ln) changes to update mean and variance
   connect(widgets.spinVarianceLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
           this, [this, propertyIndex](double varianceLn) {
             PropertyWidgets& w = propertyWidgets_[propertyIndex];
             double meanLn = w.spinMeanLn->value();
-            
+
             // Block signals to prevent circular updates
             w.spinMean->blockSignals(true);
             w.spinVariance->blockSignals(true);
-            
+
             // Calculate mean and variance from ln values
             double mean = std::exp(meanLn + varianceLn / 2.0);
             double variance = (std::exp(varianceLn) - 1.0) * std::exp(2.0 * meanLn + varianceLn);
-            
+
             w.spinMean->setValue(mean);
             w.spinVariance->setValue(variance);
-            
+
             w.spinMean->blockSignals(false);
             w.spinVariance->blockSignals(false);
           });
-  
+
   layout->addWidget(widgets.spinVarianceLn, row, 5);
   row++;
 

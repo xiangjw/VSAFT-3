@@ -204,10 +204,10 @@ void WellPanel::showEditDialog(int wellId) {
     } else {
       Module::ProjectManager::instance().addWell(well);
 
-    // Refresh the table to show the new/updated well
-    refreshTable();
+      // Refresh the table to show the new/updated well
+      refreshTable();
+    }
   }
-}
 }
 
 void WellPanel::onRemoveWell() {
