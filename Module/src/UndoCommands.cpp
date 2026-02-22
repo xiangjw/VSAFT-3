@@ -162,9 +162,8 @@ AssignBCCommand::AssignBCCommand(const int bcId,
 
   // Store old BC assignments from current stress
   auto& stressData = manager_->stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     for (long nodeId : nodeIds_) {
       auto it = currentStress->nodeBCAssignments.find(nodeId);
       if (it != currentStress->nodeBCAssignments.end()) {
@@ -181,9 +180,8 @@ AssignBCCommand::AssignBCCommand(const int bcId,
 void AssignBCCommand::undo() {
   // Restore old BC assignments
   auto& stressData = manager_->stressData();
-  auto currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (auto currentStress = stressData.getCurrentStress()) {
     for (const auto& [nodeId, oldBCId] : oldBCAssignments_) {
       if (oldBCId == -1) {
         currentStress->nodeBCAssignments.erase(nodeId);
@@ -197,9 +195,8 @@ void AssignBCCommand::undo() {
 
 void AssignBCCommand::redo() {
   auto& stressData = manager_->stressData();
-  auto currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (auto currentStress = stressData.getCurrentStress()) {
     for (long nodeId : nodeIds_) {
       currentStress->nodeBCAssignments[nodeId] = bcId_;
     }
@@ -220,9 +217,8 @@ RemoveBCAssignmentCommand::RemoveBCAssignmentCommand(const std::vector<long>& no
 
   // Store old BC assignments
   auto& stressData = manager_->stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     for (long nodeId : nodeIds_) {
       auto it = currentStress->nodeBCAssignments.find(nodeId);
       if (it != currentStress->nodeBCAssignments.end()) {
@@ -236,9 +232,8 @@ RemoveBCAssignmentCommand::RemoveBCAssignmentCommand(const std::vector<long>& no
 
 void RemoveBCAssignmentCommand::undo() {
   auto& stressData = manager_->stressData();
-  auto currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (auto currentStress = stressData.getCurrentStress()) {
     for (const auto& [nodeId, bcId] : oldBCAssignments_) {
       currentStress->nodeBCAssignments[nodeId] = bcId;
     }
@@ -248,9 +243,8 @@ void RemoveBCAssignmentCommand::undo() {
 
 void RemoveBCAssignmentCommand::redo() {
   auto& stressData = manager_->stressData();
-  auto currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (auto currentStress = stressData.getCurrentStress()) {
     for (long nodeId : nodeIds_) {
       currentStress->nodeBCAssignments.erase(nodeId);
     }
@@ -322,9 +316,8 @@ RemoveBCCommand::RemoveBCCommand(const int bcId,
 
   // Store all nodes assigned to this BC in current stress
   auto& stressData = manager_->stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     for (const auto& [nodeId, assignedBCId] : currentStress->nodeBCAssignments) {
       if (assignedBCId == bcId) {
         nodeAssignments_[nodeId] = bcId;
@@ -342,9 +335,8 @@ void RemoveBCCommand::undo() {
   // Restore node assignments if ID matches
   if (newId == bcId_) {
     auto& stressData = manager_->stressData();
-    auto currentStress = stressData.getCurrentStress();
 
-    if (currentStress) {
+    if (auto currentStress = stressData.getCurrentStress()) {
       for (const auto& [nodeId, bcId] : nodeAssignments_) {
         currentStress->nodeBCAssignments[nodeId] = bcId;
       }
@@ -358,9 +350,8 @@ void RemoveBCCommand::redo() {
 
   // Remove assignments from current stress
   auto& stressData = manager_->stressData();
-  auto currentStress = stressData.getCurrentStress();
 
-  if (currentStress) {
+  if (auto currentStress = stressData.getCurrentStress()) {
     for (const auto& [nodeId, bcId] : nodeAssignments_) {
       currentStress->nodeBCAssignments.erase(nodeId);
     }
@@ -459,10 +450,8 @@ AssignWellToStressCommand::AssignWellToStressCommand(const int stressId,
     , manager_(manager) {
 
   // Check if there was a previous assignment
-  auto* stress = manager_->stressData().getStress(stressId);
-  if (stress) {
-    auto* existingAssignment = stress->getWellAssignment(wellId);
-    if (existingAssignment) {
+  if (auto* stress = manager_->stressData().getStress(stressId)) {
+    if (auto* existingAssignment = stress->getWellAssignment(wellId)) {
       hadPreviousAssignment_ = true;
       oldAssignment_ = *existingAssignment;
     }
@@ -472,8 +461,7 @@ AssignWellToStressCommand::AssignWellToStressCommand(const int stressId,
 }
 
 void AssignWellToStressCommand::undo() {
-  auto* stress = manager_->stressData().getStress(stressId_);
-  if (stress) {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
     if (hadPreviousAssignment_) {
       stress->assignWell(wellId_, oldAssignment_);
     } else {
@@ -483,8 +471,7 @@ void AssignWellToStressCommand::undo() {
 }
 
 void AssignWellToStressCommand::redo() {
-  auto* stress = manager_->stressData().getStress(stressId_);
-  if (stress) {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
     stress->assignWell(wellId_, assignment_);
   }
 }
@@ -507,15 +494,13 @@ RemoveWellFromStressCommand::RemoveWellFromStressCommand(const int stressId,
 }
 
 void RemoveWellFromStressCommand::undo() {
-  auto* stress = manager_->stressData().getStress(stressId_);
-  if (stress) {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
     stress->assignWell(wellId_, assignment_);
   }
 }
 
 void RemoveWellFromStressCommand::redo() {
-  auto* stress = manager_->stressData().getStress(stressId_);
-  if (stress) {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
     stress->removeWellAssignment(wellId_);
   }
 }
