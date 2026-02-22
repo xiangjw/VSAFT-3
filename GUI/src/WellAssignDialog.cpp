@@ -728,9 +728,8 @@ void WellAssignDialog::loadStress() const {
 void WellAssignDialog::loadWells() const {
   // Load existing assignments from the stress FIRST
   auto& pm = Module::ProjectManager::instance();
-  const auto* stress = pm.stressData().getStress(stressId_);
 
-  if (stress) {
+  if (const auto* stress = pm.stressData().getStress(stressId_)) {
     // Copy existing assignments from stress
     *assignments_ = stress->wellAssignments;
   }
