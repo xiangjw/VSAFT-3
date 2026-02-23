@@ -27,6 +27,9 @@ class ControlPanel : public QWidget {
 public:
   explicit ControlPanel(QWidget* parent = nullptr);
 
+  /// Called after a project is loaded to repopulate the wells table.
+  void refreshWells() const;
+
 signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);

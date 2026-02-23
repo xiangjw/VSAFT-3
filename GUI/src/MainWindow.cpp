@@ -11,6 +11,7 @@
 #include "MaterialsPanel.h"
 #include "BCManagerPanel.h"
 #include "SettingsPanel.h"
+#include "ControlPanel.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -441,6 +442,9 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     if (settingsPanel_) {
       settingsPanel_->loadSettings();
+    }
+    if (controlPanel_) {
+      controlPanel_->refreshWells(); // repopulate well table after project load
     }
     if (vtkView_) {
       vtkView_->updateGrid();

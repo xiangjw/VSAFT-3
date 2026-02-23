@@ -1,5 +1,6 @@
 ﻿#include "GridPanel.h"
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -49,58 +50,57 @@ void GridPanel::setupUI() {
   createGroup_ = new QGroupBox("Create Uniform Grid", this);
   auto* createLayout = new QVBoxLayout(createGroup_);
 
-  // NX, NY, NZ
-  auto* nLayout = new QHBoxLayout();
-  nLayout->addWidget(new QLabel("NX:", this));
+  // NX/NY/NZ + ΔX/ΔY/ΔZ — paired in a grid so each row holds only two inputs,
+  // keeping the minimum width well within the 300 px left-panel constraint.
+  auto* ndGrid = new QGridLayout();
+  ndGrid->setHorizontalSpacing(4);
+  ndGrid->setVerticalSpacing(4);
+  ndGrid->setColumnStretch(1, 1); // spinbox column A expands
+  ndGrid->setColumnStretch(3, 1); // spinbox column B expands
+
+  // Row 0: NX  |  ΔX
+  ndGrid->addWidget(new QLabel("NX:", this), 0, 0);
   spinNX_ = new QSpinBox(this);
   spinNX_->setRange(1, 500);
   spinNX_->setValue(10);
-  spinNX_->setMaximumWidth(70); // Constrain width
-  nLayout->addWidget(spinNX_);
+  ndGrid->addWidget(spinNX_, 0, 1);
 
-  nLayout->addWidget(new QLabel("NY:", this));
+  ndGrid->addWidget(new QLabel("ΔX:", this), 0, 2);
+  spinDX_ = new QDoubleSpinBox(this);
+  spinDX_->setRange(0.001, 999.99);
+  spinDX_->setDecimals(2);
+  spinDX_->setValue(1.0);
+  ndGrid->addWidget(spinDX_, 0, 3);
+
+  // Row 1: NY  |  ΔY
+  ndGrid->addWidget(new QLabel("NY:", this), 1, 0);
   spinNY_ = new QSpinBox(this);
   spinNY_->setRange(1, 500);
   spinNY_->setValue(10);
-  spinNY_->setMaximumWidth(70); // Constrain width
-  nLayout->addWidget(spinNY_);
+  ndGrid->addWidget(spinNY_, 1, 1);
 
-  nLayout->addWidget(new QLabel("NZ:", this));
+  ndGrid->addWidget(new QLabel("ΔY:", this), 1, 2);
+  spinDY_ = new QDoubleSpinBox(this);
+  spinDY_->setRange(0.001, 999.99);
+  spinDY_->setDecimals(2);
+  spinDY_->setValue(1.0);
+  ndGrid->addWidget(spinDY_, 1, 3);
+
+  // Row 2: NZ  |  ΔZ
+  ndGrid->addWidget(new QLabel("NZ:", this), 2, 0);
   spinNZ_ = new QSpinBox(this);
   spinNZ_->setRange(1, 200);
   spinNZ_->setValue(5);
-  spinNZ_->setMaximumWidth(70); // Constrain width
-  nLayout->addWidget(spinNZ_);
+  ndGrid->addWidget(spinNZ_, 2, 1);
 
-  createLayout->addLayout(nLayout);
-
-  // DX, DY, DZ - Reduced max range to 999.99
-  auto* dLayout = new QHBoxLayout();
-  dLayout->addWidget(new QLabel("ΔX:", this));
-  spinDX_ = new QDoubleSpinBox(this);
-  spinDX_->setRange(0.001, 999.99); // Reduced from 1e6
-  spinDX_->setDecimals(2); // Reduced from 3 for more compact display
-  spinDX_->setValue(1.0);
-  spinDX_->setMaximumWidth(85); // Constrain width
-  dLayout->addWidget(spinDX_);
-
-  dLayout->addWidget(new QLabel("ΔY:", this));
-  spinDY_ = new QDoubleSpinBox(this);
-  spinDY_->setRange(0.001, 999.99); // Reduced from 1e6
-  spinDY_->setDecimals(2); // Reduced from 3 for more compact display
-  spinDY_->setValue(1.0);
-  spinDY_->setMaximumWidth(85); // Constrain width
-  dLayout->addWidget(spinDY_);
-
-  dLayout->addWidget(new QLabel("ΔZ:", this));
+  ndGrid->addWidget(new QLabel("ΔZ:", this), 2, 2);
   spinDZ_ = new QDoubleSpinBox(this);
-  spinDZ_->setRange(0.001, 999.99); // Reduced from 1e6
-  spinDZ_->setDecimals(2); // Reduced from 3 for more compact display
+  spinDZ_->setRange(0.001, 999.99);
+  spinDZ_->setDecimals(2);
   spinDZ_->setValue(1.0);
-  spinDZ_->setMaximumWidth(85); // Constrain width
-  dLayout->addWidget(spinDZ_);
+  ndGrid->addWidget(spinDZ_, 2, 3);
 
-  createLayout->addLayout(dLayout);
+  createLayout->addLayout(ndGrid);
 
   btnCreateGrid_ = new QPushButton("Create Grid", this);
   btnCreateGrid_->setMinimumHeight(32);

@@ -21,25 +21,25 @@ public:
   explicit WellPanel(QWidget* parent = nullptr);
   ~WellPanel() override = default;
 
+  void refreshTable() const; // moved to public so ControlPanel can call it on load
+
 private slots:
   void onAddWell();
   void onEditWell();
   void onRemoveWell();
-  void onSelectionChanged() const; //  RENAMED from onWellSelectionChanged
-  void onImportWells(); // NEW
+  void onSelectionChanged() const;
+  void onImportWells();
   void onExportWells();
 
 private:
   void setupUI();
   void loadWells();
-  void refreshTable() const; // RENAMED from refreshWellTable
-  void showEditDialog(int wellId); // NEW: -1 for add, >=0 for edit
+  void showEditDialog(int wellId);
 
-  // Well management group
   QTableWidget* tblWells_{nullptr};
   QPushButton* btnAdd_{nullptr};
   QPushButton* btnEdit_{nullptr};
   QPushButton* btnRemove_{nullptr};
-  QPushButton* btnImport_{nullptr}; //NEW
-  QPushButton* btnExport_{nullptr}; // NEW
+  QPushButton* btnImport_{nullptr};
+  QPushButton* btnExport_{nullptr};
 };

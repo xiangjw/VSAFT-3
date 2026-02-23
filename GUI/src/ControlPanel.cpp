@@ -345,3 +345,9 @@ void ControlPanel::loadSettings() {
 void ControlPanel::saveSettings() {
   // TODO: Save to ProjectManager
 }
+
+void ControlPanel::refreshWells() const {
+  if (wellPanel_) {
+    wellPanel_->refreshTable();
+  }
+}
