@@ -205,7 +205,7 @@ if(MSVC)
         InstallerProject 
         "${CMAKE_CURRENT_SOURCE_DIR}/Install/Install.wixproj"
         TYPE FAE04EC0-301F-11D3-BF4B-00C04F79EFBC  # WiX project type GUID
-        GUID "YOUR-INSTALLER-GUID-HERE"             # Optional: specific GUID
+        GUID "04CD7903-02CC-2C60-B54A-F9F77A599D77"   # ProjectGuid of Install.wixproj in Install.sln
         PLATFORM ${CMAKE_VS_PLATFORM_NAME}
     )
     
