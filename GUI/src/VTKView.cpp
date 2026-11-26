@@ -616,46 +616,26 @@ void VTKView::setView(const ViewDirection direction) {
 }
 
 void VTKView::updateWellsVisualization() {
-  //  ALLOW well visualization even without grid
-  // Wells can be defined before grid creation
-  if (!wellVisualizer_) {
-    return; // Only return if visualizer doesn't exist
-  }
+  // Wells can be defined before the grid exists, so only the visualizer is required
+  if (!wellVisualizer_) return;
 
-  //  Get wells and assignments
-  auto& wellData = Module::ProjectManager::instance().wellData();
-  const auto& wells = wellData.getAllWells();
-  //  ALWAYS get assignments from current stress (or empty map if no stress)
+  auto& pm = Module::ProjectManager::instance();
+
+  // Wells in the current stress are coloured by type, all others (or all, with no stress) are gray
   std::map<int, Model::WellStressAssignment> wellAssignments;
-
-  auto& stressData = Module::ProjectManager::instance().stressData();
-
-  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-    // Use assignments from current stress
+  if (const Model::Stress* currentStress = pm.stressData().getCurrentStress()) {
     wellAssignments = currentStress->wellAssignments;
   }
 
-  // Use default bounds if grid doesn't exist yet
-  double bounds[6];
+  // Without a grid, use a default box centred on the origin
+  double bounds[6] = {-50.0, 50.0, -50.0, 50.0, 0.0, 100.0};
   if (grid_) {
-    // Use actual grid bounds
     grid_->GetBounds(bounds);
   } else {
-    //  DEFAULT BOUNDS: Center at origin with reasonable size
-    bounds[0] = -50.0;
-    bounds[1] = 50.0; // X: -50 to 50
-    bounds[2] = -50.0;
-    bounds[3] = 50.0; // Y: -50 to 50
-    bounds[4] = 0.0;
-    bounds[5] = 100.0; // Z: 0 to 100
-
     qDebug() << "No grid exists - using default bounds for well visualization";
   }
 
-  // ✅ This will now show ALL wells (even without grid):
-  // - If in current stress → colored by type
-  // - If not in current stress (or no stress) → gray
-  wellVisualizer_->updateWells(wells, wellAssignments, renderer_.GetPointer(), bounds);
+  wellVisualizer_->updateWells(pm.wellData().getAllWells(), wellAssignments, renderer_.GetPointer(), bounds);
 
   if (vtkWidget_ && vtkWidget_->renderWindow()) {
     vtkWidget_->renderWindow()->Render();
