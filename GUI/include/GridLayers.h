@@ -26,6 +26,13 @@ struct Propagation {
 
 Propagation forView(ViewDirection view, Dims dims);
 
+/** Where the camera sits and which way is up for a view: `offset` is a unit step from the focal point. */
+struct Look {
+  double offset[3];
+  double up[3];
+};
+Look lookFor(ViewDirection view);
+
 /** 1-based layer of a cell along `axis`. */
 int cellLayer(long cellId, Axis axis, Dims dims);
 

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <vtkActor.h>
 #include <vtkClipDataSet.h>
@@ -7,6 +7,8 @@
 #include <vtkPlane.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
+#include <map>
+#include <unordered_map>
 
 class vtkAlgorithmOutput;
 class vtkDataSetMapper;
@@ -36,6 +38,19 @@ public:
   void showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output);
   /** As `showFiltered`, for a data set that exists already. */
   void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
+
+  /**
+   * Rebuilds both actors from the clipped grid, keeping only cells whose "CellVisibility" array is 1
+   * (all of them when the array is missing). The camera is left where it was.
+   * Returns false, with the actors removed, if a filter produced nothing.
+   */
+  bool rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid);
+
+  /**
+   * Fills the "CellVisibility" array of `grid` from each cell's "MaterialId"; a material missing from
+   * `visible` is shown. Returns false if the grid has no cell data or no "MaterialId" array.
+   */
+  static bool setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible);
 
   /** Removes both actors and forgets them. */
   void removeActors(vtkRenderer* renderer);

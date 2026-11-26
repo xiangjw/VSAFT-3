@@ -25,6 +25,17 @@ class TstGridLayers : public QObject {
   Q_OBJECT
 
 private slots:
+  void lookPutsTheCameraOnTheNamedSide() {
+    const auto top = lookFor(ViewDirection::Top);
+    QCOMPARE(top.offset[2], 1.0);   // above the model, looking down
+    QCOMPARE(top.up[1], 1.0);
+    const auto left = lookFor(ViewDirection::Left);
+    QCOMPARE(left.offset[0], -1.0);  // on the -x side
+    QCOMPARE(left.up[2], 1.0);
+    const auto bottom = lookFor(ViewDirection::Bottom);
+    QCOMPARE(bottom.offset[2], -1.0);
+    QCOMPARE(bottom.up[1], -1.0);
+  }
   void cellLayerIsOneBasedAlongTheAxis() {
     // Cell 7 is i=1, j=0, k=1.
     QCOMPARE(cellLayer(7, Axis::X, dims), 2);

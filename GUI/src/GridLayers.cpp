@@ -14,6 +14,18 @@ Propagation forView(const ViewDirection view, const Dims dims) {
   return {Axis::Z, dims.nz, false};
 }
 
+Look lookFor(const ViewDirection view) {
+  switch (view) {
+    case ViewDirection::Top:    return {{0, 0, 1}, {0, 1, 0}};
+    case ViewDirection::Bottom: return {{0, 0, -1}, {0, -1, 0}};
+    case ViewDirection::Front:  return {{0, -1, 0}, {0, 0, 1}};
+    case ViewDirection::Back:   return {{0, 1, 0}, {0, 0, 1}};
+    case ViewDirection::Left:   return {{-1, 0, 0}, {0, 0, 1}};
+    case ViewDirection::Right:  return {{1, 0, 0}, {0, 0, 1}};
+  }
+  return {{0, 0, 1}, {0, 1, 0}};
+}
+
 int cellLayer(const long cellId, const Axis axis, const Dims dims) {
   switch (axis) {
     case Axis::X: return static_cast<int>(cellId % dims.nx) + 1;

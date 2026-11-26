@@ -732,63 +732,13 @@ void VTKView::setView(const ViewDirection direction) {
 
   vtkCamera* camera = renderer_->GetActiveCamera();
 
-  // Get the focal point (center of the scene)
-  double* focalPoint = camera->GetFocalPoint();
-
-  // Calculate camera position based on view direction
-  double distance = camera->GetDistance();
-  double position[3];
-
-  switch (direction) {
-    case ViewDirection::Top:
-      position[0] = focalPoint[0];
-      position[1] = focalPoint[1];
-      position[2] = focalPoint[2] + distance;
-      camera->SetPosition(position);
-      camera->SetViewUp(0, 1, 0); // Y is up
-      break;
-
-    case ViewDirection::Bottom:
-      position[0] = focalPoint[0];
-      position[1] = focalPoint[1];
-      position[2] = focalPoint[2] - distance;
-      camera->SetPosition(position);
-      camera->SetViewUp(0, -1, 0);
-      break;
-
-    case ViewDirection::Front:
-      position[0] = focalPoint[0];
-      position[1] = focalPoint[1] - distance;
-      position[2] = focalPoint[2];
-      camera->SetPosition(position);
-      camera->SetViewUp(0, 0, 1); // Z is up
-      break;
-
-    case ViewDirection::Back:
-      position[0] = focalPoint[0];
-      position[1] = focalPoint[1] + distance;
-      position[2] = focalPoint[2];
-      camera->SetPosition(position);
-      camera->SetViewUp(0, 0, 1);
-      break;
-
-    case ViewDirection::Left:
-      position[0] = focalPoint[0] - distance;
-      position[1] = focalPoint[1];
-      position[2] = focalPoint[2];
-      camera->SetPosition(position);
-      camera->SetViewUp(0, 0, 1);
-      break;
-
-    case ViewDirection::Right:
-      position[0] = focalPoint[0] + distance;
-      position[1] = focalPoint[1];
-      position[2] = focalPoint[2];
-      camera->SetPosition(position);
-      camera->SetViewUp(0, 0, 1);
-      break;
-  }
-
+  // The camera moves to the named side of the focal point, keeping its distance
+  const auto look = GridLayers::lookFor(direction);
+  const double* focalPoint = camera->GetFocalPoint();
+  const double distance = camera->GetDistance();
+  camera->SetPosition(focalPoint[0] + look.offset[0] * distance, focalPoint[1] + look.offset[1] * distance,
+                      focalPoint[2] + look.offset[2] * distance);
+  camera->SetViewUp(look.up);
   camera->OrthogonalizeViewUp();
   renderer_->ResetCameraClippingRange();
   vtkWidget_->renderWindow()->Render();
@@ -1129,47 +1079,7 @@ void VTKView::setMaterialVisible(const int materialId, const bool visible) {
   materialVisibility_[materialId] = visible;
 
   // Get cell data from grid
-  auto* cellData = grid_->GetCellData();
-  if (!cellData) {
-    qDebug() << "Warning: No cell data";
-    return;
-  }
-
-  auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
-  if (!matIdArray) {
-    qDebug() << "Warning: MaterialId array not found";
-    return;
-  }
-
-  // Create or update visibility array
-  vtkSmartPointer<vtkUnsignedCharArray> visibilityArray =
-      vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
-
-  if (!visibilityArray) {
-    visibilityArray = vtkSmartPointer<vtkUnsignedCharArray>::New();
-    visibilityArray->SetName("CellVisibility");
-    visibilityArray->SetNumberOfComponents(1);
-    visibilityArray->SetNumberOfTuples(grid_->GetNumberOfCells());
-    cellData->AddArray(visibilityArray);
-  }
-
-  // Update visibility for ALL cells
-  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-    int cellMatId = matIdArray->GetValue(cellId);
-
-    bool matVisible = true;
-    auto it = materialVisibility_.find(cellMatId);
-    if (it != materialVisibility_.end()) {
-      matVisible = it->second;
-    }
-
-    visibilityArray->SetValue(cellId, matVisible ? 1 : 0);
-  }
-
-  visibilityArray->Modified();
-  cellData->Modified();
-  grid_->Modified();
-
+  GridRenderer::setMaterialVisibility(grid_, materialVisibility_);
   // ✅ DEBOUNCE: Only rebuild if not already scheduled
   if (!rebuildScheduled_) {
     rebuildScheduled_ = true;
@@ -1409,82 +1319,10 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
 
   isRebuildingActors_ = true;
 
-  auto* cellData = grid_->GetCellData();
-  if (!cellData) {
-    qDebug() << "No cell data available";
+  if (!display_.rebuildWithVisibility(renderer_, grid_)) {
     isRebuildingActors_ = false;
     return;
   }
-
-  auto* visArray = vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
-
-  // ✅ Save current camera position
-  vtkCamera* camera = renderer_->GetActiveCamera();
-  double camPos[3], camFocal[3], camViewUp[3];
-  if (camera) {
-    camera->GetPosition(camPos);
-    camera->GetFocalPoint(camFocal);
-    camera->GetViewUp(camViewUp);
-  }
-
-  // Remove old actors safely
-  display_.removeActors(renderer_);
-
-  // Always rebuild from scratch, starting from the clipped grid when clipping is on
-  vtkSmartPointer<vtkDataSet> workingGrid;
-  if (vtkClipDataSet* last = display_.lastClip()) {
-    last->Update();
-    auto clipOutput = last->GetOutput();
-    if (!clipOutput) {
-      qDebug() << "ERROR: clip output is null";
-      isRebuildingActors_ = false;
-      return;
-    }
-    auto clipped = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    clipped->ShallowCopy(clipOutput);
-    workingGrid = clipped;
-  } else {
-    workingGrid = grid_;
-  }
-
-  // ✅ Apply threshold for visibility if needed
-  vtkSmartPointer<vtkDataSet> finalDataSet;
-
-  if (visArray) {
-    auto threshold = vtkSmartPointer<vtkThreshold>::New();
-    threshold->SetInputData(workingGrid);
-    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "CellVisibility");
-    threshold->SetLowerThreshold(1);
-    threshold->SetUpperThreshold(1);
-    threshold->Update();
-
-    auto thresholdOutput = threshold->GetOutput();
-    if (!thresholdOutput) {
-      qDebug() << "ERROR: Threshold output is null";
-      isRebuildingActors_ = false;
-      return;
-    }
-
-    if (thresholdOutput->GetNumberOfCells() == 0) {
-      qDebug() << "WARNING: Threshold resulted in 0 cells (all materials hidden?)";
-    }
-
-    finalDataSet = thresholdOutput;
-  } else {
-    finalDataSet = workingGrid;
-  }
-
-  // Surface filter keeps the original point ids, which node picking needs
-  display_.showDataSet(renderer_, finalDataSet);
-
-  // ✅ Restore camera position
-  if (camera) {
-    camera->SetPosition(camPos);
-    camera->SetFocalPoint(camFocal);
-    camera->SetViewUp(camViewUp);
-    renderer_->ResetCameraClippingRange();
-  }
-
   // Reapply material coloring
   if (display_.volumeActor() && display_.surfaceActor()) {
     setMaterialColoring();

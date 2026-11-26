@@ -1,6 +1,12 @@
-﻿#include "GridRenderer.h"
+#include "GridRenderer.h"
 
 #include <QDebug>
+#include <vtkCamera.h>
+#include <vtkCellData.h>
+#include <vtkIntArray.h>
+#include <vtkThreshold.h>
+#include <vtkUnsignedCharArray.h>
+#include <vtkUnstructuredGrid.h>
 #include <vtkDataSetMapper.h>
 #include <vtkPointData.h>
 #include <vtkPolyDataMapper.h>
@@ -136,6 +142,95 @@ void GridRenderer::showDataSet(vtkRenderer* renderer, vtkDataSet* data) {
   volume->SetInputData(data);
 
   installActors(renderer, surface, volume);
+}
+
+bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid) {
+  auto* visArray = vtkUnsignedCharArray::SafeDownCast(grid->GetCellData()->GetArray("CellVisibility"));
+
+  vtkCamera* camera = renderer->GetActiveCamera();
+  double camPos[3], camFocal[3], camViewUp[3];
+  if (camera) {
+    camera->GetPosition(camPos);
+    camera->GetFocalPoint(camFocal);
+    camera->GetViewUp(camViewUp);
+  }
+
+  removeActors(renderer);
+
+  // Always rebuild from scratch, starting from the clipped grid when clipping is on
+  vtkSmartPointer<vtkDataSet> workingGrid;
+  if (vtkClipDataSet* last = lastClip()) {
+    last->Update();
+    auto clipOutput = last->GetOutput();
+    if (!clipOutput) {
+      qDebug() << "ERROR: clip output is null";
+      return false;
+    }
+    auto clipped = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    clipped->ShallowCopy(clipOutput);
+    workingGrid = clipped;
+  } else {
+    workingGrid = grid;
+  }
+
+  vtkSmartPointer<vtkDataSet> finalDataSet = workingGrid;
+  if (visArray) {
+    auto threshold = vtkSmartPointer<vtkThreshold>::New();
+    threshold->SetInputData(workingGrid);
+    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "CellVisibility");
+    threshold->SetLowerThreshold(1);
+    threshold->SetUpperThreshold(1);
+    threshold->Update();
+
+    auto thresholdOutput = threshold->GetOutput();
+    if (!thresholdOutput) {
+      qDebug() << "ERROR: Threshold output is null";
+      return false;
+    }
+    if (thresholdOutput->GetNumberOfCells() == 0) {
+      qDebug() << "WARNING: Threshold resulted in 0 cells (all materials hidden?)";
+    }
+    finalDataSet = thresholdOutput;
+  }
+
+  // Surface filter keeps the original point ids, which node picking needs
+  showDataSet(renderer, finalDataSet);
+
+  if (camera) {
+    camera->SetPosition(camPos);
+    camera->SetFocalPoint(camFocal);
+    camera->SetViewUp(camViewUp);
+    renderer->ResetCameraClippingRange();
+  }
+  return true;
+}
+
+bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible) {
+  auto* cellData = grid->GetCellData();
+  if (!cellData) return false;
+
+  auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
+  if (!matIdArray) return false;
+
+  auto visibilityArray = vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
+  if (!visibilityArray) {
+    visibilityArray = vtkUnsignedCharArray::New();  // owned by the cell data once added
+    visibilityArray->SetName("CellVisibility");
+    visibilityArray->SetNumberOfComponents(1);
+    visibilityArray->SetNumberOfTuples(grid->GetNumberOfCells());
+    cellData->AddArray(visibilityArray);
+    visibilityArray->Delete();
+  }
+
+  for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
+    const auto it = visible.find(matIdArray->GetValue(cellId));
+    visibilityArray->SetValue(cellId, it == visible.end() || it->second ? 1 : 0);
+  }
+
+  visibilityArray->Modified();
+  cellData->Modified();
+  grid->Modified();
+  return true;
 }
 
 void GridRenderer::removeActors(vtkRenderer* renderer) {
