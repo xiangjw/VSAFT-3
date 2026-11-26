@@ -220,7 +220,7 @@ if(MSVC)
 endif()
 
 # Installation rules (optional)
-install(TARGETS VSaft3 Model Module
+install(TARGETS VSaft3 Model Module SLE3D
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

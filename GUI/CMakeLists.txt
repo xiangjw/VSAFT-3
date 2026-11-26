@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+﻿cmake_minimum_required(VERSION 3.24)
 project(GUI LANGUAGES CXX)
 
 # GUI sources
@@ -84,6 +84,9 @@ add_executable(VSaft3
     ${GUI_HEADERS}
     ${GUI_RESOURCES}
 )
+
+# GUI loads SLE3D.dll at run time through QLibrary, so build it first
+add_dependencies(VSaft3 SLE3D)
 
 # Include directories
 target_include_directories(VSaft3
