@@ -1,0 +1,36 @@
+﻿#pragma once
+
+#include "Types.h"
+#include <unordered_set>
+#include <vector>
+
+/**
+ * @brief Layer propagation on a structured grid, with no VTK and no widgets.
+ *
+ * A layer is a slab of cells (or nodes) along one axis. The axis and the
+ * direction come from the camera view: propagation always runs away from the
+ * viewer, from the picked layer to the far side of the grid. Ids follow the
+ * grid numbering: cell = i + j*nx + k*nx*ny, node = i + j*(nx+1) + k*(nx+1)*(ny+1).
+ */
+namespace GridLayers {
+
+struct Dims {
+  int nx, ny, nz;
+};
+
+struct Propagation {
+  Axis axis;
+  int maxCellLayers;  ///< Cell count along `axis`; node layers number one more.
+  bool increasing;    ///< true: picked layer to the last layer; false: layer 1 to picked layer.
+};
+
+Propagation forView(ViewDirection view, Dims dims);
+
+/** Every cell on the line through each picked cell, from the picked layer away from the viewer. */
+std::vector<long> propagateCells(const std::unordered_set<long>& cells, ViewDirection view, Dims dims);
+
+/** Same for nodes, over maxCellLayers + 1 node layers. */
+std::unordered_set<long long> propagateNodes(const std::unordered_set<long long>& nodes, ViewDirection view,
+                                             Dims dims);
+
+}  // namespace GridLayers

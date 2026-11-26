@@ -47,52 +47,7 @@
 #include <vtkGlyph3D.h>
 #include <vtkScalarBarActor.h>
 #include <vtkTransform.h>
-
-struct LayerPropagationConfig {
-  Axis layerAxis;
-  int maxCellLayers;
-  bool propagateIncreasing;
-
-  static LayerPropagationConfig fromViewDirection(const ViewDirection direction, const int nx, const int ny,
-                                                  const int nz) {
-    LayerPropagationConfig config;
-
-    switch (direction) {
-      case ViewDirection::Top:
-        config.layerAxis = Axis::Z;
-        config.maxCellLayers = nz;
-        config.propagateIncreasing = false;
-        break;
-      case ViewDirection::Bottom:
-        config.layerAxis = Axis::Z;
-        config.maxCellLayers = nz;
-        config.propagateIncreasing = true;
-        break;
-      case ViewDirection::Front:
-        config.layerAxis = Axis::Y;
-        config.maxCellLayers = ny;
-        config.propagateIncreasing = true;
-        break;
-      case ViewDirection::Back:
-        config.layerAxis = Axis::Y;
-        config.maxCellLayers = ny;
-        config.propagateIncreasing = false;
-        break;
-      case ViewDirection::Left:
-        config.layerAxis = Axis::X;
-        config.maxCellLayers = nx;
-        config.propagateIncreasing = true;
-        break;
-      case ViewDirection::Right:
-        config.layerAxis = Axis::X;
-        config.maxCellLayers = nx;
-        config.propagateIncreasing = false;
-        break;
-    }
-
-    return config;
-  }
-};
+#include "GridLayers.h"
 
 
 VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
@@ -1577,64 +1532,16 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // Get layer propagation configuration
-  auto config = LayerPropagationConfig::fromViewDirection(currentViewDirection_, nx, ny, nz);
+  const GridLayers::Dims dims{nx, ny, nz};
+  const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
 
   // Validate layer range
   minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, config.maxCellLayers);
+  maxLayer = std::min(maxLayer, maxCellLayers);
   minLayer = std::min(minLayer, maxLayer);
 
-  // Collect all target cell IDs to assign
-  std::vector<long> allTargetCellIds;
-
-  for (long cellId : selectedCells) {
-    int k = cellId / (nx * ny);
-    int j = cellId % (nx * ny) / nx;
-    int i = cellId % nx;
-
-    int selectedCellLayer = 0;
-    switch (config.layerAxis) {
-      case Axis::X:
-        selectedCellLayer = i + 1;
-        break;
-      case Axis::Y:
-        selectedCellLayer = j + 1;
-        break;
-      case Axis::Z:
-        selectedCellLayer = k + 1;
-        break;
-    }
-
-    int startCellLayer, endCellLayer;
-    if (config.propagateIncreasing) {
-      startCellLayer = selectedCellLayer;
-      endCellLayer = config.maxCellLayers;
-    } else {
-      startCellLayer = 1;
-      endCellLayer = selectedCellLayer;
-    }
-
-    for (int targetCellLayer = startCellLayer; targetCellLayer <= endCellLayer; ++targetCellLayer) {
-      if (targetCellLayer < 1 || targetCellLayer > config.maxCellLayers)
-        continue;
-      long targetCellId;
-      switch (config.layerAxis) {
-        case Axis::X:
-          targetCellId = targetCellLayer - 1 + j * nx + k * nx * ny;
-          break;
-        case Axis::Y:
-          targetCellId = i + (targetCellLayer - 1) * nx + k * nx * ny;
-          break;
-        case Axis::Z:
-          targetCellId = i + j * nx + (targetCellLayer - 1) * nx * ny;
-          break;
-      }
-      if (targetCellId >= 0 && targetCellId < grid_->GetNumberOfCells()) {
-        allTargetCellIds.push_back(targetCellId);
-      }
-    }
-  }
+  // Propagate the picked cells away from the viewer
+  const std::vector<long> allTargetCellIds = GridLayers::propagateCells(selectedCells, currentViewDirection_, dims);
 
   // Assign material to all collected cells using ProjectManager
   auto& pm = Module::ProjectManager::instance();
@@ -2055,43 +1962,9 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // ✅ CRITICAL: Determine which axis direction based on current view
-  Axis layerAxis;
-  int maxCellLayers = 0;
-  bool propagateIncreasing = false;
-
-  switch (currentViewDirection_) {
-    case ViewDirection::Top:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Bottom:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Front:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Back:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Left:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Right:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = false;
-      break;
-  }
+  const GridLayers::Dims dims{nx, ny, nz};
+  const auto layers = GridLayers::forView(currentViewDirection_, dims);
+  const int maxCellLayers = layers.maxCellLayers;
 
   // Validate CELL layer range
   minLayer = std::max(minLayer, 1);
@@ -2100,71 +1973,12 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
 
   qDebug() << "=== BC Assignment All Layers ===";
   qDebug() << "View direction:" << static_cast<int>(currentViewDirection_);
-  qDebug() << "Layer axis:" << static_cast<int>(layerAxis);
-  qDebug() << "Propagate increasing:" << propagateIncreasing;
+  qDebug() << "Layer axis:" << static_cast<int>(layers.axis);
+  qDebug() << "Propagate increasing:" << layers.increasing;
   qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max cell layers:" << maxCellLayers << ")";
 
-  // Collect all nodes across layers
-  std::unordered_set<vtkIdType> allLayerNodes;
-
-  for (vtkIdType nodeId : selectedNodes_) {
-    // Get the 3D grid indices (i, j, k) for this node
-    int nodesPerLayer = (nx + 1) * (ny + 1);
-    int k = nodeId / nodesPerLayer;
-    int remainder = nodeId % nodesPerLayer;
-    int j = remainder / (nx + 1);
-    int i = remainder % (nx + 1);
-
-    // Determine which NODE LAYER this selected node is in (1-based)
-    int selectedNodeLayer = 0;
-    switch (layerAxis) {
-      case Axis::X:
-        selectedNodeLayer = i + 1;
-        break;
-      case Axis::Y:
-        selectedNodeLayer = j + 1;
-        break;
-      case Axis::Z:
-        selectedNodeLayer = k + 1;
-        break;
-    }
-
-    // Propagate from selected layer in the direction AWAY from viewer
-    int startNodeLayer, endNodeLayer;
-
-    if (propagateIncreasing) {
-      startNodeLayer = selectedNodeLayer;
-      endNodeLayer = maxCellLayers + 1;
-    } else {
-      startNodeLayer = 1;
-      endNodeLayer = selectedNodeLayer;
-    }
-
-    // Add all nodes in the propagation range
-    for (int targetNodeLayer = startNodeLayer; targetNodeLayer <= endNodeLayer; ++targetNodeLayer) {
-      if (targetNodeLayer < 1 || targetNodeLayer > maxCellLayers + 1) {
-        continue;
-      }
-
-      vtkIdType targetNodeId;
-
-      switch (layerAxis) {
-        case Axis::X:
-          targetNodeId = targetNodeLayer - 1 + j * (nx + 1) + k * (nx + 1) * (ny + 1);
-          break;
-        case Axis::Y:
-          targetNodeId = i + (targetNodeLayer - 1) * (nx + 1) + k * (nx + 1) * (ny + 1);
-          break;
-        case Axis::Z:
-          targetNodeId = i + j * (nx + 1) + (targetNodeLayer - 1) * (nx + 1) * (ny + 1);
-          break;
-      }
-
-      if (targetNodeId >= 0 && targetNodeId < grid_->GetNumberOfPoints()) {
-        allLayerNodes.insert(targetNodeId);
-      }
-    }
-  }
+  // Propagate the picked nodes away from the viewer
+  const auto allLayerNodes = GridLayers::propagateNodes(selectedNodes_, currentViewDirection_, dims);
 
   qDebug() << "Total propagated nodes:" << allLayerNodes.size();
 
@@ -2212,106 +2026,16 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   int ny = gridData.ny();
   int nz = gridData.nz();
 
-  // ✅ CRITICAL: Determine which axis direction based on current view
-  Axis layerAxis;
-  int maxCellLayers = 0;
-  bool propagateIncreasing = false;
-
-  switch (currentViewDirection_) {
-    case ViewDirection::Top:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Bottom:
-      layerAxis = Axis::Z;
-      maxCellLayers = nz;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Front:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Back:
-      layerAxis = Axis::Y;
-      maxCellLayers = ny;
-      propagateIncreasing = false;
-      break;
-    case ViewDirection::Left:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = true;
-      break;
-    case ViewDirection::Right:
-      layerAxis = Axis::X;
-      maxCellLayers = nx;
-      propagateIncreasing = false;
-      break;
-  }
+  const GridLayers::Dims dims{nx, ny, nz};
+  const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
 
   // Validate CELL layer range
   minLayer = std::max(minLayer, 1);
   maxLayer = std::min(maxLayer, maxCellLayers);
   minLayer = std::min(minLayer, maxLayer);
 
-  // Collect all nodes across layers
-  std::unordered_set<vtkIdType> allLayerNodes;
-
-  for (vtkIdType nodeId : selectedNodes_) {
-    int nodesPerLayer = (nx + 1) * (ny + 1);
-    int k = nodeId / nodesPerLayer;
-    int remainder = nodeId % nodesPerLayer;
-    int j = remainder / (nx + 1);
-    int i = remainder % (nx + 1);
-
-    int selectedNodeLayer = 0;
-    switch (layerAxis) {
-      case Axis::X:
-        selectedNodeLayer = i + 1;
-        break;
-      case Axis::Y:
-        selectedNodeLayer = j + 1;
-        break;
-      case Axis::Z:
-        selectedNodeLayer = k + 1;
-        break;
-    }
-
-    int startNodeLayer, endNodeLayer;
-
-    if (propagateIncreasing) {
-      startNodeLayer = selectedNodeLayer;
-      endNodeLayer = maxCellLayers + 1;
-    } else {
-      startNodeLayer = 1;
-      endNodeLayer = selectedNodeLayer;
-    }
-
-    for (int targetNodeLayer = startNodeLayer; targetNodeLayer <= endNodeLayer; ++targetNodeLayer) {
-      if (targetNodeLayer < 1 || targetNodeLayer > maxCellLayers + 1) {
-        continue;
-      }
-
-      vtkIdType targetNodeId;
-
-      switch (layerAxis) {
-        case Axis::X:
-          targetNodeId = targetNodeLayer - 1 + j * (nx + 1) + k * (nx + 1) * (ny + 1);
-          break;
-        case Axis::Y:
-          targetNodeId = i + (targetNodeLayer - 1) * (nx + 1) + k * (nx + 1) * (ny + 1);
-          break;
-        case Axis::Z:
-          targetNodeId = i + j * (nx + 1) + (targetNodeLayer - 1) * (nx + 1) * (ny + 1);
-          break;
-      }
-
-      if (targetNodeId >= 0 && targetNodeId < grid_->GetNumberOfPoints()) {
-        allLayerNodes.insert(targetNodeId);
-      }
-    }
-  }
+  // Propagate the picked nodes away from the viewer
+  const auto allLayerNodes = GridLayers::propagateNodes(selectedNodes_, currentViewDirection_, dims);
 
   // Convert set to vector
   std::vector<long> nodeList(allLayerNodes.begin(), allLayerNodes.end());
