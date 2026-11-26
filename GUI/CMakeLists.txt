@@ -11,6 +11,7 @@ set(GUI_SOURCES
     src/GridLayers.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
+    src/GridColoring.cpp
     src/SelectionManager.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
@@ -49,6 +50,7 @@ set(GUI_HEADERS
     include/GridLayers.h
     include/SelectionController.h
     include/PickingService.h
+    include/GridColoring.h
     include/SelectionManager.h
     include/WellVisualizer.h
     include/GridDialog.h

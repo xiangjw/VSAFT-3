@@ -9,6 +9,7 @@
 #include "SelectionManager.h"
 #include "SelectionController.h"
 #include "PickingService.h"
+#include "GridColoring.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
 #include <vtkRenderedAreaPicker.h>
@@ -85,9 +86,9 @@ public:
   void setPropertyToVisualize(Model::HydroProperty property);
   void setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal, bool logScale);
 
-  double getCurrentPropertyMin() const { return currentPropertyMin_; }
+  double getCurrentPropertyMin() const { return coloring_.rangeMin(); }
 
-  double getCurrentPropertyMax() const { return currentPropertyMax_; }
+  double getCurrentPropertyMax() const { return coloring_.rangeMax(); }
 
   // Add getters for current view state
   ViewMode getCurrentViewMode() const { return currentViewMode_; }
@@ -98,16 +99,9 @@ private:
   ViewMode currentViewMode_{ViewMode::Material};
   Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
 
-  // Property visualization helpers
   void applyPropertyColoring(Model::HydroProperty property);
-  void createPropertyLookupTable(double minValue, double maxValue, bool logScale = false);
-  vtkSmartPointer<vtkScalarBarActor> propertyLegendActor_;
-
-  // NEW: Track custom color scale settings
-  bool hasCustomColorScale_{false};
-  bool useLogScale_{false};
-  double customMinValue_{0.0};
-  double customMaxValue_{1.0};
+  GridColoring coloring_;  // material/property colouring, colour scale and legend
+  GridColoring::Scene scene() const;
 
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
@@ -199,9 +193,6 @@ private:
 
   // BC colors
   std::map<int, QColor> bcColors_;
-  // Store current property range for dialog
-  double currentPropertyMin_{0.0};
-  double currentPropertyMax_{1.0};
 
   void setupDefaultPipeline();
   void installInteractorStyle();
