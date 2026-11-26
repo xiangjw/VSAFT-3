@@ -34,6 +34,7 @@ set(GUI_SOURCES
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
     src/SimulationRunner.cpp
+    src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
 )

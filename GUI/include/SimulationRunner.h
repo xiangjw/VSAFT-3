@@ -1,26 +1,23 @@
-#pragma once
+﻿#pragma once
 
+#include "SolverRunner.h"
 #include <QDialog>
-#include <QLibrary>
 #include <QThread>
-#include <QAtomicInt>
 #include <memory>
 
 class QTextBrowser;
 class QDialogButtonBox;
 
 /**
- * @brief Worker thread for running SLE3D simulations
- * Loads SLE3D.dll dynamically and executes slemain() in background thread
+ * @brief Runs a SolverRunner on a worker thread and turns its callbacks into
+ * signals for the GUI thread.
  */
-class SLE3DWorker : public QObject {
+class SolverWorker : public QObject {
   Q_OBJECT
 
 public:
-  explicit SLE3DWorker(const QString& dllPath,
-                       const QString& workingDir,
-                       QAtomicInt* abortFlag);
-  ~SLE3DWorker() override = default;
+  SolverWorker(SolverRunner* solver, const QString& workingDir)
+    : solver_(solver), workingDir_(workingDir) {}
 
 public slots:
   void run();
@@ -31,12 +28,8 @@ signals:
   void progress(const QString& message);
 
 private:
-  static void messageCallback(const char* msg);
-  static SLE3DWorker* instance_;
-
-  QString dllPath_;
+  SolverRunner* solver_;
   QString workingDir_;
-  QAtomicInt* abortFlag_;
 };
 
 /**
@@ -70,10 +63,10 @@ private:
   QDialogButtonBox* buttonBox_;
   QString workingDir_;
 
-  std::unique_ptr<QLibrary> sle3dLibrary_;
+  // solver_ is declared first so it outlives the thread that uses it.
+  std::unique_ptr<SolverRunner> solver_;
   std::unique_ptr<QThread> workerThread_;
-  SLE3DWorker* worker_{nullptr};
-  QAtomicInt abortFlag_;
+  SolverWorker* worker_{nullptr};
   bool success_{false};
   bool running_{false};
 };

@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include <QAtomicInt>
 #include <QString>
 #include <functional>
 
@@ -28,4 +29,21 @@ public:
 
   /** Asks a run() in progress to stop. Callable from another thread. */
   virtual void cancel() = 0;
+};
+
+/**
+ * @brief Runs slemain() from SLE3D.dll in-process.
+ * One run per instance: cancel() is never reset. Only one instance may run at
+ * a time, because slemain() reports through a callback with no user data.
+ */
+class Sle3dDllRunner : public SolverRunner {
+public:
+  explicit Sle3dDllRunner(const QString& dllPath) : dllPath_(dllPath) {}
+
+  bool run(const QString& workingDir, const Callbacks& callbacks) override;
+  void cancel() override { cancelled_.storeRelaxed(1); }
+
+private:
+  QString dllPath_;
+  QAtomicInt cancelled_{0};
 };
