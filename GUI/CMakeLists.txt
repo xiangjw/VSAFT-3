@@ -109,6 +109,7 @@ target_link_libraries(VSaft3
         VTK::FiltersGeneral
         VTK::InteractionStyle
         VTK::InteractionWidgets
+        VTK::RenderingAnnotation
         VTK::RenderingCore
         VTK::RenderingOpenGL2
         VTK::RenderingUI

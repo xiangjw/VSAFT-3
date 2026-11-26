@@ -13,14 +13,18 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/win-intel-debug",
       "environment": {
-        "LIB": "D:/Programs/Intel/oneAPI/compiler/2025.3/lib;$penv{LIB}"
+        "ONEAPI_ROOT": "D:/Programs/Intel/oneAPI",
+        "MKLROOT": "D:/Programs/Intel/oneAPI/mkl/2026.2",
+        "LIB": "D:/Programs/Intel/oneAPI/compiler/2026.2/lib;$penv{LIB}"
       },
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "D:/Programs/Intel/oneAPI/compiler/latest/bin/icx.exe",
-        "CMAKE_CXX_COMPILER": "D:/Programs/Intel/oneAPI/compiler/latest/bin/icx.exe",
+        "CMAKE_C_COMPILER": "D:/Programs/Intel/oneAPI/compiler/2026.2/bin/icx.exe",
+        "CMAKE_CXX_COMPILER": "D:/Programs/Intel/oneAPI/compiler/2026.2/bin/icx.exe",
+        "CMAKE_Fortran_COMPILER": "D:/Programs/Intel/oneAPI/compiler/2026.2/bin/ifx.exe",
+        "MKL_DIR": "D:/Programs/Intel/oneAPI/mkl/2026.2/lib/cmake/mkl",
         "CMAKE_BUILD_TYPE": "Debug",
-        "Qt6_DIR": "F:/Qt/6.10.2/msvc2022_64/lib/cmake/Qt6",
-        "VTK_DIR": "F:/Libs/VTK/Install/lib/cmake/vtk-9.6"
+        "Qt6_DIR": "F:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6",
+        "VTK_DIR": "F:/VTK-9.6.2/oneapi-release/lib/cmake/vtk-9.6"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
