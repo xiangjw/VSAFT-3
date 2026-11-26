@@ -121,8 +121,9 @@ half of `onLeftButtonPress` and `onMouseMove`, the projection half of
 
 ## Consequences
 
-- `VTKView.cpp` should end at roughly 600 to 900 lines. If `GridRenderer`
-  goes over 1000 lines, split the clip and layer pipeline from the overlays.
+- `VTKView.cpp` was expected to end at 600 to 900 lines. It ended at 1163 (see
+  Step 3.5 result). If `GridRenderer` goes over 1000 lines, split the clip and
+  layer pipeline from the overlays.
 - Layer propagation and selection get unit tests. Picking, rendering and
   coloring stay covered only by the manual smoke test.
 - Duplicate layer code shrinks by about 300 lines in 3.2a.
@@ -153,6 +154,25 @@ nothing and emits nothing. `VTKView` redraws and emits signals from the result.
   called the picker with a null output if the surface filter existed without
   output. That does not happen in practice.
 
+## Step 3.5 result: where `VTKView` stopped
+
+`VTKView.cpp` went from 3581 lines to 1163 (steps 3.5a to 3.5k). The 600 to 900
+estimate was too low. What is left is work the ADR keeps in the coordinator:
+
+- Qt slots and signals that `MainWindow*` connects to, and the public getters.
+- The camera (`setView`, `resetCamera`, camera properties), per rule 4.
+- The six `ProjectManager` write calls, per rule 1, plus the reads that feed
+  each module's `Scene` and the order-sensitive restore sequence in `updateGrid`.
+
+Checked and left alone because a move would only shuffle lines into a shallow
+module: the visibility rebuild (`GridRenderer` already does it), `setViewMode`
+and `setPropertyToVisualize` (already delegate to `GridColoring`),
+`updateGrid`, and the well data gathering in `updateWellsVisualization`
+(`WellVisualizer::updateWells` already takes wells, assignments and bounds as
+parameters).
+
+New target: stop splitting at about 1150 lines. Further cuts come with Phase 4,
+when the public interface of `VTKView` narrows together with `MainWindow`.
 ## Out of scope (noted, not fixed)
 
 - `isNodeOnBoundary` scans every surface point for each node, so
