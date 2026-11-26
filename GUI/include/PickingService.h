@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <array>
 #include <optional>
@@ -21,7 +21,6 @@ class MaterialData;
  *
  * Owns the VTK pickers. Everything it reads (actors, grid, surface output) comes in on
  * each call, because the view replaces them whenever it rebuilds the pipeline.
- * Mapping a surface cell to a volume cell is left to the caller (SelectionManager, until 3.4).
  */
 class PickingService {
 public:
@@ -43,6 +42,9 @@ public:
 
   /** World position of the point-picker hit on `actor`, if any. */
   std::optional<std::array<double, 3>> pickPoint(int x, int y, vtkActor* actor);
+
+  /** Volume cell behind a surface cell, through the surface output's original cell ids. Identity when they are missing. */
+  static long volumeCellOf(vtkDataSet* surfaceOutput, long surfaceCellId);
 
   /** Volume nodes whose screen position is inside the polygon. Surface nodes only when the surface carries original ids. */
   std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput, vtkDataSet* grid);

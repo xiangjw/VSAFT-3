@@ -1,4 +1,4 @@
-﻿#include <QtTest/QtTest>
+#include <QtTest/QtTest>
 #include "SelectionController.h"
 
 // Phase 3.2: selection state and polygon logic, pinned to what VTKView did before the extraction.
@@ -17,6 +17,28 @@ class TstSelectionController : public QObject {
   Q_OBJECT
 
 private slots:
+  void toggleCellAddsThenRemoves() {
+    SelectionController c;
+    QVERIFY(c.toggleCell(7));
+    QVERIFY(c.cells().contains(7));
+    QVERIFY(!c.toggleCell(7));
+    QVERIFY(c.cells().empty());
+  }
+
+  void addCellLayersPicksTheLayersFromOneSide() {
+    // 2 x 2 x 1 grid, cell id = j * 2 + i
+    SelectionController c;
+    c.addCellLayers(Axis::X, true, 1, 2, 2, 1);  // i == 0: cells 0 and 2
+    QCOMPARE(c.cells().size(), size_t(2));
+    QVERIFY(c.cells().contains(0));
+    QVERIFY(c.cells().contains(2));
+
+    SelectionController d;
+    d.addCellLayers(Axis::Y, false, 1, 2, 2, 1);  // far side, j == 1: cells 2 and 3
+    QCOMPARE(d.cells().size(), size_t(2));
+    QVERIFY(d.cells().contains(2));
+    QVERIFY(d.cells().contains(3));
+  }
   void toggleNodeAddsThenRemoves() {
     SelectionController c;
     QVERIFY(c.toggleNode(42));

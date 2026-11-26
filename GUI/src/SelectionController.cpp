@@ -1,4 +1,4 @@
-﻿#include "SelectionController.h"
+#include "SelectionController.h"
 
 bool SelectionController::toggleNode(const long long id) {
   if (nodes_.erase(id) > 0) return false;
@@ -34,4 +34,22 @@ bool SelectionController::contains(const int x, const int y) const {
     }
   }
   return intersections % 2 == 1;
+}
+
+bool SelectionController::toggleCell(const long id) {
+  if (cells_.erase(id) > 0) return false;
+  cells_.insert(id);
+  return true;
+}
+
+void SelectionController::addCellLayers(const Axis axis, const bool fromMin, const int layers, const int nx,
+                                        const int ny, const int nz) {
+  for (int k = 0; k < nz; ++k)
+    for (int j = 0; j < ny; ++j)
+      for (int i = 0; i < nx; ++i) {
+        const int index = axis == Axis::X ? i : axis == Axis::Y ? j : k;
+        const int size = axis == Axis::X ? nx : axis == Axis::Y ? ny : nz;
+        const int layerIndex = fromMin ? index : size - 1 - index;
+        if (layerIndex < layers) cells_.insert(static_cast<long>(k * nx * ny + j * nx + i));
+      }
 }

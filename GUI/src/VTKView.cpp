@@ -1,5 +1,9 @@
-﻿#include "VTKView.h"
-#include "SelectionManager.h"
+#include "VTKView.h"
+#include <algorithm>
+#include <vtkExtractSelection.h>
+#include <vtkNew.h>
+#include <vtkSelection.h>
+#include <vtkSelectionNode.h>
 #include "GridBuilder.h"
 #include "WellVisualizer.h"
 #include "ProjectManager.h"
@@ -50,6 +54,26 @@
 #include "GridLayers.h"
 
 
+namespace {
+// Copies a material's hydraulic properties onto the given cells.
+void applyMaterialProperties(vtkUnstructuredGrid* grid, const std::unordered_set<long>& cells, const int materialId,
+                             const std::vector<Model::MaterialDefinition>& defs) {
+  auto it = std::find_if(defs.begin(), defs.end(),
+                         [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
+  if (it == defs.end()) return;
+  auto Kx = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kx"));
+  auto Ky = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ky"));
+  auto Kz = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kz"));
+  auto Ss = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ss"));
+  if (!(Kx && Ky && Kz && Ss)) return;
+  for (const long id : cells) {
+    Kx->SetValue(id, static_cast<float>(it->Kx()));
+    Ky->SetValue(id, static_cast<float>(it->Ky()));
+    Kz->SetValue(id, static_cast<float>(it->Kz()));
+    Ss->SetValue(id, static_cast<float>(it->specificStorage()));
+  }
+}
+}  // namespace
 VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
   : QWidget(parent) {
 
@@ -144,10 +168,8 @@ void VTKView::disablePickingMode() {
   picks_.clearNodes();
   updateNodeSelectionOverlay();
 
-  if (selection_) {
-    selection_->ClearCellSelection();
-    selection_->UpdateCellOverlay(renderer_, grid_);
-  }
+  picks_.clearCells();
+  updateCellOverlay();
 
   // Clear polygon
   picks_.clearPolygon();
@@ -183,17 +205,17 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
   // ===== CELL PICKING MODE =====
   if (mode_ == SelectionMode::Cell) {
     if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
-      const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
+      const auto volCellId = PickingService::volumeCellOf(pickMap_, hit->id);
 
       if (volCellId >= 0) {
         // ✅ SIMPLE TOGGLE - no modifiers
         toggleCellSelection(volCellId);
-        selection_->UpdateCellOverlay(renderer_, grid_);
+        updateCellOverlay();
         vtkWidget_->renderWindow()->Render();
 
         emit signalCellPicked(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
 
-        qDebug() << "Cell toggled:" << volCellId << "Total selected:" << selection_->GetPickedCells().size();
+        qDebug() << "Cell toggled:" << volCellId << "Total selected:" << picks_.cells().size();
       }
     }
     return;
@@ -223,18 +245,8 @@ void VTKView::toggleNodeSelection(const vtkIdType nodeId) {
   qDebug() << (picks_.toggleNode(nodeId) ? "Node added:" : "Node removed:") << nodeId;
 }
 
-void VTKView::toggleCellSelection(const long cellId) const {
-  const auto& pickedCells = selection_->GetPickedCells();
-
-  if (pickedCells.contains(cellId)) {
-    // Already selected - remove it
-    selection_->RemovePickedCell(cellId);
-    qDebug() << "Cell removed:" << cellId;
-  } else {
-    // Not selected - add it
-    selection_->AddPickedCell(cellId);
-    qDebug() << "Cell added:" << cellId;
-  }
+void VTKView::toggleCellSelection(const long cellId) {
+  qDebug() << (picks_.toggleCell(cellId) ? "Cell added:" : "Cell removed:") << cellId;
 }
 
 void VTKView::addPolygonPoint(const int x, const int y) {
@@ -487,7 +499,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
     // If no volume cell picked, try surface
     if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
-      const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
+      const auto volCellId = PickingService::volumeCellOf(pickMap_, hit->id);
       emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
       return;
     }
@@ -499,15 +511,64 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
   }
 }
 
+void VTKView::updateCellOverlay() {
+  if (cellOverlayActor_) {
+    renderer_->RemoveActor(cellOverlayActor_);
+    cellOverlayActor_ = nullptr;
+  }
+
+  if (picks_.cells().empty() || !grid_) return;
+
+  vtkNew<vtkIdTypeArray> ids;
+  for (const long id : picks_.cells()) ids->InsertNextValue(id);
+
+  vtkNew<vtkSelectionNode> selNode;
+  selNode->SetFieldType(vtkSelectionNode::CELL);
+  selNode->SetContentType(vtkSelectionNode::INDICES);
+  selNode->SetSelectionList(ids);
+
+  vtkNew<vtkSelection> sel;
+  sel->AddNode(selNode);
+
+  vtkNew<vtkExtractSelection> extract;
+  extract->SetInputData(0, grid_);
+  extract->SetInputData(1, sel);
+  extract->Update();
+
+  // Exterior faces of the selected cells
+  auto subset = vtkUnstructuredGrid::SafeDownCast(extract->GetOutput());
+  vtkNew<vtkDataSetSurfaceFilter> surfaceFilter;
+  surfaceFilter->SetInputData(subset);
+  surfaceFilter->Update();
+
+  vtkNew<vtkPolyDataMapper> mapper;
+  mapper->SetInputConnection(surfaceFilter->GetOutputPort());
+  mapper->SetScalarVisibility(false);
+  // Polygon offset so the overlay draws on top of the grid
+  mapper->SetResolveCoincidentTopologyToPolygonOffset();
+  mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
+
+  cellOverlayActor_ = vtkSmartPointer<vtkActor>::New();
+  cellOverlayActor_->SetMapper(mapper);
+  auto* prop = cellOverlayActor_->GetProperty();
+  prop->SetRepresentationToSurface();
+  prop->SetColor(1.0, 0.9, 0.2);  // yellow faces
+  prop->SetOpacity(0.4);
+  prop->SetEdgeVisibility(true);
+  prop->SetEdgeColor(1.0, 0.5, 0.0);  // orange edges
+  prop->SetLineWidth(2.5);
+  prop->SetAmbient(0.8);
+  prop->SetLineStipplePattern(0xFFFF);
+
+  renderer_->AddActor(cellOverlayActor_);
+}
 void VTKView::onClearCellSelection() {
   // Clear all selections
   picks_.clearNodes();
   updateNodeSelectionOverlay();
 
-  if (selection_) {
-    selection_->ClearCellSelection();
-    selection_->UpdateCellOverlay(renderer_, grid_);
-  }
+  picks_.clearCells();
+  updateCellOverlay();
 
   // Also disable picking mode
   disablePickingMode();
@@ -595,7 +656,8 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   materialData.initializeWithDefaultMaterial(nx * ny * nz);
 
   // Now build the VTK grid using GridBuilder
-  selection_ = std::make_unique<SelectionManager>();
+  picks_.clearCells();
+  cellOverlayActor_ = nullptr;
   grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
 
   // Store the grid in GridData so it can be accessed by other components
@@ -606,7 +668,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   renderer_->RemoveAllViewProps();
   display_.rebuild(renderer_, grid_);
 
-  selection_->Init(grid_, display_.surfaceActor(), nx_, ny_, nz_);
+  pickMap_ = display_.surfaceFilter()->GetOutput();
 
   // Setup materials BEFORE camera reset
   ensureHeadArray();
@@ -714,29 +776,29 @@ void VTKView::onMaterialsModified() {
 }
 
 void VTKView::onAssignMaterialToSelection(const int materialId) {
-  if (!grid_ || !selection_)
+  if (!grid_)
     return;
 
-  const auto& pickedCells = selection_->GetPickedCells();
+  const auto& pickedCells = picks_.cells();
   auto& pm = Module::ProjectManager::instance();
   pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
 
   // ✅ CHANGED: Get materials when needed
   const auto& materials = getMaterials();
-  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materials);
+  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
   ensureMaterialArrays();
   updateMaterialColors();
 
   // CLEAR SELECTION AFTER ASSIGNMENT
-  selection_->ClearCellSelection();
-  selection_->UpdateCellOverlay(renderer_, grid_);
+  picks_.clearCells();
+  updateCellOverlay();
 
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) const {
-  selection_->SelectCellLayers(axis, fromMin, layers);
-  selection_->UpdateCellOverlay(renderer_, grid_);
+void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
+  picks_.addCellLayers(axis, fromMin, layers, nx_, ny_, nz_);
+  updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -926,10 +988,8 @@ void VTKView::updateGrid() {
     renderer_->AddActor(worldAxes_); // Re-add axes
   }
 
-  // Reinitialize selection manager with updated grid
-  if (selection_) {
-    selection_->Init(grid_, display_.surfaceActor(), nx_, ny_, nz_);
-  }
+  // Node and cell picks map through the rebuilt surface
+  pickMap_ = display_.surfaceFilter()->GetOutput();
 
   // Restore material visualization
   ensureHeadArray();
@@ -1077,10 +1137,10 @@ void VTKView::ensureMaterialArrays() const {
 }
 
 void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
-  if (!grid_ || !selection_)
+  if (!grid_)
     return;
 
-  auto selectedCells = selection_->GetPickedCells();
+  auto selectedCells = picks_.cells();
   auto& gridData = Module::ProjectManager::instance().gridData();
   int nx = gridData.nx();
   int ny = gridData.ny();
@@ -1103,12 +1163,12 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
 
   // ✅ CHANGED: Get materials when needed
   const auto& materials = getMaterials();
-  selection_->ApplyMaterialPropertiesToCells(grid_, materialId, materials);
+  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
   ensureMaterialArrays();
   updateMaterialColors();
   // CLEAR SELECTION AFTER ASSIGNMENT
-  selection_->ClearCellSelection();
-  selection_->UpdateCellOverlay(renderer_, grid_);
+  picks_.clearCells();
+  updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -1746,17 +1806,17 @@ void VTKView::selectNodesInPolygon() {
   qDebug() << "Polygon selected" << nodeIds.size() << "nodes. Total:" << picks_.nodes().size();
 }
 
-void VTKView::selectCellsInPolygon() const {
-  if (!grid_ || !selection_ || picks_.polygon().empty())
+void VTKView::selectCellsInPolygon() {
+  if (!grid_ || picks_.polygon().empty())
     return;
 
   const auto cellIds = picking_->cellsInPolygon(picks_, grid_);
-  for (const long cellId : cellIds) selection_->AddPickedCell(cellId);
+  for (const long cellId : cellIds) picks_.addCell(cellId);
 
-  selection_->UpdateCellOverlay(renderer_, grid_);
+  updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
 
-  qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << selection_->GetPickedCells().size();
+  qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << picks_.cells().size();
 }
 
 void VTKView::setupDefaultPipeline() {

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <QWidget>
 #include <QColor>
@@ -6,7 +6,7 @@
 #include <memory>
 #include <vtkSmartPointer.h>
 #include "ModelSettings.h"
-#include "SelectionManager.h"
+#include <vtkDataSet.h>
 #include "SelectionController.h"
 #include "PickingService.h"
 #include "GridColoring.h"
@@ -121,7 +121,7 @@ public slots:
   void disablePickingMode();
 
   void onClearCellSelection();
-  void onSelectCellLayers(Axis axis, bool fromMin, int layers) const;
+  void onSelectCellLayers(Axis axis, bool fromMin, int layers);
   void onToggleCellBoundaries(bool on);
 
   // Clipping
@@ -164,7 +164,6 @@ private:
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
   GridRenderer display_;  // clip chain, surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
-  std::unique_ptr<SelectionManager> selection_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
   vtkSmartPointer<vtkAxesActor> worldAxes_; // Main coordinate system axes
 
@@ -227,13 +226,16 @@ private:
 
   // Node selection visualization
   vtkSmartPointer<vtkActor> nodeSelectionActor_;
-  SelectionController picks_; // picked nodes and the polygon being drawn
+  SelectionController picks_; // picked nodes, cells and the polygon being drawn
+  vtkSmartPointer<vtkActor> cellOverlayActor_;  // outlines the picked cells
+  vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
+  void updateCellOverlay();
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
   // Helper methods
   void toggleNodeSelection(vtkIdType nodeId);
-  void toggleCellSelection(long cellId) const;
+  void toggleCellSelection(long cellId);
   void addPolygonPoint(int x, int y);
   void removeLastPolygonPoint();
   void completePolygonSelection();
@@ -250,7 +252,7 @@ private:
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   void selectNodesInPolygon(); // ADD
-  void selectCellsInPolygon() const; // ADD
+  void selectCellsInPolygon();
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 
   // BC node visualization

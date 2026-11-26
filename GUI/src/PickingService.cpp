@@ -1,8 +1,9 @@
-﻿#include "PickingService.h"
+#include "PickingService.h"
 
 #include <QDebug>
 #include <cmath>
 #include <vtkCell.h>
+#include <vtkCellData.h>
 #include <vtkIdList.h>
 #include <vtkIdTypeArray.h>
 #include <vtkPointData.h>
@@ -173,4 +174,10 @@ bool PickingService::isNodeOnBoundary(const vtkIdType nodeId, vtkDataSet* grid, 
 
   // Or on the interface between active and Not_Used cells.
   return hasActiveCell && hasNotUsedCell;
+}
+
+long PickingService::volumeCellOf(vtkDataSet* surfaceOutput, const long surfaceCellId) {
+  if (!surfaceOutput) return surfaceCellId;
+  auto ids = surfaceOutput->GetCellData()->GetArray("vtkOriginalCellIds");
+  return ids ? static_cast<long>(ids->GetComponent(surfaceCellId, 0)) : surfaceCellId;
 }

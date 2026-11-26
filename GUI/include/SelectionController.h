@@ -1,14 +1,14 @@
-﻿#pragma once
+#pragma once
 
 #include <unordered_set>
 #include <vector>
+#include "Types.h"
 
 /**
- * @brief What the user has picked in node mode, and the polygon being drawn.
+ * @brief What the user has picked (nodes and cells) and the polygon being drawn.
  *
  * Plain C++: no VTK, no widgets. The view projects things to screen pixels and
- * asks `contains`; this module decides. Picked cells stay in SelectionManager
- * until the renderers are extracted (ADR 002).
+ * asks `contains`; this module decides. The view draws what is picked (ADR 002).
  */
 class SelectionController {
 public:
@@ -22,6 +22,15 @@ public:
   void addNode(long long id) { nodes_.insert(id); }
   void clearNodes() { nodes_.clear(); }
   const std::unordered_set<long long>& nodes() const { return nodes_; }
+
+  // ----- picked cells (volume cell ids) -----
+  /** Adds the cell if absent, removes it if present. Returns true if it is now selected. */
+  bool toggleCell(long id);
+  void addCell(long id) { cells_.insert(id); }
+  void clearCells() { cells_.clear(); }
+  const std::unordered_set<long>& cells() const { return cells_; }
+  /** Picks the first `layers` layers counted from one side of an nx x ny x nz grid along `axis`. */
+  void addCellLayers(Axis axis, bool fromMin, int layers, int nx, int ny, int nz);
 
   // ----- polygon, in display pixels -----
   void addPoint(int x, int y) { polygon_.push_back({x, y}); }
@@ -38,5 +47,6 @@ public:
 
 private:
   std::unordered_set<long long> nodes_;
+  std::unordered_set<long> cells_;
   std::vector<Point> polygon_;
 };
