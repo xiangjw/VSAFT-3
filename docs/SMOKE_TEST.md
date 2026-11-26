@@ -40,4 +40,4 @@ Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
-|      |        |           |       |
+| 2026-11-26 | dfef06f | Partial | Pass: open/save-as/reopen test1.vsp, Run Simulation (baseline error), Show Edges, exit prompt Cancel/Discard. Not verified: test2.vsp, Set View, Theme, Edit/Tools dialogs (menu popups not drivable by agent-desktop). Wireframe is a stub (onToggleWireframe only sets a status message). Grid Information panel shows "No grid" after load (baseline not checked). Title bar has no unsaved mark; dirty state only gates Save and the exit prompt. |
