@@ -1,4 +1,4 @@
-#include "VTKView.h"
+﻿#include "VTKView.h"
 #include <algorithm>
 #include <vtkExtractSelection.h>
 #include <vtkNew.h>
@@ -841,45 +841,31 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   }
 }
 
-void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int maxLayer) {
+std::unordered_set<long long> VTKView::pickedNodesAllLayers(const char* noStressMessage) {
   if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC assignment";
-    return;
+    qDebug() << "No nodes selected for BC edit";
+    return {};
   }
 
-  auto& pm = Module::ProjectManager::instance();
-
-  if (!pm.stressData().getCurrentStress()) {
-    qDebug() << "Error: No active stress period. Please create a stress first.";
+  if (!Module::ProjectManager::instance().stressData().getCurrentStress()) {
+    qDebug() << noStressMessage;
     picks_.clearNodes();
     updateNodeSelectionOverlay();
-    return;
+    return {};
   }
 
-  const auto dims = layerDims();
-  const auto layers = GridLayers::forView(currentViewDirection_, dims);
-  const int maxCellLayers = layers.maxCellLayers;
-
-  // Validate CELL layer range
-  minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, maxCellLayers);
-  minLayer = std::min(minLayer, maxLayer);
-
-  qDebug() << "=== BC Assignment All Layers ===";
-  qDebug() << "View direction:" << static_cast<int>(currentViewDirection_);
-  qDebug() << "Layer axis:" << static_cast<int>(layers.axis);
-  qDebug() << "Propagate increasing:" << layers.increasing;
-  qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max cell layers:" << maxCellLayers << ")";
-
   // Propagate the picked nodes away from the viewer
-  const auto allLayerNodes = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, dims);
+  return GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, layerDims());
+}
 
-  qDebug() << "Total propagated nodes:" << allLayerNodes.size();
+// minLayer and maxLayer are unused on purpose (ADR 002): propagation always runs to the far side.
+void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, int /*maxLayer*/) {
+  const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period. Please create a stress first.");
+  if (allLayerNodes.empty()) return;
 
   // Filter to only boundary nodes
-  std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(allLayerNodes);
-
-  qDebug() << "Boundary nodes after filtering:" << boundaryNodes.size();
+  const std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(allLayerNodes);
+  qDebug() << "Propagated nodes:" << allLayerNodes.size() << "boundary nodes:" << boundaryNodes.size();
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the propagated nodes are on the boundary";
@@ -888,49 +874,16 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
     return;
   }
 
-  // ✅ FIXED: Use assignBCToNodes instead of assignBCToNodeInStress
-  std::vector<long> boundaryNodesVTK(boundaryNodes.begin(), boundaryNodes.end());
-  pm.assignBCToNodes(bcId, boundaryNodesVTK);
-
-  qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes across layers";
-
+  Module::ProjectManager::instance().assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
   finishBCEdit();
 }
 
-void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
-  if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC removal";
-    return;
-  }
+void VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*/) {
+  const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period");
+  if (allLayerNodes.empty()) return;
 
-  auto& pm = Module::ProjectManager::instance();
-
-  if (!pm.stressData().getCurrentStress()) {
-    qDebug() << "Error: No active stress period";
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return;
-  }
-
-  const auto dims = layerDims();
-  const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
-
-  // Validate CELL layer range
-  minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, maxCellLayers);
-  minLayer = std::min(minLayer, maxLayer);
-
-  // Propagate the picked nodes away from the viewer
-  const auto allLayerNodes = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, dims);
-
-  // Convert set to vector
-  std::vector<long> nodeList(allLayerNodes.begin(), allLayerNodes.end());
-
-  // ✅ FIXED: Use removeNodeAssignments instead of removeBCFromNodeInStress
-  pm.removeNodeAssignments(nodeList);
-
-  qDebug() << "Removed BC from" << nodeList.size() << "nodes across layers";
-
+  // Removing does not filter to boundary nodes (ADR 002)
+  Module::ProjectManager::instance().removeNodeAssignments(std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()));
   finishBCEdit();
 }
 
