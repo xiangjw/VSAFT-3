@@ -1,4 +1,4 @@
-﻿#include "GridLayers.h"
+#include "GridLayers.h"
 
 namespace GridLayers {
 
@@ -12,6 +12,15 @@ Propagation forView(const ViewDirection view, const Dims dims) {
     case ViewDirection::Right:  return {Axis::X, dims.nx, false};
   }
   return {Axis::Z, dims.nz, false};
+}
+
+int cellLayer(const long cellId, const Axis axis, const Dims dims) {
+  switch (axis) {
+    case Axis::X: return static_cast<int>(cellId % dims.nx) + 1;
+    case Axis::Y: return static_cast<int>(cellId % (static_cast<long>(dims.nx) * dims.ny) / dims.nx) + 1;
+    case Axis::Z: return static_cast<int>(cellId / (static_cast<long>(dims.nx) * dims.ny)) + 1;
+  }
+  return 1;
 }
 
 namespace {

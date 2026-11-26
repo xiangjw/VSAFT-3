@@ -9,6 +9,7 @@
 #include <vtkDataSet.h>
 #include "SelectionController.h"
 #include "Overlays.h"
+#include "GridLayers.h"
 #include "PickingService.h"
 #include "GridColoring.h"
 #include "GridRenderer.h"
@@ -230,6 +231,8 @@ private:
   vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
   void updateCellOverlay();
+  GridLayers::Dims layerDims() const; // grid size from the project
+  void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
   // Helper methods

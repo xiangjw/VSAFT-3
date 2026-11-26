@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "Types.h"
 #include <unordered_set>
@@ -25,6 +25,9 @@ struct Propagation {
 };
 
 Propagation forView(ViewDirection view, Dims dims);
+
+/** 1-based layer of a cell along `axis`. */
+int cellLayer(long cellId, Axis axis, Dims dims);
 
 /** Every cell on the line through each picked cell, from the picked layer away from the viewer. */
 std::vector<long> propagateCells(const std::unordered_set<long>& cells, ViewDirection view, Dims dims);

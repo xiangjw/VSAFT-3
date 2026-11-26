@@ -1,4 +1,4 @@
-﻿#include <QtTest/QtTest>
+#include <QtTest/QtTest>
 #include <set>
 #include "GridLayers.h"
 
@@ -25,6 +25,12 @@ class TstGridLayers : public QObject {
   Q_OBJECT
 
 private slots:
+  void cellLayerIsOneBasedAlongTheAxis() {
+    // Cell 7 is i=1, j=0, k=1.
+    QCOMPARE(cellLayer(7, Axis::X, dims), 2);
+    QCOMPARE(cellLayer(7, Axis::Y, dims), 1);
+    QCOMPARE(cellLayer(7, Axis::Z, dims), 2);
+  }
   void viewDirectionPicksAxisAndSense() {
     struct Row { ViewDirection view; Axis axis; int max; bool increasing; };
     const Row rows[] = {

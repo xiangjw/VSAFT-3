@@ -990,12 +990,7 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
     return;
 
   auto selectedCells = picks_.cells();
-  auto& gridData = Module::ProjectManager::instance().gridData();
-  int nx = gridData.nx();
-  int ny = gridData.ny();
-  int nz = gridData.nz();
-
-  const GridLayers::Dims dims{nx, ny, nz};
+  const auto dims = layerDims();
   const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
 
   // Validate layer range
@@ -1176,12 +1171,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
     return;
   }
 
-  auto& gridData = pm.gridData();
-  int nx = gridData.nx();
-  int ny = gridData.ny();
-  int nz = gridData.nz();
-
-  const GridLayers::Dims dims{nx, ny, nz};
+  const auto dims = layerDims();
   const auto layers = GridLayers::forView(currentViewDirection_, dims);
   const int maxCellLayers = layers.maxCellLayers;
 
@@ -1240,12 +1230,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
     return;
   }
 
-  auto& gridData = pm.gridData();
-  int nx = gridData.nx();
-  int ny = gridData.ny();
-  int nz = gridData.nz();
-
-  const GridLayers::Dims dims{nx, ny, nz};
+  const auto dims = layerDims();
   const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
 
   // Validate CELL layer range
@@ -1358,200 +1343,97 @@ void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
   updateBCNodeOverlay();
 }
 
+GridLayers::Dims VTKView::layerDims() const {
+  const auto& g = Module::ProjectManager::instance().gridData();
+  return {g.nx(), g.ny(), g.nz()};
+}
+
+void VTKView::syncMaterialIdsFromProject() const {
+  const auto& cellAssignments = Module::ProjectManager::instance().materialData().getAllCellAssignments();
+  auto cd = grid_->GetCellData();
+
+  auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
+  if (!matId) {
+    auto arr = vtkSmartPointer<vtkIntArray>::New();
+    arr->SetName("MaterialId");
+    arr->SetNumberOfComponents(1);
+    arr->SetNumberOfTuples(grid_->GetNumberOfCells());
+    cd->AddArray(arr);
+    matId = arr;
+  }
+
+  for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
+    auto it = cellAssignments.find(i);
+    matId->SetValue(i, it != cellAssignments.end() ? it->second : 0);
+  }
+
+  refreshMaterialIndexArray();
+  grid_->Modified();
+}
+
 void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   if (!grid_)
     return;
 
-  // Get grid dimensions
-  auto& gridData = Module::ProjectManager::instance().gridData();
-  int nx = gridData.nx();
-  int ny = gridData.ny();
-  int nz = gridData.nz();
+  const auto dims = layerDims();
 
   // Store the layer range
   visibleMinLayer_ = minLayer;
   visibleMaxLayer_ = maxLayer;
 
-  // Determine which axis to filter based on view direction
-  int maxLayers = 0;
-  Axis filterAxis;
-
-  switch (currentViewDirection_) {
-    case ViewDirection::Top:
-    case ViewDirection::Bottom:
-      maxLayers = nz;
-      filterAxis = Axis::Z;
-      break;
-
-    case ViewDirection::Front:
-    case ViewDirection::Back:
-      maxLayers = ny;
-      filterAxis = Axis::Y;
-      break;
-
-    case ViewDirection::Left:
-    case ViewDirection::Right:
-      maxLayers = nx;
-      filterAxis = Axis::X;
-      break;
-  }
+  // The axis to filter follows the view direction
+  const auto layers = GridLayers::forView(currentViewDirection_, dims);
+  const int maxLayers = layers.maxCellLayers;
 
   // Validate layer range
   minLayer = std::max(minLayer, 1);
   maxLayer = std::min(maxLayer, maxLayers);
   minLayer = std::min(minLayer, maxLayer);
 
-  // If showing all layers, disable filtering
+  auto cd = grid_->GetCellData();
   if (minLayer == 1 && maxLayer == maxLayers) {
-    // Clear visibility filtering - show all cells
-    auto cd = grid_->GetCellData();
+    // Showing all layers: no filtering
     if (cd->HasArray("LayerVisibility")) {
       cd->RemoveArray("LayerVisibility");
     }
-
-    // Rebuild actors without threshold
     display_.rebuild(renderer_, grid_);
-
-    // ✅ FIX: Only update material arrays, don't apply coloring yet
-    if (grid_) {
-      auto cd = grid_->GetCellData();
-      auto& materialData = Module::ProjectManager::instance();
-      const auto& cellAssignments = materialData.materialData().getAllCellAssignments();
-
-      auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
-      if (!matId) {
-        auto arr = vtkSmartPointer<vtkIntArray>::New();
-        arr->SetName("MaterialId");
-        arr->SetNumberOfComponents(1);
-        arr->SetNumberOfTuples(grid_->GetNumberOfCells());
-        cd->AddArray(arr);
-        matId = arr;
-      }
-
-      for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
-        auto it = cellAssignments.find(i);
-        if (it != cellAssignments.end()) {
-          matId->SetValue(i, it->second);
-        } else {
-          matId->SetValue(i, 0);
-        }
-      }
-
-      refreshMaterialIndexArray();
-      grid_->Modified();
+  } else {
+    // Mark cells as visible by their layer index in the viewing direction
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("LayerVisibility");
+    visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
+    for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
+      const int layer = GridLayers::cellLayer(cellId, layers.axis, dims);
+      visibility->SetValue(cellId, layer >= minLayer && layer <= maxLayer ? 1 : 0);
     }
+    cd->AddArray(visibility);
 
-    if (cellBoundariesVisible_) display_.setEdges(true);
-    if (worldAxes_)
-      renderer_->AddActor(worldAxes_);
-
-    // ✅ CRITICAL: Restore current view mode
-    if (currentViewMode_ == ViewMode::Property) {
-      applyPropertyColoring(currentProperty_);
-    } else {
-      setMaterialColoring();
-    }
-
-    vtkWidget_->renderWindow()->Render();
-    return;
+    // Use vtkThreshold to extract only visible cells
+    auto threshold = vtkSmartPointer<vtkThreshold>::New();
+    threshold->SetInputData(grid_);
+    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
+    threshold->SetLowerThreshold(1);
+    threshold->SetUpperThreshold(1);
+    threshold->Update();
+    display_.showFiltered(renderer_, threshold->GetOutputPort());
   }
 
-  // Create visibility array based on layer indices
-  auto cd = grid_->GetCellData();
-  auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
-  visibility->SetName("LayerVisibility");
-  visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
-
-  // Mark cells as visible based on their layer index in the viewing direction
-  for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-    int layerIndex = 0;
-
-    switch (filterAxis) {
-      case Axis::X: {
-        int i = cellId % nx;
-        layerIndex = i + 1;
-        break;
-      }
-      case Axis::Y: {
-        int j = cellId % (nx * ny) / nx;
-        layerIndex = j + 1;
-        break;
-      }
-      case Axis::Z: {
-        int k = cellId / (nx * ny);
-        layerIndex = k + 1;
-        break;
-      }
-    }
-
-    if (layerIndex >= minLayer && layerIndex <= maxLayer) {
-      visibility->SetValue(cellId, 1);
-    } else {
-      visibility->SetValue(cellId, 0);
-    }
-  }
-
-  cd->AddArray(visibility);
-
-  // Use vtkThreshold to extract only visible cells
-  auto threshold = vtkSmartPointer<vtkThreshold>::New();
-  threshold->SetInputData(grid_);
-  threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
-  threshold->SetLowerThreshold(1);
-  threshold->SetUpperThreshold(1);
-  threshold->Update();
-
-  // Show only the thresholded cells
-  display_.showFiltered(renderer_, threshold->GetOutputPort());
-
-  // ✅ FIX: Only update material arrays, don't apply coloring yet
-  if (grid_) {
-    auto cd = grid_->GetCellData();
-    auto& materialData = Module::ProjectManager::instance();
-    const auto& cellAssignments = materialData.materialData().getAllCellAssignments();
-
-    auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
-    if (!matId) {
-      auto arr = vtkSmartPointer<vtkIntArray>::New();
-      arr->SetName("MaterialId");
-      arr->SetNumberOfComponents(1);
-      arr->SetNumberOfTuples(grid_->GetNumberOfCells());
-      cd->AddArray(arr);
-      matId = arr;
-    }
-
-    for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
-      auto it = cellAssignments.find(i);
-      if (it != cellAssignments.end()) {
-        matId->SetValue(i, it->second);
-      } else {
-        matId->SetValue(i, 0);
-      }
-    }
-
-    refreshMaterialIndexArray();
-    grid_->Modified();
-  }
+  // Only update the material arrays here; the colouring is restored below
+  syncMaterialIdsFromProject();
 
   if (cellBoundariesVisible_) display_.setEdges(true);
+  if (worldAxes_) renderer_->AddActor(worldAxes_);
 
-  if (worldAxes_) {
-    renderer_->AddActor(worldAxes_);
-  }
-
-  // ✅ CRITICAL: Restore current view mode AFTER rebuilding actors
+  // Restore the current view mode after rebuilding the actors
   if (currentViewMode_ == ViewMode::Property) {
-    qDebug() << "Restoring property view mode after layer change";
     applyPropertyColoring(currentProperty_);
   } else {
     setMaterialColoring();
   }
 
   vtkWidget_->renderWindow()->Render();
-
   qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
 }
-
 void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint, QVector3D& viewUp,
                                   double& distance) const {
   if (!renderer_ || !renderer_->GetActiveCamera())
