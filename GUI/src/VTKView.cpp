@@ -300,53 +300,13 @@ void VTKView::completePolygonSelection() {
 }
 
 void VTKView::drawPolygonFeedback() {
-  if (picks_.polygon().size() < 2) {
-    clearPolygonFeedback();
-    return;
-  }
-
-  auto polyData = vtkSmartPointer<vtkPolyData>::New();
-  auto points = vtkSmartPointer<vtkPoints>::New();
-  auto lines = vtkSmartPointer<vtkCellArray>::New();
-
-  // Add all points
-  for (size_t i = 0; i < picks_.polygon().size(); i++) {
-    points->InsertNextPoint(picks_.polygon()[i].x,
-                            picks_.polygon()[i].y, 0);
-
-    if (i > 0) {
-      auto line = vtkSmartPointer<vtkLine>::New();
-      line->GetPointIds()->SetId(0, i - 1);
-      line->GetPointIds()->SetId(1, i);
-      lines->InsertNextCell(line);
-    }
-  }
-
-  polyData->SetPoints(points);
-  polyData->SetLines(lines);
-
-  auto mapper = vtkSmartPointer<vtkPolyDataMapper2D>::New();
-  mapper->SetInputData(polyData);
-
-  if (polygonActor_) {
-    renderer_->RemoveViewProp(polygonActor_);
-  }
-
-  polygonActor_ = vtkSmartPointer<vtkActor2D>::New();
-  polygonActor_->SetMapper(mapper);
-  polygonActor_->GetProperty()->SetColor(1.0, 1.0, 0.0); // Yellow
-  polygonActor_->GetProperty()->SetLineWidth(2.0);
-
-  renderer_->AddViewProp(polygonActor_);
+  overlays_.setPolygon(renderer_, picks_.polygon());
   vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::clearPolygonFeedback() {
-  if (polygonActor_) {
-    renderer_->RemoveViewProp(polygonActor_);
-    polygonActor_ = nullptr;
-    vtkWidget_->renderWindow()->Render();
-  }
+  overlays_.setPolygon(renderer_, {});
+  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] unsigned long eventId,
@@ -402,9 +362,9 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
   }
 
   // ✅ CHECK FOR BC NODE HOVER (boundary nodes with spheres)
-  if (bcNodeActor_ && !foundSomething) {
+  if (overlays_.bcNodeActor() && !foundSomething) {
     // Pick the glyph (BC spheres) using point picker for better accuracy
-    if (const auto picked = picking_->pickPoint(pos[0], pos[1], bcNodeActor_)) {
+    if (const auto picked = picking_->pickPoint(pos[0], pos[1], overlays_.bcNodeActor())) {
       const double* pickPos = picked->data();
 
       // Find the closest BC node to the pick position
@@ -510,55 +470,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 }
 
 void VTKView::updateCellOverlay() {
-  if (cellOverlayActor_) {
-    renderer_->RemoveActor(cellOverlayActor_);
-    cellOverlayActor_ = nullptr;
-  }
-
-  if (picks_.cells().empty() || !grid_) return;
-
-  vtkNew<vtkIdTypeArray> ids;
-  for (const long id : picks_.cells()) ids->InsertNextValue(id);
-
-  vtkNew<vtkSelectionNode> selNode;
-  selNode->SetFieldType(vtkSelectionNode::CELL);
-  selNode->SetContentType(vtkSelectionNode::INDICES);
-  selNode->SetSelectionList(ids);
-
-  vtkNew<vtkSelection> sel;
-  sel->AddNode(selNode);
-
-  vtkNew<vtkExtractSelection> extract;
-  extract->SetInputData(0, grid_);
-  extract->SetInputData(1, sel);
-  extract->Update();
-
-  // Exterior faces of the selected cells
-  auto subset = vtkUnstructuredGrid::SafeDownCast(extract->GetOutput());
-  vtkNew<vtkDataSetSurfaceFilter> surfaceFilter;
-  surfaceFilter->SetInputData(subset);
-  surfaceFilter->Update();
-
-  vtkNew<vtkPolyDataMapper> mapper;
-  mapper->SetInputConnection(surfaceFilter->GetOutputPort());
-  mapper->SetScalarVisibility(false);
-  // Polygon offset so the overlay draws on top of the grid
-  mapper->SetResolveCoincidentTopologyToPolygonOffset();
-  mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
-
-  cellOverlayActor_ = vtkSmartPointer<vtkActor>::New();
-  cellOverlayActor_->SetMapper(mapper);
-  auto* prop = cellOverlayActor_->GetProperty();
-  prop->SetRepresentationToSurface();
-  prop->SetColor(1.0, 0.9, 0.2);  // yellow faces
-  prop->SetOpacity(0.4);
-  prop->SetEdgeVisibility(true);
-  prop->SetEdgeColor(1.0, 0.5, 0.0);  // orange edges
-  prop->SetLineWidth(2.5);
-  prop->SetAmbient(0.8);
-  prop->SetLineStipplePattern(0xFFFF);
-
-  renderer_->AddActor(cellOverlayActor_);
+  overlays_.setCells(renderer_, grid_, picks_.cells());
 }
 void VTKView::onClearCellSelection() {
   // Clear all selections
@@ -578,66 +490,9 @@ void VTKView::updateNodeSelectionOverlay() {
   if (!grid_)
     return;
 
-  // Remove old overlay
-  if (nodeSelectionActor_) {
-    renderer_->RemoveActor(nodeSelectionActor_);
-    nodeSelectionActor_ = nullptr;
-  }
-
-  if (picks_.nodes().empty()) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // ✅ Calculate adaptive sphere size based on grid dimensions
-  double bounds[6];
-  grid_->GetBounds(bounds);
-  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
-
-  // Make sphere 1.5% of max grid dimension (visible but not too large)
-  double sphereRadius = maxDim * 0.015;
-
-  qDebug() << "Node sphere radius:" << sphereRadius << "(based on max grid dim:" << maxDim << ")";
-
-  // Create points for selected nodes
-  auto points = vtkSmartPointer<vtkPoints>::New();
-  for (vtkIdType nodeId : picks_.nodes()) {
-    double p[3];
-    grid_->GetPoint(nodeId, p);
-    points->InsertNextPoint(p);
-  }
-
-  // Create polydata with the points
-  auto polyData = vtkSmartPointer<vtkPolyData>::New();
-  polyData->SetPoints(points);
-
-  // Create spheres at each selected node
-  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
-  sphereSource->SetRadius(sphereRadius); // ✅ ADAPTIVE SIZE
-  sphereSource->SetPhiResolution(12); // ✅ Better quality
-  sphereSource->SetThetaResolution(12);
-
-  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
-  glyph->SetInputData(polyData);
-  glyph->SetSourceConnection(sphereSource->GetOutputPort());
-  glyph->ScalingOff();
-  glyph->Update();
-
-  // Create mapper and actor
-  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  mapper->SetInputConnection(glyph->GetOutputPort());
-
-  nodeSelectionActor_ = vtkSmartPointer<vtkActor>::New();
-  nodeSelectionActor_->SetMapper(mapper);
-  nodeSelectionActor_->GetProperty()->SetColor(1.0, 1.0, 0.0); // Yellow spheres
-  nodeSelectionActor_->GetProperty()->SetOpacity(0.9); // ✅ More opaque
-
-  renderer_->AddActor(nodeSelectionActor_);
+  overlays_.setNodes(renderer_, grid_, picks_.nodes());
   vtkWidget_->renderWindow()->Render();
-
-  qDebug() << "Updated node overlay:" << picks_.nodes().size() << "nodes";
 }
-
 void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
   nx_ = nx;
   ny_ = ny;
@@ -655,7 +510,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
 
   // Now build the VTK grid using GridBuilder
   picks_.clearCells();
-  cellOverlayActor_ = nullptr;
+  overlays_.forgetCells();
   grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
 
   // Store the grid in GridData so it can be accessed by other components
@@ -1822,121 +1677,17 @@ void VTKView::setupDefaultPipeline() {
   renderer_->AddActor(worldAxes_);
 }
 
-// ✅ NEW: Visualize BC-assigned nodes with colored spheres
 void VTKView::updateBCNodeOverlay() {
   if (!grid_)
     return;
 
-  // Remove old BC node visualization
-  if (bcNodeActor_) {
-    renderer_->RemoveActor(bcNodeActor_);
-    bcNodeActor_ = nullptr;
-  }
+  const Model::Stress* currentStress = Module::ProjectManager::instance().stressData().getCurrentStress();
+  const auto* assignments = currentStress ? &currentStress->nodeBCAssignments : nullptr;
+  if (assignments && !assignments->empty()) updateBCColors();
 
-  // Get current stress
-  auto& stressData = Module::ProjectManager::instance().stressData();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
-
-  if (!currentStress) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
-
-  if (nodeBCAssignments.empty()) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // ✅ UPDATE BC COLORS from BC type definitions
-  updateBCColors();
-
-  // Calculate adaptive sphere size
-  double bounds[6];
-  grid_->GetBounds(bounds);
-  double maxDim = std::max({bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4]});
-  double bcSphereRadius = maxDim * 0.012;
-  std::unordered_map<int, std::array<unsigned char, 3>> bcColorCache;
-  for (const auto& [bcId, qColor] : bcColors_) {
-    bcColorCache[bcId] = {static_cast<unsigned char>(qColor.red()), static_cast<unsigned char>(qColor.green()),
-                          static_cast<unsigned char>(qColor.blue())};
-  }
-  constexpr std::array<unsigned char, 3> defaultColor = {128, 128, 128};
-  // Create points and colors for BC-assigned nodes
-  auto points = vtkSmartPointer<vtkPoints>::New();
-  auto colors = vtkSmartPointer<vtkUnsignedCharArray>::New();
-  colors->SetNumberOfComponents(3);
-  colors->SetName("Colors");
-
-  int validNodeCount = 0;
-  for (const auto& [nodeId, bcId] : nodeBCAssignments) {
-    // ✅ CHECK VISIBILITY - skip hidden BCs
-    auto visIt = bcVisibility_.find(bcId);
-    if (visIt != bcVisibility_.end() && !visIt->second) {
-      continue; // Skip this BC - it's hidden
-    }
-
-    if (nodeId >= grid_->GetNumberOfPoints()) {
-      qDebug() << "Warning: Invalid node ID" << nodeId;
-      continue;
-    }
-
-    double p[3];
-    grid_->GetPoint(nodeId, p);
-    points->InsertNextPoint(p);
-
-    // ? PERFORMANCE: Use cached color array (no QColor allocation)
-    auto colorIt = bcColorCache.find(bcId);
-    if (colorIt != bcColorCache.end()) {
-      colors->InsertNextTypedTuple(colorIt->second.data());
-    } else {
-      qDebug() << "Warning: No color found for BC ID" << bcId;
-      colors->InsertNextTypedTuple(defaultColor.data());
-    }
-    validNodeCount++;
-  }
-
-  if (validNodeCount == 0) {
-    vtkWidget_->renderWindow()->Render();
-    return;
-  }
-
-  // Create polydata with points and colors
-  auto polyData = vtkSmartPointer<vtkPolyData>::New();
-  polyData->SetPoints(points);
-  polyData->GetPointData()->SetScalars(colors);
-
-  // Create spheres at each BC-assigned node
-  auto sphereSource = vtkSmartPointer<vtkSphereSource>::New();
-  sphereSource->SetRadius(bcSphereRadius);
-  sphereSource->SetPhiResolution(10);
-  sphereSource->SetThetaResolution(10);
-
-  auto glyph = vtkSmartPointer<vtkGlyph3D>::New();
-  glyph->SetInputData(polyData);
-  glyph->SetSourceConnection(sphereSource->GetOutputPort());
-  glyph->SetColorModeToColorByScalar();
-  glyph->ScalingOff();
-  glyph->Update();
-
-  // Create mapper and actor
-  auto mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  mapper->SetInputConnection(glyph->GetOutputPort());
-  mapper->SetScalarModeToUsePointData();
-  mapper->ScalarVisibilityOn();
-
-  bcNodeActor_ = vtkSmartPointer<vtkActor>::New();
-  bcNodeActor_->SetMapper(mapper);
-  bcNodeActor_->GetProperty()->SetOpacity(0.85);
-
-  renderer_->AddActor(bcNodeActor_);
+  overlays_.setBCNodes(renderer_, grid_, assignments, bcColors_, bcVisibility_);
   vtkWidget_->renderWindow()->Render();
-
-  qDebug() << "Updated BC node overlay:" << validNodeCount
-      << "visible nodes (total in stress:" << nodeBCAssignments.size() << ")";
 }
-
 std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
   std::vector<vtkIdType> boundaryNodes;
   boundaryNodes.reserve(nodes.size());

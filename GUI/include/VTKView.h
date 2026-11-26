@@ -8,6 +8,7 @@
 #include "ModelSettings.h"
 #include <vtkDataSet.h>
 #include "SelectionController.h"
+#include "Overlays.h"
 #include "PickingService.h"
 #include "GridColoring.h"
 #include "GridRenderer.h"
@@ -222,12 +223,10 @@ private:
   int visibleMaxLayer_{1};
 
   // NEW: Polygon selection members
-  vtkSmartPointer<vtkActor2D> polygonActor_;
 
   // Node selection visualization
-  vtkSmartPointer<vtkActor> nodeSelectionActor_;
   SelectionController picks_; // picked nodes, cells and the polygon being drawn
-  vtkSmartPointer<vtkActor> cellOverlayActor_;  // outlines the picked cells
+  Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
   vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
   void updateCellOverlay();
@@ -256,7 +255,6 @@ private:
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 
   // BC node visualization
-  vtkSmartPointer<vtkActor> bcNodeActor_; // Colored spheres for BC-assigned nodes
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible
   void updateBCNodeOverlay(); // NEW: Visualize BC-assigned nodes
   //ADD: Track material visibility state

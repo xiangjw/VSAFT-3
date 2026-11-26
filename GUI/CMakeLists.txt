@@ -13,6 +13,7 @@ set(GUI_SOURCES
     src/PickingService.cpp
     src/GridColoring.cpp
     src/GridRenderer.cpp
+    src/Overlays.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
     src/BCManagerPanel.cpp
@@ -52,6 +53,7 @@ set(GUI_HEADERS
     include/PickingService.h
     include/GridColoring.h
     include/GridRenderer.h
+    include/Overlays.h
     include/WellVisualizer.h
     include/GridDialog.h
     include/BCManagerPanel.h
