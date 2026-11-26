@@ -8,7 +8,12 @@
 #include <QScrollBar>
 
 SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* parent)
-  : QDialog(parent), workingDir_(workingDirectory) {
+  : SimulationRunner(workingDirectory, nullptr, parent) {}
+
+SimulationRunner::SimulationRunner(const QString& workingDirectory,
+                                   std::unique_ptr<SolverRunner> solver,
+                                   QWidget* parent)
+  : QDialog(parent), workingDir_(workingDirectory), solver_(std::move(solver)) {
   setWindowTitle("SLE3D Simulation");
   setMinimumSize(1000, 600);
   setModal(true);
@@ -44,26 +49,28 @@ SimulationRunner::~SimulationRunner() {
 void SimulationRunner::startSimulation() {
   outputBrowser_->append(QString("Working directory: %1\n").arg(workingDir_));
 
-  // Find SLE3D.dll
-  QString dllPath = QCoreApplication::applicationDirPath() + "/SLE3D.dll";
-  if (!QFile::exists(dllPath)) {
-    dllPath = workingDir_ + "/SLE3D.dll";
-  }
+  if (!solver_) {
+    // Find SLE3D.dll
+    QString dllPath = QCoreApplication::applicationDirPath() + "/SLE3D.dll";
+    if (!QFile::exists(dllPath)) {
+      dllPath = workingDir_ + "/SLE3D.dll";
+    }
 
-  if (!QFile::exists(dllPath)) {
-    onError(QString("SLE3D.dll not found. Searched:\n"
-                "- %1\n- %2")
-            .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
-            .arg(workingDir_ + "/SLE3D.dll"));
-    return;
-  }
+    if (!QFile::exists(dllPath)) {
+      onError(QString("SLE3D.dll not found. Searched:\n"
+                  "- %1\n- %2")
+              .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
+              .arg(workingDir_ + "/SLE3D.dll"));
+      return;
+    }
 
-  outputBrowser_->append(QString("Loading: %1\n").arg(dllPath));
+    outputBrowser_->append(QString("Loading: %1\n").arg(dllPath));
+    solver_ = std::make_unique<Sle3dDllRunner>(dllPath);
+  }
 
   // Create worker thread
   workerThread_ = std::make_unique<QThread>();
   workerThread_->setStackSize(64 * 1024 * 1024); // 64 MB — SLE3D uses deep recursion
-  solver_ = std::make_unique<Sle3dDllRunner>(dllPath);
   worker_ = new SolverWorker(solver_.get(), workingDir_);
   worker_->moveToThread(workerThread_.get());
 

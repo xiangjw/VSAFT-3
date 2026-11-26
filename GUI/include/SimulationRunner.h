@@ -42,6 +42,10 @@ class SimulationRunner : public QDialog {
 public:
   explicit SimulationRunner(const QString& workingDirectory,
                             QWidget* parent = nullptr);
+  /** Runs the given solver instead of looking up SLE3D.dll. Used by tests. */
+  SimulationRunner(const QString& workingDirectory,
+                   std::unique_ptr<SolverRunner> solver,
+                   QWidget* parent = nullptr);
   ~SimulationRunner() override;
 
   bool wasSuccessful() const { return success_; }
