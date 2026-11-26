@@ -54,3 +54,4 @@ Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 
 | 2026-11-26 | phase 3.5d (Hover) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): hover over a well (name and type), a BC node (BC type) and a cell, and the cleared info when over nothing. |
 
 | 2026-11-26 | phase 3.5e (camera look, visibility rebuild) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): the six view buttons (Top, Bottom, Front, Back, Left, Right), and hiding/showing a material (camera must stay put, hidden cells must disappear). |
+| 2026-11-26 | phase 3.5f (grid build helper) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): Update Grid after a refinement change must still rebuild the grid with the same cells and refinement.

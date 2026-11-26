@@ -5,6 +5,7 @@
 #include <vtkSelection.h>
 #include <vtkSelectionNode.h>
 #include "GridBuilder.h"
+#include "GridData.h"
 #include "WellVisualizer.h"
 #include "ProjectManager.h"
 #include "Stress.h"
@@ -74,6 +75,19 @@ void applyMaterialProperties(vtkUnstructuredGrid* grid, const std::unordered_set
     Kz->SetValue(id, static_cast<float>(it->Kz()));
     Ss->SetValue(id, static_cast<float>(it->specificStorage()));
   }
+}
+// Builds the grid of `gd`: refined when any cell in any direction has a refinement level, uniform otherwise.
+vtkSmartPointer<vtkUnstructuredGrid> buildVariableGrid(const Model::GridData& gd) {
+  const auto anyRefined = [](const auto& levels) {
+    return std::any_of(levels.begin(), levels.end(), [](auto level) { return level > 0; });
+  };
+  if (anyRefined(gd.xRefinement()) || anyRefined(gd.yRefinement()) || anyRefined(gd.zRefinement())) {
+    return Model::GridBuilder::BuildRefinedGrid(gd.xSpacing(), gd.ySpacing(), gd.zSpacing(), gd.xRefinement(),
+                                                gd.yRefinement(), gd.zRefinement(), gd.originX(), gd.originY(),
+                                                gd.originZ());
+  }
+  return Model::GridBuilder::BuildVariableSpacingHexGrid(gd.xSpacing(), gd.ySpacing(), gd.zSpacing(), gd.originX(),
+                                                         gd.originY(), gd.originZ());
 }
 }  // namespace
 VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
@@ -634,57 +648,7 @@ void VTKView::updateGrid() {
     return;
   }
 
-  // REBUILD THE GRID WITH REFINEMENT
-  // Use BuildRefinedGrid if refinement is present, otherwise use BuildVariableSpacingHexGrid
-  bool hasRefinement = false;
-  for (auto level : gridData.xRefinement()) {
-    if (level > 0) {
-      hasRefinement = true;
-      break;
-    }
-  }
-  if (!hasRefinement) {
-    for (auto level : gridData.yRefinement()) {
-      if (level > 0) {
-        hasRefinement = true;
-        break;
-      }
-    }
-  }
-  if (!hasRefinement) {
-    for (auto level : gridData.zRefinement()) {
-      if (level > 0) {
-        hasRefinement = true;
-        break;
-      }
-    }
-  }
-
-  if (hasRefinement) {
-    // Build refined grid
-    grid_ = Model::GridBuilder::BuildRefinedGrid(
-        gridData.xSpacing(),
-        gridData.ySpacing(),
-        gridData.zSpacing(),
-        gridData.xRefinement(),
-        gridData.yRefinement(),
-        gridData.zRefinement(),
-        gridData.originX(),
-        gridData.originY(),
-        gridData.originZ()
-        );
-  } else {
-    // Build variable spacing grid (no refinement)
-    grid_ = Model::GridBuilder::BuildVariableSpacingHexGrid(
-        gridData.xSpacing(),
-        gridData.ySpacing(),
-        gridData.zSpacing(),
-        gridData.originX(),
-        gridData.originY(),
-        gridData.originZ()
-        );
-  }
-
+  grid_ = buildVariableGrid(gridData);
   // Store the rebuilt grid back in GridData
   gridData.setGrid(grid_);
 
