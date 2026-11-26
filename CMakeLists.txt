@@ -188,6 +188,12 @@ add_subdirectory(Module)
 # GUI (Presentation Layer) - Depends on Module and Model
 add_subdirectory(GUI)
 
+# Tests (ctest). BUILD_TESTING defaults to ON; set it OFF to skip.
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
 # Set startup project for Visual Studio
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} 
     PROPERTY VS_STARTUP_PROJECT GUI
