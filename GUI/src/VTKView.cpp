@@ -168,8 +168,8 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
 
   // ===== NODE PICKING MODE =====
   if (mode_ == SelectionMode::Node) {
-    if (!surfFilter_) return;
-    if (const auto hit = picking_->pickSurfaceNode(pos[0], pos[1], surfaceActor_, surfFilter_->GetOutput(), grid_)) {
+    if (!display_.surfaceFilter()) return;
+    if (const auto hit = picking_->pickSurfaceNode(pos[0], pos[1], display_.surfaceActor(), display_.surfaceFilter()->GetOutput(), grid_)) {
       toggleNodeSelection(hit->id);
       updateNodeSelectionOverlay();
 
@@ -182,7 +182,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
 
   // ===== CELL PICKING MODE =====
   if (mode_ == SelectionMode::Cell) {
-    if (const auto hit = picking_->pickCell(pos[0], pos[1], surfaceActor_)) {
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
       const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
 
       if (volCellId >= 0) {
@@ -480,13 +480,13 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
   // ✅ FALLBACK: Try to pick volume cells
   if (!foundSomething) {
-    if (const auto hit = picking_->pickCell(pos[0], pos[1], volumeActor_)) {
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.volumeActor())) {
       emit signalCellHovered(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
       return;
     }
 
     // If no volume cell picked, try surface
-    if (const auto hit = picking_->pickCell(pos[0], pos[1], surfaceActor_)) {
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
       const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
       emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
       return;
@@ -604,10 +604,9 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   grid_->GetBounds(bounds_);
 
   renderer_->RemoveAllViewProps();
-  rebuildClipPipeline();
-  rebuildSurfaceAndVolumeActors();
+  display_.rebuild(renderer_, grid_);
 
-  selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
+  selection_->Init(grid_, display_.surfaceActor(), nx_, ny_, nz_);
 
   // Setup materials BEFORE camera reset
   ensureHeadArray();
@@ -634,14 +633,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   }
   // Enable cell boundaries
   cellBoundariesVisible_ = true;
-  if (surfaceActor_) {
-    surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-    surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-  }
-  if (volumeActor_) {
-    volumeActor_->GetProperty()->SetEdgeVisibility(true);
-    volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-  }
+  display_.setEdges(true);
 
   // Update wells after grid is created
   updateWellsVisualization();
@@ -650,127 +642,6 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::rebuildClipPipeline() {
-  planeX_ = vtkSmartPointer<vtkPlane>::New();
-  planeY_ = vtkSmartPointer<vtkPlane>::New();
-  planeZ_ = vtkSmartPointer<vtkPlane>::New();
-
-  auto setPlane = [&](const Axis ax, vtkPlane* p) {
-    double origin[3] = {0, 0, 0}, normal[3] = {0, 0, 0};
-    double min = 0, max = 0;
-    if (ax == Axis::X) {
-      min = bounds_[0];
-      max = bounds_[1];
-      origin[0] = min + clipNorm01_[0] * (max - min);
-      normal[0] = clipFromMin_[0] ? 1 : -1;
-    }
-    if (ax == Axis::Y) {
-      min = bounds_[2];
-      max = bounds_[3];
-      origin[1] = min + clipNorm01_[1] * (max - min);
-      normal[1] = clipFromMin_[1] ? 1 : -1;
-    }
-    if (ax == Axis::Z) {
-      min = bounds_[4];
-      max = bounds_[5];
-      origin[2] = min + clipNorm01_[2] * (max - min);
-      normal[2] = clipFromMin_[2] ? 1 : -1;
-    }
-    p->SetOrigin(origin);
-    p->SetNormal(normal);
-  };
-  setPlane(Axis::X, planeX_.GetPointer());
-  setPlane(Axis::Y, planeY_.GetPointer());
-  setPlane(Axis::Z, planeZ_.GetPointer());
-
-  clipX_ = nullptr;
-  clipY_ = nullptr;
-  clipZ_ = nullptr;
-
-  vtkAlgorithmOutput* out = nullptr;
-  if (clipEnabled_[0]) {
-    clipX_ = vtkSmartPointer<vtkClipDataSet>::New();
-    clipX_->SetInputData(grid_);
-    clipX_->SetClipFunction(planeX_);
-    clipX_->InsideOutOff();
-    clipX_->Update();
-    out = clipX_->GetOutputPort();
-  }
-  if (clipEnabled_[1]) {
-    clipY_ = vtkSmartPointer<vtkClipDataSet>::New();
-    if (out)
-      clipY_->SetInputConnection(out);
-    else
-      clipY_->SetInputData(grid_);
-    clipY_->SetClipFunction(planeY_);
-    clipY_->InsideOutOff();
-    clipY_->Update();
-    out = clipY_->GetOutputPort();
-  }
-  if (clipEnabled_[2]) {
-    clipZ_ = vtkSmartPointer<vtkClipDataSet>::New();
-    if (out)
-      clipZ_->SetInputConnection(out);
-    else
-      clipZ_->SetInputData(grid_);
-    clipZ_->SetClipFunction(planeZ_);
-    clipZ_->InsideOutOff();
-    clipZ_->Update();
-    out = clipZ_->GetOutputPort();
-  }
-
-  surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  if (out)
-    surfFilter_->SetInputConnection(out);
-  else
-    surfFilter_->SetInputData(grid_);
-  surfFilter_->PassThroughCellIdsOn();
-  surfFilter_->PassThroughPointIdsOn();
-  surfFilter_->SetNonlinearSubdivisionLevel(0);
-
-  // ✅ Force update to ensure arrays are created
-  surfFilter_->Update();
-
-  // ✅ DEBUG: Verify the array exists
-  if (auto surfOutput = surfFilter_->GetOutput()) {
-    if (auto origPointIds = surfOutput->GetPointData()->GetArray("vtkOriginalPointIds")) {
-      qDebug() << "✓ vtkOriginalPointIds array created with" << origPointIds->GetNumberOfTuples() << "entries";
-    } else {
-      qDebug() << "✗ WARNING: vtkOriginalPointIds array NOT created!";
-    }
-  }
-}
-
-void VTKView::rebuildSurfaceAndVolumeActors() {
-  // Surface
-  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
-  surfMapper->SetScalarModeToUseCellData();
-  surfMapper->SetScalarVisibility(false); // Will be enabled by setMaterialColoring
-  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
-  surfaceActor_->SetMapper(surfMapper);
-  surfaceActor_->GetProperty()->SetOpacity(1.0);
-  // DON'T set a solid color - let scalar coloring work
-  renderer_->AddActor(surfaceActor_); // RE-ENABLE THIS
-
-  // Volume
-  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
-  if (clipZ_)
-    volMapper->SetInputConnection(clipZ_->GetOutputPort());
-  else if (clipY_)
-    volMapper->SetInputConnection(clipY_->GetOutputPort());
-  else if (clipX_)
-    volMapper->SetInputConnection(clipX_->GetOutputPort());
-  else
-    volMapper->SetInputData(grid_);
-  volMapper->SetScalarModeToUseCellData();
-  volMapper->SetScalarVisibility(false); // Will be enabled by setMaterialColoring
-  volumeActor_ = vtkSmartPointer<vtkActor>::New();
-  volumeActor_->SetMapper(volMapper);
-  volumeActor_->GetProperty()->SetOpacity(1.0);
-  // DON'T set a solid color here either!
-  renderer_->AddActor(volumeActor_);
-}
 
 void VTKView::resetCamera() const {
   renderer_->ResetCamera();
@@ -810,7 +681,7 @@ void VTKView::refreshMaterialIndexArray() const {
 }
 
 void VTKView::setMaterialColoring() const {
-  if (!volumeActor_ || !grid_)
+  if (!display_.volumeActor() || !grid_)
     return;
 
   GridColoring::showMaterials(scene(), getMaterials());
@@ -818,16 +689,16 @@ void VTKView::setMaterialColoring() const {
 }
 
 GridColoring::Scene VTKView::scene() const {
-  return {renderer_, grid_, surfaceActor_, volumeActor_, surfFilter_, clipX_, clipY_, clipZ_};
+  return {renderer_, grid_, display_.surfaceActor(), display_.volumeActor(), display_.surfaceFilter(), display_.clipX(), display_.clipY(), display_.clipZ()};
 }
 
 void VTKView::onMaterialsModified() {
   // Update the visualization when materials are modified
   if (grid_) {
     // Just update the colors, don't rebuild arrays
-    if (surfaceActor_ && volumeActor_) {
-      auto surfMapper = vtkPolyDataMapper::SafeDownCast(surfaceActor_->GetMapper());
-      //auto volMapper = vtkDataSetMapper::SafeDownCast(volumeActor_->GetMapper());
+    if (display_.surfaceActor() && display_.volumeActor()) {
+      auto surfMapper = vtkPolyDataMapper::SafeDownCast(display_.surfaceActor()->GetMapper());
+      //auto volMapper = vtkDataSetMapper::SafeDownCast(display_.volumeActor()->GetMapper());
 
       // Check if we're already using material coloring
       if (surfMapper && surfMapper->GetScalarVisibility()) {
@@ -871,11 +742,8 @@ void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int 
 
 void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
   int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  clipEnabled_[idx] = enabled;
-  rebuildClipPipeline();
-  renderer_->RemoveActor(surfaceActor_);
-  renderer_->RemoveActor(volumeActor_);
-  rebuildSurfaceAndVolumeActors();
+  display_.clip.enabled[idx] = enabled;
+  display_.rebuild(renderer_, grid_);
 
   // Reapply material coloring after rebuilding actors
   if (grid_) {
@@ -883,30 +751,21 @@ void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
   }
 
   // Restore cell boundaries state
-  if (cellBoundariesVisible_) {
-    if (surfaceActor_) {
-      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-    if (volumeActor_) {
-      volumeActor_->GetProperty()->SetEdgeVisibility(true);
-      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-  }
+  if (cellBoundariesVisible_) display_.setEdges(true);
 
   vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::onClipPosition(const Axis axis, const double normalized01) {
   int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  clipNorm01_[idx] = normalized01 < 0.0 ? 0.0 : normalized01 > 1.0 ? 1.0 : normalized01;
-  onClipEnabled(axis, clipEnabled_[idx]);
+  display_.clip.norm01[idx] = normalized01 < 0.0 ? 0.0 : normalized01 > 1.0 ? 1.0 : normalized01;
+  onClipEnabled(axis, display_.clip.enabled[idx]);
 }
 
 void VTKView::onClipFromMin(const Axis axis, const bool fromMin) {
   int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  clipFromMin_[idx] = fromMin;
-  onClipEnabled(axis, clipEnabled_[idx]);
+  display_.clip.fromMin[idx] = fromMin;
+  onClipEnabled(axis, display_.clip.enabled[idx]);
 }
 
 void VTKView::onBCColorChanged(const int bcId, const QColor& color) {
@@ -965,17 +824,7 @@ void VTKView::updateMaterialColors() const {
 void VTKView::onToggleCellBoundaries(const bool on) {
   cellBoundariesVisible_ = on;
 
-  if (surfaceActor_) {
-    surfaceActor_->GetProperty()->SetRepresentationToSurface();
-    surfaceActor_->GetProperty()->SetEdgeVisibility(on);
-    surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-  }
-
-  if (volumeActor_) {
-    volumeActor_->GetProperty()->SetRepresentationToSurface();
-    volumeActor_->GetProperty()->SetEdgeVisibility(on);
-    volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-  }
+  display_.setEdges(on);
 
   vtkWidget_->renderWindow()->Render();
 }
@@ -1056,13 +905,8 @@ void VTKView::updateGrid() {
   // Save current selection state
   auto savedMode = mode_;
 
-  // Rebuild the clipping pipeline with updated grid
-  rebuildClipPipeline();
-
-  // Remove and rebuild actors
-  renderer_->RemoveActor(surfaceActor_);
-  renderer_->RemoveActor(volumeActor_);
-  rebuildSurfaceAndVolumeActors();
+  // Rebuild the clip chain, surface filter and actors with the updated grid
+  display_.rebuild(renderer_, grid_);
 
   // UPDATE AND RE-ADD AXES
   if (worldAxes_) {
@@ -1084,7 +928,7 @@ void VTKView::updateGrid() {
 
   // Reinitialize selection manager with updated grid
   if (selection_) {
-    selection_->Init(grid_, surfaceActor_, nx_, ny_, nz_);
+    selection_->Init(grid_, display_.surfaceActor(), nx_, ny_, nz_);
   }
 
   // Restore material visualization
@@ -1092,16 +936,7 @@ void VTKView::updateGrid() {
   ensureMaterialArrays();
 
   // Restore cell boundaries state
-  if (cellBoundariesVisible_) {
-    if (surfaceActor_) {
-      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-    if (volumeActor_) {
-      volumeActor_->GetProperty()->SetEdgeVisibility(true);
-      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-  }
+  if (cellBoundariesVisible_) display_.setEdges(true);
 
   // Restore selection mode
   mode_ = savedMode;
@@ -1527,7 +1362,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
 }
 
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
-  if (!grid_ || !volumeActor_ || !renderer_) {
+  if (!grid_ || !display_.volumeActor() || !renderer_) {
     qDebug() << "Cannot set material visibility: grid or actors not ready";
     return;
   }
@@ -1712,10 +1547,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     }
 
     // Rebuild actors without threshold
-    rebuildClipPipeline();
-    renderer_->RemoveActor(surfaceActor_);
-    renderer_->RemoveActor(volumeActor_);
-    rebuildSurfaceAndVolumeActors();
+    display_.rebuild(renderer_, grid_);
 
     // ✅ FIX: Only update material arrays, don't apply coloring yet
     if (grid_) {
@@ -1746,12 +1578,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
       grid_->Modified();
     }
 
-    if (cellBoundariesVisible_) {
-      if (surfaceActor_)
-        surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      if (volumeActor_)
-        volumeActor_->GetProperty()->SetEdgeVisibility(true);
-    }
+    if (cellBoundariesVisible_) display_.setEdges(true);
     if (worldAxes_)
       renderer_->AddActor(worldAxes_);
 
@@ -1811,41 +1638,8 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   threshold->SetUpperThreshold(1);
   threshold->Update();
 
-  // Update volume mapper with thresholded data
-  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
-  volMapper->SetInputConnection(threshold->GetOutputPort());
-  volMapper->SetScalarModeToUseCellData();
-  volMapper->SetScalarVisibility(false);
-
-  if (volumeActor_) {
-    renderer_->RemoveActor(volumeActor_);
-  }
-  volumeActor_ = vtkSmartPointer<vtkActor>::New();
-  volumeActor_->SetMapper(volMapper);
-  volumeActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(volumeActor_);
-
-  // Update surface with thresholded data
-  auto surfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  surfFilter->SetInputConnection(threshold->GetOutputPort());
-  surfFilter->PassThroughCellIdsOn();
-  surfFilter->PassThroughPointIdsOn();
-  surfFilter->Update();
-
-  surfFilter_ = surfFilter;
-
-  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  surfMapper->SetInputConnection(surfFilter->GetOutputPort());
-  surfMapper->SetScalarModeToUseCellData();
-  surfMapper->SetScalarVisibility(false);
-
-  if (surfaceActor_) {
-    renderer_->RemoveActor(surfaceActor_);
-  }
-  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
-  surfaceActor_->SetMapper(surfMapper);
-  surfaceActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(surfaceActor_);
+  // Show only the thresholded cells
+  display_.showFiltered(renderer_, threshold->GetOutputPort());
 
   // ✅ FIX: Only update material arrays, don't apply coloring yet
   if (grid_) {
@@ -1876,16 +1670,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     grid_->Modified();
   }
 
-  if (cellBoundariesVisible_) {
-    if (surfaceActor_) {
-      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-    if (volumeActor_) {
-      volumeActor_->GetProperty()->SetEdgeVisibility(true);
-      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-  }
+  if (cellBoundariesVisible_) display_.setEdges(true);
 
   if (worldAxes_) {
     renderer_->AddActor(worldAxes_);
@@ -1942,12 +1727,12 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
 }
 
 void VTKView::selectNodesInPolygon() {
-  if (!grid_ || !surfFilter_ || picks_.polygon().empty()) {
+  if (!grid_ || !display_.surfaceFilter() || picks_.polygon().empty()) {
     qDebug() << "Cannot select nodes: grid or surface filter not ready";
     return;
   }
 
-  auto surfOutput = surfFilter_->GetOutput();
+  auto surfOutput = display_.surfaceFilter()->GetOutput();
   if (!surfOutput) {
     qDebug() << "No surface output available";
     return;
@@ -2148,7 +1933,7 @@ std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtk
   std::vector<vtkIdType> boundaryNodes;
   boundaryNodes.reserve(nodes.size());
 
-  vtkDataSet* surfaceOutput = surfFilter_ ? surfFilter_->GetOutput() : nullptr;
+  vtkDataSet* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   const auto& materials = Module::ProjectManager::instance().materialData();
   for (vtkIdType nodeId : nodes) {
     if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceOutput, materials)) {
@@ -2193,49 +1978,21 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   }
 
   // Remove old actors safely
-  if (surfaceActor_) {
-    renderer_->RemoveActor(surfaceActor_);
-    surfaceActor_ = nullptr;
-  }
-  if (volumeActor_) {
-    renderer_->RemoveActor(volumeActor_);
-    volumeActor_ = nullptr;
-  }
+  display_.removeActors(renderer_);
 
-  // ✅ CRITICAL FIX: Always rebuild from scratch
-  vtkSmartPointer<vtkUnstructuredGrid> workingGrid;
-
-  // Start with clipped grid if clipping is enabled
-  if (clipZ_) {
-    clipZ_->Update();
-    auto clipOutput = clipZ_->GetOutput();
+  // Always rebuild from scratch, starting from the clipped grid when clipping is on
+  vtkSmartPointer<vtkDataSet> workingGrid;
+  if (vtkClipDataSet* last = display_.lastClip()) {
+    last->Update();
+    auto clipOutput = last->GetOutput();
     if (!clipOutput) {
-      qDebug() << "ERROR: clipZ output is null";
+      qDebug() << "ERROR: clip output is null";
       isRebuildingActors_ = false;
       return;
     }
-    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    workingGrid->ShallowCopy(clipOutput);
-  } else if (clipY_) {
-    clipY_->Update();
-    auto clipOutput = clipY_->GetOutput();
-    if (!clipOutput) {
-      qDebug() << "ERROR: clipY output is null";
-      isRebuildingActors_ = false;
-      return;
-    }
-    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    workingGrid->ShallowCopy(clipOutput);
-  } else if (clipX_) {
-    clipX_->Update();
-    auto clipOutput = clipX_->GetOutput();
-    if (!clipOutput) {
-      qDebug() << "ERROR: clipX output is null";
-      isRebuildingActors_ = false;
-      return;
-    }
-    workingGrid = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    workingGrid->ShallowCopy(clipOutput);
+    auto clipped = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    clipped->ShallowCopy(clipOutput);
+    workingGrid = clipped;
   } else {
     workingGrid = grid_;
   }
@@ -2267,33 +2024,8 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
     finalDataSet = workingGrid;
   }
 
-  // ✅ CRITICAL: Rebuild surface actor with PassThroughPointIdsOn
-  auto newSurfFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  newSurfFilter->SetInputData(finalDataSet);
-  newSurfFilter->PassThroughCellIdsOn();
-  newSurfFilter->PassThroughPointIdsOn(); // ✅ CRITICAL: This ensures vtkOriginalPointIds is created
-  newSurfFilter->Update();
-
-  surfFilter_ = newSurfFilter; // ✅ Update the member variable so node picking uses the new filter
-
-  auto surfMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
-  surfMapper->SetInputConnection(surfFilter_->GetOutputPort());
-  surfMapper->SetScalarModeToUseCellData();
-
-  surfaceActor_ = vtkSmartPointer<vtkActor>::New();
-  surfaceActor_->SetMapper(surfMapper);
-  surfaceActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(surfaceActor_);
-
-  // ✅ Rebuild volume actor
-  auto volMapper = vtkSmartPointer<vtkDataSetMapper>::New();
-  volMapper->SetInputData(finalDataSet);
-  volMapper->SetScalarModeToUseCellData();
-
-  volumeActor_ = vtkSmartPointer<vtkActor>::New();
-  volumeActor_->SetMapper(volMapper);
-  volumeActor_->GetProperty()->SetOpacity(1.0);
-  renderer_->AddActor(volumeActor_);
+  // Surface filter keeps the original point ids, which node picking needs
+  display_.showDataSet(renderer_, finalDataSet);
 
   // ✅ Restore camera position
   if (camera) {
@@ -2304,21 +2036,12 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   }
 
   // Reapply material coloring
-  if (volumeActor_ && surfaceActor_) {
+  if (display_.volumeActor() && display_.surfaceActor()) {
     setMaterialColoring();
   }
 
   // Restore cell boundaries
-  if (cellBoundariesVisible_) {
-    if (surfaceActor_) {
-      surfaceActor_->GetProperty()->SetEdgeVisibility(true);
-      surfaceActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-    if (volumeActor_) {
-      volumeActor_->GetProperty()->SetEdgeVisibility(true);
-      volumeActor_->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
-    }
-  }
+  if (cellBoundariesVisible_) display_.setEdges(true);
 
   // Re-add axes
   if (worldAxes_) {

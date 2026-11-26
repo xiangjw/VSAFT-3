@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.24)
 project(GUI LANGUAGES CXX)
 
 # GUI sources
@@ -12,6 +12,7 @@ set(GUI_SOURCES
     src/SelectionController.cpp
     src/PickingService.cpp
     src/GridColoring.cpp
+    src/GridRenderer.cpp
     src/SelectionManager.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
@@ -51,6 +52,7 @@ set(GUI_HEADERS
     include/SelectionController.h
     include/PickingService.h
     include/GridColoring.h
+    include/GridRenderer.h
     include/SelectionManager.h
     include/WellVisualizer.h
     include/GridDialog.h

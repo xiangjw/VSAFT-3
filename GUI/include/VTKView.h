@@ -10,6 +10,7 @@
 #include "SelectionController.h"
 #include "PickingService.h"
 #include "GridColoring.h"
+#include "GridRenderer.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
 #include <vtkRenderedAreaPicker.h>
@@ -161,8 +162,7 @@ private:
 
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
-  vtkSmartPointer<vtkActor> surfaceActor_;
-  vtkSmartPointer<vtkActor> volumeActor_;
+  GridRenderer display_;  // clip chain, surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<SelectionManager> selection_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
@@ -183,21 +183,12 @@ private:
   int nx_{0}, ny_{0}, nz_{0};
   double bounds_[6]{0, 0, 0, 0, 0, 0};
 
-  // clipping
-  bool clipEnabled_[3] = {false, false, false};
-  double clipNorm01_[3] = {0.5, 0.5, 0.5};
-  bool clipFromMin_[3] = {true, true, true};
-  vtkSmartPointer<vtkPlane> planeX_, planeY_, planeZ_;
-  vtkSmartPointer<vtkClipDataSet> clipX_, clipY_, clipZ_;
-  vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
 
   // BC colors
   std::map<int, QColor> bcColors_;
 
   void setupDefaultPipeline();
   void installInteractorStyle();
-  void rebuildClipPipeline();
-  void rebuildSurfaceAndVolumeActors();
   void ensureHeadArray() const;
   void ensureMaterialArrays() const;
   void ensurePropertyArrays() const;
