@@ -196,7 +196,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 
 PointerTool::Scene VTKView::pickScene() const {
   auto* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
-  return {grid_, surfaceOutput, pickMap_, display_.surfaceActor()};
+  return {grid_, surfaceOutput, pickMap_, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
 }
 
 void VTKView::applyPointerResult(const PointerTool::Result& result) {
@@ -270,29 +270,17 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
     }
   }
 
-  // BC nodes (the spheres): pick the glyph, then the closest assigned node
-  if (overlays_.bcNodeActor() && stress) {
-    if (const auto picked = picking_->pickPoint(pos[0], pos[1], overlays_.bcNodeActor())) {
-      if (const auto hit = Hover::closestBCNode(stress->nodeBCAssignments, grid_, picked->data(), bcVisibility_)) {
-        double p[3];
-        grid_->GetPoint(hit->nodeId, p);
-        emit signalNodeHovered(hit->nodeId, hit->bcId, Hover::bcTypeLabel(pm.bcData().getBC(hit->bcId)), p[0], p[1],
-                               p[2]);
-        return;
-      }
-    }
-  }
-  // Fall back to volume cells
-  if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.volumeActor())) {
-    emit signalCellHovered(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
-    return;
-  }
-
-  // If no volume cell picked, try surface
-  if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
-    const auto volCellId = PickingService::volumeCellOf(pickMap_, hit->id);
-    emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
-    return;
+  const auto hit = pointer_->hoverAt(pos[0], pos[1], pickScene(), stress, bcVisibility_);
+  switch (hit.kind) {
+    case PointerTool::HoverTarget::Kind::BCNode:
+      emit signalNodeHovered(static_cast<vtkIdType>(hit.id), hit.bcId, Hover::bcTypeLabel(pm.bcData().getBC(hit.bcId)),
+                             hit.pos[0], hit.pos[1], hit.pos[2]);
+      return;
+    case PointerTool::HoverTarget::Kind::Cell:
+      emit signalCellHovered(static_cast<long>(hit.id), hit.pos[0], hit.pos[1], hit.pos[2]);
+      return;
+    case PointerTool::HoverTarget::Kind::None:
+      break;
   }
 
   // No entity under mouse - emit -1 to clear info

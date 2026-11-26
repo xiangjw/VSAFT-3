@@ -1,12 +1,16 @@
-﻿#pragma once
+#pragma once
 
 #include <array>
+#include <map>
 #include "PickingService.h"
 #include "SelectionController.h"
 #include "Types.h"
 
 class vtkActor;
 class vtkDataSet;
+namespace Model {
+class Stress;
+}
 
 /**
  * @brief What a press, a right click or a double click does in the picking modes.
@@ -39,6 +43,17 @@ public:
     vtkDataSet* surfaceOutput;  ///< surface filter output, which keeps the volume node ids
     vtkDataSet* pickMap;        ///< surface cell to volume cell map
     vtkActor* surfaceActor;
+    vtkActor* volumeActor;
+    vtkActor* bcNodeActor;  ///< the BC node spheres, or null
+  };
+
+  /** What the mouse is over, nearest first: a BC node, a volume cell or a surface cell. */
+  struct HoverTarget {
+    enum class Kind { None, BCNode, Cell };
+    Kind kind{Kind::None};
+    long long id{-1};  ///< node id for BCNode, cell id for Cell
+    int bcId{-1};
+    std::array<double, 3> pos{};
   };
 
   PointerTool(PickingService& picking, SelectionController& picks);
@@ -56,6 +71,9 @@ public:
   Result leftPress(int x, int y, const Scene& scene);
   Result rightPress();
   Result doubleClick(const Scene& scene);
+  /** Picks for hover. Wells are checked by the view first, since it owns their names. */
+  HoverTarget hoverAt(int x, int y, const Scene& scene, const Model::Stress* stress,
+                      const std::map<int, bool>& bcVisibility);
 
 private:
   Result completePolygon(const Scene& scene);

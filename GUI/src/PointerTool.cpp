@@ -1,6 +1,9 @@
-﻿#include "PointerTool.h"
+#include "PointerTool.h"
 
 #include <QDebug>
+
+#include "Hover.h"
+#include "Stress.h"
 
 PointerTool::PointerTool(PickingService& picking, SelectionController& picks) : picking_(picking), picks_(picks) {}
 
@@ -121,4 +124,28 @@ void PointerTool::selectCellsInPolygon(const Scene& scene) {
   for (const long cellId : cellIds) picks_.addCell(cellId);
 
   qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << picks_.cells().size();
+}
+
+PointerTool::HoverTarget PointerTool::hoverAt(const int x, const int y, const Scene& scene,
+                                              const Model::Stress* stress,
+                                              const std::map<int, bool>& bcVisibility) {
+  // BC nodes (the spheres): pick the glyph, then the closest assigned node
+  if (scene.bcNodeActor && stress) {
+    if (const auto picked = picking_.pickPoint(x, y, scene.bcNodeActor)) {
+      if (const auto hit = Hover::closestBCNode(stress->nodeBCAssignments, scene.grid, picked->data(), bcVisibility)) {
+        HoverTarget target{HoverTarget::Kind::BCNode, hit->nodeId, hit->bcId, {}};
+        scene.grid->GetPoint(hit->nodeId, target.pos.data());
+        return target;
+      }
+    }
+  }
+
+  // Volume cells, then surface cells mapped back to the volume
+  if (const auto hit = picking_.pickCell(x, y, scene.volumeActor)) {
+    return {HoverTarget::Kind::Cell, hit->id, -1, hit->pos};
+  }
+  if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {
+    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(scene.pickMap, hit->id), -1, hit->pos};
+  }
+  return {};
 }
