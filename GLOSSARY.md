@@ -1,7 +1,6 @@
 # Glossary
 
 Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in **bold** are the names to use in code, UI and docs.
-Entries marked **(?)** were inferred from the code and need your confirmation.
 
 ## Modeling
 
@@ -33,7 +32,7 @@ Entries marked **(?)** were inferred from the code and need your confirmation.
 - **State** (`State`): the solution at a node: head, flux, pressure head, water content, concentration. Each is optional; empty means "not set / not computed".
 - **Well** (`WellDefinition`, `WellData`): a physical location (name, x, y, z). A well has no role by itself.
 - **Well assignment** (`WellStressAssignment`): how a well is used in one stress: **pumping/injection** (rate time series; positive extracts, negative injects; optional injected concentration), **monitoring** (observation point), or both. Can be switched off without deleting.
-- **Hard data** (`HardData`, `HardDataPoint`): field measurements at a point (x, y, z). Each property is optional; empty means "not measured". Used as conditioning and calibration data in inverse modeling. **(?)**
+- **Hard data** (`HardData`, `HardDataPoint`): field measurements at a point (x, y, z). Each property is optional; empty means "not measured". Used as conditioning and calibration data in inverse modeling.
 
 ## Stresses
 
