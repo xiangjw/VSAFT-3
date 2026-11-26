@@ -15,7 +15,7 @@ class vtkPolyDataMapper;
 namespace Model {
 class WellDefinition;
 class WellStressAssignment;
-struct Stress;
+class Stress;
 }
 
 /**

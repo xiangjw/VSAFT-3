@@ -52,6 +52,7 @@
 #include <vtkScalarBarActor.h>
 #include <vtkTransform.h>
 #include "GridLayers.h"
+#include "Hover.h"
 #include "WorldAxes.h"
 
 
@@ -317,160 +318,53 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
     return;
 
   int* pos = vtkWidget_->interactor()->GetEventPosition();
-  bool foundSomething = false;
+  auto& pm = Module::ProjectManager::instance();
+  const Model::Stress* stress = pm.stressData().getCurrentStress();
 
-  // ✅ CHECK FOR WELL HOVER FIRST (wells are rendered on top)
+  // Wells first: they are rendered on top
   if (wellVisualizer_) {
     if (vtkActor* pickedActor = picking_->pickAnyActor(pos[0], pos[1])) {
-        // Check if this actor belongs to a well
-        int wellId = wellVisualizer_->getWellIdFromActor(pickedActor);
-
-        if (wellId >= 0) {
-          // Found a well - emit hover signal with well info
-          auto& wellData = Module::ProjectManager::instance().wellData();
-
-          if (const Model::WellDefinition* well = wellData.getWell(wellId)) {
-            QString wellType;
-
-            // Get well type from current stress assignment
-            auto& stressData = Module::ProjectManager::instance().stressData();
-
-            if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-              const Model::WellStressAssignment* assignment = currentStress->getWellAssignment(wellId);
-
-              if (!assignment || !assignment->isActive()) {
-                wellType = "Not Assigned";
-              } else if (assignment->hasPumping() && assignment->isMonitoring()) {
-                wellType = "Pumping & Monitoring";
-              } else if (assignment->hasPumping()) {
-                wellType = "Pumping";
-              } else if (assignment->isMonitoring()) {
-                wellType = "Monitoring";
-              } else {
-                wellType = "Inactive";
-              }
-            } else {
-              wellType = "No Active Stress";
-            }
-            QString wellName = wellVisualizer_->wellName(wellId);
-            if (wellName.isEmpty()) wellName = QString::fromStdString(well->name()); // Fallback if cache miss
-            emit signalWellHovered(wellId, wellName, wellType, well->x(), well->y(),
-                                   well->z());
-            foundSomething = true;
-            return; // Exit early - we found a well
-          }
+      const int wellId = wellVisualizer_->getWellIdFromActor(pickedActor);
+      if (wellId >= 0) {
+        if (const Model::WellDefinition* well = pm.wellData().getWell(wellId)) {
+          QString wellName = wellVisualizer_->wellName(wellId);
+          if (wellName.isEmpty()) wellName = QString::fromStdString(well->name()); // Fallback if cache miss
+          emit signalWellHovered(wellId, wellName, Hover::wellTypeLabel(stress, wellId), well->x(), well->y(),
+                                 well->z());
+          return;
         }
       }
+    }
   }
 
-  // ✅ CHECK FOR BC NODE HOVER (boundary nodes with spheres)
-  if (overlays_.bcNodeActor() && !foundSomething) {
-    // Pick the glyph (BC spheres) using point picker for better accuracy
+  // BC nodes (the spheres): pick the glyph, then the closest assigned node
+  if (overlays_.bcNodeActor() && stress) {
     if (const auto picked = picking_->pickPoint(pos[0], pos[1], overlays_.bcNodeActor())) {
-      const double* pickPos = picked->data();
-
-      // Find the closest BC node to the pick position
-      auto& stressData = Module::ProjectManager::instance().stressData();
-
-      if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-        const auto& nodeBCAssignments = currentStress->nodeBCAssignments;
-
-        double minDist = VTK_DOUBLE_MAX;
-        vtkIdType closestNodeId = -1;
-        int closestBcId = -1;
-
-        // Find the closest BC node to the pick position
-        for (const auto& [nodeId, bcId] : nodeBCAssignments) {
-          // Skip hidden BCs
-          auto visIt = bcVisibility_.find(bcId);
-          if (visIt != bcVisibility_.end() && !visIt->second) {
-            continue;
-          }
-
-          if (nodeId >= grid_->GetNumberOfPoints()) {
-            continue;
-          }
-
-          double p[3];
-          grid_->GetPoint(nodeId, p);
-
-          // Calculate distance to pick position
-          double dx = p[0] - pickPos[0];
-          double dy = p[1] - pickPos[1];
-          double dz = p[2] - pickPos[2];
-          double dist = dx * dx + dy * dy + dz * dz;
-
-          if (dist < minDist) {
-            minDist = dist;
-            closestNodeId = nodeId;
-            closestBcId = bcId;
-          }
-        }
-
-        // If we found a close node, emit the hover signal
-        if (closestNodeId >= 0) {
-          auto& bcData = Module::ProjectManager::instance().bcData();
-          const Model::BoundaryCondition* bc = bcData.getBC(closestBcId);
-
-          QString bcType = "Unknown";
-          if (bc) {
-            // Convert BCType enum to string
-            switch (bc->getType()) {
-              case Model::BCType::Head:
-                bcType = "Head";
-                break;
-              case Model::BCType::Flux:
-                bcType = "Flux";
-                break;
-              case Model::BCType::Concentration:
-                bcType = "Concentration";
-                break;
-              case Model::BCType::ConcFlux:
-                bcType = "Concentration Flux";
-                break;
-              case Model::BCType::HeadConc:
-                bcType = "Head & Concentration";
-                break;
-              case Model::BCType::FluxConc:
-                bcType = "Flux & Concentration";
-                break;
-              default:
-                bcType = "Unknown";
-                break;
-            }
-          }
-
-          double p[3];
-          grid_->GetPoint(closestNodeId, p);
-          emit signalNodeHovered(closestNodeId, closestBcId, bcType, p[0], p[1], p[2]);
-          foundSomething = true;
-          return; // Exit early
-        }
+      if (const auto hit = Hover::closestBCNode(stress->nodeBCAssignments, grid_, picked->data(), bcVisibility_)) {
+        double p[3];
+        grid_->GetPoint(hit->nodeId, p);
+        emit signalNodeHovered(hit->nodeId, hit->bcId, Hover::bcTypeLabel(pm.bcData().getBC(hit->bcId)), p[0], p[1],
+                               p[2]);
+        return;
       }
     }
   }
+  // Fall back to volume cells
+  if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.volumeActor())) {
+    emit signalCellHovered(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
+    return;
+  }
 
-  // ✅ FALLBACK: Try to pick volume cells
-  if (!foundSomething) {
-    if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.volumeActor())) {
-      emit signalCellHovered(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
-      return;
-    }
-
-    // If no volume cell picked, try surface
-    if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
-      const auto volCellId = PickingService::volumeCellOf(pickMap_, hit->id);
-      emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
-      return;
-    }
+  // If no volume cell picked, try surface
+  if (const auto hit = picking_->pickCell(pos[0], pos[1], display_.surfaceActor())) {
+    const auto volCellId = PickingService::volumeCellOf(pickMap_, hit->id);
+    emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
+    return;
   }
 
   // No entity under mouse - emit -1 to clear info
-  if (!foundSomething) {
-    emit signalCellHovered(-1, 0, 0, 0);
-  }
+  emit signalCellHovered(-1, 0, 0, 0);
 }
-
 void VTKView::updateCellOverlay() {
   overlays_.setCells(renderer_, grid_, picks_.cells());
 }

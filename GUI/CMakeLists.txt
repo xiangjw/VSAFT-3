@@ -14,6 +14,7 @@ set(GUI_SOURCES
     src/GridColoring.cpp
     src/GridRenderer.cpp
     src/Overlays.cpp
+    src/Hover.cpp
     src/WorldAxes.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
@@ -55,6 +56,7 @@ set(GUI_HEADERS
     include/GridColoring.h
     include/GridRenderer.h
     include/Overlays.h
+    include/Hover.h
     include/WorldAxes.h
     include/WellVisualizer.h
     include/GridDialog.h
