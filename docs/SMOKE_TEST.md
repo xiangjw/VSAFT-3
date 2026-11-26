@@ -8,10 +8,10 @@ Build first: `binaries/Release/VSaft3.exe` must exist (see the build steps in th
 ## 1. Open and save
 
 1. Start `VSaft3.exe`.
-2. **File > Open...** and pick `Examples/test1.vsp`. It loads with no error dialog.
+2. **File > Open...** and pick `tests/data/test1.vsp`. It loads with no error dialog.
 3. The 3D view shows the grid and the model tree is populated.
 4. **File > Save As...** to a scratch folder, close, reopen the saved file. The view looks the same.
-5. Repeat steps 2-3 with `Examples/test2.vsp`.
+5. Repeat steps 2-3 with `tests/data/test2.vsp`.
 
 ## 2. View
 
