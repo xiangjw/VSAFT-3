@@ -260,6 +260,8 @@ private:
   // BC node visualization
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible
   void updateBCNodeOverlay(); // NEW: Visualize BC-assigned nodes
+  /** Ends a BC assign or remove: clears the node picks and redraws the node and BC overlays. */
+  void finishBCEdit();
   //ADD: Track material visibility state
   std::unordered_map<int, bool> materialVisibility_;
   bool isRebuildingActors_{false};

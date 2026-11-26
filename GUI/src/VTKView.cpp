@@ -794,6 +794,12 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
   vtkWidget_->renderWindow()->Render();
 }
 
+void VTKView::finishBCEdit() {
+  picks_.clearNodes();
+  updateNodeSelectionOverlay();
+  updateBCNodeOverlay();
+}
+
 void VTKView::onAssignBCToSelection(const int bcId) {
   if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC assignment";
@@ -826,10 +832,7 @@ void VTKView::onAssignBCToSelection(const int bcId) {
 
   qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes";
 
-  // Clear selection and update overlays
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
+  finishBCEdit();
 }
 
 void VTKView::onRemoveBCFromSelection() {
@@ -855,10 +858,7 @@ void VTKView::onRemoveBCFromSelection() {
 
   qDebug() << "Removed BC from" << nodeList.size() << "nodes";
 
-  // Clear selection and update overlays
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
+  finishBCEdit();
 }
 
 
@@ -987,10 +987,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
 
   qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes across layers";
 
-  // Clear selection and update overlays
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
+  finishBCEdit();
 }
 
 void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
@@ -1027,10 +1024,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
 
   qDebug() << "Removed BC from" << nodeList.size() << "nodes across layers";
 
-  // Clear selection and update overlays
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
+  finishBCEdit();
 }
 
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
