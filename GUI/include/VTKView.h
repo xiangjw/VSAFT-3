@@ -12,6 +12,7 @@
 #include "WorldAxes.h"
 #include "GridLayers.h"
 #include "PickingService.h"
+#include "PointerTool.h"
 #include "GridColoring.h"
 #include "GridRenderer.h"
 #include <vtkAxesActor.h>
@@ -168,9 +169,9 @@ private:
   GridRenderer display_;  // clip chain, surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
+  std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
   WorldAxes axes_; // corner marker and model axes
 
-  SelectionMode mode_{SelectionMode::None};
   Model::ModelSettings modelSettings_{};
 
   bool cellBoundariesVisible_{false};
@@ -235,15 +236,11 @@ private:
   void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
-  // Helper methods
-  void toggleNodeSelection(vtkIdType nodeId);
-  void toggleCellSelection(long cellId);
-  void addPolygonPoint(int x, int y);
-  void removeLastPolygonPoint();
-  void completePolygonSelection();
+  // Pointer events: what the tool picked from the scene, and the redraw and signals for the result
+  PointerTool::Scene pickScene() const;
+  void applyPointerResult(const PointerTool::Result& result);
 
   // Simple flag for polygon target
-  bool polygonSelectsNodes_{false}; // true=nodes, false=cells
 
   // Polygon mode tracking
   enum class PolygonTargetMode {
@@ -253,8 +250,6 @@ private:
   };
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
-  void selectNodesInPolygon(); // ADD
-  void selectCellsInPolygon();
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 
   // BC node visualization

@@ -129,6 +129,30 @@ half of `onLeftButtonPress` and `onMouseMove`, the projection half of
 - The public interface of `VTKView` does not change in Phase 3. Narrowing it
   is Phase 4 work, together with `MainWindow`.
 
+## Step 3.5h: `PointerTool` (interaction)
+
+Added after the table above. The table left the mouse handlers with `VTKView`,
+but they hold the picking mode and the polygon target, and they are the only
+code that turns a click into a selection change. Keeping them there would leave
+`VTKView` at about 1250 lines.
+
+`PointerTool` (`GUI/include/PointerTool.h`) owns the mode (`SelectionMode`), the
+polygon target, and the press rules. It works on `SelectionController&` and
+`PickingService&`, passed in at construction. Its calls take a `Scene` of the
+pick targets (grid, surface output, pick map, surface actor) and return an
+`Event` (`NodeToggled`, `CellToggled`, `PolygonPointAdded`,
+`PolygonPointRemoved`, `PolygonCompleted`) with the id and position. It draws
+nothing and emits nothing. `VTKView` redraws and emits signals from the result.
+
+- Rules: the press rules, the polygon completion, and the right-click undo move
+  unchanged. The Qt signals, the cursors, and the status messages stay in
+  `VTKView`.
+- Not plain C++: the picks use VTK. The module is tested only through the smoke
+  test.
+- Deviation: a node press with no surface output now does nothing. The old code
+  called the picker with a null output if the surface filter existed without
+  output. That does not happen in practice.
+
 ## Out of scope (noted, not fixed)
 
 - `isNodeOnBoundary` scans every surface point for each node, so

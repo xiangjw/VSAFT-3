@@ -14,6 +14,7 @@ set(GUI_SOURCES
     src/GridColoring.cpp
     src/GridRenderer.cpp
     src/Overlays.cpp
+    src/PointerTool.cpp
     src/Hover.cpp
     src/WorldAxes.cpp
     src/WellVisualizer.cpp
