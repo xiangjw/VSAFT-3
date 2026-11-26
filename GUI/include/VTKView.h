@@ -266,6 +266,5 @@ private:
   //ADD: Rebuild actors with visibility filtering
   void rebuildActorsWithVisibilityFilter();
   // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move
-  std::unordered_map<int, QString> wellNameCache_;
 
 };
