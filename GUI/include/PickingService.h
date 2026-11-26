@@ -1,0 +1,66 @@
+﻿#pragma once
+
+#include <array>
+#include <optional>
+#include <unordered_set>
+#include <vector>
+#include <vtkActor.h>
+#include <vtkCellPicker.h>
+#include <vtkDataSet.h>
+#include <vtkPointPicker.h>
+#include <vtkRenderer.h>
+#include <vtkSmartPointer.h>
+
+class SelectionController;
+namespace Model {
+class MaterialData;
+}
+
+/**
+ * @brief Turns mouse pixels into ids in the grid. No Qt signals, no selection state.
+ *
+ * Owns the VTK pickers. Everything it reads (actors, grid, surface output) comes in on
+ * each call, because the view replaces them whenever it rebuilds the pipeline.
+ * Mapping a surface cell to a volume cell is left to the caller (SelectionManager, until 3.4).
+ */
+class PickingService {
+public:
+  struct Hit {
+    long long id;                 ///< Cell id of the picked actor's data set, or volume node id.
+    std::array<double, 3> pos;    ///< World position of the pick.
+  };
+
+  explicit PickingService(vtkRenderer* renderer);
+
+  /** Cell of `actor` under the pixel. The id is in the actor's own data set (surface or volume). */
+  std::optional<Hit> pickCell(int x, int y, vtkActor* actor);
+
+  /** Volume node nearest to the pick point on `surfaceActor`, found through the surface output's original point ids. */
+  std::optional<Hit> pickSurfaceNode(int x, int y, vtkActor* surfaceActor, vtkDataSet* surfaceOutput, vtkDataSet* grid);
+
+  /** Any actor under the pixel, or nullptr. */
+  vtkActor* pickAnyActor(int x, int y);
+
+  /** World position of the point-picker hit on `actor`, if any. */
+  std::optional<std::array<double, 3>> pickPoint(int x, int y, vtkActor* actor);
+
+  /** Volume nodes whose screen position is inside the polygon. Surface nodes only when the surface carries original ids. */
+  std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput, vtkDataSet* grid);
+
+  /** Volume cells whose centre is inside the polygon. */
+  std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid);
+
+  /**
+   * True if the node is on the model surface, or touches both an active cell and a Not_Used one
+   * (material 0). Linear in the surface size: callers loop over it.
+   */
+  static bool isNodeOnBoundary(vtkIdType nodeId, vtkDataSet* grid, vtkDataSet* surfaceOutput,
+                               const Model::MaterialData& materials);
+
+private:
+  std::array<int, 2> toDisplay(double x, double y, double z) const;
+
+  vtkSmartPointer<vtkRenderer> renderer_;
+  vtkSmartPointer<vtkCellPicker> cellPicker_;
+  vtkSmartPointer<vtkPointPicker> pointPicker_;
+};

@@ -8,6 +8,7 @@
 #include "ModelSettings.h"
 #include "SelectionManager.h"
 #include "SelectionController.h"
+#include "PickingService.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
 #include <vtkRenderedAreaPicker.h>
@@ -168,8 +169,7 @@ private:
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
   vtkSmartPointer<vtkActor> surfaceActor_;
   vtkSmartPointer<vtkActor> volumeActor_;
-  vtkSmartPointer<vtkCellPicker> cellPicker_;
-  vtkSmartPointer<vtkPointPicker> pointPicker_;
+  std::unique_ptr<PickingService> picking_;
   std::unique_ptr<SelectionManager> selection_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
   vtkSmartPointer<vtkAxesActor> worldAxes_; // Main coordinate system axes
@@ -241,7 +241,6 @@ private:
   int visibleMaxLayer_{1};
 
   // NEW: Polygon selection members
-  vtkSmartPointer<vtkRenderedAreaPicker> areaPicker_;
   vtkSmartPointer<vtkActor2D> polygonActor_;
 
   // Node selection visualization
@@ -270,7 +269,6 @@ private:
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   void selectNodesInPolygon(); // ADD
   void selectCellsInPolygon() const; // ADD
-  bool isNodeOnBoundary(vtkIdType nodeId) const;
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 
   // BC node visualization

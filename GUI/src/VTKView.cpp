@@ -63,10 +63,7 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   renderer_ = vtkSmartPointer<vtkRenderer>::New();
   glWindow_->AddRenderer(renderer_);
 
-  cellPicker_ = vtkSmartPointer<vtkCellPicker>::New();
-  cellPicker_->SetTolerance(0.0005);
-  pointPicker_ = vtkSmartPointer<vtkPointPicker>::New();
-  pointPicker_->SetTolerance(0.005);
+  picking_ = std::make_unique<PickingService>(renderer_);
 
   wellVisualizer_ = std::make_unique<WellVisualizer>();
 
@@ -93,11 +90,6 @@ void VTKView::installInteractorStyle() {
 
 void VTKView::enableNodePicking() {
   mode_ = SelectionMode::Node;
-
-  if (!pointPicker_) {
-    pointPicker_ = vtkSmartPointer<vtkPointPicker>::New();
-    pointPicker_->SetTolerance(0.005);
-  }
 
   // Clear polygon state
   picks_.clearPolygon();
@@ -138,10 +130,6 @@ void VTKView::enablePolygonSelection() {
 
   mode_ = SelectionMode::Polygon;
 
-  if (!areaPicker_) {
-    areaPicker_ = vtkSmartPointer<vtkRenderedAreaPicker>::New();
-  }
-
   picks_.clearPolygon();
   clearPolygonFeedback();
 
@@ -180,80 +168,22 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
 
   // ===== NODE PICKING MODE =====
   if (mode_ == SelectionMode::Node) {
-    // ✅ USE CELL PICKER for better depth handling
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(surfaceActor_);
-    cellPicker_->PickFromListOn();
+    if (!surfFilter_) return;
+    if (const auto hit = picking_->pickSurfaceNode(pos[0], pos[1], surfaceActor_, surfFilter_->GetOutput(), grid_)) {
+      toggleNodeSelection(hit->id);
+      updateNodeSelectionOverlay();
 
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-      // Get the picked position (on the visible surface)
-      double* pickPos = cellPicker_->GetPickPosition();
+      emit signalNodePicked(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
 
-      // Find the closest surface node to this position
-      auto surfOutput = surfFilter_->GetOutput();
-      if (!surfOutput) {
-        qDebug() << "Warning: No surface output available";
-        return;
-      }
-
-      // Find closest point in surface mesh
-      vtkIdType closestSurfNodeId = -1;
-      double minDist = VTK_DOUBLE_MAX;
-
-      for (vtkIdType i = 0; i < surfOutput->GetNumberOfPoints(); ++i) {
-        double p[3];
-        surfOutput->GetPoint(i, p);
-
-        double dx = p[0] - pickPos[0];
-        double dy = p[1] - pickPos[1];
-        double dz = p[2] - pickPos[2];
-        double dist = dx * dx + dy * dy + dz * dz;
-
-        if (dist < minDist) {
-          minDist = dist;
-          closestSurfNodeId = i;
-        }
-      }
-
-      if (closestSurfNodeId >= 0) {
-        // Map surface node to volume node
-        auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
-
-        if (!origPointIds) {
-          qDebug() << "ERROR: vtkOriginalPointIds not found";
-          return;
-        }
-
-        vtkIdType volumeNodeId = origPointIds->GetValue(closestSurfNodeId);
-
-        if (volumeNodeId < 0 || volumeNodeId >= grid_->GetNumberOfPoints()) {
-          qDebug() << "ERROR: Invalid volume node ID" << volumeNodeId;
-          return;
-        }
-
-        // Toggle selection
-        toggleNodeSelection(volumeNodeId);
-        updateNodeSelectionOverlay();
-
-        emit signalNodePicked(volumeNodeId, pickPos[0], pickPos[1], pickPos[2]);
-
-        qDebug() << "Picked surface node" << closestSurfNodeId << "→ Volume node" << volumeNodeId
-            << "(closest to pick position, dist:" << sqrt(minDist) << ")"
-            << "Total selected:" << picks_.nodes().size();
-      }
+      qDebug() << "Total selected:" << picks_.nodes().size();
     }
     return;
   }
 
   // ===== CELL PICKING MODE =====
   if (mode_ == SelectionMode::Cell) {
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(surfaceActor_);
-    cellPicker_->PickFromListOn();
-
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-      auto surfCellId = cellPicker_->GetCellId();
-      auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], surfaceActor_)) {
+      const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
 
       if (volCellId >= 0) {
         // ✅ SIMPLE TOGGLE - no modifiers
@@ -261,8 +191,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
         selection_->UpdateCellOverlay(renderer_, grid_);
         vtkWidget_->renderWindow()->Render();
 
-        double* pickPos = cellPicker_->GetPickPosition();
-        emit signalCellPicked(volCellId, pickPos[0], pickPos[1], pickPos[2]);
+        emit signalCellPicked(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
 
         qDebug() << "Cell toggled:" << volCellId << "Total selected:" << selection_->GetPickedCells().size();
       }
@@ -418,14 +347,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
   // ✅ CHECK FOR WELL HOVER FIRST (wells are rendered on top)
   if (wellVisualizer_) {
-    // ✅ IMPORTANT: Initialize pick list properly
-    cellPicker_->InitializePickList();
-    cellPicker_->PickFromListOff(); // Allow picking from all actors
-
-    // Try to pick any actor at this position
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-
-      if (vtkActor* pickedActor = cellPicker_->GetActor()) {
+    if (vtkActor* pickedActor = picking_->pickAnyActor(pos[0], pos[1])) {
         // Check if this actor belongs to a well
         int wellId = wellVisualizer_->getWellIdFromActor(pickedActor);
 
@@ -467,18 +389,13 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
           }
         }
       }
-    }
   }
 
   // ✅ CHECK FOR BC NODE HOVER (boundary nodes with spheres)
   if (bcNodeActor_ && !foundSomething) {
     // Pick the glyph (BC spheres) using point picker for better accuracy
-    pointPicker_->InitializePickList();
-    pointPicker_->AddPickList(bcNodeActor_);
-    pointPicker_->PickFromListOn();
-
-    if (pointPicker_->Pick(pos[0], pos[1], 0, renderer_)) {
-      double* pickPos = pointPicker_->GetPickPosition();
+    if (const auto picked = picking_->pickPoint(pos[0], pos[1], bcNodeActor_)) {
+      const double* pickPos = picked->data();
 
       // Find the closest BC node to the pick position
       auto& stressData = Module::ProjectManager::instance().stressData();
@@ -563,29 +480,15 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
   // ✅ FALLBACK: Try to pick volume cells
   if (!foundSomething) {
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(volumeActor_);
-    cellPicker_->PickFromListOn();
-
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == volumeActor_) {
-      auto cellId = cellPicker_->GetCellId();
-      double p[3];
-      cellPicker_->GetPickPosition(p);
-      emit signalCellHovered(cellId, p[0], p[1], p[2]);
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], volumeActor_)) {
+      emit signalCellHovered(hit->id, hit->pos[0], hit->pos[1], hit->pos[2]);
       return;
     }
 
     // If no volume cell picked, try surface
-    cellPicker_->InitializePickList();
-    cellPicker_->AddPickList(surfaceActor_);
-    cellPicker_->PickFromListOn();
-
-    if (cellPicker_->Pick(pos[0], pos[1], 0, renderer_) && cellPicker_->GetActor() == surfaceActor_) {
-      auto surfCellId = cellPicker_->GetCellId();
-      auto volCellId = selection_->MapSurfaceCellToVolumeCell(surfCellId);
-      double p[3];
-      cellPicker_->GetPickPosition(p);
-      emit signalCellHovered(volCellId, p[0], p[1], p[2]);
+    if (const auto hit = picking_->pickCell(pos[0], pos[1], surfaceActor_)) {
+      const auto volCellId = selection_->MapSurfaceCellToVolumeCell(hit->id);
+      emit signalCellHovered(volCellId, hit->pos[0], hit->pos[1], hit->pos[2]);
       return;
     }
   }
@@ -2452,123 +2355,25 @@ void VTKView::selectNodesInPolygon() {
     return;
   }
 
-  // Get the original point IDs array to map surface nodes to volume nodes
-  auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"));
-
-  if (!origPointIds) {
-    qDebug() << "Warning: No original point IDs found - selecting from grid directly";
-    // Fallback: use grid points
-    vtkIdType numPoints = grid_->GetNumberOfPoints();
-    int selectedCount = 0;
-
-    for (vtkIdType nodeId = 0; nodeId < numPoints; ++nodeId) {
-      double worldPos[3];
-      grid_->GetPoint(nodeId, worldPos);
-      if (!renderer_) {
-        qDebug() << "ERROR: Renderer is null";
-        return;
-      }
-      renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
-      renderer_->WorldToDisplay();
-
-      double* displayPos = renderer_->GetDisplayPoint();
-      int x = static_cast<int>(displayPos[0]);
-      int y = static_cast<int>(displayPos[1]);
-
-      if (picks_.contains(x, y)) {
-        picks_.addNode(nodeId);
-        selectedCount++;
-      }
-    }
-
-    updateNodeSelectionOverlay();
-    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << picks_.nodes().size();
-    return;
-  }
-  // ✅ SELECT ONLY SURFACE NODES
-  int selectedCount = 0;
-  vtkIdType numSurfacePoints = surfOutput->GetNumberOfPoints();
-
-  qDebug() << "Selecting from" << numSurfacePoints << "surface nodes...";
-
-  for (vtkIdType surfPtId = 0; surfPtId < numSurfacePoints; ++surfPtId) {
-    double worldPos[3];
-    surfOutput->GetPoint(surfPtId, worldPos);
-
-    // Convert world coordinates to display coordinates
-    renderer_->SetWorldPoint(worldPos[0], worldPos[1], worldPos[2], 1.0);
-    renderer_->WorldToDisplay();
-
-    double* displayPos = renderer_->GetDisplayPoint();
-    int x = static_cast<int>(displayPos[0]);
-    int y = static_cast<int>(displayPos[1]);
-
-    // Check if point is inside polygon
-    if (picks_.contains(x, y)) {
-      // Get the original volume grid node ID
-      vtkIdType volumeNodeId = origPointIds->GetValue(surfPtId);
-      picks_.addNode(volumeNodeId);
-      selectedCount++;
-    }
-  }
+  const auto nodeIds = picking_->nodesInPolygon(picks_, surfOutput, grid_);
+  for (const auto nodeId : nodeIds) picks_.addNode(nodeId);
 
   updateNodeSelectionOverlay();
 
-  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << picks_.nodes().size();
+  qDebug() << "Polygon selected" << nodeIds.size() << "nodes. Total:" << picks_.nodes().size();
 }
 
 void VTKView::selectCellsInPolygon() const {
   if (!grid_ || !selection_ || picks_.polygon().empty())
     return;
 
-  int selectedCount = 0;
-
-  // Get the number of cells
-  vtkIdType numCells = grid_->GetNumberOfCells();
-
-  for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
-    // Get cell center
-    double center[3] = {0, 0, 0};
-
-    vtkCell* cell = grid_->GetCell(cellId);
-    if (!cell)
-      continue;
-
-    // Calculate cell center (average of all points)
-    vtkPoints* points = cell->GetPoints();
-    int numPts = points->GetNumberOfPoints();
-
-    for (int i = 0; i < numPts; ++i) {
-      double pt[3];
-      points->GetPoint(i, pt);
-      center[0] += pt[0];
-      center[1] += pt[1];
-      center[2] += pt[2];
-    }
-
-    center[0] /= numPts;
-    center[1] /= numPts;
-    center[2] /= numPts;
-
-    // Convert world coordinates to display coordinates
-    renderer_->SetWorldPoint(center[0], center[1], center[2], 1.0);
-    renderer_->WorldToDisplay();
-
-    double* displayPos = renderer_->GetDisplayPoint();
-    int x = static_cast<int>(displayPos[0]);
-    int y = static_cast<int>(displayPos[1]);
-
-    // Check if cell center is inside polygon
-    if (picks_.contains(x, y)) {
-      selection_->AddPickedCell(cellId);
-      selectedCount++;
-    }
-  }
+  const auto cellIds = picking_->cellsInPolygon(picks_, grid_);
+  for (const long cellId : cellIds) selection_->AddPickedCell(cellId);
 
   selection_->UpdateCellOverlay(renderer_, grid_);
   vtkWidget_->renderWindow()->Render();
 
-  qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
+  qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << selection_->GetPickedCells().size();
 }
 
 void VTKView::setupDefaultPipeline() {
@@ -2745,8 +2550,10 @@ std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtk
   std::vector<vtkIdType> boundaryNodes;
   boundaryNodes.reserve(nodes.size());
 
+  vtkDataSet* surfaceOutput = surfFilter_ ? surfFilter_->GetOutput() : nullptr;
+  const auto& materials = Module::ProjectManager::instance().materialData();
   for (vtkIdType nodeId : nodes) {
-    if (isNodeOnBoundary(nodeId)) {
+    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceOutput, materials)) {
       boundaryNodes.push_back(nodeId);
     }
   }
@@ -2928,56 +2735,6 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   isRebuildingActors_ = false;
 
   qDebug() << "Actors rebuilt with visibility filter";
-}
-
-bool VTKView::isNodeOnBoundary(const vtkIdType nodeId) const {
-  if (!grid_)
-    return false;
-
-  // Get all cells that use this node
-  auto cellIds = vtkSmartPointer<vtkIdList>::New();
-  grid_->GetPointCells(nodeId, cellIds);
-
-  bool hasActiveCell = false;
-  bool hasNotUsedOrEmptyCell = false;
-
-  // Check if node is on interface between active and Not_Used cells
-  for (vtkIdType i = 0; i < cellIds->GetNumberOfIds(); ++i) {
-    vtkIdType cellId = cellIds->GetId(i);
-
-    // Get material ID for this cell
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    int materialId = materialData.getCellMaterialId(cellId);
-
-    if (materialId == 0) {
-      // Not_Used material
-      hasNotUsedOrEmptyCell = true;
-    } else {
-      // Active material
-      hasActiveCell = true;
-    }
-  }
-
-  // Node is on boundary if:
-  // 1. It's on the model surface (has fewer cells than expected - checked via surface filter)
-  // 2. It's on interface between active and Not_Used materials
-
-  // Check if node is on surface using surface filter
-  if (surfFilter_) {
-    auto surfOutput = surfFilter_->GetOutput();
-
-    if (auto origPointIds = vtkIdTypeArray::SafeDownCast(surfOutput->GetPointData()->GetArray("vtkOriginalPointIds"))) {
-      // If node appears in surface output, it's on the boundary
-      for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
-        if (origPointIds->GetValue(i) == nodeId) {
-          return true; // Node is on model surface
-        }
-      }
-    }
-  }
-
-  // Check if on material interface
-  return hasActiveCell && hasNotUsedOrEmptyCell;
 }
 
 void VTKView::ensurePropertyArrays() const {

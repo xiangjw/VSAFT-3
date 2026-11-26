@@ -10,6 +10,7 @@ set(GUI_SOURCES
     src/VTKView.cpp
     src/GridLayers.cpp
     src/SelectionController.cpp
+    src/PickingService.cpp
     src/SelectionManager.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
@@ -47,6 +48,7 @@ set(GUI_HEADERS
     include/VTKView.h
     include/GridLayers.h
     include/SelectionController.h
+    include/PickingService.h
     include/SelectionManager.h
     include/WellVisualizer.h
     include/GridDialog.h
@@ -151,4 +153,3 @@ if(WIN32)
     
     # Note: No FFTW DLL copying needed since we're using static linking
 endif()
-
