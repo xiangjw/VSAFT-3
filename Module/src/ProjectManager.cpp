@@ -78,7 +78,6 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
 
   emit materialAssignmentsChanged();
   markDirty();
-  notifyGridChanged();
 
   return true;
 }
@@ -265,7 +264,6 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
   timeStepData_->setTotalSimulationTime(totalTime);
   timeStepData_->setReductionFactor(reductionFactor);
 
-  notifyTimeStepChanged();
   markDirty();
   return true;
 }
@@ -276,7 +274,6 @@ bool ProjectManager::addOutputTime(const double time) {
   }
 
   timeStepData_->addOutputTime(time);
-  notifyTimeStepChanged();
   markDirty();
   return true;
 }
@@ -317,24 +314,6 @@ bool ProjectManager::canRunSimulation() const {
   return gridData_->isValid() && materialData_->materialCount() > 0;
 }
 
-// ========== Observers ==========
-
-void ProjectManager::registerGridChangeObserver(const DataChangeCallback& callback) {
-  gridObservers_.push_back(callback);
-}
-
-void ProjectManager::registerMaterialChangeObserver(const DataChangeCallback& callback) {
-  materialObservers_.push_back(callback);
-}
-
-void ProjectManager::registerBCChangeObserver(const DataChangeCallback& callback) {
-  bcObservers_.push_back(callback);
-}
-
-void ProjectManager::registerTimeStepChangeObserver(const DataChangeCallback& callback) {
-  timeStepObservers_.push_back(callback);
-}
-
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
@@ -357,62 +336,6 @@ void ProjectManager::newProject() {
   projectFilename_.clear();
   isDirty_ = false;
 
-  // Notify all observers
-  notifyGridChanged();
-  notifyTimeStepChanged();
-}
-
-bool ProjectManager::loadProject(const std::string& filename) {
-  QFile file(QString::fromStdString(filename));
-  if (!file.open(QFile::ReadOnly)) {
-    return false;
-  }
-
-  QDataStream ds(&file);
-
-  quint32 magic;
-  ds >> magic;
-  if (magic != 0x56534654) {
-    return false;
-  }
-
-  quint16 version;
-  ds >> version;
-  if (version < 2) {
-    return false;
-  }
-
-  bool ok = readFromStream(ds);
-  file.close();
-
-  if (ok) {
-    projectFilename_ = filename;
-    isDirty_ = false;
-  }
-  return ok;
-}
-
-bool ProjectManager::saveProject(const std::string& filename) const {
-  QFile file(QString::fromStdString(filename));
-  if (!file.open(QFile::WriteOnly)) {
-    return false;
-  }
-
-  QDataStream ds(&file);
-
-  quint32 magic = 0x56534654;
-  ds << magic;
-
-  quint16 version = 2;
-  ds << version;
-
-  writeToStream(ds);
-
-  file.close();
-
-  const_cast<ProjectManager*>(this)->projectFilename_ = filename;
-  const_cast<ProjectManager*>(this)->isDirty_ = false;
-  return true;
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
@@ -970,25 +893,11 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  notifyGridChanged();
-  notifyTimeStepChanged();
   isDirty_ = false;
   return true;
 }
 
 // ========== Private Helpers ==========
-
-void ProjectManager::notifyGridChanged() const {
-  for (const auto& observer : gridObservers_) {
-    observer();
-  }
-}
-
-void ProjectManager::notifyTimeStepChanged() const {
-  for (const auto& observer : timeStepObservers_) {
-    observer();
-  }
-}
 
 void ProjectManager::markDirty() {
   isDirty_ = true;

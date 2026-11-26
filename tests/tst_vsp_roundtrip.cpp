@@ -1,4 +1,4 @@
-#include <QtTest/QtTest>
+﻿#include <QtTest/QtTest>
 #include <QBuffer>
 #include <QDataStream>
 #include <QFile>
@@ -10,8 +10,9 @@
 //   quint32 magic "VSFT" | quint16 version (2) | quint64 viewStateOffset |
 //   project body (ProjectManager::writeToStream) | view state at viewStateOffset
 //
-// ProjectManager::loadProject/saveProject do NOT use this layout (they skip the
-// offset), so they cannot read the example files. This test goes through the
+// The former ProjectManager::loadProject/saveProject (removed) did not use this
+// layout (they skipped the offset), so they could not read the example files.
+// This test goes through the
 // stream functions and the same header MainWindow uses.
 class TstVspRoundTrip : public QObject {
     Q_OBJECT

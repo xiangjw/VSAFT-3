@@ -23,11 +23,6 @@
 namespace Module {
 
 /**
- * @brief Observer pattern callback for data changes
- */
-using DataChangeCallback = std::function<void()>;
-
-/**
  * @brief Central business logic coordinator
  * Manages all domain logic and coordinates between data and presentation
  */
@@ -118,16 +113,8 @@ public:
   bool validateProject(std::string& errorMessage) const;
   bool canRunSimulation() const;
 
-  // ========== Observer Registration ==========
-  void registerGridChangeObserver(const DataChangeCallback& callback);
-  void registerMaterialChangeObserver(const DataChangeCallback& callback);
-  void registerBCChangeObserver(const DataChangeCallback& callback);
-  void registerTimeStepChangeObserver(const DataChangeCallback& callback);
-
   // ========== Project Operations ==========
   void newProject();
-  bool loadProject(const std::string& filename);
-  bool saveProject(const std::string& filename) const;
 
   // Stream-based serialization (used by MainWindow for combined project+view files)
   void writeToStream(QDataStream& ds) const;
@@ -216,16 +203,6 @@ private:
   std::string projectFilename_;
   bool isDirty_{false};
   void markDirty();
-
-  // Observers
-  std::vector<DataChangeCallback> gridObservers_;
-  std::vector<DataChangeCallback> materialObservers_;
-  std::vector<DataChangeCallback> bcObservers_;
-  std::vector<DataChangeCallback> timeStepObservers_;
-
-  // Helper methods for notifications
-  void notifyGridChanged() const;
-  void notifyTimeStepChanged() const;
 
   // Helper methods for grid refinement
   std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(
