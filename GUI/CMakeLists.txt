@@ -69,6 +69,7 @@ set(GUI_HEADERS
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
     include/SimulationRunner.h
+    include/SolverRunner.h
     include/PropertyLegendWidget.h 
     include/PropertyLegendDialog.h
 )
