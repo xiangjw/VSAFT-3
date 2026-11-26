@@ -9,6 +9,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
+    src/SelectionController.cpp
     src/SelectionManager.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
@@ -45,6 +46,7 @@ set(GUI_HEADERS
     include/MainWindow.h
     include/VTKView.h
     include/GridLayers.h
+    include/SelectionController.h
     include/SelectionManager.h
     include/WellVisualizer.h
     include/GridDialog.h

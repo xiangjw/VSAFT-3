@@ -7,6 +7,7 @@
 #include <vtkSmartPointer.h>
 #include "ModelSettings.h"
 #include "SelectionManager.h"
+#include "SelectionController.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
 #include <vtkRenderedAreaPicker.h>
@@ -241,13 +242,11 @@ private:
 
   // NEW: Polygon selection members
   vtkSmartPointer<vtkRenderedAreaPicker> areaPicker_;
-  std::vector<vtkVector2i> polygonPoints_;
   vtkSmartPointer<vtkActor2D> polygonActor_;
-  bool isDrawingPolygon_{false};
 
   // Node selection visualization
   vtkSmartPointer<vtkActor> nodeSelectionActor_;
-  std::unordered_set<vtkIdType> selectedNodes_; // ADD: Track selected nodes
+  SelectionController picks_; // picked nodes and the polygon being drawn
 
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
@@ -257,7 +256,6 @@ private:
   void addPolygonPoint(int x, int y);
   void removeLastPolygonPoint();
   void completePolygonSelection();
-  bool isFirstPolygonPoint(int x, int y) const;
 
   // Simple flag for polygon target
   bool polygonSelectsNodes_{false}; // true=nodes, false=cells
@@ -272,7 +270,6 @@ private:
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   void selectNodesInPolygon(); // ADD
   void selectCellsInPolygon() const; // ADD
-  bool isPointInPolygon(int x, int y) const; // ADD
   bool isNodeOnBoundary(vtkIdType nodeId) const;
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 

@@ -54,8 +54,10 @@ Rules:
    (`Axis`, `ViewDirection`). Polygon selection is split: `PickingService`
    projects nodes or cell centers to display coordinates, and
    `SelectionController::contains` decides.
-3. **`SelectionManager` is absorbed.** Its picked-cell set moves into
-   `SelectionController`. Its overlay and surface-to-volume mapping code moves
+3. **`SelectionManager` is absorbed.** Step 3.2 moved the picked nodes and the
+   polygon into `SelectionController`. The picked-cell set stays in
+   `SelectionManager` until 3.4, because its overlay and material code read it
+   directly; it moves once `GridRenderer` takes the overlays. Its overlay and surface-to-volume mapping code moves
    into `GridRenderer` and `PickingService`. The class is deleted at the end of
    3.4.
 4. **Camera stays in `VTKView`** (`setView`, `resetCamera`, camera

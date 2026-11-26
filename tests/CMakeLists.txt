@@ -25,3 +25,10 @@ add_executable(tst_grid_layers tst_grid_layers.cpp
 target_include_directories(tst_grid_layers PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_grid_layers PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME grid_layers COMMAND tst_grid_layers)
+
+add_executable(tst_selection_controller tst_selection_controller.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/SelectionController.h)
+target_include_directories(tst_selection_controller PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_selection_controller PRIVATE Qt6::Test)
+add_test(NAME selection_controller COMMAND tst_selection_controller)

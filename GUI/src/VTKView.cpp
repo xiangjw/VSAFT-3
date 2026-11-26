@@ -100,8 +100,7 @@ void VTKView::enableNodePicking() {
   }
 
   // Clear polygon state
-  polygonPoints_.clear();
-  isDrawingPolygon_ = false;
+  picks_.clearPolygon();
   clearPolygonFeedback();
 
   setCursor(Qt::PointingHandCursor);
@@ -113,8 +112,7 @@ void VTKView::enableCellPicking() {
   mode_ = SelectionMode::Cell;
 
   // Clear polygon state
-  polygonPoints_.clear();
-  isDrawingPolygon_ = false;
+  picks_.clearPolygon();
   clearPolygonFeedback();
 
   setCursor(Qt::OpenHandCursor);
@@ -144,8 +142,7 @@ void VTKView::enablePolygonSelection() {
     areaPicker_ = vtkSmartPointer<vtkRenderedAreaPicker>::New();
   }
 
-  polygonPoints_.clear();
-  isDrawingPolygon_ = false;
+  picks_.clearPolygon();
   clearPolygonFeedback();
 
   setCursor(Qt::CrossCursor);
@@ -156,7 +153,7 @@ void VTKView::disablePickingMode() {
   mode_ = SelectionMode::None;
 
   // Clear all selections
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
 
   if (selection_) {
@@ -165,8 +162,7 @@ void VTKView::disablePickingMode() {
   }
 
   // Clear polygon
-  polygonPoints_.clear();
-  isDrawingPolygon_ = false;
+  picks_.clearPolygon();
   clearPolygonFeedback();
 
   setCursor(Qt::ArrowCursor);
@@ -243,7 +239,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
 
         qDebug() << "Picked surface node" << closestSurfNodeId << "→ Volume node" << volumeNodeId
             << "(closest to pick position, dist:" << sqrt(minDist) << ")"
-            << "Total selected:" << selectedNodes_.size();
+            << "Total selected:" << picks_.nodes().size();
       }
     }
     return;
@@ -277,7 +273,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
   // ===== POLYGON SELECTION MODE =====
   if (mode_ == SelectionMode::Polygon) {
     // Check if clicking near first point to close polygon
-    if (polygonPoints_.size() >= 3 && isFirstPolygonPoint(pos[0], pos[1])) {
+    if (picks_.closesPolygon(pos[0], pos[1])) {
       completePolygonSelection();
     } else {
       addPolygonPoint(pos[0], pos[1]);
@@ -287,7 +283,7 @@ void VTKView::onLeftButtonPress(vtkObject*, unsigned long, void*) {
 
 void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
   // ✅ Right-click removes last polygon point
-  if (mode_ == SelectionMode::Polygon && isDrawingPolygon_) {
+  if (mode_ == SelectionMode::Polygon && picks_.drawing()) {
     removeLastPolygonPoint();
   }
 }
@@ -295,16 +291,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 // ========== HELPER METHODS ==========
 
 void VTKView::toggleNodeSelection(const vtkIdType nodeId) {
-  auto it = selectedNodes_.find(nodeId);
-  if (it != selectedNodes_.end()) {
-    // Already selected - remove it
-    selectedNodes_.erase(it);
-    qDebug() << "Node removed:" << nodeId;
-  } else {
-    // Not selected - add it
-    selectedNodes_.insert(nodeId);
-    qDebug() << "Node added:" << nodeId;
-  }
+  qDebug() << (picks_.toggleNode(nodeId) ? "Node added:" : "Node removed:") << nodeId;
 }
 
 void VTKView::toggleCellSelection(const long cellId) const {
@@ -322,45 +309,33 @@ void VTKView::toggleCellSelection(const long cellId) const {
 }
 
 void VTKView::addPolygonPoint(const int x, const int y) {
-  polygonPoints_.push_back(vtkVector2i(x, y));
-  isDrawingPolygon_ = true;
+  picks_.addPoint(x, y);
   drawPolygonFeedback();
 
-  qDebug() << "Polygon point added:" << x << y << "Total:" << polygonPoints_.size();
+  qDebug() << "Polygon point added:" << x << y << "Total:" << picks_.polygon().size();
 }
 
 void VTKView::removeLastPolygonPoint() {
-  if (!polygonPoints_.empty()) {
-    polygonPoints_.pop_back();
-    qDebug() << "Last polygon point removed. Remaining:" << polygonPoints_.size();
+  if (!picks_.drawing())
+    return;
 
-    if (polygonPoints_.empty()) {
-      isDrawingPolygon_ = false;
-      clearPolygonFeedback();
-    } else {
-      drawPolygonFeedback();
-    }
+  picks_.removeLastPoint();
+  qDebug() << "Last polygon point removed. Remaining:" << picks_.polygon().size();
+
+  if (picks_.drawing()) {
+    drawPolygonFeedback();
+  } else {
+    clearPolygonFeedback();
   }
 }
 
-bool VTKView::isFirstPolygonPoint(const int x, const int y) const {
-  if (polygonPoints_.empty())
-    return false;
-
-  constexpr int SNAP_DISTANCE = 10; // pixels
-  int dx = x - polygonPoints_[0].GetX();
-  int dy = y - polygonPoints_[0].GetY();
-
-  return dx * dx + dy * dy < SNAP_DISTANCE * SNAP_DISTANCE;
-}
-
 void VTKView::completePolygonSelection() {
-  if (polygonPoints_.size() < 3) {
+  if (picks_.polygon().size() < 3) {
     qDebug() << "Polygon needs at least 3 points";
     return;
   }
 
-  qDebug() << "Completing polygon selection with" << polygonPoints_.size() << "points...";
+  qDebug() << "Completing polygon selection with" << picks_.polygon().size() << "points...";
 
   // ✅ IMPLEMENT ACTUAL POLYGON SELECTION
   if (polygonSelectsNodes_) {
@@ -372,8 +347,7 @@ void VTKView::completePolygonSelection() {
   }
 
   // Clean up polygon
-  polygonPoints_.clear();
-  isDrawingPolygon_ = false;
+  picks_.clearPolygon();
   clearPolygonFeedback();
 
   // Return to normal picking mode (node or cell)
@@ -385,7 +359,7 @@ void VTKView::completePolygonSelection() {
 }
 
 void VTKView::drawPolygonFeedback() {
-  if (polygonPoints_.size() < 2) {
+  if (picks_.polygon().size() < 2) {
     clearPolygonFeedback();
     return;
   }
@@ -395,9 +369,9 @@ void VTKView::drawPolygonFeedback() {
   auto lines = vtkSmartPointer<vtkCellArray>::New();
 
   // Add all points
-  for (size_t i = 0; i < polygonPoints_.size(); i++) {
-    points->InsertNextPoint(polygonPoints_[i].GetX(),
-                            polygonPoints_[i].GetY(), 0);
+  for (size_t i = 0; i < picks_.polygon().size(); i++) {
+    points->InsertNextPoint(picks_.polygon()[i].x,
+                            picks_.polygon()[i].y, 0);
 
     if (i > 0) {
       auto line = vtkSmartPointer<vtkLine>::New();
@@ -624,7 +598,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
 
 void VTKView::onClearCellSelection() {
   // Clear all selections
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
 
   if (selection_) {
@@ -648,7 +622,7 @@ void VTKView::updateNodeSelectionOverlay() {
     nodeSelectionActor_ = nullptr;
   }
 
-  if (selectedNodes_.empty()) {
+  if (picks_.nodes().empty()) {
     vtkWidget_->renderWindow()->Render();
     return;
   }
@@ -665,7 +639,7 @@ void VTKView::updateNodeSelectionOverlay() {
 
   // Create points for selected nodes
   auto points = vtkSmartPointer<vtkPoints>::New();
-  for (vtkIdType nodeId : selectedNodes_) {
+  for (vtkIdType nodeId : picks_.nodes()) {
     double p[3];
     grid_->GetPoint(nodeId, p);
     points->InsertNextPoint(p);
@@ -699,7 +673,7 @@ void VTKView::updateNodeSelectionOverlay() {
   renderer_->AddActor(nodeSelectionActor_);
   vtkWidget_->renderWindow()->Render();
 
-  qDebug() << "Updated node overlay:" << selectedNodes_.size() << "nodes";
+  qDebug() << "Updated node overlay:" << picks_.nodes().size() << "nodes";
 }
 
 void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
@@ -1559,17 +1533,17 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
 }
 
 void VTKView::onAssignBCToSelection(const int bcId) {
-  if (selectedNodes_.empty()) {
+  if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC assignment";
     return;
   }
 
   // Filter to only boundary nodes
-  const std::vector<vtkIdType>& boundaryNodes = filterBoundaryNodes(selectedNodes_);
+  const std::vector<vtkIdType>& boundaryNodes = filterBoundaryNodes(picks_.nodes());
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the selected nodes are on the boundary";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
@@ -1579,7 +1553,7 @@ void VTKView::onAssignBCToSelection(const int bcId) {
   // Check if there's a current stress
   if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period. Please create a stress first.";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
@@ -1591,13 +1565,13 @@ void VTKView::onAssignBCToSelection(const int bcId) {
   qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes";
 
   // Clear selection and update overlays
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
   updateBCNodeOverlay();
 }
 
 void VTKView::onRemoveBCFromSelection() {
-  if (selectedNodes_.empty()) {
+  if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC removal";
     return;
   }
@@ -1606,13 +1580,13 @@ void VTKView::onRemoveBCFromSelection() {
 
   if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
 
   // Convert set to vector
-  std::vector<long> nodeList(selectedNodes_.begin(), selectedNodes_.end());
+  std::vector<long> nodeList(picks_.nodes().begin(), picks_.nodes().end());
 
   // Remove BC assignments - single call handles everything
   pm.removeNodeAssignments(nodeList);
@@ -1620,7 +1594,7 @@ void VTKView::onRemoveBCFromSelection() {
   qDebug() << "Removed BC from" << nodeList.size() << "nodes";
 
   // Clear selection and update overlays
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
   updateBCNodeOverlay();
 }
@@ -1943,7 +1917,7 @@ void VTKView::createPropertyLookupTable(const double minValue, const double maxV
 }
 
 void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int maxLayer) {
-  if (selectedNodes_.empty()) {
+  if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC assignment";
     return;
   }
@@ -1952,7 +1926,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
 
   if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period. Please create a stress first.";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
@@ -1978,7 +1952,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
   qDebug() << "Cell layer range:" << minLayer << "to" << maxLayer << "(max cell layers:" << maxCellLayers << ")";
 
   // Propagate the picked nodes away from the viewer
-  const auto allLayerNodes = GridLayers::propagateNodes(selectedNodes_, currentViewDirection_, dims);
+  const auto allLayerNodes = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, dims);
 
   qDebug() << "Total propagated nodes:" << allLayerNodes.size();
 
@@ -1989,7 +1963,7 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the propagated nodes are on the boundary";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
@@ -2001,13 +1975,13 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int minLayer, int m
   qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes across layers";
 
   // Clear selection and update overlays
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
   updateBCNodeOverlay();
 }
 
 void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
-  if (selectedNodes_.empty()) {
+  if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC removal";
     return;
   }
@@ -2016,7 +1990,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
 
   if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period";
-    selectedNodes_.clear();
+    picks_.clearNodes();
     updateNodeSelectionOverlay();
     return;
   }
@@ -2035,7 +2009,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   minLayer = std::min(minLayer, maxLayer);
 
   // Propagate the picked nodes away from the viewer
-  const auto allLayerNodes = GridLayers::propagateNodes(selectedNodes_, currentViewDirection_, dims);
+  const auto allLayerNodes = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, dims);
 
   // Convert set to vector
   std::vector<long> nodeList(allLayerNodes.begin(), allLayerNodes.end());
@@ -2046,7 +2020,7 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer) {
   qDebug() << "Removed BC from" << nodeList.size() << "nodes across layers";
 
   // Clear selection and update overlays
-  selectedNodes_.clear();
+  picks_.clearNodes();
   updateNodeSelectionOverlay();
   updateBCNodeOverlay();
 }
@@ -2467,7 +2441,7 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
 }
 
 void VTKView::selectNodesInPolygon() {
-  if (!grid_ || !surfFilter_ || polygonPoints_.empty()) {
+  if (!grid_ || !surfFilter_ || picks_.polygon().empty()) {
     qDebug() << "Cannot select nodes: grid or surface filter not ready";
     return;
   }
@@ -2501,14 +2475,14 @@ void VTKView::selectNodesInPolygon() {
       int x = static_cast<int>(displayPos[0]);
       int y = static_cast<int>(displayPos[1]);
 
-      if (isPointInPolygon(x, y)) {
-        selectedNodes_.insert(nodeId);
+      if (picks_.contains(x, y)) {
+        picks_.addNode(nodeId);
         selectedCount++;
       }
     }
 
     updateNodeSelectionOverlay();
-    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << selectedNodes_.size();
+    qDebug() << "Polygon selected" << selectedCount << "nodes (from grid). Total:" << picks_.nodes().size();
     return;
   }
   // ✅ SELECT ONLY SURFACE NODES
@@ -2530,21 +2504,21 @@ void VTKView::selectNodesInPolygon() {
     int y = static_cast<int>(displayPos[1]);
 
     // Check if point is inside polygon
-    if (isPointInPolygon(x, y)) {
+    if (picks_.contains(x, y)) {
       // Get the original volume grid node ID
       vtkIdType volumeNodeId = origPointIds->GetValue(surfPtId);
-      selectedNodes_.insert(volumeNodeId);
+      picks_.addNode(volumeNodeId);
       selectedCount++;
     }
   }
 
   updateNodeSelectionOverlay();
 
-  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << selectedNodes_.size();
+  qDebug() << "Polygon selected" << selectedCount << "surface nodes. Total:" << picks_.nodes().size();
 }
 
 void VTKView::selectCellsInPolygon() const {
-  if (!grid_ || !selection_ || polygonPoints_.empty())
+  if (!grid_ || !selection_ || picks_.polygon().empty())
     return;
 
   int selectedCount = 0;
@@ -2585,7 +2559,7 @@ void VTKView::selectCellsInPolygon() const {
     int y = static_cast<int>(displayPos[1]);
 
     // Check if cell center is inside polygon
-    if (isPointInPolygon(x, y)) {
+    if (picks_.contains(x, y)) {
       selection_->AddPickedCell(cellId);
       selectedCount++;
     }
@@ -2595,32 +2569,6 @@ void VTKView::selectCellsInPolygon() const {
   vtkWidget_->renderWindow()->Render();
 
   qDebug() << "Polygon selected" << selectedCount << "cells. Total:" << selection_->GetPickedCells().size();
-}
-
-bool VTKView::isPointInPolygon(const int x, const int y) const {
-  if (polygonPoints_.size() < 3)
-    return false;
-
-  // Ray casting algorithm
-  int intersections = 0;
-  int n = static_cast<int>(polygonPoints_.size());
-
-  for (int i = 0; i < n; ++i) {
-    int j = (i + 1) % n;
-
-    int x1 = polygonPoints_[i].GetX();
-    int y1 = polygonPoints_[i].GetY();
-    int x2 = polygonPoints_[j].GetX();
-    int y2 = polygonPoints_[j].GetY();
-
-    // Check if the ray crosses this edge
-    if (((y1 <= y && y < y2) || (y2 <= y && y < y1)) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) {
-      intersections++;
-    }
-  }
-
-  // Odd number of intersections = inside polygon
-  return intersections % 2 == 1;
 }
 
 void VTKView::setupDefaultPipeline() {
@@ -3135,7 +3083,7 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
   }
 
   // ✅ Existing polygon completion code
-  if (mode_ == SelectionMode::Polygon && polygonPoints_.size() >= 3) {
+  if (mode_ == SelectionMode::Polygon && picks_.polygon().size() >= 3) {
     completePolygonSelection();
   }
 }
