@@ -52,6 +52,7 @@
 #include <vtkScalarBarActor.h>
 #include <vtkTransform.h>
 #include "GridLayers.h"
+#include "WorldAxes.h"
 
 
 namespace {
@@ -91,7 +92,8 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
 
   wellVisualizer_ = std::make_unique<WellVisualizer>();
 
-  setupDefaultPipeline();
+  renderer_->SetBackground(0.1, 0.1, 0.15);
+  axes_.create(renderer_, vtkWidget_->interactor());
   installInteractorStyle();
 }
 
@@ -527,25 +529,8 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   ensureHeadArray();
   ensureMaterialArrays();
 
-  // UPDATE AXES SIZE based on grid dimensions
-  if (worldAxes_) {
-    double xLen = bounds_[1] - bounds_[0];
-    double yLen = bounds_[3] - bounds_[2];
-    double zLen = bounds_[5] - bounds_[4];
-    double maxDim = std::max({xLen, yLen, zLen});
-
-    // Make axes 25% of the maximum grid dimension
-    double axisLength = maxDim * 0.25;
-    worldAxes_->SetTotalLength(axisLength, axisLength, axisLength);
-
-    // Position axes at the minimum corner of the model
-    auto axesTransform = vtkSmartPointer<vtkTransform>::New();
-    double offset = maxDim * 0.10;
-    axesTransform->Translate(bounds_[0] - offset, bounds_[2] - offset, bounds_[4] - offset);
-    worldAxes_->SetUserTransform(axesTransform);
-    // Re-add the axes actor (it was removed by RemoveAllViewProps above)
-    renderer_->AddActor(worldAxes_);
-  }
+  axes_.fitTo(bounds_);
+  axes_.show(renderer_); // RemoveAllViewProps above dropped it
   // Enable cell boundaries
   cellBoundariesVisible_ = true;
   display_.setEdges(true);
@@ -823,23 +808,8 @@ void VTKView::updateGrid() {
   // Rebuild the clip chain, surface filter and actors with the updated grid
   display_.rebuild(renderer_, grid_);
 
-  // UPDATE AND RE-ADD AXES
-  if (worldAxes_) {
-    double xLen = bounds_[1] - bounds_[0];
-    double yLen = bounds_[3] - bounds_[2];
-    double zLen = bounds_[5] - bounds_[4];
-    double maxDim = std::max({xLen, yLen, zLen});
-    double axisLength = maxDim * 0.25;
-    worldAxes_->SetTotalLength(axisLength, axisLength, axisLength);
-
-    // Offset axes away from the model corner by 10% of the largest dimension
-    auto axesTransform = vtkSmartPointer<vtkTransform>::New();
-    double offset = maxDim * 0.10;
-    axesTransform->Translate(bounds_[0] - offset, bounds_[2] - offset, bounds_[4] - offset);
-    worldAxes_->SetUserTransform(axesTransform);
-
-    renderer_->AddActor(worldAxes_); // Re-add axes
-  }
+  axes_.fitTo(bounds_);
+  axes_.show(renderer_);
 
   // Node and cell picks map through the rebuilt surface
   pickMap_ = display_.surfaceFilter()->GetOutput();
@@ -1422,7 +1392,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   syncMaterialIdsFromProject();
 
   if (cellBoundariesVisible_) display_.setEdges(true);
-  if (worldAxes_) renderer_->AddActor(worldAxes_);
+  axes_.show(renderer_);
 
   // Restore the current view mode after rebuilding the actors
   if (currentViewMode_ == ViewMode::Property) {
@@ -1502,61 +1472,6 @@ void VTKView::selectCellsInPolygon() {
   vtkWidget_->renderWindow()->Render();
 
   qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << picks_.cells().size();
-}
-
-void VTKView::setupDefaultPipeline() {
-  renderer_->SetBackground(0.1, 0.1, 0.15);
-
-  // Small orientation marker widget (corner indicator)
-  auto orientationAxes = vtkSmartPointer<vtkAxesActor>::New();
-  auto omw = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
-  omw->SetOrientationMarker(orientationAxes);
-  omw->SetInteractor(vtkWidget_->interactor());
-  omw->SetViewport(0.0, 0.0, 0.2, 0.2); // Bottom-left corner, 20% size
-  omw->SetEnabled(1);
-  omw->SetInteractive(0);
-
-  // CREATE and CONFIGURE the large world coordinate axes
-  worldAxes_ = vtkSmartPointer<vtkAxesActor>::New();
-
-  // Set initial length (will be updated when grid is created)
-  worldAxes_->SetTotalLength(100.0, 100.0, 100.0);
-  worldAxes_->SetShaftTypeToLine();
-  worldAxes_->SetAxisLabels(1); // Show X, Y, Z labels
-  worldAxes_->SetCylinderRadius(0.02);
-
-  // Set axis colors - Red X, Green Y, Blue Z
-  worldAxes_->GetXAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(1.0, 0.0, 0.0);
-  worldAxes_->GetYAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 1.0, 0.0);
-  worldAxes_->GetZAxisCaptionActor2D()->GetCaptionTextProperty()->SetColor(0.0, 0.0, 1.0);
-
-  // Control text size using FontSize AND FontFamilyAsString
-  auto setupTextProperty = [](vtkCaptionActor2D* caption) {
-    auto textProp = caption->GetCaptionTextProperty();
-    textProp->SetFontSize(10); // Try smaller size
-    textProp->BoldOn();
-    textProp->ShadowOff(); // Remove shadow for cleaner look
-    textProp->ItalicOff();
-    // Set font family to ensure consistent sizing
-    textProp->SetFontFamilyToArial();
-  };
-
-  setupTextProperty(worldAxes_->GetXAxisCaptionActor2D());
-  setupTextProperty(worldAxes_->GetYAxisCaptionActor2D());
-  setupTextProperty(worldAxes_->GetZAxisCaptionActor2D());
-
-  // IMPORTANT: Adjust the caption scale to make text smaller
-  worldAxes_->GetXAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-  worldAxes_->GetYAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-  worldAxes_->GetZAxisCaptionActor2D()->GetTextActor()->SetTextScaleModeToNone();
-
-  // Alternative: Scale down the entire caption actor
-  worldAxes_->GetXAxisCaptionActor2D()->SetHeight(0.05); // Height as fraction of viewport
-  worldAxes_->GetYAxisCaptionActor2D()->SetHeight(0.05);
-  worldAxes_->GetZAxisCaptionActor2D()->SetHeight(0.05);
-
-  // ADD THE AXES TO THE RENDERER
-  renderer_->AddActor(worldAxes_);
 }
 
 void VTKView::updateBCNodeOverlay() {
@@ -1685,9 +1600,7 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   if (cellBoundariesVisible_) display_.setEdges(true);
 
   // Re-add axes
-  if (worldAxes_) {
-    renderer_->AddActor(worldAxes_);
-  }
+  axes_.show(renderer_);
 
   // ✅ Render the changes
   if (vtkWidget_ && vtkWidget_->renderWindow()) {

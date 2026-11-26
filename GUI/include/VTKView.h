@@ -9,6 +9,7 @@
 #include <vtkDataSet.h>
 #include "SelectionController.h"
 #include "Overlays.h"
+#include "WorldAxes.h"
 #include "GridLayers.h"
 #include "PickingService.h"
 #include "GridColoring.h"
@@ -167,7 +168,7 @@ private:
   GridRenderer display_;  // clip chain, surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
-  vtkSmartPointer<vtkAxesActor> worldAxes_; // Main coordinate system axes
+  WorldAxes axes_; // corner marker and model axes
 
   SelectionMode mode_{SelectionMode::None};
   Model::ModelSettings modelSettings_{};
@@ -188,7 +189,6 @@ private:
   // BC colors
   std::map<int, QColor> bcColors_;
 
-  void setupDefaultPipeline();
   void installInteractorStyle();
   void ensureHeadArray() const;
   void ensureMaterialArrays() const;
