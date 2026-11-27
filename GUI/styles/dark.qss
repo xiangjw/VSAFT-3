@@ -137,5 +137,8 @@ QPushButton[role="about"] { background-color: rgba(255, 255, 255, 200); color: #
 QPushButton[role="about"]:hover { background-color: rgba(255, 255, 255, 255); border: 2px solid #4682B4; }
 QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); }
 
+/* The About dialog paints its image through the palette, so it must not take the QWidget fill */
+AboutDialog { background: none; }
+
 /* Workflow checklist rows */
 QPushButton[role="workflowRow"] { text-align: left; padding: 4px; border: none; }
