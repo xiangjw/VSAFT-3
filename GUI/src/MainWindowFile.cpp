@@ -1,5 +1,4 @@
 ﻿#include "MainWindow.h"
-#include "ThemeLoader.h"
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
@@ -19,14 +18,16 @@
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QCoreApplication>
-#include <QTextStream>
 #include <QApplication>
-#include <QStyle>
 #include <QStatusBar>
 #include <QDataStream>
 #include <QDir>
 #include <QComboBox>
-#include <QVector3D>
+
+namespace {
+constexpr quint32 kProjectMagic = 0x56534654; // "VSFT"
+constexpr quint16 kProjectVersion = 2;       // oldest version loadFile accepts; saveFile writes it
+}
 
 bool MainWindow::checkDirty() {
   if (!isDirty_) {
@@ -190,7 +191,7 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     quint32 magic;
     ds >> magic;
-    if (magic != 0x56534654) {
+    if (magic != kProjectMagic) {
       QApplication::restoreOverrideCursor();
       QMessageBox::warning(this, "VSAFT3",
                            "Invalid file format. This is not a valid VSAFT3 project file.");
@@ -200,7 +201,7 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     quint16 version;
     ds >> version;
-    if (version < 2) {
+    if (version < kProjectVersion) {
       QApplication::restoreOverrideCursor();
       QMessageBox::warning(this, "VSAFT3",
                            "This file was saved with an older format and cannot be opened.");
@@ -330,8 +331,8 @@ bool MainWindow::saveFile(const QString& fileName) {
     QDataStream ds(&file);
 
     // Header: magic + version
-    quint32 magic = 0x56534654;
-    quint16 version = 2;
+    quint32 magic = kProjectMagic;
+    quint16 version = kProjectVersion;
     ds << magic << version;
 
     // Write placeholder for view state byte offset (will be patched after project data)

@@ -49,6 +49,14 @@ void showAboutDialog(QWidget* parent) {
 
 // ============ Menu Creation ============
 
+namespace {
+constexpr int kToolbarGapSmall = 10;
+constexpr int kToolbarGapMedium = 15;
+constexpr int kToolbarGapLarge = 30;
+constexpr int kPropertyComboMinWidth = 200;
+constexpr int kPropertyComboMaxWidth = 350;
+} // namespace
+
 void MainWindow::createMenus() {
   // --- File Menu ---
   auto fileMenu = menuBar()->addMenu("&File");
@@ -276,12 +284,12 @@ void MainWindow::createMenus() {
   // --- Result Menu ---
   auto resultMenu = menuBar()->addMenu("R&esult");
 
-  // Each entry opens solver output in Tecplot; tecPlotDir_ is read when the entry is clicked
+  // Each entry opens solver output in Tecplot; tecplotExe_ is read when the entry is clicked
   auto pickedFile = [this](const QString& title, const QString& macro) {
-    return [this, title, macro] { TecplotLauncher::plotPickedFile(this, tecPlotDir_, title, macro); };
+    return [this, title, macro] { TecplotLauncher::plotPickedFile(this, tecplotExe_, title, macro); };
   };
   auto simulationFile = [this](const QString& dataFile, const QString& macro) {
-    return [this, dataFile, macro] { TecplotLauncher::plotSimulationFile(this, tecPlotDir_, dataFile, macro); };
+    return [this, dataFile, macro] { TecplotLauncher::plotSimulationFile(this, tecplotExe_, dataFile, macro); };
   };
 
   // Forward submenu
@@ -291,7 +299,7 @@ void MainWindow::createMenus() {
 
   auto contourMenu = forwardMenu->addMenu("&Contour");
   contourMenu->addAction("&Hydraulic Property Field", this,
-                         [this] { TecplotLauncher::plotPropertyField(this, tecPlotDir_); });
+                         [this] { TecplotLauncher::plotPropertyField(this, tecplotExe_); });
   contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this,
                          pickedFile("Forward State Data File", "contour.mcr"));
 
@@ -372,7 +380,7 @@ void MainWindow::createToolbar() {
   // ========== Undo/Redo actions with spacing ==========
   // Add a spacer widget for visual distance
   auto spacer1 = new QWidget(toolbar);
-  spacer1->setFixedWidth(10); // 10 pixels spacing
+  spacer1->setFixedWidth(kToolbarGapSmall);
   toolbar->addWidget(spacer1);
 
   // Add undo/redo actions from the ProjectManager's undo stack
@@ -386,7 +394,7 @@ void MainWindow::createToolbar() {
 
   // Add another spacer after undo/redo
   auto spacer2 = new QWidget(toolbar);
-  spacer2->setFixedWidth(30);
+  spacer2->setFixedWidth(kToolbarGapLarge);
   toolbar->addWidget(spacer2);
 
   toolbar->addSeparator();
@@ -400,7 +408,7 @@ void MainWindow::createToolbar() {
 
   // Add spacer widget for visual distance before view model controls
   auto spacer3 = new QWidget(toolbar);
-  spacer3->setFixedWidth(15); // 15 pixels spacing
+  spacer3->setFixedWidth(kToolbarGapMedium);
   toolbar->addWidget(spacer3);
 
   auto* lblViewMode = new QLabel("View Mode:", this);
@@ -458,8 +466,8 @@ void MainWindow::createToolbar() {
   propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
 
   propertyCombo_->setEnabled(false); // Disabled in material view mode
-  propertyCombo_->setMinimumWidth(200); // INCREASED: wider to show full names
-  propertyCombo_->setMaximumWidth(350);
+  propertyCombo_->setMinimumWidth(kPropertyComboMinWidth); // wide enough for full property names
+  propertyCombo_->setMaximumWidth(kPropertyComboMaxWidth);
 
   toolbar->addWidget(propertyCombo_);
 

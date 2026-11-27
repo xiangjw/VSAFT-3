@@ -135,7 +135,7 @@ private:
   // Current state
   QString currentTheme_{"default"};
   QString currentFile_;
-  QString tecPlotDir_;
+  QString tecplotExe_; // path of the Tecplot executable (QSettings key kept as "TecPlot Directory")
   bool isDirty_{false};
   bool applyToAllLayers_ = false;
 

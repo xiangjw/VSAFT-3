@@ -1,5 +1,6 @@
 ﻿#include "SelectionAssign.h"
 #include "VTKView.h"
+#include "GridLayers.h"
 #include "ProjectManager.h"
 #include <QMessageBox>
 
@@ -25,21 +26,8 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
 
   if (allLayers) {
     const auto& gridData = pm.gridData();
-    int maxLayer = 0;
-    switch (view->getCurrentViewDirection()) {
-      case ViewDirection::Top:
-      case ViewDirection::Bottom:
-        maxLayer = gridData.nz();
-        break;
-      case ViewDirection::Front:
-      case ViewDirection::Back:
-        maxLayer = gridData.ny();
-        break;
-      case ViewDirection::Left:
-      case ViewDirection::Right:
-        maxLayer = gridData.nx();
-        break;
-    }
+    const int maxLayer =
+        GridLayers::forView(view->getCurrentViewDirection(), {gridData.nx(), gridData.ny(), gridData.nz()}).maxCellLayers;
 
     if (bcId == -1) {
       view->onRemoveBCFromSelectionAllLayers(1, maxLayer);

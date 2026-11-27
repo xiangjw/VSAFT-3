@@ -22,6 +22,7 @@ void InfoPanel::setInfo(const QString& html) const {
 void InfoPanel::clearInfo() const {
   browser_->setHtml("<i>Hover over a cell to see information</i>");
 }
+
 void InfoPanel::showCellInfo(const QString& title, const long cellId, const double x, const double y, const double z,
                              const QString& material, const QString& propertyName, const double propertyValue) const {
   QString html = QString("<b>%1:</b> %2<br><b>Position:</b> (%3, %4, %5)<br><b>Material:</b> %6")

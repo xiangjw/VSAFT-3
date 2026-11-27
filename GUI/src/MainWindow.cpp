@@ -74,7 +74,7 @@ void MainWindow::readSettings() {
 
   // Restore TecPlot directory
   settings.beginGroup("TecPlot");
-  tecPlotDir_ = settings.value("TecPlot Directory", QString()).toString();
+  tecplotExe_ = settings.value("TecPlot Directory", QString()).toString();
   settings.endGroup();
 
   // Restore and apply theme
@@ -123,7 +123,7 @@ void MainWindow::writeSettings() const {
 
   // Save TecPlot directory
   settings.beginGroup("TecPlot");
-  settings.setValue("TecPlot Directory", tecPlotDir_);
+  settings.setValue("TecPlot Directory", tecplotExe_);
   settings.endGroup();
 
   // Save current theme
