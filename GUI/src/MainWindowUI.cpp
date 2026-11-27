@@ -489,15 +489,8 @@ void MainWindow::createStatusBar() const {
 // ============ Layout Creation ============
 // ============ Layout Creation ============
 
-void MainWindow::createLayout() {
-  // Create central splitter
-  auto splitter = new QSplitter(Qt::Horizontal, this);
-
-  // Get reference to ProjectManager's materials ONCE at the top
-  auto& materialData = Module::ProjectManager::instance().materialData();
-
-  // ========== LEFT PANEL: Optimized for 1920x1080 ==========
-  auto leftTabs = new QTabWidget(splitter);
+QTabWidget* MainWindow::createLeftTabs() {
+  auto leftTabs = new QTabWidget(this);
   leftTabs->setMaximumWidth(320); // Reduced from 350
   leftTabs->setMinimumWidth(300); // Reduced from 280
 
@@ -638,6 +631,18 @@ void MainWindow::createLayout() {
   leftTabs->addTab(generalWidget, "General");
   leftTabs->addTab(settingWidget, "Setting");
   leftTabs->addTab(controlWidget, "Control");
+  return leftTabs;
+}
+
+void MainWindow::createLayout() {
+  // Create central splitter
+  auto splitter = new QSplitter(Qt::Horizontal, this);
+
+  // Get reference to ProjectManager's materials ONCE at the top
+  auto& materialData = Module::ProjectManager::instance().materialData();
+
+  // ========== LEFT PANEL: tabs ==========
+  auto leftTabs = createLeftTabs();
 
   // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);

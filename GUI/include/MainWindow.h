@@ -26,6 +26,7 @@ class StressPanel;
 class HardDataPanel;
 class ControlPanel;
 class QComboBox;
+class QTabWidget;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -88,6 +89,7 @@ private:
   void createToolbar();
   void createStatusBar() const;
   void createLayout();
+  QTabWidget* createLeftTabs();
   void readSettings();
   void writeSettings() const;
   void applyTheme(const QString& themeName);
