@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
 #include "VTKView.h"
@@ -542,47 +543,9 @@ bool MainWindow::saveFile(const QString& fileName) {
 
 void MainWindow::applyTheme(const QString& themeName) {
   currentTheme_ = themeName;
-
-  QString qssFile;
-  if (themeName == "default") {
-    qssFile = ":/styles/default.qss";
-  } else if (themeName == "dark") {
-    qssFile = ":/styles/dark.qss";
-  } else if (themeName == "blue") {
-    qssFile = ":/styles/blue.qss";
-  }
-
-  if (!qssFile.isEmpty()) {
-    loadStyleSheet(qssFile);
-  }
-}
-
-void MainWindow::loadStyleSheet(const QString& resourcePath) {
-  QFile file(resourcePath);
-
-  if (!file.exists()) {
-    statusBar()->showMessage(QString("Theme file not found: %1 - Using default theme").arg(resourcePath), 3000);
-    qApp->setStyleSheet("");
-    return;
-  }
-
-  if (!file.open(QFile::ReadOnly | QFile::Text)) {
-    QMessageBox::warning(this, "Theme Error",
-                         QString("Could not load theme file: %1\n%2").arg(resourcePath, file.errorString()));
-    statusBar()->showMessage("Failed to load theme - using default", 3000);
-    qApp->setStyleSheet("");
-    return;
-  }
-
-  QTextStream stream(&file);
-  QString styleSheet = stream.readAll();
-  file.close();
-
-  qApp->setStyleSheet(styleSheet);
-
-  if (qApp->style()) {
-    qApp->style()->unpolish(qApp);
-    qApp->style()->polish(qApp);
+  const QString message = Theme::apply(themeName, this);
+  if (!message.isEmpty()) {
+    statusBar()->showMessage(message, 3000);
   }
 }
 

@@ -152,5 +152,4 @@ private:
   PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-  void loadStyleSheet(const QString& resourcePath);
 };
