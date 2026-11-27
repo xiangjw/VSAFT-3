@@ -1061,8 +1061,9 @@ std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtk
 
   vtkDataSet* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   const auto& materials = Module::ProjectManager::instance().materialData();
+  const auto surfaceNodes = PickingService::surfaceNodeIds(surfaceOutput);
   for (vtkIdType nodeId : nodes) {
-    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceOutput, materials)) {
+    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceNodes, materials)) {
       boundaryNodes.push_back(nodeId);
     }
   }
