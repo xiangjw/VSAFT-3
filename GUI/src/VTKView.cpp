@@ -150,9 +150,9 @@ void VTKView::enableCellPicking() {
   qDebug() << "Cell picking mode enabled";
 }
 
-void VTKView::enablePolygonSelection() {
+bool VTKView::enablePolygonSelection() {
   // The polygon targets whatever node or cell mode is active
-  if (!pointer_->enterPolygonMode()) return;
+  if (!pointer_->enterPolygonMode()) return false;
 
   emit signalPickingModeChanged(pointer_->polygonTargetsNodes()
       ? "Polygon Node Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel"
@@ -161,6 +161,7 @@ void VTKView::enablePolygonSelection() {
   clearPolygonFeedback();
 
   setCursor(Qt::CrossCursor);
+  return true;
 }
 void VTKView::disablePickingMode() {
   pointer_->setMode(SelectionMode::None);
