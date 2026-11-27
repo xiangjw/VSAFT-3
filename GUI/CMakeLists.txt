@@ -46,6 +46,7 @@ set(GUI_SOURCES
     src/ThemeLoader.cpp
     src/ProjectViewState.cpp
     src/ViewSettingsFile.cpp
+    src/ViewStateIO.cpp
     src/MainWindowMenus.cpp
     src/MainWindowFile.cpp
     src/SelectionAssign.cpp
@@ -96,6 +97,7 @@ set(GUI_HEADERS
     include/ThemeLoader.h
     include/ProjectViewState.h
     include/ViewSettingsFile.h
+    include/ViewStateIO.h
     include/SelectionAssign.h
     include/SolverRunner.h
     include/PropertyLegendWidget.h 

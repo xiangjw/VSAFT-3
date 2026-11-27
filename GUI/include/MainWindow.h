@@ -49,8 +49,6 @@ private slots:
   void onOpenRecentFile();
 
   // View operations
-  void onResetView() const;
-  void onToggleEdges(bool enabled) const;
 
   // Theme
   void onThemeDefault();
@@ -100,7 +98,6 @@ private:
   void updateBCLegend() const;
   void updateBCComboBox() const;
   void setDirty(bool dirty);
-  ProjectViewState captureViewState() const;
 
   // UI Components
   VTKView* vtkView_{nullptr};

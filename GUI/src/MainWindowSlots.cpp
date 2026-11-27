@@ -7,6 +7,7 @@
 #include "MaterialsPanel.h"
 #include "ProjectViewState.h"
 #include "ViewSettingsFile.h"
+#include "ViewStateIO.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
@@ -149,18 +150,6 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
 }
 
 
-void MainWindow::onResetView() const {
-  vtkView_->resetCamera();
-  statusBar()->showMessage("Camera reset");
-}
-
-void MainWindow::onToggleEdges(const bool enabled) const {
-  if (vtkView_) {
-    vtkView_->onToggleCellBoundaries(enabled);
-    statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);
-  }
-}
-
 // ============ Theme Menu Slots ============
 
 void MainWindow::onThemeDefault() {
@@ -214,23 +203,6 @@ void MainWindow::onTecplotDirectory() {
 
 // ============ View Menu Slots - Save/Load ============
 
-ProjectViewState MainWindow::captureViewState() const {
-  ProjectViewState state;
-  state.viewDirection = static_cast<qint32>(vtkView_ ? vtkView_->getCurrentViewDirection() : ViewDirection::Top);
-  state.minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
-  state.maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
-  state.showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
-  if (vtkView_) {
-    vtkView_->getCameraProperties(state.camPos, state.focalPt, state.viewUp, state.camDistance);
-  }
-  if (legendPanel_) {
-    state.materialVisibility = legendPanel_->getMaterialVisibilityStates();
-    state.bcVisibility = legendPanel_->getBCVisibilityStates();
-    state.wellTypeVisibility = legendPanel_->getWellTypeVisibilityStates();
-  }
-  return state;
-}
-
 void MainWindow::onSaveView() {
   QString fileName = QFileDialog::getSaveFileName(
       this,
@@ -259,7 +231,7 @@ void MainWindow::onSaveView() {
 
   QDataStream out(&file);
   out.setVersion(QDataStream::Qt_6_0);
-  ViewSettingsFile::write(out, captureViewState());
+  ViewSettingsFile::write(out, ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_));
   file.close();
 
   QApplication::restoreOverrideCursor();
@@ -303,23 +275,7 @@ void MainWindow::onLoadView() {
   file.close();
 
   try {
-    // Apply the loaded settings
-    if (vtkView_) {
-      vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
-      vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
-      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
-      vtkView_->onToggleCellBoundaries(view.showEdges != 0);
-    }
-    if (legendPanel_ && !view.materialVisibility.isEmpty()) {
-      legendPanel_->setMaterialVisibilityStates(view.materialVisibility);
-      legendPanel_->setBCVisibilityStates(view.bcVisibility);
-      legendPanel_->setWellTypeVisibilityStates(view.wellTypeVisibility);
-    }
-    if (viewPanel_) {
-      viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
-      viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
-      viewPanel_->setShowCellBoundaries(view.showEdges != 0);
-    }
+    ViewStateIO::apply(vtkView_, viewPanel_, legendPanel_, view);
 
     QApplication::restoreOverrideCursor();
     statusBar()->showMessage(QString("View loaded from %1").arg(fileName), 3000);
@@ -329,41 +285,4 @@ void MainWindow::onLoadView() {
     QMessageBox::critical(this, "Error Loading View",
                           QString("Failed to load view settings:\n%1").arg(e.what()));
   }
-}
-
-void MainWindow::showPropertyLegendDialog() {
-  if (!vtkView_) {
-    return;
-  }
-
-  // Create dialog on first use
-  if (!propertyLegendDialog_) {
-    propertyLegendDialog_ = new PropertyLegendDialog(this);
-
-    connect(propertyLegendDialog_, &PropertyLegendDialog::settingsApplied, this,
-            [this](const double minVal, const double maxVal, const int intervals, const bool logScale) {
-              Q_UNUSED(intervals); // Not used yet, but available for future
-
-              if (vtkView_) {
-                auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-                vtkView_->setPropertyVisualizationRange(property, minVal, maxVal, logScale);
-
-                statusBar()->showMessage(QString("Property range updated: %1 to %2 %3")
-                                         .arg(minVal, 0, 'g', 4)
-                                         .arg(maxVal, 0, 'g', 4)
-                                         .arg(logScale ? "(log scale)" : ""),
-                                         3000);
-              }
-            });
-  }
-
-  // Get current property info
-  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-  QString propertyName = QString::fromStdString(Model::getHydroPropertyDisplayName(property)); // ✅ FIX
-
-  // Set dialog values
-  propertyLegendDialog_->setPropertyInfo(propertyName, property, vtkView_->getCurrentPropertyMin(),
-                                         vtkView_->getCurrentPropertyMax());
-
-  propertyLegendDialog_->exec();
 }

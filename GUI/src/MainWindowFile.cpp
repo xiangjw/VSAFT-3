@@ -1,6 +1,7 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
 #include "ProjectViewState.h"
+#include "ViewStateIO.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
 #include "VTKView.h"
@@ -349,7 +350,7 @@ bool MainWindow::saveFile(const QString& fileName) {
     file.seek(static_cast<qint64>(viewStateOffset));
 
     // View state block, read back by loadFile
-    captureViewState().writeTo(ds);
+    ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_).writeTo(ds);
 
     file.close();
 

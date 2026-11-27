@@ -145,7 +145,10 @@ void MainWindow::createMenus() {
 
   auto actResetView = viewMenu->addAction(QIcon(":/icons/reset.png"), "Reset &Camera");
   actResetView->setStatusTip("Reset camera to default view");
-  connect(actResetView, &QAction::triggered, this, &MainWindow::onResetView);
+  connect(actResetView, &QAction::triggered, this, [this] {
+    vtkView_->resetCamera();
+    statusBar()->showMessage("Camera reset");
+  });
 
   viewMenu->addSeparator();
 
@@ -174,7 +177,12 @@ void MainWindow::createMenus() {
   actEdges->setCheckable(true);
   actEdges->setChecked(true);
   actEdges->setStatusTip("Toggle edge visibility");
-  connect(actEdges, &QAction::toggled, this, &MainWindow::onToggleEdges);
+  connect(actEdges, &QAction::toggled, this, [this](const bool enabled) {
+    if (vtkView_) {
+      vtkView_->onToggleCellBoundaries(enabled);
+      statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);
+    }
+  });
 
   viewMenu->addSeparator();
 
@@ -458,3 +466,86 @@ void MainWindow::createToolbar() {
   connect(propertyCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
           &MainWindow::onPropertySelectionChanged);
 }
+
+// ============ View mode and property toolbar slots ============
+
+void MainWindow::onViewModeChanged(QAction* action) const {
+  QString mode = action->data().toString();
+
+  if (mode == "material") {
+    // Material view mode
+    propertyCombo_->setEnabled(false);
+    if (vtkView_) {
+      vtkView_->setViewMode(VTKView::ViewMode::Material);
+    }
+
+    statusBar()->showMessage("Material View: Cells colored by material assignment");
+
+  } else if (mode == "property") {
+    // Property view mode
+    propertyCombo_->setEnabled(true);
+    if (vtkView_) {
+      auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+      vtkView_->setViewMode(VTKView::ViewMode::Property, property);
+    }
+    statusBar()->showMessage("Property View: Cells colored by hydraulic property");
+  }
+}
+
+
+void MainWindow::onPropertySelectionChanged(const int index) const {
+  if (index < 0 || !propertyCombo_->isEnabled()) {
+    return;
+  }
+
+  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+
+  if (vtkView_) {
+    vtkView_->setPropertyToVisualize(property);
+  }
+
+  statusBar()->showMessage(QString("Viewing: %1").arg(propertyCombo_->currentText()));
+}
+
+void MainWindow::showPropertyLegendDialog() {
+  if (!vtkView_) {
+    return;
+  }
+
+  // Create dialog on first use
+  if (!propertyLegendDialog_) {
+    propertyLegendDialog_ = new PropertyLegendDialog(this);
+
+    connect(propertyLegendDialog_, &PropertyLegendDialog::settingsApplied, this,
+            [this](const double minVal, const double maxVal, const int intervals, const bool logScale) {
+              Q_UNUSED(intervals); // Not used yet, but available for future
+
+              if (vtkView_) {
+                auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+                vtkView_->setPropertyVisualizationRange(property, minVal, maxVal, logScale);
+
+                statusBar()->showMessage(QString("Property range updated: %1 to %2 %3")
+                                         .arg(minVal, 0, 'g', 4)
+                                         .arg(maxVal, 0, 'g', 4)
+                                         .arg(logScale ? "(log scale)" : ""),
+                                         3000);
+              }
+            });
+  }
+
+  // Get current property info
+  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
+  QString propertyName = QString::fromStdString(Model::getHydroPropertyDisplayName(property)); // ✅ FIX
+
+  // Set dialog values
+  propertyLegendDialog_->setPropertyInfo(propertyName, property, vtkView_->getCurrentPropertyMin(),
+                                         vtkView_->getCurrentPropertyMax());
+
+  propertyLegendDialog_->exec();
+}
+
+// ============ View mode and property toolbar slots ============
+
+
+
+
