@@ -663,43 +663,7 @@ void MainWindow::updateWellLegendCounts() const {
 }
 
 void MainWindow::updateMaterialComboBox() const {
-  if (!materialCombo_)
-    return;
-
-  // Save current selection
-  int currentId = materialCombo_->currentData().toInt();
-
-  // Clear and repopulate
-  materialCombo_->clear();
-
-  auto& materialData = Module::ProjectManager::instance().materialData();
-  const auto& materials = materialData.getAllMaterials();
-
-  // Add all materials including "Not_Used" (ID 0)
-  for (const auto& mat : materials) {
-    // Create colored icon for the combo box
-    QPixmap pixmap(16, 16);
-    pixmap.fill(mat.color());
-    QIcon icon(pixmap);
-
-    // Add material to combo box
-    materialCombo_->addItem(icon, QString::fromStdString(mat.name()), mat.id());
-  }
-
-  // FIXED: Set default to Material1 (ID=1) instead of Not_Used
-  if (currentId == -1 || materialCombo_->findData(currentId) < 1) {
-    // No valid previous selection - default to Material1 (ID=1)
-    int material1Index = materialCombo_->findData(1);
-    if (material1Index >= 0) {
-      materialCombo_->setCurrentIndex(material1Index);
-    } else if (materialCombo_->count() > 1) {
-      materialCombo_->setCurrentIndex(1); // Second item (skip Not_Used)
-    }
-  } else {
-    // Restore previous selection
-    int index = materialCombo_->findData(currentId);
-    materialCombo_->setCurrentIndex(index);
-  }
+  MaterialsPanel::populateAssignCombo(materialCombo_);
 }
 
 void MainWindow::updateMaterialLegend() const {

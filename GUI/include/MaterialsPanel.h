@@ -5,6 +5,7 @@
 #include "Types.h"
 #include "MaterialDefinition.h"
 
+class QComboBox;
 class QTableWidget;
 class QTableWidgetItem;
 class QPushButton;
@@ -27,6 +28,9 @@ public:
 
   void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) const;
   void updateMaterialsList() const; // Public so MainWindow can call it
+
+  // Fill the quick-assign combo with the materials (Not_Used first), keeping the selection or defaulting to Material1
+  static void populateAssignCombo(QComboBox* combo);
 
 signals:
   //  KEEP: View-only signal (doesn't modify data)

@@ -11,6 +11,9 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QIcon>
+#include <QPixmap>
 
 MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
   // ❌ REMOVED: materials_(materials)
@@ -323,6 +326,45 @@ void MaterialsPanel::onDefineMaterial() {
         break;
       }
     }
+  }
+}
+
+void MaterialsPanel::populateAssignCombo(QComboBox* combo) {
+  if (!combo) return;
+
+  // Save current selection
+  int currentId = combo->currentData().toInt();
+
+  // Clear and repopulate
+  combo->clear();
+
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const auto& materials = materialData.getAllMaterials();
+
+  // Add all materials including "Not_Used" (ID 0)
+  for (const auto& mat : materials) {
+    // Create colored icon for the combo box
+    QPixmap pixmap(16, 16);
+    pixmap.fill(mat.color());
+    QIcon icon(pixmap);
+
+    // Add material to combo box
+    combo->addItem(icon, QString::fromStdString(mat.name()), mat.id());
+  }
+
+  // Default to Material1 (ID=1) instead of Not_Used
+  if (currentId == -1 || combo->findData(currentId) < 1) {
+    // No valid previous selection - default to Material1 (ID=1)
+    int material1Index = combo->findData(1);
+    if (material1Index >= 0) {
+      combo->setCurrentIndex(material1Index);
+    } else if (combo->count() > 1) {
+      combo->setCurrentIndex(1); // Second item (skip Not_Used)
+    }
+  } else {
+    // Restore previous selection
+    int index = combo->findData(currentId);
+    combo->setCurrentIndex(index);
   }
 }
 
