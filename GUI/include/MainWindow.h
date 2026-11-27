@@ -27,6 +27,7 @@ class HardDataPanel;
 class ControlPanel;
 class QComboBox;
 class QTabWidget;
+class QScrollArea;
 struct ProjectViewState;
 
 class MainWindow : public QMainWindow {
@@ -91,6 +92,10 @@ private:
   void createStatusBar() const;
   void createLayout();
   QTabWidget* createLeftTabs();
+  QScrollArea* createRightDock();
+  void connectVTKSignals();
+  void connectViewPanelSignals();
+  void connectModelSignals();
   void readSettings();
   void writeSettings() const;
   void applyTheme(const QString& themeName);

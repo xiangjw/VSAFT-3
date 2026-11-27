@@ -198,13 +198,39 @@ void MainWindow::createLayout() {
   // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);
 
+  auto rightScrollArea = createRightDock();
+
+
+  // Add to splitter with optimized sizes for 1920x1080
+  splitter->addWidget(leftTabs);
+  splitter->addWidget(vtkView_);
+  splitter->addWidget(rightScrollArea);
+
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  splitter->setStretchFactor(2, 0);
+
+  // Optimized initial sizes for 1920x1080 (total width ~1920)
+  QList<int> sizes;
+  sizes << 280 << 1380 << 260; // Total: 1920px
+  splitter->setSizes(sizes);
+
+  setCentralWidget(splitter);
+
+
+  connectVTKSignals();
+  connectViewPanelSignals();
+  connectModelSignals();
+}
+
+QScrollArea* MainWindow::createRightDock() {
   // ========== RIGHT SIDE: Optimized for 1920x1080 ==========
-  auto rightWidget = new QWidget(splitter);
+  auto rightWidget = new QWidget(this); // reparented to the scroll area by setWidget
   rightWidget->setMaximumWidth(280); // Reduced from 300
   rightWidget->setMinimumWidth(230); // Reduced from 250
 
   // Make entire right panel scrollable
-  auto rightScrollArea = new QScrollArea(splitter);
+  auto rightScrollArea = new QScrollArea(this);
   rightScrollArea->setWidgetResizable(true);
   rightScrollArea->setFrameShape(QFrame::NoFrame);
   rightScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -350,24 +376,10 @@ void MainWindow::createLayout() {
   infoGroupLayout->setContentsMargins(3, 3, 3, 3);
   infoGroupLayout->addWidget(infoPanel_);
   rightLayout->addWidget(infoGroup);
+  return rightScrollArea;
+}
 
-  // Add to splitter with optimized sizes for 1920x1080
-  splitter->addWidget(leftTabs);
-  splitter->addWidget(vtkView_);
-  splitter->addWidget(rightScrollArea);
-
-  splitter->setStretchFactor(0, 0);
-  splitter->setStretchFactor(1, 1);
-  splitter->setStretchFactor(2, 0);
-
-  // Optimized initial sizes for 1920x1080 (total width ~1920)
-  QList<int> sizes;
-  sizes << 280 << 1380 << 260; // Total: 1920px
-  splitter->setSizes(sizes);
-
-  setCentralWidget(splitter);
-
-  // [Rest of the signal connections remain the same...]
+void MainWindow::connectVTKSignals() {
   // Connect VTKView signals to InfoPanel
   connect(vtkView_, &VTKView::signalCellHovered, this,
           [this](const long cellId, const double x, const double y, const double z) {
@@ -464,7 +476,9 @@ void MainWindow::createLayout() {
 
   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
           &VTKView::updatePropertyVisualization);
+}
 
+void MainWindow::connectViewPanelSignals() {
   // ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this] {
     vtkView_->resetCamera();
@@ -520,7 +534,10 @@ void MainWindow::createLayout() {
     connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });
     connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this] { vtkView_->onClearCellSelection(); });
   }
+}
 
+void MainWindow::connectModelSignals() {
+  auto& materialData = Module::ProjectManager::instance().materialData();
   // MaterialData signal connections
   connect(&materialData, &Model::MaterialData::materialsChanged, this, [this] {
     auto& matData = Module::ProjectManager::instance().materialData();
@@ -619,6 +636,7 @@ void MainWindow::createLayout() {
     statusBar()->showMessage("Wells updated", 2000);
   });
 }
+
 
 
 // Implement these new slots in MainWindow.cpp
