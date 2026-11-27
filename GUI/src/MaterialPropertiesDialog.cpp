@@ -1,5 +1,5 @@
 ﻿#include "MaterialPropertiesDialog.h"
-#include "ProjectManager.h"  // ✅ ADD THIS
+#include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -13,15 +13,58 @@
 #include <QColorDialog>
 #include <QMessageBox>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <cmath>
+#include <iterator>
 
+namespace {
+// Every material property, in the order of the dialog's rows (index = propertyIndex).
+constexpr Model::HydroProperty kProps[] = {
+    Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
+    Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
+    Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
+    Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
+    Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
+    Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
+    Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
+    Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
+    Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
+    Model::HydroProperty::DistributionCoef};
+constexpr int kPropCount = static_cast<int>(std::size(kProps));
+
+// Lognormal view of a random property: mean(ln)/variance(ln) from mean/variance.
+// Signals are blocked on the written spin boxes so the two views do not ping-pong.
+template <class W>
+void syncLnFromLinear(W& w) {
+  const double mean = w.spinMean->value();
+  if (mean <= 0.0)
+    return;
+  const double variance = w.spinVariance->value();
+  const double meanSquared = mean * mean;
+  const QSignalBlocker blockMeanLn(w.spinMeanLn);
+  const QSignalBlocker blockVarianceLn(w.spinVarianceLn);
+  w.spinMeanLn->setValue(std::log(meanSquared / std::sqrt(variance + meanSquared)));
+  w.spinVarianceLn->setValue(std::log(1.0 + variance / meanSquared));
+}
+
+// The inverse: mean/variance from mean(ln)/variance(ln).
+template <class W>
+void syncLinearFromLn(W& w) {
+  const double meanLn = w.spinMeanLn->value();
+  const double varianceLn = w.spinVarianceLn->value();
+  const QSignalBlocker blockMean(w.spinMean);
+  const QSignalBlocker blockVariance(w.spinVariance);
+  w.spinMean->setValue(std::exp(meanLn + varianceLn / 2.0));
+  w.spinVariance->setValue((std::exp(varianceLn) - 1.0) * std::exp(2.0 * meanLn + varianceLn));
+}
+}  // namespace
 MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& material,
                                                    const bool isNewMaterial,
                                                    QWidget* parent)
   : QDialog(parent), material_(material), isNewMaterial_(isNewMaterial) {
 
   setWindowTitle(isNewMaterial_ ? "New Material Properties" : "Edit Material Properties");
-  propertyWidgets_.resize(20); // 20 properties
+  propertyWidgets_.resize(kPropCount);
   setupUI();
   loadMaterialData();
 }
@@ -44,28 +87,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinMean->setValue(defaultValue);
   widgets.spinMean->setMinimumWidth(120);
   widgets.spinMean->setMaximumWidth(120);
-  // ✅ NEW: Connect mean value changes to update mean(ln) and variance(ln)
-  connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](const double mean) {
-            PropertyWidgets& w = propertyWidgets_[propertyIndex];
-            if (mean > 0.0) {
-              double variance = w.spinVariance->value();
-              double meanSquared = mean * mean;
-
-              // Block signals to prevent circular updates
-              w.spinMeanLn->blockSignals(true);
-              w.spinVarianceLn->blockSignals(true);
-
-              double meanLn = std::log(meanSquared / std::sqrt(variance + meanSquared));
-              double varianceLn = std::log(1.0 + variance / meanSquared);
-
-              w.spinMeanLn->setValue(meanLn);
-              w.spinVarianceLn->setValue(varianceLn);
-
-              w.spinMeanLn->blockSignals(false);
-              w.spinVarianceLn->blockSignals(false);
-            }
-          });
+  connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+          [this, propertyIndex](double) { syncLnFromLinear(propertyWidgets_[propertyIndex]); });
 
   layout->addWidget(widgets.spinMean, row, 1);
 
@@ -87,34 +110,15 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   layout->addWidget(widgets.lblMeanLn, row, 4);
 
   widgets.spinMeanLn = new QDoubleSpinBox(this);
-  widgets.spinMeanLn->setRange(-1e10, 1e10); // ✅ Allows negative values
+  widgets.spinMeanLn->setRange(-1e10, 1e10);
   widgets.spinMeanLn->setDecimals(10);
-  widgets.spinMeanLn->setReadOnly(false); // ✅ Make editable
-  widgets.spinMeanLn->setStyleSheet(""); // ✅ Remove gray background
+  widgets.spinMeanLn->setReadOnly(false);
   widgets.spinMeanLn->setMinimumWidth(120);
   widgets.spinMeanLn->setMaximumWidth(120);
   widgets.spinMeanLn->setVisible(false);
 
-  // ✅ NEW: Connect mean(ln) changes to update mean and variance
-  connect(widgets.spinMeanLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](const double meanLn) {
-            PropertyWidgets& w = propertyWidgets_[propertyIndex];
-            double varianceLn = w.spinVarianceLn->value();
-
-            // Block signals to prevent circular updates
-            w.spinMean->blockSignals(true);
-            w.spinVariance->blockSignals(true);
-
-            // Calculate mean and variance from ln values
-            double mean = std::exp(meanLn + varianceLn / 2.0);
-            double variance = (std::exp(varianceLn) - 1.0) * std::exp(2.0 * meanLn + varianceLn);
-
-            w.spinMean->setValue(mean);
-            w.spinVariance->setValue(variance);
-
-            w.spinMean->blockSignals(false);
-            w.spinVariance->blockSignals(false);
-          });
+  connect(widgets.spinMeanLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+          [this, propertyIndex](double) { syncLinearFromLn(propertyWidgets_[propertyIndex]); });
 
   layout->addWidget(widgets.spinMeanLn, row, 5);
   row++;
@@ -132,29 +136,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinVariance->setMaximumWidth(120);
   widgets.spinVariance->setVisible(false);
 
-  // ✅ UPDATED: Connect variance changes to update both ln values
-  connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](const double variance) {
-            PropertyWidgets& w = propertyWidgets_[propertyIndex];
-            double mean = w.spinMean->value();
-
-            if (mean > 0.0) {
-              double meanSquared = mean * mean;
-
-              // Block signals to prevent circular updates
-              w.spinMeanLn->blockSignals(true);
-              w.spinVarianceLn->blockSignals(true);
-
-              double varianceLn = std::log(1.0 + variance / meanSquared);
-              double meanLn = std::log(meanSquared / std::sqrt(variance + meanSquared));
-
-              w.spinMeanLn->setValue(meanLn);
-              w.spinVarianceLn->setValue(varianceLn);
-
-              w.spinMeanLn->blockSignals(false);
-              w.spinVarianceLn->blockSignals(false);
-            }
-          });
+  connect(widgets.spinVariance, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+          [this, propertyIndex](double) { syncLnFromLinear(propertyWidgets_[propertyIndex]); });
 
   layout->addWidget(widgets.spinVariance, row, 1);
 
@@ -163,34 +146,15 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   layout->addWidget(widgets.lblVarianceLn, row, 4);
 
   widgets.spinVarianceLn = new QDoubleSpinBox(this);
-  widgets.spinVarianceLn->setRange(-1e10, 1e10); // ✅ Cannot be negative
+  widgets.spinVarianceLn->setRange(-1e10, 1e10);
   widgets.spinVarianceLn->setDecimals(10);
-  widgets.spinVarianceLn->setReadOnly(false); // ✅ Make editable
-  widgets.spinVarianceLn->setStyleSheet(""); // ✅ Remove gray background
+  widgets.spinVarianceLn->setReadOnly(false);
   widgets.spinVarianceLn->setMinimumWidth(120);
   widgets.spinVarianceLn->setMaximumWidth(120);
   widgets.spinVarianceLn->setVisible(false);
 
-  // ✅ NEW: Connect variance(ln) changes to update mean and variance
-  connect(widgets.spinVarianceLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, [this, propertyIndex](const double varianceLn) {
-            PropertyWidgets& w = propertyWidgets_[propertyIndex];
-            double meanLn = w.spinMeanLn->value();
-
-            // Block signals to prevent circular updates
-            w.spinMean->blockSignals(true);
-            w.spinVariance->blockSignals(true);
-
-            // Calculate mean and variance from ln values
-            double mean = std::exp(meanLn + varianceLn / 2.0);
-            double variance = (std::exp(varianceLn) - 1.0) * std::exp(2.0 * meanLn + varianceLn);
-
-            w.spinMean->setValue(mean);
-            w.spinVariance->setValue(variance);
-
-            w.spinMean->blockSignals(false);
-            w.spinVariance->blockSignals(false);
-          });
+  connect(widgets.spinVarianceLn, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+          [this, propertyIndex](double) { syncLinearFromLn(propertyWidgets_[propertyIndex]); });
 
   layout->addWidget(widgets.spinVarianceLn, row, 5);
   row++;
@@ -281,22 +245,13 @@ void MaterialPropertiesDialog::onRandomCheckboxChanged(const int propertyIndex, 
   PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
 
   // Show/hide extended random field parameters
-  widgets.lblVariance->setVisible(checked);
-  widgets.spinVariance->setVisible(checked);
-  widgets.lblMeanLn->setVisible(checked);
-  widgets.spinMeanLn->setVisible(checked);
-  widgets.lblVarianceLn->setVisible(checked);
-  widgets.spinVarianceLn->setVisible(checked);
-  widgets.lblSeed->setVisible(checked);
-  widgets.spinSeed->setVisible(checked);
-  widgets.lblCovType->setVisible(checked);
-  widgets.cmbCovType->setVisible(checked);
-  widgets.lblCorrX->setVisible(checked);
-  widgets.spinCorrX->setVisible(checked);
-  widgets.lblCorrY->setVisible(checked);
-  widgets.spinCorrY->setVisible(checked);
-  widgets.lblCorrZ->setVisible(checked);
-  widgets.spinCorrZ->setVisible(checked);
+  for (QWidget* w : std::initializer_list<QWidget*>{
+           widgets.lblVariance, widgets.spinVariance, widgets.lblMeanLn, widgets.spinMeanLn,
+           widgets.lblVarianceLn, widgets.spinVarianceLn, widgets.lblSeed, widgets.spinSeed,
+           widgets.lblCovType, widgets.cmbCovType, widgets.lblCorrX, widgets.spinCorrX,
+           widgets.lblCorrY, widgets.spinCorrY, widgets.lblCorrZ, widgets.spinCorrZ}) {
+    w->setVisible(checked);
+  }
 
   // Adjust dialog size
   adjustSize();
@@ -338,8 +293,6 @@ void MaterialPropertiesDialog::setupUI() {
   cmbConstitutiveModel_->addItem("Brooks-Corey", static_cast<int>(Model::ConstitutiveModel::BrooksCorey));
   cmbConstitutiveModel_->addItem("Gardner", static_cast<int>(Model::ConstitutiveModel::Gardner));
   cmbConstitutiveModel_->setMinimumWidth(120);
-  connect(cmbConstitutiveModel_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-          this, &MaterialPropertiesDialog::onConstitutiveModelChanged);
   headerLayout->addWidget(cmbConstitutiveModel_);
 
   headerLayout->addStretch();
@@ -356,13 +309,6 @@ void MaterialPropertiesDialog::setupUI() {
   // ========== GROUP 1: Saturated Flow Properties ==========
   auto* saturatedGroup = new QGroupBox("Saturated Flow Properties", this);
   auto* saturatedLayout = new QGridLayout(saturatedGroup);
-  // Updated column stretch settings for 6 columns
-  saturatedLayout->setColumnStretch(0, 0); // Label column
-  saturatedLayout->setColumnStretch(1, 0); // Value column
-  saturatedLayout->setColumnStretch(2, 0); // Random checkbox
-  saturatedLayout->setColumnStretch(3, 0); // Estimate checkbox
-  saturatedLayout->setColumnStretch(4, 0); // Secondary label
-  saturatedLayout->setColumnStretch(5, 0); // Secondary value
   int row = 0;
 
   createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", 1.0e-5, 1e-15, 1e10, 10, 0);
@@ -376,12 +322,6 @@ void MaterialPropertiesDialog::setupUI() {
   // ========== GROUP 2: Relative Conductivity Parameters ==========
   auto* relativeKGroup = new QGroupBox("Relative Conductivity Parameters", this);
   auto* relativeKLayout = new QGridLayout(relativeKGroup);
-  relativeKLayout->setColumnStretch(0, 0);
-  relativeKLayout->setColumnStretch(1, 0);
-  relativeKLayout->setColumnStretch(2, 0);
-  relativeKLayout->setColumnStretch(3, 0);
-  relativeKLayout->setColumnStretch(4, 0);
-  relativeKLayout->setColumnStretch(5, 0);
   row = 0;
 
   createPropertyRow(relativeKLayout, row, "Alpha X:", 1.0, 0.0, 1000.0, 4, 5);
@@ -396,12 +336,6 @@ void MaterialPropertiesDialog::setupUI() {
   // ========== GROUP 3: Moisture Release Curve Parameters ==========
   auto* moistureGroup = new QGroupBox("Moisture Release Curve Parameters", this);
   auto* moistureLayout = new QGridLayout(moistureGroup);
-  moistureLayout->setColumnStretch(0, 0);
-  moistureLayout->setColumnStretch(1, 0);
-  moistureLayout->setColumnStretch(2, 0);
-  moistureLayout->setColumnStretch(3, 0);
-  moistureLayout->setColumnStretch(4, 0);
-  moistureLayout->setColumnStretch(5, 0);
   row = 0;
 
   createPropertyRow(moistureLayout, row, "Alpha M:", 1.0, 0.0, 1000.0, 4, 11);
@@ -414,12 +348,6 @@ void MaterialPropertiesDialog::setupUI() {
   // ========== GROUP 4: Transport Parameters ==========
   transportGroup_ = new QGroupBox("Transport Parameters", this);
   auto* transportLayout = new QGridLayout(transportGroup_);
-  transportLayout->setColumnStretch(0, 0);
-  transportLayout->setColumnStretch(1, 0);
-  transportLayout->setColumnStretch(2, 0);
-  transportLayout->setColumnStretch(3, 0);
-  transportLayout->setColumnStretch(4, 0);
-  transportLayout->setColumnStretch(5, 0);
   row = 0;
 
   createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", 1.0, 0.0, 1000.0, 4, 15);
@@ -462,26 +390,14 @@ void MaterialPropertiesDialog::loadMaterialData() {
   }
 
   // Load all 20 properties
-  Model::HydroProperty props[] = {
-      Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
-      Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
-      Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
-      Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
-      Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
-      Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
-      Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
-      Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
-      Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
-      Model::HydroProperty::DistributionCoef
-  };
 
-  for (int i = 0; i < 20; ++i) {
-    const Model::RandomValue& rv = material_.getProperty(props[i]);
+  for (int i = 0; i < kPropCount; ++i) {
+    const Model::RandomValue& rv = material_.getProperty(kProps[i]);
     PropertyWidgets& widgets = propertyWidgets_[i];
 
     widgets.spinMean->setValue(rv.mean);
     widgets.chkRandom->setChecked(rv.isRandom);
-    widgets.chkEstimate->setChecked(material_.isPropertyEstimated(props[i])); // Separate from RandomValue
+    widgets.chkEstimate->setChecked(material_.isPropertyEstimated(kProps[i])); // Separate from RandomValue
     widgets.spinVariance->setValue(rv.variance);
     widgets.spinSeed->setValue(static_cast<int>(rv.seed));
 
@@ -505,10 +421,6 @@ void MaterialPropertiesDialog::onColorButtonClicked() {
     QString colorStyle = QString("background-color: %1;").arg(currentColor_.name());
     btnColor_->setStyleSheet(colorStyle);
   }
-}
-
-void MaterialPropertiesDialog::onConstitutiveModelChanged(const int index) {
-  Q_UNUSED(index);
 }
 
 void MaterialPropertiesDialog::onHomogeneousChanged([[maybe_unused]] bool checked) {
@@ -556,20 +468,8 @@ void MaterialPropertiesDialog::onAccept() {
       static_cast<Model::ConstitutiveModel>(cmbConstitutiveModel_->currentData().toInt()));
 
   // Save all 20 properties
-  Model::HydroProperty props[] = {
-      Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
-      Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
-      Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
-      Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
-      Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
-      Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
-      Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
-      Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
-      Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
-      Model::HydroProperty::DistributionCoef
-  };
 
-  for (int i = 0; i < 20; ++i) {
+  for (int i = 0; i < kPropCount; ++i) {
     PropertyWidgets& widgets = propertyWidgets_[i];
 
     Model::RandomValue rv(widgets.spinMean->value());
@@ -581,9 +481,9 @@ void MaterialPropertiesDialog::onAccept() {
     rv.correlationScaleY = widgets.spinCorrY->value();
     rv.correlationScaleZ = widgets.spinCorrZ->value();
 
-    material_.setProperty(props[i], rv);
+    material_.setProperty(kProps[i], rv);
     // Save estimation flag separately
-    material_.setPropertyEstimation(props[i], widgets.chkEstimate->isChecked());
+    material_.setPropertyEstimation(kProps[i], widgets.chkEstimate->isChecked());
   }
 
   accept();

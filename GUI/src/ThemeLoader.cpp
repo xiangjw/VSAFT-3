@@ -57,4 +57,12 @@ QString apply(const QString& themeName, QWidget* parent) {
   return loadStyleSheet(qssFile, parent);
 }
 
+void setRole(QWidget* widget, const char* role) {
+  widget->setProperty("role", role);
+  if (widget->style()) {
+    widget->style()->unpolish(widget);
+    widget->style()->polish(widget);
+  }
+}
+
 } // namespace Theme

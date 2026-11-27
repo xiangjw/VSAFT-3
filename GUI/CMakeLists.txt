@@ -6,6 +6,7 @@ set(GUI_SOURCES
     src/main.cpp
     src/MainWindow.cpp
     src/MainWindowUI.cpp
+    src/WorkflowGuide.cpp
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
@@ -58,6 +59,7 @@ set(GUI_SOURCES
 # GUI headers
 set(GUI_HEADERS
     include/MainWindow.h
+    include/WorkflowGuide.h
     include/VTKView.h
     include/GridLayers.h
     include/SelectionController.h

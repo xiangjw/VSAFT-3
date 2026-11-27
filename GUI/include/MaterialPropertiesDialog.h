@@ -26,7 +26,6 @@ public:
 private slots:
   void onColorButtonClicked();
   void onAccept();
-  static void onConstitutiveModelChanged(int index);
   void onHomogeneousChanged(bool checked);
   void onRandomCheckboxChanged(int propertyIndex, bool checked);
 

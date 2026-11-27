@@ -37,6 +37,7 @@ signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);
   void statusMessage(const QString& message, int timeout);
+  void simulationFinished(bool success);
 
 private slots:
   // Output Control

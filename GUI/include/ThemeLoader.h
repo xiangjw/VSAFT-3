@@ -11,4 +11,8 @@ namespace Theme {
 /// Shows a warning dialog on read errors. Returns a status-bar message, or empty when there is none.
 QString apply(const QString& themeName, QWidget* parent);
 
+/// Marks a widget with a style role. The theme files (styles/*.qss) style it through
+/// selectors such as QLabel[role="hint"]. Safe to call again when the role changes.
+void setRole(QWidget* widget, const char* role);
+
 } // namespace Theme

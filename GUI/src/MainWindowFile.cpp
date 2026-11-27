@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "WorkflowGuide.h"
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
@@ -303,6 +304,7 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
+    workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
     setDirty(false);
     statusBar()->showMessage("Project loaded", 2000);
     return true;

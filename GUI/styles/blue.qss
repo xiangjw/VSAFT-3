@@ -53,6 +53,12 @@ QPushButton:pressed {
     background-color: #357abd;
 }
 
+QPushButton:disabled {
+    background-color: #262638;
+    border: 1px solid #3a4a5a;
+    color: #6a6a80;
+}
+
 QTabWidget::pane {
     border: 1px solid #4a90e2;
     background-color: #1e1e2e;
@@ -109,3 +115,30 @@ QHeaderView::section {
     border: 1px solid #4a90e2;
     padding: 4px;
 }
+
+/* Roles, set with Theme::setRole() */
+QLabel[role="summary"] { background-color: #2d2d44; padding: 5px; border: 1px solid #4a90e2; }
+QLabel[role="fileInfo"] { background-color: #2d2d44; padding: 10px; border: 1px solid #4a90e2; }
+QTableWidget[role="spacing"] { gridline-color: #4a90e2; font-size: 8pt; }
+QLabel[role="hint"] { color: #a0a0c0; font-style: italic; }
+QLabel[role="hintBox"] { color: #a0a0c0; font-style: italic; padding: 5px; }
+QLabel[role="accent"] { color: #6ab0ff; font-weight: bold; }
+QLabel[role="accentTitle"] { color: #6ab0ff; font-weight: bold; font-size: 12pt; }
+QLabel[role="muted"] { color: #a0a0c0; }
+QLabel[role="rangeText"] { color: #a0a0c0; font-size: 10pt; }
+QLabel[role="rangeTextOk"] { color: #7ddc7d; font-size: 10pt; }
+QLabel[role="minValue"] { color: #6a8cff; }
+QLabel[role="maxValue"] { color: #ff6a6a; }
+QPushButton[role="primary"] { font-weight: bold; }
+
+/* About dialog sits on a background image, so the label and OK button keep the same light look in every theme */
+QLabel[role="about"] { background-color: rgba(255, 255, 255, 230); color: #000000; padding: 15px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 180); }
+QPushButton[role="about"] { background-color: rgba(255, 255, 255, 200); color: #000000; padding: 8px 24px; border-radius: 4px; border: 1px solid #4682B4; font-weight: bold; min-width: 80px; }
+QPushButton[role="about"]:hover { background-color: rgba(255, 255, 255, 255); border: 2px solid #4682B4; }
+QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); }
+
+/* The About dialog paints its image through the palette, so it must not take the QWidget fill */
+AboutDialog { background: none; }
+
+/* Workflow checklist rows */
+QPushButton[role="workflowRow"] { text-align: left; padding: 4px; border: none; }

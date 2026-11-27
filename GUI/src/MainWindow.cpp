@@ -1,5 +1,6 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
+#include "WorkflowGuide.h"
 #include "ProjectViewState.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
@@ -136,6 +137,12 @@ void MainWindow::writeSettings() const {
 
 
 void MainWindow::setDirty(const bool dirty) {
+  if (workflowGuide_) {
+    if (dirty) {
+      workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale
+    }
+    workflowGuide_->refresh();  // every project edit, load and new goes through here
+  }
   if (isDirty_ != dirty) {
     isDirty_ = dirty;
     updateMenuState();
