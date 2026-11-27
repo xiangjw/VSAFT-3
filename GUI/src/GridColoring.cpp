@@ -193,7 +193,8 @@ void GridColoring::ensurePropertyArrays(vtkDataSet* grid, const Model::GridData&
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
   for (int i = 0; i < kPropertyCount; ++i) {
-    auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]));
+    // Smart pointer, not auto: a raw pointer would let the new array die at the end of the statement.
+    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]));
     if (!propArray) {
       propArray = vtkSmartPointer<vtkFloatArray>::New();
       propArray->SetName(kPropertyNames[i]);
