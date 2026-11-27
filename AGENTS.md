@@ -20,6 +20,6 @@ Rules and gotchas:
 - Quote refs in PowerShell: `'@s1abc:e12'`. `click` has no `--app`; `press` does (`--app VSaft3.exe --window-id <id>`).
 - Take the window id from `agent-desktop list-windows`; ids change on every launch. Native dialogs have no UIA controls: `clipboard-set <path>`, `press ctrl+a`, `press ctrl+v`, wait a second for the dialog to be ready, then `press return`.
 - A click that opens a modal dialog blocks: run it in `Start-Job`.
-- Qt classic menu popups are not exposed to accessibility, and keyboard driving is unreliable (`v` is a mnemonic for both "Save View" and "Set View"). Use toolbar buttons, and check the menu items by hand.
+- Qt classic menu popups are not exposed to accessibility, and keyboard driving is unreliable (`v` is a mnemonic for both "Save View" and "Set View"). With `--headed` approval, drive menus by mouse: copy the window area from the screen (`Graphics.CopyFromScreen(289, 300, ...)` at the window's bounds, which includes popups that `agent-desktop screenshot` omits), read item positions off that image, and click with `mouse-click --xy (bounds.x + px, bounds.y + py) --headed`. Open one level at a time and re-capture. Otherwise use toolbar buttons.
 - `$h`, `H` and similar aliases collide in PowerShell (`H` is `Get-History`); give helpers Verb-Noun names.
 - Save and restore the user's clipboard around use. Close the app you launched. Keep screenshots out of commits.
