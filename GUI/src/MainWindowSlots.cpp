@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "WorkflowGuide.h"
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
@@ -29,6 +30,7 @@ void MainWindow::onNewProject() {
   // Reset project state
   Module::ProjectManager::instance().newProject();
   setCurrentFile(QString());
+  workflowGuide_->setRunSucceeded(false);
 
   if (actRun_) {
     actRun_->setEnabled(false);
@@ -112,7 +114,7 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
                                    const double dz) {
   // 1. Create grid in ProjectManager
 
-  if (bool success = Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
+  if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
     // 2. Build grid in VTKView
     if (vtkView_) {
       vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);

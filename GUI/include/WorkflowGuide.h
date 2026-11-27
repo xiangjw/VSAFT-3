@@ -13,6 +13,8 @@ class WorkflowGuide : public QWidget {
 public:
   explicit WorkflowGuide(QTabWidget* tabs, QWidget* parent = nullptr);
   void refresh();
+  /// Whether the last simulation run succeeded; the owner clears it when the project changes.
+  void setRunSucceeded(bool succeeded);
 
 private:
   static constexpr int StepCount = 5;
@@ -20,4 +22,5 @@ private:
   std::array<QPushButton*, StepCount> rows_{};
   QPushButton* next_{nullptr};
   int nextStep_{0};
+  bool runSucceeded_{false};
 };

@@ -180,6 +180,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
+  connect(controlPanel_, &ControlPanel::simulationFinished, this,
+          [this](const bool success) { workflowGuide_->setRunSucceeded(success); });
 
   // Add tabs
   leftTabs->addTab(generalWidget, "General");

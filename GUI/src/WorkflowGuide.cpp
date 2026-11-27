@@ -29,7 +29,7 @@ struct StepState {
   bool done;
 };
 
-StepState stateOf(const int step) {
+StepState stateOf(const int step, const bool runSucceeded) {
   auto& project = Module::ProjectManager::instance();
   int count = 0;
   switch (step) {
@@ -47,19 +47,19 @@ StepState stateOf(const int step) {
     case 3:
       count = project.wellData().wellCount();
       break;
-    default:  // Run: the app does not track whether a run happened
-      return {0, false};
+    default:  // Run: no count, done once a run succeeded since the last project change
+      return {0, runSucceeded};
   }
   return {count, count > 0};
 }
 
-QString detail(const int step, const int count) {
+QString detail(const int step, const int count, const bool runSucceeded) {
   switch (step) {
     case 0: return QString("%1 cells").arg(count);
     case 1:
     case 2: return QString("%1 defined").arg(count);
     case 3: return QString("%1 wells").arg(count);
-    default: return QStringLiteral("run from the Control tab");
+    default: return runSucceeded ? QStringLiteral("last run succeeded") : QStringLiteral("run from the Control tab");
   }
 }
 }  // namespace
@@ -84,14 +84,24 @@ WorkflowGuide::WorkflowGuide(QTabWidget* tabs, QWidget* parent) : QWidget(parent
   refresh();
 }
 
+void WorkflowGuide::setRunSucceeded(const bool succeeded) {
+  runSucceeded_ = succeeded;
+  refresh();
+}
+
 void WorkflowGuide::refresh() {
   nextStep_ = StepCount - 1;
   bool found = false;
+  bool gridDone = false;
   for (int i = 0; i < StepCount; ++i) {
-    const StepState state = stateOf(i);
+    const StepState state = stateOf(i, runSucceeded_);
     rows_[i]->setText(QString("%1  %2   (%3)")
                           .arg(state.done ? QStringLiteral("✓") : QStringLiteral("○"), kSteps[i].name,
-                               detail(i, state.count)));
+                               detail(i, state.count, runSucceeded_)));
+    if (i == StepCount - 1) {
+      rows_[i]->setEnabled(gridDone);  // same rule as the Run action: needs a grid
+    }
+    gridDone = gridDone || (i == 0 && state.done);
     if (!found && !state.done) {
       nextStep_ = i;
       found = true;
