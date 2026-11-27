@@ -1,5 +1,4 @@
 ﻿#include "MainWindow.h"
-#include "GridDialog.h"
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
@@ -34,7 +33,9 @@ void MainWindow::onNewProject() {
   }
 
   // Show new grid dialog
-  showNewGridDialog();
+  if (gridPanel_) {
+    gridPanel_->promptNewGrid();
+  }
 }
 
 void MainWindow::onOpenProject() {
@@ -101,16 +102,6 @@ void MainWindow::onOpenRecentFile() {
     QString fileName = action->data().toString();
     if (loadFile(fileName)) {
       setCurrentFile(fileName);
-    }
-  }
-}
-
-void MainWindow::showNewGridDialog() {
-  GridDialog dialog(this);
-  if (dialog.exec() == QDialog::Accepted) {
-    if (dialog.getGridType() == GridDialog::Uniform) {
-      createUniformGrid(dialog.getNX(), dialog.getNY(), dialog.getNZ(), dialog.getDX(), dialog.getDY(),
-                        dialog.getDZ());
     }
   }
 }

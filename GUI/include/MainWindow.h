@@ -164,7 +164,6 @@ private:
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown
   PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
-  void showNewGridDialog();
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
   void loadStyleSheet(const QString& resourcePath);
   void updateWellLegendCounts() const;

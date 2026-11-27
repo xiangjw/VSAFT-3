@@ -1,4 +1,5 @@
 ﻿#include "GridPanel.h"
+#include "GridDialog.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -184,6 +185,14 @@ void GridPanel::onCreateUniformGrid() {
 
   emit signalCreateGrid(nx_, ny_, nz_, dx_, dy_, dz_);
 
+}
+
+void GridPanel::promptNewGrid() {
+  GridDialog dialog(this);
+  if (dialog.exec() == QDialog::Accepted && dialog.getGridType() == GridDialog::Uniform) {
+    emit signalCreateGrid(dialog.getNX(), dialog.getNY(), dialog.getNZ(), dialog.getDX(), dialog.getDY(),
+                          dialog.getDZ());
+  }
 }
 
 void GridPanel::onEditXSpacing() {
