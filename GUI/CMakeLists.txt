@@ -47,6 +47,7 @@ set(GUI_SOURCES
     src/ProjectViewState.cpp
     src/ViewSettingsFile.cpp
     src/MainWindowMenus.cpp
+    src/MainWindowFile.cpp
     src/SelectionAssign.cpp
     src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
