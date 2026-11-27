@@ -1,6 +1,6 @@
 ﻿# ADR 002: Split VTKView into a coordinator and five modules
 
-Status: Proposed (2026-11-26). Phase 3.1 of `docs/IMPROVEMENT_PLAN.md`.
+Status: Accepted (2026-11-27). Phase 3.1 of `docs/IMPROVEMENT_PLAN.md`.
 
 ## Context
 
