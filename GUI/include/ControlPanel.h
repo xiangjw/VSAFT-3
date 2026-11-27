@@ -30,9 +30,13 @@ public:
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
 
+  /// Ask for a simulation directory, export the input files there and run the solver dialog.
+  void runSimulation();
+
 signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);
+  void statusMessage(const QString& message, int timeout);
 
 private slots:
   // Output Control
@@ -48,6 +52,8 @@ private:
   void setupUI();
   static void loadSettings();
   static void saveSettings();
+
+  QString simulationDirectory_; // Last used simulation directory
 
   // Wells and Stresses panels (always visible)
   WellPanel* wellPanel_{nullptr};

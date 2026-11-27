@@ -5,6 +5,7 @@
 #include <QVBoxLayout>
 #include <QSplitter>
 #include "MaterialDefinition.h"
+#include "ProjectManager.h"
 
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   auto* mainLayout = new QVBoxLayout(this);
@@ -55,6 +56,53 @@ void LegendPanel::updateWellCounts(const int notAssigned, const int pumping, con
   wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
 }
 
+void LegendPanel::refreshWellCounts() const {
+  auto& wellData = Module::ProjectManager::instance().wellData();
+  auto& stressData = Module::ProjectManager::instance().stressData();
+
+  const auto& allWells = wellData.getAllWells();
+  const Model::Stress* currentStress = stressData.getCurrentStress();
+
+  int notAssigned = 0; // ✅ Wells NOT in stress OR inactive
+  int pumpingOnly = 0; // ✅ Active + pumping only
+  int monitoringOnly = 0; // ✅ Active + monitoring only
+  int both = 0; // ✅ Active + both pumping and monitoring
+
+  if (!currentStress) {
+    // NO STRESS SELECTED - all wells are "not assigned"
+    notAssigned = static_cast<int>(allWells.size());
+  } else {
+    // Has active stress - count based on assignments
+    for (const auto& well : allWells) {
+      const auto* assignment = currentStress->getWellAssignment(well.id());
+
+      // ✅ NOT ASSIGNED if:
+      // 1. Well not in stress's wellAssignments map, OR
+      // 2. Well is in map but NOT active (inactive = user keeping data for later)
+      if (!assignment || !assignment->isActive()) {
+        notAssigned++;
+        continue;
+      }
+
+      // ✅ ASSIGNED = Well is ACTIVE AND has pumping/monitoring data
+      bool hasPumping = assignment->hasPumping();
+      bool hasMonitoring = assignment->isMonitoring();
+
+      if (hasPumping && hasMonitoring) {
+        both++;
+      } else if (hasPumping) {
+        pumpingOnly++;
+      } else if (hasMonitoring) {
+        monitoringOnly++;
+      } else {
+        // ✅ Edge case: Active but no pumping/monitoring data
+        // Treat as "not assigned" (shouldn't happen in normal usage)
+        notAssigned++;
+      }
+    }
+  }
+  updateWellCounts(notAssigned, pumpingOnly, monitoringOnly, both);
+}
 
 // ADD: Get material visibility states
 QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {

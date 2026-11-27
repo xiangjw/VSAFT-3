@@ -23,6 +23,9 @@ public:
   // Update display when grid changes
   void updateGridInfo();
 
+  // Ask for a new grid (File > New); emits signalCreateGrid if the user accepts a uniform grid
+  void promptNewGrid();
+
   // Getter methods for spacing values
   double getDX() const { return spinDX_->value(); }
   double getDY() const { return spinDY_->value(); }

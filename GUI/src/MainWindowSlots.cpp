@@ -1,18 +1,19 @@
 ﻿#include "MainWindow.h"
-#include "GridDialog.h"
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
-#include "SimulationRunner.h"
+#include "ControlPanel.h"
 #include "ViewPanel.h"
 #include "MaterialsPanel.h"
+#include "ProjectViewState.h"
+#include "ViewSettingsFile.h"
+#include "ViewStateIO.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QStatusBar>
 #include <QComboBox>
-#include <QProcess>
 #include <QApplication>
 #include <QSettings>
 #include <QVector3D>
@@ -34,7 +35,9 @@ void MainWindow::onNewProject() {
   }
 
   // Show new grid dialog
-  showNewGridDialog();
+  if (gridPanel_) {
+    gridPanel_->promptNewGrid();
+  }
 }
 
 void MainWindow::onOpenProject() {
@@ -105,16 +108,6 @@ void MainWindow::onOpenRecentFile() {
   }
 }
 
-void MainWindow::showNewGridDialog() {
-  GridDialog dialog(this);
-  if (dialog.exec() == QDialog::Accepted) {
-    if (dialog.getGridType() == GridDialog::Uniform) {
-      createUniformGrid(dialog.getNX(), dialog.getNY(), dialog.getNZ(), dialog.getDX(), dialog.getDY(),
-                        dialog.getDZ());
-    }
-  }
-}
-
 void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
                                    const double dz) {
   // 1. Create grid in ProjectManager
@@ -157,63 +150,6 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
 }
 
 
-// ============ Edit Menu Slots ============
-
-void MainWindow::onEditBoundary() const {
-  statusBar()->showMessage("Edit boundary conditions", 2000);
-}
-
-void MainWindow::onEditMaterials() const {
-  statusBar()->showMessage("Edit materials", 2000);
-}
-
-void MainWindow::onEditWell() const {
-  statusBar()->showMessage("Edit wells", 2000);
-}
-
-void MainWindow::onEditPump() const {
-  statusBar()->showMessage("Edit pumping/injection", 2000);
-}
-
-void MainWindow::onEditMonitoring() const {
-  statusBar()->showMessage("Edit monitoring points", 2000);
-}
-
-void MainWindow::onEditObservation() const {
-  statusBar()->showMessage("Edit observation points", 2000);
-}
-
-void MainWindow::onEditHardData() const {
-  statusBar()->showMessage("Edit hard data", 2000);
-}
-
-void MainWindow::onEditGroup() const {
-  statusBar()->showMessage("Edit group definition", 2000);
-}
-
-// ============ View Menu Slots ============
-
-void MainWindow::onResetView() const {
-  vtkView_->resetCamera();
-  statusBar()->showMessage("Camera reset");
-}
-
-void MainWindow::onToggleWireframe(const bool enabled) const {
-  statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
-}
-
-void MainWindow::onToggleEdges(const bool enabled) const {
-  if (vtkView_) {
-    vtkView_->onToggleCellBoundaries(enabled);
-    statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);
-  }
-}
-
-void MainWindow::onSetView(ViewDirection direction) const {
-  const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
-  statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(direction)]), 2000);
-}
-
 // ============ Theme Menu Slots ============
 
 void MainWindow::onThemeDefault() {
@@ -240,316 +176,15 @@ void MainWindow::onThemeBlue() {
 // ============ Analysis Menu Slots ============
 
 void MainWindow::onRunSimulation() {
-  // Step 1: Select simulation directory
-  if (!selectSimulationDirectory()) {
-    return;
-  }
-
-  // Step 2: Generate simulation input files
-  QApplication::setOverrideCursor(Qt::WaitCursor);
-  statusBar()->showMessage("Generating simulation files...");
-
-  try {
-    generateSimulationFiles();
-  } catch (const std::exception& e) {
-    QApplication::restoreOverrideCursor();
-    QMessageBox::critical(this, "Error Generating Files",
-                          QString("Failed to create simulation input files:\n%1").arg(e.what()));
-    statusBar()->showMessage("Simulation cancelled", 3000);
-    return;
-  }
-
-  QApplication::restoreOverrideCursor();
-  statusBar()->showMessage("Simulation files generated", 2000);
-
-  // Step 3: Launch SimulationRunner dialog
-  SimulationRunner runner(simulationDirectory_, this);
-
-  connect(&runner, &SimulationRunner::simulationCompleted,
-          this, [this](const bool success) {
-            if (success) {
-              statusBar()->showMessage("Simulation completed successfully!", 5000);
-            } else {
-              statusBar()->showMessage("Simulation failed or was aborted", 5000);
-            }
-          });
-
-  runner.exec();
-}
-
-bool MainWindow::selectSimulationDirectory() {
-  QString initialDir = simulationDirectory_.isEmpty() ? QDir::currentPath() : simulationDirectory_;
-
-  QString dir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      initialDir,
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (dir.isEmpty()) {
-    statusBar()->showMessage("Simulation cancelled", 2000);
-    return false;
-  }
-
-  simulationDirectory_ = dir;
-  return true;
-}
-
-void MainWindow::generateSimulationFiles() const {
-  try {
-    auto& pm = Module::ProjectManager::instance();
-    std::string errorMsg;
-
-    // All the work is done in ProjectManager, which delegates to each data class
-    if (!pm.exportSimulationFiles(simulationDirectory_.toStdString(), errorMsg)) {
-      throw std::runtime_error(errorMsg);
-    }
-
-    statusBar()->showMessage("Simulation files generated successfully", 3000);
-
-  } catch (const std::exception& e) {
-    throw; // Re-throw to be caught by caller
-  }
-}
-
-// ============ Result Menu Slots - Forward ============
-
-void MainWindow::onStatePlot() {
-  QString fileName = QFileDialog::getOpenFileName(
-      this,
-      "Forward Observation Data File",
-      QDir::currentPath(),
-      "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
-      );
-
-  if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << fileName << "FwdObs-Stress#.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onPropertyPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << "\"" + simulationDir + "\\property.dat\" contour.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onStateContourPlot() {
-  QString fileName = QFileDialog::getOpenFileName(
-      this,
-      "Forward State Data File",
-      QDir::currentPath(),
-      "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
-      );
-
-  if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << fileName << "contour.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-// ============ Result Menu Slots - Inverse ============
-
-void MainWindow::onConductivityPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\conductivity.dat" << "contour.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onStoragePlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\storage.dat" << "contour.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onMeanPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\O-mean.dat" << "mean.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onOtherPlot() {
-  QString fileName = QFileDialog::getOpenFileName(
-      this,
-      "Estimate Data File",
-      QDir::currentPath(),
-      "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
-      );
-
-  if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << fileName << "contour.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onHeadPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\O-scatterplot_head.dat" << "scatterplot.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onDrawdownPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\O-scatterplot_drawdown.dat" << "scatterplot.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onScatterPlot() {
-  QString fileName = QFileDialog::getOpenFileName(
-      this,
-      "Scatter Plot Data File",
-      QDir::currentPath(),
-      "Data Files (*.dat);;Text Files (*.txt);;All Files (*.*)"
-      );
-
-  if (!fileName.isEmpty() && !tecPlotDir_.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << fileName << "scatterplot.mcr";
-    process->start(tecPlotDir_, arguments);
-  }
-}
-
-void MainWindow::onIterationPlot() {
-  if (tecPlotDir_.isEmpty()) {
-    QMessageBox::warning(this, "Tecplot Not Configured",
-                         "Please set the Tecplot directory first (Help > Tecplot Directory)");
-    return;
-  }
-
-  QString simulationDir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      QDir::currentPath(),
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (!simulationDir.isEmpty()) {
-    auto process = new QProcess(this);
-    process->setWorkingDirectory(QCoreApplication::applicationDirPath());
-    QStringList arguments;
-    arguments << simulationDir + "\\iteration.dat" << "criteria.mcr";
-    process->start(tecPlotDir_, arguments);
+  if (controlPanel_) {
+    controlPanel_->runSimulation();
   }
 }
 
 // ============ Help Menu Slots ============
 
 void MainWindow::onTecplotDirectory() {
-  QFileInfo checkFile(tecPlotDir_);
+  QFileInfo checkFile(tecplotExe_);
   QString dir = checkFile.absolutePath();
 
   QString fileName = QFileDialog::getOpenFileName(
@@ -560,14 +195,10 @@ void MainWindow::onTecplotDirectory() {
       );
 
   if (!fileName.isEmpty()) {
-    tecPlotDir_ = fileName.trimmed();
+    tecplotExe_ = fileName.trimmed();
     writeSettings();
     statusBar()->showMessage("Tecplot directory updated", 2000);
   }
-}
-
-void MainWindow::onUserGuide() const {
-  statusBar()->showMessage("Opening user guide...", 2000);
 }
 
 // ============ View Menu Slots - Save/Load ============
@@ -600,53 +231,7 @@ void MainWindow::onSaveView() {
 
   QDataStream out(&file);
   out.setVersion(QDataStream::Qt_6_0);
-
-  // Write file format marker and version
-  quint32 magic = 0x56564957; // "VVIW" (VSAFT View)
-  quint16 version = 1;
-  out << magic << version;
-
-  // Get current view direction from VTKView
-  int viewDirection = static_cast<int>(ViewDirection::Top);
-  if (vtkView_) {
-    viewDirection = static_cast<int>(vtkView_->getCurrentViewDirection());
-  }
-  out << viewDirection;
-
-  // Get layer range from ViewPanel
-  int minLayer = 1;
-  int maxLayer = 1;
-  if (viewPanel_) {
-    minLayer = viewPanel_->getMinLayer();
-    maxLayer = viewPanel_->getMaxLayer();
-  }
-  out << minLayer << maxLayer;
-
-  // Get camera settings from VTKView
-  QVector3D camPos(0, 0, 10);
-  QVector3D camFocal(0, 0, 0);
-  QVector3D camUp(0, 1, 0);
-  double camDistance = 10.0;
-
-  if (vtkView_) {
-    vtkView_->getCameraProperties(camPos, camFocal, camUp, camDistance);
-  }
-  out << camPos << camFocal << camUp << camDistance;
-
-  // Display settings - get actual state
-  bool showCellBoundaries = true; // Default to true
-  if (viewPanel_) {
-    showCellBoundaries = viewPanel_->getShowCellBoundaries();
-  }
-  out << showCellBoundaries;
-  if (legendPanel_) {
-    out << legendPanel_->getMaterialVisibilityStates();
-    out << legendPanel_->getBCVisibilityStates();
-    out << legendPanel_->getWellTypeVisibilityStates();
-  } else {
-    out << QMap<int, bool>() << QMap<int, bool>() << QMap<QString, bool>();
-  }
-
+  ViewSettingsFile::write(out, ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_));
   file.close();
 
   QApplication::restoreOverrideCursor();
@@ -679,76 +264,18 @@ void MainWindow::onLoadView() {
   QDataStream in(&file);
   in.setVersion(QDataStream::Qt_6_0);
 
-  // Read and verify file format
-  quint32 magic;
-  quint16 version;
-  in >> magic >> version;
-
-  if (magic != 0x56564957) {
+  ProjectViewState view;
+  if (!ViewSettingsFile::read(in, view)) {
     QApplication::restoreOverrideCursor();
     QMessageBox::warning(this, "VSAFT3",
                          "Invalid view file format.");
     file.close();
     return;
   }
+  file.close();
 
   try {
-    // Read view direction
-    int viewDirection;
-    in >> viewDirection;
-
-    // Read layer range
-    int minLayer, maxLayer;
-    in >> minLayer >> maxLayer;
-
-    // Read camera settings
-    QVector3D camPos, camFocal, camUp;
-    double camDistance;
-    in >> camPos >> camFocal >> camUp >> camDistance;
-
-    // Read display settings
-    bool showCellBoundaries;
-    in >> showCellBoundaries;
-    QMap<int, bool> materialStates;
-    QMap<int, bool> bcStates;
-    QMap<QString, bool> wellStates;
-
-    if (!in.atEnd()) {
-      // Check if there's more data to read
-      in >> materialStates >> bcStates >> wellStates;
-    }
-
-    file.close();
-
-    // Apply the loaded settings
-    if (vtkView_) {
-      // Apply view direction first
-      vtkView_->setView(static_cast<ViewDirection>(viewDirection));
-
-      // Apply camera settings
-      vtkView_->setCameraProperties(camPos, camFocal, camUp, camDistance);
-
-      // Apply layer visibility
-      vtkView_->setVisibleLayerRange(minLayer, maxLayer);
-
-      // Apply display settings
-      vtkView_->onToggleCellBoundaries(showCellBoundaries);
-    }
-    if (legendPanel_ && !materialStates.isEmpty()) {
-      legendPanel_->setMaterialVisibilityStates(materialStates);
-      legendPanel_->setBCVisibilityStates(bcStates);
-      legendPanel_->setWellTypeVisibilityStates(wellStates);
-    }
-    if (viewPanel_) {
-      // Update view direction in panel
-      viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));
-
-      // Update layer range
-      viewPanel_->setLayerRange(minLayer, maxLayer);
-
-      // Update checkbox state
-      viewPanel_->setShowCellBoundaries(showCellBoundaries);
-    }
+    ViewStateIO::apply(vtkView_, viewPanel_, legendPanel_, view);
 
     QApplication::restoreOverrideCursor();
     statusBar()->showMessage(QString("View loaded from %1").arg(fileName), 3000);
@@ -758,41 +285,4 @@ void MainWindow::onLoadView() {
     QMessageBox::critical(this, "Error Loading View",
                           QString("Failed to load view settings:\n%1").arg(e.what()));
   }
-}
-
-void MainWindow::showPropertyLegendDialog() {
-  if (!vtkView_) {
-    return;
-  }
-
-  // Create dialog on first use
-  if (!propertyLegendDialog_) {
-    propertyLegendDialog_ = new PropertyLegendDialog(this);
-
-    connect(propertyLegendDialog_, &PropertyLegendDialog::settingsApplied, this,
-            [this](const double minVal, const double maxVal, const int intervals, const bool logScale) {
-              Q_UNUSED(intervals); // Not used yet, but available for future
-
-              if (vtkView_) {
-                auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-                vtkView_->setPropertyVisualizationRange(property, minVal, maxVal, logScale);
-
-                statusBar()->showMessage(QString("Property range updated: %1 to %2 %3")
-                                         .arg(minVal, 0, 'g', 4)
-                                         .arg(maxVal, 0, 'g', 4)
-                                         .arg(logScale ? "(log scale)" : ""),
-                                         3000);
-              }
-            });
-  }
-
-  // Get current property info
-  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-  QString propertyName = QString::fromStdString(Model::getHydroPropertyDisplayName(property)); // ✅ FIX
-
-  // Set dialog values
-  propertyLegendDialog_->setPropertyInfo(propertyName, property, vtkView_->getCurrentPropertyMin(),
-                                         vtkView_->getCurrentPropertyMax());
-
-  propertyLegendDialog_->exec();
 }

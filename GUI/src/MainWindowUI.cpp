@@ -1,5 +1,7 @@
 ﻿#include "MainWindow.h"
+#include "TecplotLauncher.h"
 #include "VTKView.h"
+#include "SelectionAssign.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
@@ -30,443 +32,6 @@
 #include <QScrollArea>
 #include <QFrame>
 // ============ Menu Creation ============
-
-void MainWindow::createMenus() {
-  // --- File Menu ---
-  auto fileMenu = menuBar()->addMenu("&File");
-
-  const QIcon newIcon = QIcon::fromTheme("document-new", QIcon(":/icons/New.png"));
-  auto actNew = fileMenu->addAction(newIcon, "&New...");
-  actNew->setShortcuts(QKeySequence::New);
-  actNew->setStatusTip("Create a new project");
-  connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
-
-  const QIcon openIcon = QIcon::fromTheme("document-open", QIcon(":/icons/Open.png"));
-  auto actOpen = fileMenu->addAction(openIcon, "&Open...");
-  actOpen->setShortcuts(QKeySequence::Open);
-  actOpen->setStatusTip("Open an existing project");
-  connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
-
-  const QIcon saveIcon = QIcon::fromTheme("document-save", QIcon(":/icons/Save.png"));
-  actSave_ = fileMenu->addAction(saveIcon, "&Save");
-  actSave_->setShortcuts(QKeySequence::Save);
-  actSave_->setStatusTip("Save project");
-  actSave_->setEnabled(false);
-  connect(actSave_, &QAction::triggered, this, &MainWindow::onSaveProject);
-
-  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Save.png"));
-  actSaveAs_ = fileMenu->addAction(saveAsIcon, "Save &As...");
-  actSaveAs_->setShortcuts(QKeySequence::SaveAs);
-  actSaveAs_->setStatusTip("Save project under a new name");
-  actSaveAs_->setEnabled(false);
-  connect(actSaveAs_, &QAction::triggered, this, &MainWindow::onSaveAsProject);
-
-  fileMenu->addSeparator();
-
-  separatorAct_ = fileMenu->addSeparator();
-  for (auto& recentFileAct : recentFileActs_) {
-    recentFileAct = new QAction(this);
-    recentFileAct->setVisible(false);
-    connect(recentFileAct, &QAction::triggered, this, &MainWindow::onOpenRecentFile);
-    fileMenu->addAction(recentFileAct);
-  }
-
-  fileMenu->addSeparator();
-
-  const QIcon exitIcon = QIcon::fromTheme("application-exit", QIcon(":/icons/exit.png"));
-  auto actExit = fileMenu->addAction(exitIcon, "E&xit");
-  actExit->setShortcuts(QKeySequence::Quit);
-  actExit->setStatusTip("Exit the application");
-  connect(actExit, &QAction::triggered, this, &QWidget::close);
-
-  // --- Edit Menu ---
-  auto editMenu = menuBar()->addMenu("&Edit");
-  // Create undo/redo actions from ProjectManager's undo stack
-  auto& pm = Module::ProjectManager::instance();
-  actUndo_ = pm.undoStack()->createUndoAction(this, tr("&Undo"));
-  actUndo_->setShortcut(QKeySequence::Undo);
-
-  actRedo_ = pm.undoStack()->createRedoAction(this, tr("&Redo"));
-  actRedo_->setShortcut(QKeySequence::Redo);
-  editMenu->addAction(actUndo_);
-  editMenu->addAction(actRedo_);
-  editMenu->addSeparator();
-
-  const QIcon bcIcon(":/icons/Boundary.png");
-  auto actBC = editMenu->addAction(bcIcon, "&Boundary Condition");
-  actBC->setStatusTip("Edit boundary conditions");
-  connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
-
-  const QIcon wellIcon(":/icons/well.png");
-  auto actWell = editMenu->addAction(wellIcon, "&Well");
-  actWell->setStatusTip("Edit wells");
-  connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
-
-  const QIcon pumpIcon(":/icons/Pump.png");
-  auto actPump = editMenu->addAction(pumpIcon, "&Pumping/Injection");
-  actPump->setStatusTip("Edit pumping and injection");
-  connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
-
-  const QIcon monitorIcon(":/icons/monitoring.png");
-  auto actMonitor = editMenu->addAction(monitorIcon, "&Monitoring");
-  actMonitor->setStatusTip("Edit monitoring points");
-  connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
-
-  const QIcon obsIcon(":/icons/Observation.png");
-  auto actObs = editMenu->addAction(obsIcon, "&Observation");
-  actObs->setStatusTip("Edit observation points");
-  connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
-
-  const QIcon hardIcon(":/icons/Hard.png");
-  auto actHard = editMenu->addAction(hardIcon, "&Hard Data");
-  actHard->setStatusTip("Edit hard data");
-  connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
-
-  const QIcon groupIcon(":/icons/Group.png");
-  auto actGroup = editMenu->addAction(groupIcon, "&Group");
-  actGroup->setStatusTip("Edit group definition");
-  connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
-
-  editMenu->addSeparator();
-
-  const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
-  auto actCut = editMenu->addAction(cutIcon, "Cu&t");
-  actCut->setShortcuts(QKeySequence::Cut);
-  actCut->setStatusTip("Cut the current selection");
-
-  const QIcon copyIcon = QIcon::fromTheme("edit-copy", QIcon(":/icons/Copy.png"));
-  auto actCopy = editMenu->addAction(copyIcon, "&Copy");
-  actCopy->setShortcuts(QKeySequence::Copy);
-  actCopy->setStatusTip("Copy the current selection");
-
-  const QIcon pasteIcon = QIcon::fromTheme("edit-paste", QIcon(":/icons/Paste.png"));
-  auto actPaste = editMenu->addAction(pasteIcon, "&Paste");
-  actPaste->setShortcuts(QKeySequence::Paste);
-  actPaste->setStatusTip("Paste from clipboard");
-
-  // --- View Menu ---
-  auto viewMenu = menuBar()->addMenu("&View");
-
-  auto actResetView = viewMenu->addAction(QIcon(":/icons/reset.png"), "Reset &Camera");
-  actResetView->setStatusTip("Reset camera to default view");
-  connect(actResetView, &QAction::triggered, this, &MainWindow::onResetView);
-
-  viewMenu->addSeparator();
-
-  // NEW: Save/Load View actions
-  auto actSaveView = viewMenu->addAction(QIcon(":/icons/Save.png"), "Sa&ve View...");
-  actSaveView->setShortcut(QKeySequence("Ctrl+Shift+S"));
-  actSaveView->setStatusTip("Save current view settings");
-  connect(actSaveView, &QAction::triggered, this, &MainWindow::onSaveView);
-
-  auto actLoadView = viewMenu->addAction(QIcon(":/icons/Open.png"), "&Load View...");
-  actLoadView->setShortcut(QKeySequence("Ctrl+Shift+O"));
-  actLoadView->setStatusTip("Load saved view settings");
-  connect(actLoadView, &QAction::triggered, this, &MainWindow::onLoadView);
-
-  viewMenu->addSeparator();
-
-  auto actWireframe = viewMenu->addAction("&Wireframe");
-  actWireframe->setCheckable(true);
-  actWireframe->setChecked(false);
-  actWireframe->setStatusTip("Toggle wireframe display");
-  connect(actWireframe, &QAction::toggled, this, &MainWindow::onToggleWireframe);
-
-  auto actEdges = viewMenu->addAction("Show &Edges");
-  actEdges->setCheckable(true);
-  actEdges->setChecked(true);
-  actEdges->setStatusTip("Toggle edge visibility");
-  connect(actEdges, &QAction::toggled, this, &MainWindow::onToggleEdges);
-
-  viewMenu->addSeparator();
-
-  // View submenu for standard views
-  auto viewDirectionMenu = viewMenu->addMenu("Set &View");
-  viewDirectionMenu->addAction("&Top", this, [this] { onSetView(ViewDirection::Top); });
-  viewDirectionMenu->addAction("&Bottom", this, [this] { onSetView(ViewDirection::Bottom); });
-  viewDirectionMenu->addAction("&Front", this, [this] { onSetView(ViewDirection::Front); });
-  viewDirectionMenu->addAction("B&ack", this, [this] { onSetView(ViewDirection::Back); });
-  viewDirectionMenu->addAction("&Left", this, [this] { onSetView(ViewDirection::Left); });
-  viewDirectionMenu->addAction("&Right", this, [this] { onSetView(ViewDirection::Right); });
-
-  viewMenu->addSeparator();
-
-  // Theme submenu
-  auto themeMenu = viewMenu->addMenu("&Theme");
-
-  actThemeDefault_ = themeMenu->addAction("&Default");
-  actThemeDefault_->setCheckable(true);
-  actThemeDefault_->setChecked(true);
-  actThemeDefault_->setStatusTip("Apply default theme");
-  connect(actThemeDefault_, &QAction::triggered, this, &MainWindow::onThemeDefault);
-
-  actThemeDark_ = themeMenu->addAction("D&ark");
-  actThemeDark_->setCheckable(true);
-  actThemeDark_->setStatusTip("Apply dark theme");
-  connect(actThemeDark_, &QAction::triggered, this, &MainWindow::onThemeDark);
-
-  actThemeBlue_ = themeMenu->addAction("&Blue");
-  actThemeBlue_->setCheckable(true);
-  actThemeBlue_->setStatusTip("Apply blue theme");
-  connect(actThemeBlue_, &QAction::triggered, this, &MainWindow::onThemeBlue);
-
-  // Create action group for mutual exclusivity
-  auto themeGroup = new QActionGroup(this);
-  themeGroup->addAction(actThemeDefault_);
-  themeGroup->addAction(actThemeDark_);
-  themeGroup->addAction(actThemeBlue_);
-
-  // --- Tools Menu ---
-  auto toolsMenu = menuBar()->addMenu("&Tools");
-
-  auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
-  actNodePick->setStatusTip("Enable node picking mode");
-  connect(actNodePick, &QAction::triggered, this, [this] {
-    if (viewPanel_) {
-      viewPanel_->setPickingMode(SelectionMode::Node);
-    }
-  });
-
-  auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
-  actCellPick->setStatusTip("Enable cell picking mode");
-  connect(actCellPick, &QAction::triggered, this, [this] {
-    if (viewPanel_) {
-      viewPanel_->setPickingMode(SelectionMode::Cell);
-    }
-  });
-
-  auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
-  actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
-  connect(actPolygonSelect, &QAction::triggered, this, [this] {
-    if (viewPanel_) {
-      viewPanel_->setPickingMode(SelectionMode::Polygon);
-    }
-  });
-
-  toolsMenu->addSeparator();
-
-  auto actClearSelection = toolsMenu->addAction(QIcon(":/icons/clear.png"), "Clear &Selection");
-  actClearSelection->setStatusTip("Clear all selected entities");
-  actClearSelection->setShortcut(QKeySequence("Esc"));
-  connect(actClearSelection, &QAction::triggered, this, [this] {
-    if (viewPanel_) {
-      viewPanel_->clearSelection();
-    }
-  });
-
-  // --- Analysis Menu ---
-  auto analysisMenu = menuBar()->addMenu("&Analysis");
-
-  const QIcon runIcon(":/icons/Run.png");
-  actRun_ = analysisMenu->addAction(runIcon, "&Run Simulation");
-  actRun_->setStatusTip("Run groundwater flow simulation");
-  actRun_->setEnabled(false);
-  connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
-
-  // --- Result Menu ---
-  auto resultMenu = menuBar()->addMenu("R&esult");
-
-  // Forward submenu
-  auto forwardMenu = resultMenu->addMenu("&Forward");
-  forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this, &MainWindow::onStatePlot);
-
-  auto contourMenu = forwardMenu->addMenu("&Contour");
-  contourMenu->addAction("&Hydraulic Property Field", this, &MainWindow::onPropertyPlot);
-  contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this, &MainWindow::onStateContourPlot);
-
-  // Inverse submenu
-  auto inverseMenu = resultMenu->addMenu("&Inverse");
-
-  auto estimateMenu = inverseMenu->addMenu("&Estimated Fields");
-  estimateMenu->addAction("Saturated Hydraulic Conductivity (&Ks)", this, &MainWindow::onConductivityPlot);
-  estimateMenu->addAction("Specific Storage (&Ss)", this, &MainWindow::onStoragePlot);
-  estimateMenu->addAction("&Mean Field", this, &MainWindow::onMeanPlot);
-  estimateMenu->addAction("&Others (estimate.dat)", this, &MainWindow::onOtherPlot);
-
-  auto performanceMenu = inverseMenu->addMenu("&Performance");
-  auto scatterMenu = performanceMenu->addMenu("Scatter &Plot");
-  scatterMenu->addAction("&Head", this, &MainWindow::onHeadPlot);
-  scatterMenu->addAction("&Drawdown", this, &MainWindow::onDrawdownPlot);
-  scatterMenu->addAction("&Others (scatterplot.dat)", this, &MainWindow::onScatterPlot);
-  performanceMenu->addAction("Iteration &Process", this, &MainWindow::onIterationPlot);
-
-  // --- Help Menu ---
-  auto helpMenu = menuBar()->addMenu("&Help");
-
-  helpMenu->addAction("&Tecplot Directory...", this, &MainWindow::onTecplotDirectory);
-
-  auto actUserGuide = helpMenu->addAction("&User Guide");
-  actUserGuide->setStatusTip("Open user guide documentation");
-  connect(actUserGuide, &QAction::triggered, this, &MainWindow::onUserGuide);
-
-  helpMenu->addSeparator();
-
-  auto actAbout = helpMenu->addAction("&About...");
-  actAbout->setStatusTip("About this application");
-  connect(actAbout, &QAction::triggered, this, [this] {
-    QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
-    QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
-    QString text = QString("<h1>%1</h1>").arg(fullName);
-    text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
-    text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
-    text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
-    text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
-
-    AboutDialog dlg(QString("About %1").arg(fullName), text, this);
-    dlg.exec();
-  });
-}
-
-// ============ Toolbar Creation ============
-
-void MainWindow::createToolbar() {
-  auto* toolbar = addToolBar("Main Toolbar");
-  toolbar->setMovable(false);
-
-  // File actions
-  auto actNew = toolbar->addAction(QIcon(":/icons/New.png"), "New");
-  actNew->setToolTip("Create a new project");
-  connect(actNew, &QAction::triggered, this, &MainWindow::onNewProject);
-
-  auto actOpen = toolbar->addAction(QIcon(":/icons/Open.png"), "Open");
-  actOpen->setToolTip("Open an existing project");
-  connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
-
-  auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
-  actSave->setToolTip("Save current project");
-  connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
-
-  auto actSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
-  actSaveAs->setToolTip("Save project under a new name");
-  connect(actSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
-
-  toolbar->addSeparator();
-
-  // Standard edit actions
-  auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
-  actCut->setToolTip("Cut selected content to clipboard");
-
-  auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
-  actCopy->setToolTip("Copy selected content to clipboard");
-
-  auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
-  actPaste->setToolTip("Paste content from clipboard");
-
-  toolbar->addSeparator();
-
-  // Run action
-  toolbar->addAction(actRun_);
-
-  toolbar->addSeparator();
-  // ========== Undo/Redo actions with spacing ==========
-  // Add a spacer widget for visual distance
-  auto spacer1 = new QWidget(toolbar);
-  spacer1->setFixedWidth(10); // 10 pixels spacing
-  toolbar->addWidget(spacer1);
-
-  // Add undo/redo actions from the ProjectManager's undo stack
-  toolbar->addAction(actUndo_);
-  actUndo_->setIcon(QIcon::fromTheme("edit-undo", QIcon(":/icons/Undo.png")));
-  actUndo_->setToolTip("Undo last action");
-
-  toolbar->addAction(actRedo_);
-  actRedo_->setIcon(QIcon::fromTheme("edit-redo", QIcon(":/icons/Redo.png")));
-  actRedo_->setToolTip("Redo last undone action");
-
-  // Add another spacer after undo/redo
-  auto spacer2 = new QWidget(toolbar);
-  spacer2->setFixedWidth(30);
-  toolbar->addWidget(spacer2);
-
-  toolbar->addSeparator();
-  // About action
-  auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
-  actAbout->setToolTip("About VSAFT3 application");
-  connect(actAbout, &QAction::triggered, this, [this] {
-    QString appName = QString("VSAFT3 %1").arg(VSAFT3_VERSION_STRING);
-    QString fullName = QString("%1 - Groundwater Flow Analysis").arg(appName);
-    QString text = QString("<h1>%1</h1>").arg(fullName);
-    text += "<h2><p>     -By T.-C. Jim Yeh and Colleagues</p></h2>";
-    text += "<h3><p>Web: <tt>tian.hwr.arizona.edu</tt><BR>Email: <tt>yeh@hwr.arizona.edu</tt></p>";
-    text += "<p><BR>This Program uses <tt>Qt</tt><BR> https://qt-project.org/</p>";
-    text += "<p>and <tt>VTK</tt><BR> https://vtk.org/</p></h3>";
-
-    AboutDialog dlg(QString("About %1").arg(fullName), text, this);
-    dlg.exec();
-  });
-
-  // ========== NEW: View Mode Toggle ==========
-  toolbar->addSeparator();
-
-  // Add spacer widget for visual distance before view model controls
-  auto spacer3 = new QWidget(toolbar);
-  spacer3->setFixedWidth(15); // 15 pixels spacing
-  toolbar->addWidget(spacer3);
-
-  auto* lblViewMode = new QLabel("View Mode:", this);
-  toolbar->addWidget(lblViewMode);
-
-  // View mode toggle button group
-  auto* viewModeGroup = new QActionGroup(this);
-
-  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View"); // ✅ CHANGED: layers icon
-  actMaterialView->setCheckable(true);
-  actMaterialView->setChecked(true);
-  actMaterialView->setToolTip("Color cells by material");
-  actMaterialView->setData("material");
-  viewModeGroup->addAction(actMaterialView);
-
-  auto* actPropertyView = toolbar->addAction(QIcon(":/icons/list.png"), "Property View"); // ✅ CHANGED: list icon
-  actPropertyView->setCheckable(true);
-  actPropertyView->setToolTip("Color cells by hydraulic property");
-  actPropertyView->setData("property");
-  viewModeGroup->addAction(actPropertyView);
-
-  connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
-
-  // ========== NEW: Property Selection ComboBox ==========
-  toolbar->addSeparator();
-
-  auto* lblProperty = new QLabel("Property:", this);
-  toolbar->addWidget(lblProperty);
-
-  propertyCombo_ = new QComboBox(this);
-
-  // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
-  propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
-  propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
-  propertyCombo_->addItem("Kz - Hydraulic Conductivity Z", static_cast<int>(Model::HydroProperty::Kz));
-  propertyCombo_->addItem("Porosity (dimensionless)", static_cast<int>(Model::HydroProperty::Porosity));
-  propertyCombo_->addItem("Ss - Specific Storage", static_cast<int>(Model::HydroProperty::Ss));
-
-  propertyCombo_->addItem("Alpha X - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaX));
-  propertyCombo_->addItem("Beta X - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaX));
-  propertyCombo_->addItem("Alpha Y - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaY));
-  propertyCombo_->addItem("Beta Y - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaY));
-  propertyCombo_->addItem("Alpha Z - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaZ));
-  propertyCombo_->addItem("Beta Z - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaZ));
-
-  propertyCombo_->addItem("Alpha M - Moisture Curve", static_cast<int>(Model::HydroProperty::AlphaM));
-  propertyCombo_->addItem("Beta M - Moisture Curve", static_cast<int>(Model::HydroProperty::BetaM));
-  propertyCombo_->addItem("Saturated Water Content", static_cast<int>(Model::HydroProperty::SaturatedContent));
-  propertyCombo_->addItem("Residual Water Content", static_cast<int>(Model::HydroProperty::ResidualContent));
-
-  propertyCombo_->addItem("Longitudinal Dispersivity", static_cast<int>(Model::HydroProperty::Longitudinal));
-  propertyCombo_->addItem("Transverse Dispersivity", static_cast<int>(Model::HydroProperty::Transverse));
-  propertyCombo_->addItem("Molecular Diffusion", static_cast<int>(Model::HydroProperty::Diffusion));
-  propertyCombo_->addItem("Bulk Density", static_cast<int>(Model::HydroProperty::BulkDensity));
-  propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
-
-  propertyCombo_->setEnabled(false); // Disabled in material view mode
-  propertyCombo_->setMinimumWidth(200); // INCREASED: wider to show full names
-  propertyCombo_->setMaximumWidth(350);
-
-  toolbar->addWidget(propertyCombo_);
-
-  connect(propertyCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-          &MainWindow::onPropertySelectionChanged);
-}
-
 // ============ Status Bar Creation ============
 
 void MainWindow::createStatusBar() const {
@@ -476,15 +41,8 @@ void MainWindow::createStatusBar() const {
 // ============ Layout Creation ============
 // ============ Layout Creation ============
 
-void MainWindow::createLayout() {
-  // Create central splitter
-  auto splitter = new QSplitter(Qt::Horizontal, this);
-
-  // Get reference to ProjectManager's materials ONCE at the top
-  auto& materialData = Module::ProjectManager::instance().materialData();
-
-  // ========== LEFT PANEL: Optimized for 1920x1080 ==========
-  auto leftTabs = new QTabWidget(splitter);
+QTabWidget* MainWindow::createLeftTabs() {
+  auto leftTabs = new QTabWidget(this);
   leftTabs->setMaximumWidth(320); // Reduced from 350
   leftTabs->setMinimumWidth(300); // Reduced from 280
 
@@ -619,22 +177,61 @@ void MainWindow::createLayout() {
   controlLayout->addWidget(controlScrollArea);
 
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
+  connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs
   leftTabs->addTab(generalWidget, "General");
   leftTabs->addTab(settingWidget, "Setting");
   leftTabs->addTab(controlWidget, "Control");
+  return leftTabs;
+}
+
+void MainWindow::createLayout() {
+  // Create central splitter
+  auto splitter = new QSplitter(Qt::Horizontal, this);
+
+  // Get reference to ProjectManager's materials ONCE at the top
+  auto& materialData = Module::ProjectManager::instance().materialData();
+
+  // ========== LEFT PANEL: tabs ==========
+  auto leftTabs = createLeftTabs();
 
   // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);
 
+  auto rightScrollArea = createRightDock();
+
+
+  // Add to splitter with optimized sizes for 1920x1080
+  splitter->addWidget(leftTabs);
+  splitter->addWidget(vtkView_);
+  splitter->addWidget(rightScrollArea);
+
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  splitter->setStretchFactor(2, 0);
+
+  // Optimized initial sizes for 1920x1080 (total width ~1920)
+  QList<int> sizes;
+  sizes << 280 << 1380 << 260; // Total: 1920px
+  splitter->setSizes(sizes);
+
+  setCentralWidget(splitter);
+
+
+  connectVTKSignals();
+  connectViewPanelSignals();
+  connectModelSignals();
+}
+
+QScrollArea* MainWindow::createRightDock() {
   // ========== RIGHT SIDE: Optimized for 1920x1080 ==========
-  auto rightWidget = new QWidget(splitter);
+  auto rightWidget = new QWidget(this); // reparented to the scroll area by setWidget
   rightWidget->setMaximumWidth(280); // Reduced from 300
   rightWidget->setMinimumWidth(230); // Reduced from 250
 
   // Make entire right panel scrollable
-  auto rightScrollArea = new QScrollArea(splitter);
+  auto rightScrollArea = new QScrollArea(this);
   rightScrollArea->setWidgetResizable(true);
   rightScrollArea->setFrameShape(QFrame::NoFrame);
   rightScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -668,16 +265,9 @@ void MainWindow::createLayout() {
   btnAssignMat->setToolTip("Apply material to selected cells");
   btnAssignMat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignMat, &QPushButton::clicked, this, [this] {
-    int materialId = materialCombo_->currentData().toInt();
-    if (applyToAllLayers_) {
-      int minLayer = viewPanel_->getMinLayer();
-      int maxLayer = viewPanel_->getMaxLayer();
-      vtkView_->onAssignMaterialToSelectionAllLayers(materialId, minLayer, maxLayer);
-      statusBar()->showMessage(QString("Assigned material to layers %1-%2").arg(minLayer).arg(maxLayer), 3000);
-    } else {
-      vtkView_->onAssignMaterialToSelection(materialId);
-      statusBar()->showMessage("Assigned material to selected cells", 2000);
-    }
+    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_,
+                                             viewPanel_->getMinLayer(), viewPanel_->getMaxLayer());
+    statusBar()->showMessage(r.message, r.timeoutMs);
   });
   materialAssignLayout->addWidget(btnAssignMat);
   rightLayout->addWidget(materialAssignGroup);
@@ -701,52 +291,9 @@ void MainWindow::createLayout() {
   btnAssignBC->setToolTip("Apply BC to selected boundary nodes");
   btnAssignBC->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignBC, &QPushButton::clicked, this, [this] {
-    int bcId = bcCombo_->currentData().toInt();
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    if (!stressData.getCurrentStress()) {
-      QMessageBox::warning(this, "No Active Stress",
-                           "Please create and activate a stress period before assigning boundary conditions.\n\n"
-                           "Go to: Stress Panel → Add Stress");
-      return;
-    }
-
-    if (applyToAllLayers_) {
-      auto& gridData = Module::ProjectManager::instance().gridData();
-      ViewDirection currentView = vtkView_->getCurrentViewDirection();
-      int maxLayers = 0;
-      switch (currentView) {
-        case ViewDirection::Top:
-        case ViewDirection::Bottom:
-          maxLayers = gridData.nz();
-          break;
-        case ViewDirection::Front:
-        case ViewDirection::Back:
-          maxLayers = gridData.ny();
-          break;
-        case ViewDirection::Left:
-        case ViewDirection::Right:
-          maxLayers = gridData.nx();
-          break;
-      }
-
-      int minLayer = 1;
-      int maxLayer = maxLayers;
-
-      if (bcId == -1) {
-        vtkView_->onRemoveBCFromSelectionAllLayers(minLayer, maxLayer);
-        statusBar()->showMessage(QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000);
-      } else {
-        vtkView_->onAssignBCToSelectionAllLayers(bcId, minLayer, maxLayer);
-        statusBar()->showMessage(QString("BC assigned to all layers (1-%1)").arg(maxLayer), 3000);
-      }
-    } else {
-      if (bcId == -1) {
-        vtkView_->onRemoveBCFromSelection();
-        statusBar()->showMessage("Removed BC from selected nodes", 2000);
-      } else {
-        vtkView_->onAssignBCToSelection(bcId);
-        statusBar()->showMessage("BC assigned to boundary nodes", 3000);
-      }
+    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcCombo_->currentData().toInt(), applyToAllLayers_, this);
+    if (!r.message.isEmpty()) {
+      statusBar()->showMessage(r.message, r.timeoutMs);
     }
   });
   bcAssignLayout->addWidget(btnAssignBC);
@@ -780,121 +327,59 @@ void MainWindow::createLayout() {
   infoGroupLayout->setContentsMargins(3, 3, 3, 3);
   infoGroupLayout->addWidget(infoPanel_);
   rightLayout->addWidget(infoGroup);
+  return rightScrollArea;
+}
 
-  // Add to splitter with optimized sizes for 1920x1080
-  splitter->addWidget(leftTabs);
-  splitter->addWidget(vtkView_);
-  splitter->addWidget(rightScrollArea);
+namespace {
+QString materialDisplayName(const long cellId) {
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const int materialId = materialData.getCellMaterialId(cellId);
+  if (materialId == 0) {
+    return "Not_Used";
+  }
+  if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
+    return QString::fromStdString(mat->name());
+  }
+  return QString("ID %1 (Not Found)").arg(materialId);
+}
+} // namespace
 
-  splitter->setStretchFactor(0, 0);
-  splitter->setStretchFactor(1, 1);
-  splitter->setStretchFactor(2, 0);
-
-  // Optimized initial sizes for 1920x1080 (total width ~1920)
-  QList<int> sizes;
-  sizes << 280 << 1380 << 260; // Total: 1920px
-  splitter->setSizes(sizes);
-
-  setCentralWidget(splitter);
-
-  // [Rest of the signal connections remain the same...]
+void MainWindow::connectVTKSignals() {
   // Connect VTKView signals to InfoPanel
   connect(vtkView_, &VTKView::signalCellHovered, this,
           [this](const long cellId, const double x, const double y, const double z) {
             if (cellId < 0) {
               infoPanel_->clearInfo();
-            } else {
-              auto& materialData = Module::ProjectManager::instance().materialData();
-              auto& gridData = Module::ProjectManager::instance().gridData();
-              int materialId = materialData.getCellMaterialId(cellId);
-              QString materialName = "Not Assigned";
-              if (materialId == 0) {
-                materialName = "Not_Used";
-              } else {
-                if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
-                  materialName = QString::fromStdString(mat->name());
-                } else {
-                  materialName = QString("ID %1 (Not Found)").arg(materialId);
-                }
-              }
-
-              // ✅ NEW: Show property value if in property view mode
-              QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                             .arg(cellId)
-                             .arg(x, 0, 'f', 2)
-                             .arg(y, 0, 'f', 2)
-                             .arg(z, 0, 'f', 2)
-                             .arg(materialName);
-
-              // ✅ ADD: Show current property value in property view mode
-              if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
-                Model::HydroProperty currentProp = vtkView_->getCurrentProperty();
-                QString propName = QString::fromStdString(Model::getHydroPropertyDisplayName(currentProp));
-
-                // Get the actual cell property value from GridData
-                double propValue = gridData.getCellProperty(cellId, currentProp);
-
-                html += QString("<br><b>%1:</b> %2")
-                        .arg(propName)
-                        .arg(propValue, 0, 'E', 4); // Scientific notation with 4 decimals
-              }
-
-              infoPanel_->setInfo(html);
+              return;
             }
+            QString propName;
+            double propValue = 0.0;
+            if (vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
+              const Model::HydroProperty prop = vtkView_->getCurrentProperty();
+              propName = QString::fromStdString(Model::getHydroPropertyDisplayName(prop));
+              propValue = Module::ProjectManager::instance().gridData().getCellProperty(cellId, prop);
+            }
+            infoPanel_->showCellInfo("Cell ID", cellId, x, y, z, materialDisplayName(cellId), propName, propValue);
           });
 
   connect(vtkView_, &VTKView::signalNodeHovered, this,
           [this](const vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, const double x,
-                 const double y, const double z) {
-            QString html = QString("<b>BC Node:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>BC Type:</b> %5")
-                           .arg(nodeId)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2)
-                           .arg(bcType);
-            infoPanel_->setInfo(html);
-          });
+                 const double y, const double z) { infoPanel_->showNodeInfo(nodeId, bcType, x, y, z); });
 
   connect(vtkView_, &VTKView::signalWellHovered, this,
           [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, const double x,
-                 const double y,
-                 const double z) {
-            QString html = QString("<b>Well:</b> %1<br><b>Type:</b> %2<br><b>Coordinates:</b> (%3, %4, %5)")
-                           .arg(wellName)
-                           .arg(wellType)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2);
-            infoPanel_->setInfo(html);
-          });
+                 const double y, const double z) { infoPanel_->showWellInfo(wellName, wellType, x, y, z); });
 
   connect(vtkView_, &VTKView::signalCellPicked, this,
           [this](const long cellId, const double x, const double y, const double z) {
-            auto& materialData = Module::ProjectManager::instance().materialData();
-            int materialId = materialData.getCellMaterialId(cellId);
-            QString materialName = "Not Assigned";
-            if (materialId == 0) {
-              materialName = "Not_Used";
-            } else {
-              if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
-                materialName = QString::fromStdString(mat->name());
-              } else {
-                materialName = QString("ID %1 (Not Found)").arg(materialId);
-              }
-            }
-            QString html = QString(
-                               "<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                           .arg(cellId)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2)
-                           .arg(materialName);
-            infoPanel_->setInfo(html);
+            infoPanel_->showCellInfo("Selected Cell ID", cellId, x, y, z, materialDisplayName(cellId));
           });
 
   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,
           &VTKView::updatePropertyVisualization);
+}
 
+void MainWindow::connectViewPanelSignals() {
   // ViewPanel signal connections
   connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this] {
     vtkView_->resetCamera();
@@ -950,7 +435,10 @@ void MainWindow::createLayout() {
     connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });
     connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this] { vtkView_->onClearCellSelection(); });
   }
+}
 
+void MainWindow::connectModelSignals() {
+  auto& materialData = Module::ProjectManager::instance().materialData();
   // MaterialData signal connections
   connect(&materialData, &Model::MaterialData::materialsChanged, this, [this] {
     auto& matData = Module::ProjectManager::instance().materialData();
@@ -1042,49 +530,10 @@ void MainWindow::createLayout() {
     if (vtkView_) {
       vtkView_->updateWellsVisualization();
     }
-    updateWellLegendCounts();
+    if (legendPanel_) {
+      legendPanel_->refreshWellCounts();
+    }
     setDirty(true);
     statusBar()->showMessage("Wells updated", 2000);
   });
-}
-
-
-// Implement these new slots in MainWindow.cpp
-
-void MainWindow::onViewModeChanged(QAction* action) const {
-  QString mode = action->data().toString();
-
-  if (mode == "material") {
-    // Material view mode
-    propertyCombo_->setEnabled(false);
-    if (vtkView_) {
-      vtkView_->setViewMode(VTKView::ViewMode::Material);
-    }
-
-    statusBar()->showMessage("Material View: Cells colored by material assignment");
-
-  } else if (mode == "property") {
-    // Property view mode
-    propertyCombo_->setEnabled(true);
-    if (vtkView_) {
-      auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-      vtkView_->setViewMode(VTKView::ViewMode::Property, property);
-    }
-    statusBar()->showMessage("Property View: Cells colored by hydraulic property");
-  }
-}
-
-
-void MainWindow::onPropertySelectionChanged(const int index) const {
-  if (index < 0 || !propertyCombo_->isEnabled()) {
-    return;
-  }
-
-  auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
-
-  if (vtkView_) {
-    vtkView_->setPropertyToVisualize(property);
-  }
-
-  statusBar()->showMessage(QString("Viewing: %1").arg(propertyCombo_->currentText()));
 }

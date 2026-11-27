@@ -26,6 +26,9 @@ class StressPanel;
 class HardDataPanel;
 class ControlPanel;
 class QComboBox;
+class QTabWidget;
+class QScrollArea;
+struct ProjectViewState;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -45,21 +48,7 @@ private slots:
   void onSaveAsProject();
   void onOpenRecentFile();
 
-  // Edit operations
-  void onEditBoundary() const;
-  void onEditWell() const;
-  void onEditPump() const;
-  void onEditMonitoring() const;
-  void onEditObservation() const;
-  void onEditHardData() const;
-  void onEditGroup() const;
-  void onEditMaterials() const;
-
   // View operations
-  void onResetView() const;
-  void onToggleWireframe(bool enabled) const;
-  void onToggleEdges(bool enabled) const;
-  void onSetView(ViewDirection direction) const;
 
   // Theme
   void onThemeDefault();
@@ -70,22 +59,8 @@ private slots:
   void onRunSimulation();
 
 
-  // Results
-  void onStatePlot();
-  void onPropertyPlot();
-  void onStateContourPlot();
-  void onConductivityPlot();
-  void onStoragePlot();
-  void onMeanPlot();
-  void onOtherPlot();
-  void onHeadPlot();
-  void onDrawdownPlot();
-  void onScatterPlot();
-  void onIterationPlot();
-
   // Help
   void onTecplotDirectory();
-  void onUserGuide() const;
   void onCurrentStressChanged(int stressId) const;
   void onSaveView();
   void onLoadView();
@@ -101,6 +76,11 @@ private:
   void createToolbar();
   void createStatusBar() const;
   void createLayout();
+  QTabWidget* createLeftTabs();
+  QScrollArea* createRightDock();
+  void connectVTKSignals();
+  void connectViewPanelSignals();
+  void connectModelSignals();
   void readSettings();
   void writeSettings() const;
   void applyTheme(const QString& themeName);
@@ -155,21 +135,12 @@ private:
   // Current state
   QString currentTheme_{"default"};
   QString currentFile_;
-  QString tecPlotDir_;
+  QString tecplotExe_; // path of the Tecplot executable (QSettings key kept as "TecPlot Directory")
   bool isDirty_{false};
   bool applyToAllLayers_ = false;
-
-  QString simulationDirectory_; // Store last used simulation directory
 
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown
   PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
-  void showNewGridDialog();
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-  void loadStyleSheet(const QString& resourcePath);
-  void updateWellLegendCounts() const;
-
-  // Helper method
-  bool selectSimulationDirectory();
-  void generateSimulationFiles() const;
 };
