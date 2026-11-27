@@ -60,9 +60,9 @@ Skill: `domain-modeling`, `ponytail-audit`.
 - Do one extraction per commit. Done when: `VTKView.cpp` is well under 1000 lines and the smoke test passes.
 
 ## Phase 4: Split `MainWindow` (`phase4-mainwindow`) — skill: `codebase-design`
-- [ ] 4.1 List which slots in `MainWindowSlots.cpp` belong to which panel.
-- [ ] 4.2 Move each panel's signals and slots into the panel (one panel per commit).
-- [ ] 4.3 `MainWindow` keeps only docks, menus, toolbars and wiring; merge the three files accordingly.
+- [x] 4.1 List which slots in `MainWindowSlots.cpp` belong to which panel.
+- [x] 4.2 Move each panel's signals and slots into the panel (one panel per commit).
+- [x] 4.3 `MainWindow` keeps only docks, menus, toolbars and wiring; merge the three files accordingly.
 - Done when: the three `MainWindow*.cpp` files total well under 1000 lines and the smoke test passes.
 
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`

@@ -2,6 +2,36 @@
 
 Where each `MainWindow` slot and helper goes. Built from `GUI/include/MainWindow.h` and the definitions in `GUI/src/MainWindow*.cpp`. Mapping is by name and by the panel member each one touches. Confirm call sites in each 4.2 commit before moving code.
 
+## Outcome (end of phase 4)
+
+The sections below are the original 4.1 plan. Where each item actually went, on `phase4-mainwindow`:
+
+| Item | Now lives in |
+|---|---|
+| New-grid prompt | `GridPanel::promptNewGrid` |
+| Quick-assign material and BC combo fill | `MaterialsPanel`, `BCManagerPanel` |
+| Run simulation (select dir, export files, run) | `ControlPanel`; `MainWindow::onRunSimulation` only wires it |
+| Result menu Tecplot launches | `TecplotLauncher` (`tecplotExe_` replaces `tecPlotDir_`; `onTecplotDirectory` stays as the path dialog) |
+| Well legend counts | `LegendPanel` |
+| Hover and pick text | `InfoPanel` |
+| Assign material / BC to selection | `SelectionAssign` (uses `GridLayers::forView` for the all-layers max) |
+| Theme stylesheet loading | `ThemeLoader` (`MainWindow::applyTheme` and the three theme slots stay) |
+| `.vsp` view-state block | `ProjectViewState` |
+| `.vvw` file read and write | `ViewSettingsFile` |
+| View capture and apply across `VTKView`, `ViewPanel`, `LegendPanel` | `ViewStateIO` (`onSaveView` / `onLoadView` call it) |
+| Menu and toolbar builders | `MainWindowMenus.cpp` (includes the view-mode, property-combo and legend-dialog slots) |
+| `loadFile`, `saveFile`, recent files, dirty prompt, `closeEvent` | `MainWindowFile.cpp` (document lifecycle; no `ProjectController` was needed) |
+| Left tabs, right dock, signal wiring | `createLeftTabs`, `createRightDock`, `connect*Signals` in `MainWindowUI.cpp` |
+| Status-only Edit, View and Help slots (`onEdit*`, `onToggleWireframe`, `onSetView`, `onUserGuide`, ...) | Deleted; lambdas in `createMenus` (behavior unchanged: status message only) |
+
+Stays in `MainWindow` on purpose, as wiring across panels:
+- `createUniformGrid`: orchestrates `vtkView_`, `materialsPanel_`, `viewPanel_`, `initialConditionPanel_`, `gridPanel_`. Moving it into one panel would make that panel depend on the others.
+- `onCurrentStressChanged`: coordinates `vtkView_`, the legend and the status bar.
+- `updateMaterialComboBox`, `updateMaterialLegend`, `updateBCComboBox`, `updateBCLegend`: thin forwards to the panels.
+
+Line counts: `MainWindow.cpp` 223 + `MainWindowSlots.cpp` 288 = 511. With the other three (`MainWindowFile` 367, `MainWindowMenus` 559, `MainWindowUI` 539) the five files total 1976. The plan's "three files under 1000" target was revised to count only `MainWindow.cpp` and `MainWindowSlots.cpp`.
+
+Open questions 1 and 2 below were not needed: no panel calls back into `MainWindow`, and `WellPanel` and `StressPanel` were left alone. The Result slots became `TecplotLauncher` calls (question 3).
 ## Stays in MainWindow (docks, menus, toolbars, wiring)
 - `createMenus`, `createToolbar`, `createStatusBar`, `createLayout` (`MainWindowUI.cpp`)
 - `readSettings`, `writeSettings`, `closeEvent`
