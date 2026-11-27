@@ -78,7 +78,7 @@ public:
   ViewDirection getCurrentViewDirection() const { return currentViewDirection_; }
 
   // NEW: Polygon selection
-  void enablePolygonSelection();
+  bool enablePolygonSelection();  // false when no Node or Cell mode is active
 
   // Add to VTKView class:
 

@@ -150,9 +150,9 @@ void VTKView::enableCellPicking() {
   qDebug() << "Cell picking mode enabled";
 }
 
-void VTKView::enablePolygonSelection() {
+bool VTKView::enablePolygonSelection() {
   // The polygon targets whatever node or cell mode is active
-  if (!pointer_->enterPolygonMode()) return;
+  if (!pointer_->enterPolygonMode()) return false;
 
   emit signalPickingModeChanged(pointer_->polygonTargetsNodes()
       ? "Polygon Node Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel"
@@ -161,6 +161,7 @@ void VTKView::enablePolygonSelection() {
   clearPolygonFeedback();
 
   setCursor(Qt::CrossCursor);
+  return true;
 }
 void VTKView::disablePickingMode() {
   pointer_->setMode(SelectionMode::None);
@@ -903,7 +904,12 @@ void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) co
   }
 
   auto& pm = Module::ProjectManager::instance();
-  wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), pm.stressData().getCurrentStress());
+  const auto* stress = pm.stressData().getCurrentStress();
+  // With no stress every well is NotAssigned, so other types change nothing: skip the re-render.
+  if (!stress && wellType != "NotAssigned") {
+    return;
+  }
+  wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), stress);
   vtkWidget_->renderWindow()->Render();
 }
 void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
@@ -1060,8 +1066,9 @@ std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtk
 
   vtkDataSet* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   const auto& materials = Module::ProjectManager::instance().materialData();
+  const auto surfaceNodes = PickingService::surfaceNodeIds(surfaceOutput);
   for (vtkIdType nodeId : nodes) {
-    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceOutput, materials)) {
+    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceNodes, materials)) {
       boundaryNodes.push_back(nodeId);
     }
   }

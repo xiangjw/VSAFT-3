@@ -428,8 +428,6 @@ void MainWindow::connectViewPanelSignals() {
       statusBar()->showMessage("Cell picking enabled (Shift=add, Ctrl=remove)", 2000);
     });
     connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this] { vtkView_->enableNodePicking(); });
-    connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this,
-            [this] { vtkView_->enablePolygonSelection(); });
     connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });
     connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this] { vtkView_->onClearCellSelection(); });
   }
@@ -460,7 +458,11 @@ void MainWindow::connectModelSignals() {
     statusBar()->showMessage("Material assignments updated", 2000);
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
-    vtkView_->enablePolygonSelection();
+    if (!vtkView_->enablePolygonSelection()) {
+      viewPanel_->setPickingMode(SelectionMode::None);  // uncheck the button
+      statusBar()->showMessage("Polygon needs Node or Cell picking first", 3000);
+      return;
+    }
     statusBar()->showMessage("Polygon selection enabled", 2000);
   });
 

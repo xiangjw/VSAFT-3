@@ -1,6 +1,7 @@
 ﻿#include "GridPanel.h"
 #include "ThemeLoader.h"
 #include "GridDialog.h"
+#include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -329,6 +330,15 @@ void GridPanel::onApplySpacing() {
 }
 
 void GridPanel::updateGridInfo() {
+  // The project owns the grid; a loaded project never went through onCreateUniformGrid.
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  nx_ = grid.nx();
+  ny_ = grid.ny();
+  nz_ = grid.nz();
+  xSpacing_ = grid.xSpacing();
+  ySpacing_ = grid.ySpacing();
+  zSpacing_ = grid.zSpacing();
+
   if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
     lblGridDimensions_->setText("Dimensions: No grid");
     lblTotalCells_->setText("Total Cells: 0");

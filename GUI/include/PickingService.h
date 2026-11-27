@@ -52,11 +52,14 @@ public:
   /** Volume cells whose centre is inside the polygon. */
   std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid);
 
+  /** Volume node ids that appear in the surface output (its original point ids). Build once per loop. */
+  static std::unordered_set<vtkIdType> surfaceNodeIds(vtkDataSet* surfaceOutput);
+
   /**
-   * True if the node is on the model surface, or touches both an active cell and a Not_Used one
-   * (material 0). Linear in the surface size: callers loop over it.
+   * True if the node is in `surfaceNodes` (on the model surface), or touches both an active cell
+   * and a Not_Used one (material 0). Constant time in the surface size.
    */
-  static bool isNodeOnBoundary(vtkIdType nodeId, vtkDataSet* grid, vtkDataSet* surfaceOutput,
+  static bool isNodeOnBoundary(vtkIdType nodeId, vtkDataSet* grid, const std::unordered_set<vtkIdType>& surfaceNodes,
                                const Model::MaterialData& materials);
 
 private:

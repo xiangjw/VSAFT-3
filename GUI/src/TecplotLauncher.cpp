@@ -48,8 +48,7 @@ void plotSimulationFile(QWidget* parent, const QString& tecplotExe, const QStrin
 void plotPropertyField(QWidget* parent, const QString& tecplotExe) {
   QString dir = pickSimulationDir(parent, tecplotExe);
   if (!dir.isEmpty()) {
-    // ponytail: one quoted argument kept from the old code (behavior freeze); likely should be two like the rest
-    launch(parent, tecplotExe, {"\"" + dir + "\\property.dat\" contour.mcr"});
+    launch(parent, tecplotExe, {dir + "\\property.dat", "contour.mcr"});
   }
 }
 

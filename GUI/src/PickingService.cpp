@@ -146,7 +146,17 @@ std::vector<long> PickingService::cellsInPolygon(const SelectionController& poly
   return inside;
 }
 
-bool PickingService::isNodeOnBoundary(const vtkIdType nodeId, vtkDataSet* grid, vtkDataSet* surfaceOutput,
+std::unordered_set<vtkIdType> PickingService::surfaceNodeIds(vtkDataSet* surfaceOutput) {
+  std::unordered_set<vtkIdType> ids;
+  if (!surfaceOutput) return ids;
+  if (auto origPointIds = vtkIdTypeArray::SafeDownCast(surfaceOutput->GetPointData()->GetArray("vtkOriginalPointIds"))) {
+    for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) ids.insert(origPointIds->GetValue(i));
+  }
+  return ids;
+}
+
+bool PickingService::isNodeOnBoundary(const vtkIdType nodeId, vtkDataSet* grid,
+                                      const std::unordered_set<vtkIdType>& surfaceNodes,
                                       const Model::MaterialData& materials) {
   if (!grid) return false;
 
@@ -164,13 +174,7 @@ bool PickingService::isNodeOnBoundary(const vtkIdType nodeId, vtkDataSet* grid, 
   }
 
   // On the model surface: the node appears in the surface output.
-  if (surfaceOutput) {
-    if (auto origPointIds = vtkIdTypeArray::SafeDownCast(surfaceOutput->GetPointData()->GetArray("vtkOriginalPointIds"))) {
-      for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) {
-        if (origPointIds->GetValue(i) == nodeId) return true;
-      }
-    }
-  }
+  if (surfaceNodes.count(nodeId)) return true;
 
   // Or on the interface between active and Not_Used cells.
   return hasActiveCell && hasNotUsedCell;
