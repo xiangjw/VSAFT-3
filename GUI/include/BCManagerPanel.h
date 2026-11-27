@@ -32,6 +32,9 @@ public:
   // Refresh display from ProjectManager data
   void refreshBCList() const;
   void updateBCUsage(const std::map<long, int>& nodeBCMap) const;
+
+  // Fill the quick-assign BC combo ("(Remove BC)" first), keeping the selection when it is still valid
+  static void populateAssignCombo(QComboBox* combo);
 signals:
   void bcSelectionChanged(int bcId);
   void assignBCRequested(int bcId);

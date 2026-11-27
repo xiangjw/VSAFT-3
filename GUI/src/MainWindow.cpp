@@ -684,43 +684,5 @@ void MainWindow::updateBCLegend() const {
 }
 
 void MainWindow::updateBCComboBox() const {
-  if (!bcCombo_)
-    return;
-
-  // Save current selection
-  int currentBCId = bcCombo_->currentData().toInt();
-
-  // Block signals during update
-  bcCombo_->blockSignals(true);
-
-  // Clear and repopulate
-  bcCombo_->clear();
-
-  // Always add "(Remove BC)" option first
-  bcCombo_->addItem("(Remove BC)", -1);
-  bcCombo_->insertSeparator(1);
-
-  // Add all BCs from ProjectManager
-  auto& bcData = Module::ProjectManager::instance().bcData();
-  const auto& allBCs = bcData.getAllBCs();
-
-  for (const auto& bc : allBCs) {
-    QString displayName = QString::fromStdString(bc.getName());
-
-    // Get BC type for display
-    QString typeStr = QString::fromStdString(Model::bcTypeToString(bc.getType()));
-    QString fullName = QString("%1 (%2)").arg(displayName).arg(typeStr);
-
-    bcCombo_->addItem(fullName, bc.getId());
-  }
-
-  // Restore selection if still valid
-  int index = bcCombo_->findData(currentBCId);
-  if (index >= 0) {
-    bcCombo_->setCurrentIndex(index);
-  } else {
-    bcCombo_->setCurrentIndex(0); // Default to "(Remove BC)"
-  }
-
-  bcCombo_->blockSignals(false);
+  BCManagerPanel::populateAssignCombo(bcCombo_);
 }

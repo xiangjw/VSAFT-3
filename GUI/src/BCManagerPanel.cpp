@@ -72,6 +72,47 @@ void BCManagerPanel::setupUI() {
   assignButton_->setEnabled(false);
 }
 
+void BCManagerPanel::populateAssignCombo(QComboBox* combo) {
+  if (!combo) return;
+
+  // Save current selection
+  int currentBCId = combo->currentData().toInt();
+
+  // Block signals during update
+  combo->blockSignals(true);
+
+  // Clear and repopulate
+  combo->clear();
+
+  // Always add "(Remove BC)" option first
+  combo->addItem("(Remove BC)", -1);
+  combo->insertSeparator(1);
+
+  // Add all BCs from ProjectManager
+  auto& bcData = Module::ProjectManager::instance().bcData();
+  const auto& allBCs = bcData.getAllBCs();
+
+  for (const auto& bc : allBCs) {
+    QString displayName = QString::fromStdString(bc.getName());
+
+    // Get BC type for display
+    QString typeStr = QString::fromStdString(Model::bcTypeToString(bc.getType()));
+    QString fullName = QString("%1 (%2)").arg(displayName).arg(typeStr);
+
+    combo->addItem(fullName, bc.getId());
+  }
+
+  // Restore selection if still valid
+  int index = combo->findData(currentBCId);
+  if (index >= 0) {
+    combo->setCurrentIndex(index);
+  } else {
+    combo->setCurrentIndex(0); // Default to "(Remove BC)"
+  }
+
+  combo->blockSignals(false);
+}
+
 void BCManagerPanel::refreshBCList() const {
   updateBCTable();
 }
