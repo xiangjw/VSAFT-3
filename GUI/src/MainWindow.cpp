@@ -1,5 +1,6 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
+#include "ProjectViewState.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
 #include "VTKView.h"
@@ -352,26 +353,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     pm.setProjectFilename(fileName.toStdString());
 
-    // Read view state
-    qint32 viewDir = static_cast<qint32>(ViewDirection::Top);
-    qint32 minLayer = 1, maxLayer = 1;
-    quint8 showEdges = 0;
-    QVector3D camPos, focalPt, viewUp(0.0f, 0.0f, 1.0f);
-    double camDistance = 1.0;
-    QMap<int, bool> matVis, bcVis;
-    QMap<QString, bool> wellTypeVis;
-
-    if (viewStateOffset > 0 && file.seek(static_cast<qint64>(viewStateOffset))) {
-      quint32 viewMagic;
-      ds >> viewMagic;
-      if (viewMagic == 0x56534656) {
-        ds >> viewDir >> minLayer >> maxLayer >> showEdges;
-        ds >> camPos >> focalPt >> viewUp >> camDistance;
-        if (!ds.atEnd()) {
-          ds >> matVis >> bcVis >> wellTypeVis;
-        }
-      }
-    }
+    const ProjectViewState view = ProjectViewState::readFrom(ds, file, viewStateOffset);
 
     file.close();
 
@@ -389,17 +371,17 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     // Restore view state
     if (viewPanel_) {
-      viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDir));
-      viewPanel_->setLayerRange(minLayer, maxLayer);
-      viewPanel_->setShowCellBoundaries(showEdges != 0);
-      viewPanel_->updateLayerRange(maxLayer);
+      viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
+      viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
+      viewPanel_->setShowCellBoundaries(view.showEdges != 0);
+      viewPanel_->updateLayerRange(view.maxLayer);
     }
     if (vtkView_) {
-      vtkView_->setView(static_cast<ViewDirection>(viewDir));
-      vtkView_->setVisibleLayerRange(minLayer, maxLayer);
-      vtkView_->onToggleCellBoundaries(showEdges != 0);
-      if (camDistance > 0.0) {
-        vtkView_->setCameraProperties(camPos, focalPt, viewUp, camDistance);
+      vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
+      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
+      vtkView_->onToggleCellBoundaries(view.showEdges != 0);
+      if (view.camDistance > 0.0) {
+        vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
       }
     }
 
@@ -424,12 +406,12 @@ bool MainWindow::loadFile(const QString& fileName) {
       gridPanel_->updateGridInfo();
     }
     if (legendPanel_) {
-      if (!matVis.isEmpty())
-        legendPanel_->setMaterialVisibilityStates(matVis);
-      if (!bcVis.isEmpty())
-        legendPanel_->setBCVisibilityStates(bcVis);
-      if (!wellTypeVis.isEmpty())
-        legendPanel_->setWellTypeVisibilityStates(wellTypeVis);
+      if (!view.materialVisibility.isEmpty())
+        legendPanel_->setMaterialVisibilityStates(view.materialVisibility);
+      if (!view.bcVisibility.isEmpty())
+        legendPanel_->setBCVisibilityStates(view.bcVisibility);
+      if (!view.wellTypeVisibility.isEmpty())
+        legendPanel_->setWellTypeVisibilityStates(view.wellTypeVisibility);
     }
     if (materialsPanel_) {
       materialsPanel_->updateMaterialsList();
@@ -500,33 +482,23 @@ bool MainWindow::saveFile(const QString& fileName) {
     ds << viewStateOffset;
     file.seek(static_cast<qint64>(viewStateOffset));
 
-    // Write view state block
-    quint32 viewMagic = 0x56534656; // "VSFV"
-    ds << viewMagic;
-
-    qint32 viewDir = static_cast<qint32>(vtkView_
-                                           ? vtkView_->getCurrentViewDirection()
-                                           : ViewDirection::Top);
-    qint32 minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
-    qint32 maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
-    quint8 showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
-    ds << viewDir << minLayer << maxLayer << showEdges;
-
-    QVector3D camPos, focalPt, viewUp(0.0f, 0.0f, 1.0f);
-    double camDistance = 1.0;
+    // View state block, read back by loadFile
+    ProjectViewState view;
+    view.viewDirection = static_cast<qint32>(vtkView_
+                                               ? vtkView_->getCurrentViewDirection()
+                                               : ViewDirection::Top);
+    view.minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
+    view.maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
+    view.showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
     if (vtkView_) {
-      vtkView_->getCameraProperties(camPos, focalPt, viewUp, camDistance);
+      vtkView_->getCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
     }
-    ds << camPos << focalPt << viewUp << camDistance;
-
-    QMap<int, bool> matVis, bcVis;
-    QMap<QString, bool> wellTypeVis;
     if (legendPanel_) {
-      matVis = legendPanel_->getMaterialVisibilityStates();
-      bcVis = legendPanel_->getBCVisibilityStates();
-      wellTypeVis = legendPanel_->getWellTypeVisibilityStates();
+      view.materialVisibility = legendPanel_->getMaterialVisibilityStates();
+      view.bcVisibility = legendPanel_->getBCVisibilityStates();
+      view.wellTypeVisibility = legendPanel_->getWellTypeVisibilityStates();
     }
-    ds << matVis << bcVis << wellTypeVis;
+    view.writeTo(ds);
 
     file.close();
 
