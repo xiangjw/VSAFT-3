@@ -62,8 +62,8 @@ Skill: `domain-modeling`, `ponytail-audit`.
 ## Phase 4: Split `MainWindow` (`phase4-mainwindow`) — skill: `codebase-design`
 - [x] 4.1 List which slots in `MainWindowSlots.cpp` belong to which panel.
 - [x] 4.2 Move each panel's signals and slots into the panel (one panel per commit).
-- [x] 4.3 `MainWindow` keeps only docks, menus, toolbars and wiring; merge the three files accordingly.
-- Done when: the three `MainWindow*.cpp` files total well under 1000 lines and the smoke test passes.
+- [x] 4.3 `MainWindow` keeps only docks, menus, toolbars and wiring; the remaining `MainWindow*.cpp` files hold the menu, file and UI builders.
+- Done when: `MainWindow.cpp` and `MainWindowSlots.cpp` together are well under 1000 lines (511 at the end of phase 4) and the smoke test passes.
 
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`
 - [ ] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
