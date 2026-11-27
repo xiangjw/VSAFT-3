@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+﻿cmake_minimum_required(VERSION 3.24)
 project(GUI LANGUAGES CXX)
 
 # GUI sources
@@ -34,6 +34,7 @@ set(GUI_SOURCES
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
     src/SimulationRunner.cpp
+    src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
 )
@@ -69,6 +70,7 @@ set(GUI_HEADERS
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
     include/SimulationRunner.h
+    include/SolverRunner.h
     include/PropertyLegendWidget.h 
     include/PropertyLegendDialog.h
 )
@@ -84,6 +86,9 @@ add_executable(VSaft3
     ${GUI_HEADERS}
     ${GUI_RESOURCES}
 )
+
+# GUI loads SLE3D.dll at run time through QLibrary, so build it first
+add_dependencies(VSaft3 SLE3D)
 
 # Include directories
 target_include_directories(VSaft3

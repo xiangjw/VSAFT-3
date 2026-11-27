@@ -1,4 +1,4 @@
-#include "SimulationRunner.h"
+﻿#include "SimulationRunner.h"
 #include <QVBoxLayout>
 #include <QTextBrowser>
 #include <QDialogButtonBox>
@@ -7,10 +7,13 @@
 #include <QCoreApplication>
 #include <QScrollBar>
 
-SLE3DWorker* SLE3DWorker::instance_ = nullptr;
-
 SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* parent)
-  : QDialog(parent), workingDir_(workingDirectory) {
+  : SimulationRunner(workingDirectory, nullptr, parent) {}
+
+SimulationRunner::SimulationRunner(const QString& workingDirectory,
+                                   std::unique_ptr<SolverRunner> solver,
+                                   QWidget* parent)
+  : QDialog(parent), workingDir_(workingDirectory), solver_(std::move(solver)) {
   setWindowTitle("SLE3D Simulation");
   setMinimumSize(1000, 600);
   setModal(true);
@@ -34,8 +37,6 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* par
 
   layout->addWidget(buttonBox_);
 
-  abortFlag_.storeRelaxed(0);
-
   // Auto-start simulation
   QMetaObject::invokeMethod(this, &SimulationRunner::startSimulation,
                             Qt::QueuedConnection);
@@ -48,35 +49,38 @@ SimulationRunner::~SimulationRunner() {
 void SimulationRunner::startSimulation() {
   outputBrowser_->append(QString("Working directory: %1\n").arg(workingDir_));
 
-  // Find SLE3D.dll
-  QString dllPath = QCoreApplication::applicationDirPath() + "/SLE3D.dll";
-  if (!QFile::exists(dllPath)) {
-    dllPath = workingDir_ + "/SLE3D.dll";
-  }
+  if (!solver_) {
+    // Find SLE3D.dll
+    QString dllPath = QCoreApplication::applicationDirPath() + "/SLE3D.dll";
+    if (!QFile::exists(dllPath)) {
+      dllPath = workingDir_ + "/SLE3D.dll";
+    }
 
-  if (!QFile::exists(dllPath)) {
-    onError(QString("SLE3D.dll not found. Searched:\n"
-                "- %1\n- %2")
-            .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
-            .arg(workingDir_ + "/SLE3D.dll"));
-    return;
-  }
+    if (!QFile::exists(dllPath)) {
+      onError(QString("SLE3D.dll not found. Searched:\n"
+                  "- %1\n- %2")
+              .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
+              .arg(workingDir_ + "/SLE3D.dll"));
+      return;
+    }
 
-  outputBrowser_->append(QString("Loading: %1\n").arg(dllPath));
+    outputBrowser_->append(QString("Loading: %1\n").arg(dllPath));
+    solver_ = std::make_unique<Sle3dDllRunner>(dllPath);
+  }
 
   // Create worker thread
   workerThread_ = std::make_unique<QThread>();
   workerThread_->setStackSize(64 * 1024 * 1024); // 64 MB — SLE3D uses deep recursion
-  worker_ = new SLE3DWorker(dllPath, workingDir_, &abortFlag_);
+  worker_ = new SolverWorker(solver_.get(), workingDir_);
   worker_->moveToThread(workerThread_.get());
 
   connect(workerThread_.get(), &QThread::started,
-          worker_, &SLE3DWorker::run);
-  connect(worker_, &SLE3DWorker::finished,
+          worker_, &SolverWorker::run);
+  connect(worker_, &SolverWorker::finished,
           this, &SimulationRunner::onFinished);
-  connect(worker_, &SLE3DWorker::error,
+  connect(worker_, &SolverWorker::error,
           this, &SimulationRunner::onError);
-  connect(worker_, &SLE3DWorker::progress,
+  connect(worker_, &SolverWorker::progress,
           this, &SimulationRunner::onProgress);
   connect(workerThread_.get(), &QThread::finished,
           worker_, &QObject::deleteLater);
@@ -129,7 +133,7 @@ void SimulationRunner::onError(const QString& error) {
 void SimulationRunner::onAbort() {
   if (running_) {
     outputBrowser_->append("\nAbort requested...");
-    abortFlag_.storeRelaxed(1);
+    solver_->cancel();
     buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
 
     if (workerThread_) {
@@ -147,7 +151,7 @@ void SimulationRunner::cleanup() {
   // alive in its event loop even after the worker slot has returned and
   // running_ has been cleared to false.
   if (workerThread_ && workerThread_->isRunning()) {
-    abortFlag_.storeRelaxed(1);
+    solver_->cancel();
     workerThread_->quit();
     if (!workerThread_->wait(5000)) {
       workerThread_->terminate();
@@ -156,64 +160,9 @@ void SimulationRunner::cleanup() {
   }
 }
 
-// Worker implementation
-SLE3DWorker::SLE3DWorker(const QString& dllPath,
-                         const QString& workingDir,
-                         QAtomicInt* abortFlag)
-  : dllPath_(dllPath)
-    , workingDir_(workingDir)
-    , abortFlag_(abortFlag) {
-  instance_ = this;
-}
-
-void SLE3DWorker::run() {
-  QLibrary library(dllPath_);
-
-  if (!library.load()) {
-    emit error(QString("Failed to load DLL: %1").arg(library.errorString()));
-    emit finished(false);
-    return;
-  }
-
-  // Change directory
-  QString origDir = QDir::currentPath();
-  if (!QDir::setCurrent(workingDir_)) {
-    emit error(QString("Cannot change to: %1").arg(workingDir_));
-    emit finished(false);
-    return;
-  }
-
-  // Resolve slemain function
-  using SlemainFunc = void(*)(void (*callback)(const char*));
-  auto slemain = reinterpret_cast<SlemainFunc>(library.resolve("slemain"));
-
-  if (!slemain) {
-    emit error(QString("Cannot find slemain: %1").arg(library.errorString()));
-    QDir::setCurrent(origDir);
-    emit finished(false);
-    return;
-  }
-
-  // Run simulation
-  try {
-    slemain(messageCallback);
-
-    bool aborted = abortFlag_->loadRelaxed() != 0;
-    if (aborted) {
-      emit progress("Simulation aborted by user.");
-    }
-    emit finished(!aborted);
-  } catch (...) {
-    emit error("Exception during simulation");
-    emit finished(false);
-  }
-
-  QDir::setCurrent(origDir);
-  instance_ = nullptr;
-}
-
-void SLE3DWorker::messageCallback(const char* msg) {
-  if (instance_ && instance_->abortFlag_->loadRelaxed() == 0) {
-    emit instance_->progress(QString::fromLocal8Bit(msg));
-  }
+void SolverWorker::run() {
+  SolverRunner::Callbacks callbacks{
+      [this](const QString& message) { emit progress(message); },
+      [this](const QString& message) { emit error(message); }};
+  emit finished(solver_->run(workingDir_, callbacks));
 }
