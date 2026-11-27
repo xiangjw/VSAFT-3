@@ -66,7 +66,7 @@ Skill: `domain-modeling`, `ponytail-audit`.
 - Done when: `MainWindow.cpp` and `MainWindowSlots.cpp` together are well under 1000 lines (511 at the end of phase 4) and the smoke test passes.
 
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`
-- [ ] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
+- [x] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
 - [ ] 5.2 `prototype`: sketch a guided workflow (Grid → Materials → BCs → Wells → Run). Throwaway; you decide whether to keep it.
 - [ ] 5.3 Implement the chosen workflow in small steps (panel order, enabled/disabled states, progress hints).
 - [ ] 5.4 Simplify `WellAssignDialog` (839 lines) and `MaterialPropertiesDialog` (589 lines) with `codebase-design`.

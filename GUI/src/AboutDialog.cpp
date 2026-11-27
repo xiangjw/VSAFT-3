@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QBrush>
@@ -82,7 +83,7 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   Theme::setRole(label, "about");
 
   // Style the button box
-  Theme::setRole(buttonbox, "about");
+  Theme::setRole(buttonbox->button(QDialogButtonBox::Ok), "about");
 
   // Create layout hierarchy
   auto* mainLayout = new QHBoxLayout(this);

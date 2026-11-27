@@ -78,8 +78,8 @@ QLabel[role="minValue"] { color: #0000ff; }
 QLabel[role="maxValue"] { color: #ff0000; }
 QPushButton[role="primary"] { font-weight: bold; }
 
-/* About dialog sits on a background image, so it keeps the same light look in every theme */
+/* About dialog sits on a background image, so the label and OK button keep the same light look in every theme */
 QLabel[role="about"] { background-color: rgba(255, 255, 255, 230); color: #000000; padding: 15px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 180); }
-QDialogButtonBox[role="about"] QPushButton { background-color: rgba(255, 255, 255, 200); color: #000000; padding: 8px 24px; border-radius: 4px; border: 1px solid #4682B4; font-weight: bold; min-width: 80px; }
-QDialogButtonBox[role="about"] QPushButton:hover { background-color: rgba(255, 255, 255, 255); border: 2px solid #4682B4; }
-QDialogButtonBox[role="about"] QPushButton:pressed { background-color: rgba(200, 220, 240, 255); }
+QPushButton[role="about"] { background-color: rgba(255, 255, 255, 200); color: #000000; padding: 8px 24px; border-radius: 4px; border: 1px solid #4682B4; font-weight: bold; min-width: 80px; }
+QPushButton[role="about"]:hover { background-color: rgba(255, 255, 255, 255); border: 2px solid #4682B4; }
+QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); }
