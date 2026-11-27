@@ -149,49 +149,9 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
 }
 
 
-// ============ Edit Menu Slots ============
-
-void MainWindow::onEditBoundary() const {
-  statusBar()->showMessage("Edit boundary conditions", 2000);
-}
-
-void MainWindow::onEditMaterials() const {
-  statusBar()->showMessage("Edit materials", 2000);
-}
-
-void MainWindow::onEditWell() const {
-  statusBar()->showMessage("Edit wells", 2000);
-}
-
-void MainWindow::onEditPump() const {
-  statusBar()->showMessage("Edit pumping/injection", 2000);
-}
-
-void MainWindow::onEditMonitoring() const {
-  statusBar()->showMessage("Edit monitoring points", 2000);
-}
-
-void MainWindow::onEditObservation() const {
-  statusBar()->showMessage("Edit observation points", 2000);
-}
-
-void MainWindow::onEditHardData() const {
-  statusBar()->showMessage("Edit hard data", 2000);
-}
-
-void MainWindow::onEditGroup() const {
-  statusBar()->showMessage("Edit group definition", 2000);
-}
-
-// ============ View Menu Slots ============
-
 void MainWindow::onResetView() const {
   vtkView_->resetCamera();
   statusBar()->showMessage("Camera reset");
-}
-
-void MainWindow::onToggleWireframe(const bool enabled) const {
-  statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
 }
 
 void MainWindow::onToggleEdges(const bool enabled) const {
@@ -199,11 +159,6 @@ void MainWindow::onToggleEdges(const bool enabled) const {
     vtkView_->onToggleCellBoundaries(enabled);
     statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);
   }
-}
-
-void MainWindow::onSetView(ViewDirection direction) const {
-  const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
-  statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(direction)]), 2000);
 }
 
 // ============ Theme Menu Slots ============
@@ -255,10 +210,6 @@ void MainWindow::onTecplotDirectory() {
     writeSettings();
     statusBar()->showMessage("Tecplot directory updated", 2000);
   }
-}
-
-void MainWindow::onUserGuide() const {
-  statusBar()->showMessage("Opening user guide...", 2000);
 }
 
 // ============ View Menu Slots - Save/Load ============

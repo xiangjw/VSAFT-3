@@ -48,21 +48,9 @@ private slots:
   void onSaveAsProject();
   void onOpenRecentFile();
 
-  // Edit operations
-  void onEditBoundary() const;
-  void onEditWell() const;
-  void onEditPump() const;
-  void onEditMonitoring() const;
-  void onEditObservation() const;
-  void onEditHardData() const;
-  void onEditGroup() const;
-  void onEditMaterials() const;
-
   // View operations
   void onResetView() const;
-  void onToggleWireframe(bool enabled) const;
   void onToggleEdges(bool enabled) const;
-  void onSetView(ViewDirection direction) const;
 
   // Theme
   void onThemeDefault();
@@ -75,7 +63,6 @@ private slots:
 
   // Help
   void onTecplotDirectory();
-  void onUserGuide() const;
   void onCurrentStressChanged(int stressId) const;
   void onSaveView();
   void onLoadView();

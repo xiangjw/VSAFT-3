@@ -110,41 +110,19 @@ void MainWindow::createMenus() {
   editMenu->addAction(actRedo_);
   editMenu->addSeparator();
 
-  const QIcon bcIcon(":/icons/Boundary.png");
-  auto actBC = editMenu->addAction(bcIcon, "&Boundary Condition");
-  actBC->setStatusTip("Edit boundary conditions");
-  connect(actBC, &QAction::triggered, this, &MainWindow::onEditBoundary);
-
-  const QIcon wellIcon(":/icons/well.png");
-  auto actWell = editMenu->addAction(wellIcon, "&Well");
-  actWell->setStatusTip("Edit wells");
-  connect(actWell, &QAction::triggered, this, &MainWindow::onEditWell);
-
-  const QIcon pumpIcon(":/icons/Pump.png");
-  auto actPump = editMenu->addAction(pumpIcon, "&Pumping/Injection");
-  actPump->setStatusTip("Edit pumping and injection");
-  connect(actPump, &QAction::triggered, this, &MainWindow::onEditPump);
-
-  const QIcon monitorIcon(":/icons/monitoring.png");
-  auto actMonitor = editMenu->addAction(monitorIcon, "&Monitoring");
-  actMonitor->setStatusTip("Edit monitoring points");
-  connect(actMonitor, &QAction::triggered, this, &MainWindow::onEditMonitoring);
-
-  const QIcon obsIcon(":/icons/Observation.png");
-  auto actObs = editMenu->addAction(obsIcon, "&Observation");
-  actObs->setStatusTip("Edit observation points");
-  connect(actObs, &QAction::triggered, this, &MainWindow::onEditObservation);
-
-  const QIcon hardIcon(":/icons/Hard.png");
-  auto actHard = editMenu->addAction(hardIcon, "&Hard Data");
-  actHard->setStatusTip("Edit hard data");
-  connect(actHard, &QAction::triggered, this, &MainWindow::onEditHardData);
-
-  const QIcon groupIcon(":/icons/Group.png");
-  auto actGroup = editMenu->addAction(groupIcon, "&Group");
-  actGroup->setStatusTip("Edit group definition");
-  connect(actGroup, &QAction::triggered, this, &MainWindow::onEditGroup);
-
+  // Placeholder entries: they only show a status message
+  const auto addStubAction = [this, editMenu](const char* icon, const char* text, const char* tip, const char* status) {
+    auto act = editMenu->addAction(QIcon(icon), text);
+    act->setStatusTip(tip);
+    connect(act, &QAction::triggered, this, [this, status] { statusBar()->showMessage(status, 2000); });
+  };
+  addStubAction(":/icons/Boundary.png", "&Boundary Condition", "Edit boundary conditions", "Edit boundary conditions");
+  addStubAction(":/icons/well.png", "&Well", "Edit wells", "Edit wells");
+  addStubAction(":/icons/Pump.png", "&Pumping/Injection", "Edit pumping and injection", "Edit pumping/injection");
+  addStubAction(":/icons/monitoring.png", "&Monitoring", "Edit monitoring points", "Edit monitoring points");
+  addStubAction(":/icons/Observation.png", "&Observation", "Edit observation points", "Edit observation points");
+  addStubAction(":/icons/Hard.png", "&Hard Data", "Edit hard data", "Edit hard data");
+  addStubAction(":/icons/Group.png", "&Group", "Edit group definition", "Edit group definition");
   editMenu->addSeparator();
 
   const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
@@ -188,7 +166,9 @@ void MainWindow::createMenus() {
   actWireframe->setCheckable(true);
   actWireframe->setChecked(false);
   actWireframe->setStatusTip("Toggle wireframe display");
-  connect(actWireframe, &QAction::toggled, this, &MainWindow::onToggleWireframe);
+  connect(actWireframe, &QAction::toggled, this, [this](const bool enabled) {
+    statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
+  });
 
   auto actEdges = viewMenu->addAction("Show &Edges");
   actEdges->setCheckable(true);
@@ -200,12 +180,16 @@ void MainWindow::createMenus() {
 
   // View submenu for standard views
   auto viewDirectionMenu = viewMenu->addMenu("Set &View");
-  viewDirectionMenu->addAction("&Top", this, [this] { onSetView(ViewDirection::Top); });
-  viewDirectionMenu->addAction("&Bottom", this, [this] { onSetView(ViewDirection::Bottom); });
-  viewDirectionMenu->addAction("&Front", this, [this] { onSetView(ViewDirection::Front); });
-  viewDirectionMenu->addAction("B&ack", this, [this] { onSetView(ViewDirection::Back); });
-  viewDirectionMenu->addAction("&Left", this, [this] { onSetView(ViewDirection::Left); });
-  viewDirectionMenu->addAction("&Right", this, [this] { onSetView(ViewDirection::Right); });
+  struct ViewEntry {
+    const char* menuText;
+    const char* name;
+  };
+  for (const auto& entry : {ViewEntry{"&Top", "Top"}, ViewEntry{"&Bottom", "Bottom"}, ViewEntry{"&Front", "Front"},
+                            ViewEntry{"B&ack", "Back"}, ViewEntry{"&Left", "Left"}, ViewEntry{"&Right", "Right"}}) {
+    viewDirectionMenu->addAction(entry.menuText, this, [this, name = entry.name] {
+      statusBar()->showMessage(QString("View set to: %1").arg(name), 2000);
+    });
+  }
 
   viewMenu->addSeparator();
 
@@ -327,7 +311,7 @@ void MainWindow::createMenus() {
 
   auto actUserGuide = helpMenu->addAction("&User Guide");
   actUserGuide->setStatusTip("Open user guide documentation");
-  connect(actUserGuide, &QAction::triggered, this, &MainWindow::onUserGuide);
+  connect(actUserGuide, &QAction::triggered, this, [this] { statusBar()->showMessage("Opening user guide...", 2000); });
 
   helpMenu->addSeparator();
 
