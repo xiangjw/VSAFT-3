@@ -1,7 +1,7 @@
 # Manual smoke test
 
 Run after every refactor step that touches GUI, Module or Model code.
-Automated tests (`ctest`) cover the `.vsp` round trip only. This checklist covers the rest.
+Automated tests (`ctest`) cover the `.vsp` round trip, the solver run logic (against a fake), layer propagation and selection logic. This checklist covers the rest.
 
 Build first: `binaries/Release/VSaft3.exe` must exist (see the build steps in the plan).
 

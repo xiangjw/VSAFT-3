@@ -45,25 +45,25 @@ Skill: `domain-modeling`, `ponytail-audit`.
 - Done when: tests green; repo is smaller; docs match the code.
 
 ## Phase 2: Solver seam (`phase2-solver-seam`) — skill: `codebase-design`, then `tdd`
-- [ ] 2.1 Make SLE3D an explicit build dependency of VSaft3 (`add_dependencies`) and install it with the app.
-- [ ] 2.2 `codebase-design` on `SimulationRunner`: define one small interface (run in a directory, report progress, cancel) hiding `QLibrary`, `chdir` and the singleton. Don't touch the Fortran.
-- [ ] 2.3 Implement the interface with the current DLL path; add a fake for tests.
-- [ ] 2.4 `tdd`: test that the GUI-side run logic works against the fake (progress, error, cancel).
-- Done when: golden solver hashes from 0.3 are unchanged.
+- [x] 2.1 Make SLE3D an explicit build dependency of VSaft3 (`add_dependencies`) and install it with the app.
+- [x] 2.2 `codebase-design` on `SimulationRunner`: define one small interface (run in a directory, report progress, cancel) hiding `QLibrary`, `chdir` and the singleton. Don't touch the Fortran.
+- [x] 2.3 Implement the interface with the current DLL path; add a fake for tests.
+- [x] 2.4 `tdd`: test that the GUI-side run logic works against the fake (progress, error, cancel).
+- Done when: golden solver hashes from 0.3 are unchanged. **Not met:** 0.3 never landed (parked in a stash, the Fortran side needs work). Solver output was compared by hand on 16 exported files only.
 
 ## Phase 3: Split `VTKView` (`phase3-vtkview`) — skill: `codebase-design`, `tdd`
-- [ ] 3.1 `codebase-design`: map the 69 methods into groups (rendering, picking, selection, domain access). Write the target modules and interfaces in an ADR before moving code.
-- [ ] 3.2 Extract selection logic into a `SelectionController` (no OpenGL needed → testable with `tdd`).
-- [ ] 3.3 Extract picking into a `PickingService`.
-- [ ] 3.4 Extract grid and well rendering into `GridRenderer` and `WellRenderer`.
-- [ ] 3.5 Reduce `VTKView` to a thin coordinator; check the 46 direct ProjectManager/GridData/MaterialData references and route them through interfaces.
-- Do one extraction per commit. Done when: `VTKView.cpp` is well under 1000 lines and the smoke test passes.
+- [x] 3.1 `codebase-design`: map the 69 methods into groups (rendering, picking, selection, domain access). Write the target modules and interfaces in an ADR before moving code.
+- [x] 3.2 Extract selection logic into a `SelectionController` (no OpenGL needed → testable with `tdd`).
+- [x] 3.3 Extract picking into a `PickingService`.
+- [x] 3.4 Extract grid and well rendering into `GridRenderer` and `WellRenderer`. Done as `GridRenderer`, `GridColoring` and `Overlays`; well drawing stays in the existing `WellVisualizer`, so there is no `WellRenderer`.
+- [x] 3.5 Reduce `VTKView` to a thin coordinator; check the 46 direct ProjectManager/GridData/MaterialData references and route them through interfaces.
+- Do one extraction per commit. Done when: `VTKView.cpp` is well under 1000 lines and the smoke test passes. **Not met as written:** `VTKView.cpp` ended at 1163 lines (ADR 002 sets the stopping point at about 1150), `VTKView.cpp` still calls `ProjectManager::instance()` 22 times, and the smoke test rows for Phases 3 to 5 are Partial.
 
 ## Phase 4: Split `MainWindow` (`phase4-mainwindow`) — skill: `codebase-design`
 - [x] 4.1 List which slots in `MainWindowSlots.cpp` belong to which panel.
 - [x] 4.2 Move each panel's signals and slots into the panel (one panel per commit).
 - [x] 4.3 `MainWindow` keeps only docks, menus, toolbars and wiring; the remaining `MainWindow*.cpp` files hold the menu, file and UI builders.
-- Done when: `MainWindow.cpp` and `MainWindowSlots.cpp` together are well under 1000 lines (511 at the end of phase 4) and the smoke test passes.
+- Done when: `MainWindow.cpp` and `MainWindowSlots.cpp` together are well under 1000 lines (520 at the end of phase 4; all five `MainWindow*.cpp` files total 1998) and the smoke test passes.
 
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`
 - [x] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
