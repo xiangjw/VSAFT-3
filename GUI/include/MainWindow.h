@@ -25,6 +25,7 @@ class WellPanel;
 class StressPanel;
 class HardDataPanel;
 class ControlPanel;
+class WorkflowGuide;
 class QComboBox;
 class QTabWidget;
 class QScrollArea;
@@ -112,6 +113,7 @@ private:
   StressPanel* stressPanel_{nullptr};
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
+  WorkflowGuide* workflowGuide_{nullptr};
 
   // Quick assignment combos
   QComboBox* materialCombo_{nullptr};

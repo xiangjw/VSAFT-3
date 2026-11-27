@@ -1,5 +1,7 @@
 ﻿#include "MainWindow.h"
 #include "TecplotLauncher.h"
+#include "WorkflowGuide.h"
+#include <QVBoxLayout>
 #include "VTKView.h"
 #include "SelectionAssign.h"
 #include "BCManagerPanel.h"
@@ -203,7 +205,14 @@ void MainWindow::createLayout() {
 
 
   // Add to splitter with optimized sizes for 1920x1080
-  splitter->addWidget(leftTabs);
+  auto* leftColumn = new QWidget(splitter);
+  auto* leftColumnLayout = new QVBoxLayout(leftColumn);
+  leftColumnLayout->setContentsMargins(0, 0, 0, 0);
+  workflowGuide_ = new WorkflowGuide(leftTabs, leftColumn);
+  leftColumnLayout->addWidget(workflowGuide_);
+  leftColumnLayout->addWidget(leftTabs);
+  leftColumn->setMaximumWidth(320);
+  splitter->addWidget(leftColumn);
   splitter->addWidget(vtkView_);
   splitter->addWidget(rightScrollArea);
 
