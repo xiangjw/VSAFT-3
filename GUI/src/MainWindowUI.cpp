@@ -330,99 +330,49 @@ QScrollArea* MainWindow::createRightDock() {
   return rightScrollArea;
 }
 
+namespace {
+QString materialDisplayName(const long cellId) {
+  auto& materialData = Module::ProjectManager::instance().materialData();
+  const int materialId = materialData.getCellMaterialId(cellId);
+  if (materialId == 0) {
+    return "Not_Used";
+  }
+  if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
+    return QString::fromStdString(mat->name());
+  }
+  return QString("ID %1 (Not Found)").arg(materialId);
+}
+} // namespace
+
 void MainWindow::connectVTKSignals() {
   // Connect VTKView signals to InfoPanel
   connect(vtkView_, &VTKView::signalCellHovered, this,
           [this](const long cellId, const double x, const double y, const double z) {
             if (cellId < 0) {
               infoPanel_->clearInfo();
-            } else {
-              auto& materialData = Module::ProjectManager::instance().materialData();
-              auto& gridData = Module::ProjectManager::instance().gridData();
-              int materialId = materialData.getCellMaterialId(cellId);
-              QString materialName = "Not Assigned";
-              if (materialId == 0) {
-                materialName = "Not_Used";
-              } else {
-                if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
-                  materialName = QString::fromStdString(mat->name());
-                } else {
-                  materialName = QString("ID %1 (Not Found)").arg(materialId);
-                }
-              }
-
-              // ✅ NEW: Show property value if in property view mode
-              QString html = QString("<b>Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                             .arg(cellId)
-                             .arg(x, 0, 'f', 2)
-                             .arg(y, 0, 'f', 2)
-                             .arg(z, 0, 'f', 2)
-                             .arg(materialName);
-
-              // ✅ ADD: Show current property value in property view mode
-              if (vtkView_ && vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
-                Model::HydroProperty currentProp = vtkView_->getCurrentProperty();
-                QString propName = QString::fromStdString(Model::getHydroPropertyDisplayName(currentProp));
-
-                // Get the actual cell property value from GridData
-                double propValue = gridData.getCellProperty(cellId, currentProp);
-
-                html += QString("<br><b>%1:</b> %2")
-                        .arg(propName)
-                        .arg(propValue, 0, 'E', 4); // Scientific notation with 4 decimals
-              }
-
-              infoPanel_->setInfo(html);
+              return;
             }
+            QString propName;
+            double propValue = 0.0;
+            if (vtkView_->getCurrentViewMode() == VTKView::ViewMode::Property) {
+              const Model::HydroProperty prop = vtkView_->getCurrentProperty();
+              propName = QString::fromStdString(Model::getHydroPropertyDisplayName(prop));
+              propValue = Module::ProjectManager::instance().gridData().getCellProperty(cellId, prop);
+            }
+            infoPanel_->showCellInfo("Cell ID", cellId, x, y, z, materialDisplayName(cellId), propName, propValue);
           });
 
   connect(vtkView_, &VTKView::signalNodeHovered, this,
           [this](const vtkIdType nodeId, [[maybe_unused]] int bcId, const QString& bcType, const double x,
-                 const double y, const double z) {
-            QString html = QString("<b>BC Node:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>BC Type:</b> %5")
-                           .arg(nodeId)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2)
-                           .arg(bcType);
-            infoPanel_->setInfo(html);
-          });
+                 const double y, const double z) { infoPanel_->showNodeInfo(nodeId, bcType, x, y, z); });
 
   connect(vtkView_, &VTKView::signalWellHovered, this,
           [this]([[maybe_unused]] int wellId, const QString& wellName, const QString& wellType, const double x,
-                 const double y,
-                 const double z) {
-            QString html = QString("<b>Well:</b> %1<br><b>Type:</b> %2<br><b>Coordinates:</b> (%3, %4, %5)")
-                           .arg(wellName)
-                           .arg(wellType)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2);
-            infoPanel_->setInfo(html);
-          });
+                 const double y, const double z) { infoPanel_->showWellInfo(wellName, wellType, x, y, z); });
 
   connect(vtkView_, &VTKView::signalCellPicked, this,
           [this](const long cellId, const double x, const double y, const double z) {
-            auto& materialData = Module::ProjectManager::instance().materialData();
-            int materialId = materialData.getCellMaterialId(cellId);
-            QString materialName = "Not Assigned";
-            if (materialId == 0) {
-              materialName = "Not_Used";
-            } else {
-              if (const Model::MaterialDefinition* mat = materialData.getMaterial(materialId)) {
-                materialName = QString::fromStdString(mat->name());
-              } else {
-                materialName = QString("ID %1 (Not Found)").arg(materialId);
-              }
-            }
-            QString html = QString(
-                               "<b>Selected Cell ID:</b> %1<br><b>Position:</b> (%2, %3, %4)<br><b>Material:</b> %5")
-                           .arg(cellId)
-                           .arg(x, 0, 'f', 2)
-                           .arg(y, 0, 'f', 2)
-                           .arg(z, 0, 'f', 2)
-                           .arg(materialName);
-            infoPanel_->setInfo(html);
+            infoPanel_->showCellInfo("Selected Cell ID", cellId, x, y, z, materialDisplayName(cellId));
           });
 
   connect(&Module::ProjectManager::instance().gridData(), &Model::GridData::cellPropertiesChanged, vtkView_,

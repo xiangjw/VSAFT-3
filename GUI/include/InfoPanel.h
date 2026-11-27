@@ -14,6 +14,12 @@ public:
   void setInfo(const QString& html) const;
   void clearInfo() const;
 
+  /// Hover/pick text. title is "Cell ID" or "Selected Cell ID". propertyName empty = no property line.
+  void showCellInfo(const QString& title, long cellId, double x, double y, double z, const QString& material,
+                    const QString& propertyName = {}, double propertyValue = 0.0) const;
+  void showNodeInfo(long long nodeId, const QString& bcType, double x, double y, double z) const;
+  void showWellInfo(const QString& name, const QString& type, double x, double y, double z) const;
+
 private:
   QTextBrowser* browser_{nullptr};
 };
