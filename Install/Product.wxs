@@ -3,6 +3,7 @@
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Id="VSAFT3"
            Name="VSAFT3"
+           UpgradeCode="{BDE618E4-4530-45D5-B212-0824F75CB750}"
            Manufacturer="Dr. Yeh"
            Version="1.0.0.0"
            InstallerVersion="301"
