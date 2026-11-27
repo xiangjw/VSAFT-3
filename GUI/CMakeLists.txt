@@ -46,6 +46,7 @@ set(GUI_SOURCES
     src/ThemeLoader.cpp
     src/ProjectViewState.cpp
     src/ViewSettingsFile.cpp
+    src/MainWindowMenus.cpp
     src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
