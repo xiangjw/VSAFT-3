@@ -904,7 +904,11 @@ void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) co
   }
 
   auto& pm = Module::ProjectManager::instance();
-  wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), pm.stressData().getCurrentStress());
+  const auto* stress = pm.stressData().getCurrentStress();
+  if (!stress) {
+    return;  // no well assignments to classify, nothing to redraw
+  }
+  wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), stress);
   vtkWidget_->renderWindow()->Render();
 }
 void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
