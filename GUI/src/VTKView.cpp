@@ -905,8 +905,9 @@ void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) co
 
   auto& pm = Module::ProjectManager::instance();
   const auto* stress = pm.stressData().getCurrentStress();
-  if (!stress) {
-    return;  // no well assignments to classify, nothing to redraw
+  // With no stress every well is NotAssigned, so other types change nothing: skip the re-render.
+  if (!stress && wellType != "NotAssigned") {
+    return;
   }
   wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), stress);
   vtkWidget_->renderWindow()->Render();
