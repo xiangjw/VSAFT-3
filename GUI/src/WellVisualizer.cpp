@@ -1,4 +1,4 @@
-﻿#include "WellVisualizer.h"
+#include "WellVisualizer.h"
 #include "WellDefinition.h"
 #include "Stress.h"
 
@@ -22,6 +22,9 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
   pumpingCount_ = 0;
   monitoringCount_ = 0;
   bothCount_ = 0;
+
+  wellNames_.clear();
+  for (const auto& well : wells) wellNames_[well.id()] = QString::fromStdString(well.name());
 
   // Remove old actors
   clearWells(renderer);
@@ -207,4 +210,27 @@ int WellVisualizer::getWellIdFromActor(vtkActor* actor) const {
   }
 
   return -1; // Not found
+}
+
+QString WellVisualizer::wellName(const int wellId) const {
+  const auto it = wellNames_.find(wellId);
+  return it != wellNames_.end() ? it->second : QString();
+}
+
+void WellVisualizer::setWellTypeVisible(const QString& wellType, const bool visible,
+                                        const std::vector<Model::WellDefinition>& wells, const Model::Stress* stress) {
+  for (const auto& well : wells) {
+    const auto* assignment = stress ? stress->getWellAssignment(well.id()) : nullptr;
+    const bool assigned = assignment && assignment->isActive();
+
+    bool matches = false;
+    if (wellType == "NotAssigned") {
+      matches = !assigned;
+    } else if (assigned) {
+      if (wellType == "Pumping") matches = assignment->hasPumping() && !assignment->isMonitoring();
+      else if (wellType == "Monitoring") matches = assignment->isMonitoring() && !assignment->hasPumping();
+      else if (wellType == "Both") matches = assignment->hasPumping() && assignment->isMonitoring();
+    }
+    if (matches) setWellVisible(well.id(), visible);
+  }
 }

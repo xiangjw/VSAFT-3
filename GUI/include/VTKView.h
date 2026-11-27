@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <QWidget>
 #include <QColor>
@@ -6,7 +6,15 @@
 #include <memory>
 #include <vtkSmartPointer.h>
 #include "ModelSettings.h"
-#include "SelectionManager.h"
+#include <vtkDataSet.h>
+#include "SelectionController.h"
+#include "Overlays.h"
+#include "WorldAxes.h"
+#include "GridLayers.h"
+#include "PickingService.h"
+#include "PointerTool.h"
+#include "GridColoring.h"
+#include "GridRenderer.h"
 #include <vtkAxesActor.h>
 #include "MaterialDefinition.h"
 #include <vtkRenderedAreaPicker.h>
@@ -83,9 +91,9 @@ public:
   void setPropertyToVisualize(Model::HydroProperty property);
   void setPropertyVisualizationRange(Model::HydroProperty property, double minVal, double maxVal, bool logScale);
 
-  double getCurrentPropertyMin() const { return currentPropertyMin_; }
+  double getCurrentPropertyMin() const { return coloring_.rangeMin(); }
 
-  double getCurrentPropertyMax() const { return currentPropertyMax_; }
+  double getCurrentPropertyMax() const { return coloring_.rangeMax(); }
 
   // Add getters for current view state
   ViewMode getCurrentViewMode() const { return currentViewMode_; }
@@ -96,16 +104,9 @@ private:
   ViewMode currentViewMode_{ViewMode::Material};
   Model::HydroProperty currentProperty_{Model::HydroProperty::Kx};
 
-  // Property visualization helpers
   void applyPropertyColoring(Model::HydroProperty property);
-  void createPropertyLookupTable(double minValue, double maxValue, bool logScale = false);
-  vtkSmartPointer<vtkScalarBarActor> propertyLegendActor_;
-
-  // NEW: Track custom color scale settings
-  bool hasCustomColorScale_{false};
-  bool useLogScale_{false};
-  double customMinValue_{0.0};
-  double customMaxValue_{1.0};
+  GridColoring coloring_;  // material/property colouring, colour scale and legend
+  GridColoring::Scene scene() const;
 
 signals:
   void signalCellPicked(long cellId, double x, double y, double z);
@@ -124,7 +125,7 @@ public slots:
   void disablePickingMode();
 
   void onClearCellSelection();
-  void onSelectCellLayers(Axis axis, bool fromMin, int layers) const;
+  void onSelectCellLayers(Axis axis, bool fromMin, int layers);
   void onToggleCellBoundaries(bool on);
 
   // Clipping
@@ -165,15 +166,12 @@ private:
 
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
-  vtkSmartPointer<vtkActor> surfaceActor_;
-  vtkSmartPointer<vtkActor> volumeActor_;
-  vtkSmartPointer<vtkCellPicker> cellPicker_;
-  vtkSmartPointer<vtkPointPicker> pointPicker_;
-  std::unique_ptr<SelectionManager> selection_;
+  GridRenderer display_;  // clip chain, surface filter and the two grid actors
+  std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
-  vtkSmartPointer<vtkAxesActor> worldAxes_; // Main coordinate system axes
+  std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
+  WorldAxes axes_; // corner marker and model axes
 
-  SelectionMode mode_{SelectionMode::None};
   Model::ModelSettings modelSettings_{};
 
   bool cellBoundariesVisible_{false};
@@ -188,24 +186,11 @@ private:
   int nx_{0}, ny_{0}, nz_{0};
   double bounds_[6]{0, 0, 0, 0, 0, 0};
 
-  // clipping
-  bool clipEnabled_[3] = {false, false, false};
-  double clipNorm01_[3] = {0.5, 0.5, 0.5};
-  bool clipFromMin_[3] = {true, true, true};
-  vtkSmartPointer<vtkPlane> planeX_, planeY_, planeZ_;
-  vtkSmartPointer<vtkClipDataSet> clipX_, clipY_, clipZ_;
-  vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
 
   // BC colors
   std::map<int, QColor> bcColors_;
-  // Store current property range for dialog
-  double currentPropertyMin_{0.0};
-  double currentPropertyMax_{1.0};
 
-  void setupDefaultPipeline();
   void installInteractorStyle();
-  void rebuildClipPipeline();
-  void rebuildSurfaceAndVolumeActors();
   void ensureHeadArray() const;
   void ensureMaterialArrays() const;
   void ensurePropertyArrays() const;
@@ -240,27 +225,22 @@ private:
   int visibleMaxLayer_{1};
 
   // NEW: Polygon selection members
-  vtkSmartPointer<vtkRenderedAreaPicker> areaPicker_;
-  std::vector<vtkVector2i> polygonPoints_;
-  vtkSmartPointer<vtkActor2D> polygonActor_;
-  bool isDrawingPolygon_{false};
 
   // Node selection visualization
-  vtkSmartPointer<vtkActor> nodeSelectionActor_;
-  std::unordered_set<vtkIdType> selectedNodes_; // ADD: Track selected nodes
+  SelectionController picks_; // picked nodes, cells and the polygon being drawn
+  Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
+  vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
+  void updateCellOverlay();
+  GridLayers::Dims layerDims() const; // grid size from the project
+  void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
-  // Helper methods
-  void toggleNodeSelection(vtkIdType nodeId);
-  void toggleCellSelection(long cellId) const;
-  void addPolygonPoint(int x, int y);
-  void removeLastPolygonPoint();
-  void completePolygonSelection();
-  bool isFirstPolygonPoint(int x, int y) const;
+  // Pointer events: what the tool picked from the scene, and the redraw and signals for the result
+  PointerTool::Scene pickScene() const;
+  void applyPointerResult(const PointerTool::Result& result);
 
   // Simple flag for polygon target
-  bool polygonSelectsNodes_{false}; // true=nodes, false=cells
 
   // Polygon mode tracking
   enum class PolygonTargetMode {
@@ -270,16 +250,15 @@ private:
   };
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
-  void selectNodesInPolygon(); // ADD
-  void selectCellsInPolygon() const; // ADD
-  bool isPointInPolygon(int x, int y) const; // ADD
-  bool isNodeOnBoundary(vtkIdType nodeId) const;
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
 
   // BC node visualization
-  vtkSmartPointer<vtkActor> bcNodeActor_; // Colored spheres for BC-assigned nodes
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible
   void updateBCNodeOverlay(); // NEW: Visualize BC-assigned nodes
+  /** Ends a BC assign or remove: clears the node picks and redraws the node and BC overlays. */
+  void finishBCEdit();
+  /** Picked nodes propagated across layers; empty (and the picks cleared when no stress) if there is nothing to edit. */
+  std::unordered_set<long long> pickedNodesAllLayers(const char* noStressMessage);
   //ADD: Track material visibility state
   std::unordered_map<int, bool> materialVisibility_;
   bool isRebuildingActors_{false};
@@ -287,6 +266,5 @@ private:
   //ADD: Rebuild actors with visibility filtering
   void rebuildActorsWithVisibilityFilter();
   // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move
-  std::unordered_map<int, QString> wellNameCache_;
 
 };

@@ -1,7 +1,8 @@
-﻿#pragma once
+#pragma once
 
 #include <vtkSmartPointer.h>
 #include <QColor>
+#include <QString>
 #include <map>
 #include <vector>
 #include <unordered_map>
@@ -14,6 +15,7 @@ class vtkPolyDataMapper;
 namespace Model {
 class WellDefinition;
 class WellStressAssignment;
+class Stress;
 }
 
 /**
@@ -63,6 +65,13 @@ public:
   // Control individual well visibility
   void setWellVisible(int wellId, bool visible);
 
+  /** Shows or hides every well of a type ("NotAssigned", "Pumping", "Monitoring", "Both") in `stress` (may be null). */
+  void setWellTypeVisible(const QString& wellType, bool visible, const std::vector<Model::WellDefinition>& wells,
+                          const Model::Stress* stress);
+
+  /** Name of a well as of the last `updateWells`; empty if unknown. */
+  QString wellName(int wellId) const;
+
   // NEW: Get well ID from picked actor (for hover detection)
   int getWellIdFromActor(vtkActor* actor) const;
 
@@ -76,6 +85,7 @@ private:
 
   std::map<int, WellActor> wellActors_;
   std::unordered_map<int, bool> wellVisibility_;
+  std::unordered_map<int, QString> wellNames_;
   int notAssignedCount_{0};
   int pumpingCount_{0};
   int monitoringCount_{0};

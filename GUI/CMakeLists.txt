@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.24)
 project(GUI LANGUAGES CXX)
 
 # GUI sources
@@ -8,7 +8,15 @@ set(GUI_SOURCES
     src/MainWindowUI.cpp
     src/MainWindowSlots.cpp
     src/VTKView.cpp
-    src/SelectionManager.cpp
+    src/GridLayers.cpp
+    src/SelectionController.cpp
+    src/PickingService.cpp
+    src/GridColoring.cpp
+    src/GridRenderer.cpp
+    src/Overlays.cpp
+    src/PointerTool.cpp
+    src/Hover.cpp
+    src/WorldAxes.cpp
     src/WellVisualizer.cpp
     src/GridDialog.cpp
     src/BCManagerPanel.cpp
@@ -43,7 +51,14 @@ set(GUI_SOURCES
 set(GUI_HEADERS
     include/MainWindow.h
     include/VTKView.h
-    include/SelectionManager.h
+    include/GridLayers.h
+    include/SelectionController.h
+    include/PickingService.h
+    include/GridColoring.h
+    include/GridRenderer.h
+    include/Overlays.h
+    include/Hover.h
+    include/WorldAxes.h
     include/WellVisualizer.h
     include/GridDialog.h
     include/BCManagerPanel.h
@@ -147,4 +162,3 @@ if(WIN32)
     
     # Note: No FFTW DLL copying needed since we're using static linking
 endif()
-

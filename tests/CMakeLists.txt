@@ -17,3 +17,18 @@ add_executable(tst_simulation_runner tst_simulation_runner.cpp
 target_include_directories(tst_simulation_runner PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_simulation_runner PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME simulation_runner COMMAND tst_simulation_runner)
+
+# GridLayers has no VTK dependency (Types.h only needs QColor).
+add_executable(tst_grid_layers tst_grid_layers.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/GridLayers.h)
+target_include_directories(tst_grid_layers PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_grid_layers PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME grid_layers COMMAND tst_grid_layers)
+
+add_executable(tst_selection_controller tst_selection_controller.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/SelectionController.h)
+target_include_directories(tst_selection_controller PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_selection_controller PRIVATE Qt6::Gui Qt6::Test)
+add_test(NAME selection_controller COMMAND tst_selection_controller)

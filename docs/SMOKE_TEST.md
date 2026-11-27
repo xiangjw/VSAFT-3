@@ -15,14 +15,14 @@ Build first: `binaries/Release/VSaft3.exe` must exist (see the build steps in th
 
 ## 2. View
 
-1. **View > Wireframe** and **Show Edges** toggle without crashing.
+1. **View > Wireframe** (a stub: only sets a status message) and **Show Edges** toggle without crashing.
 2. **View > Set View** > Top, Bottom, Front, Back, Left, Right each reorient the camera.
 3. **View > Theme** > Default, Dark, Blue each restyle the window. Restart and the last theme is kept.
 
 ## 3. Edit
 
 1. Open the dialogs in the **Edit** and **Tools** menus. Each opens and closes (Cancel) without error.
-2. Change one value, press OK, and confirm the title bar shows the unsaved-changes mark and **Save** is enabled.
+2. Change one value, press OK, and confirm **Save** is enabled. The title bar has no unsaved mark; the dirty state only gates Save and the exit prompt.
 
 ## 4. Run simulation
 
@@ -36,9 +36,73 @@ Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 
 
 1. **File > Exit** with unsaved changes asks to save. Choose Discard and the app closes with no crash.
 
+## 6. Phase 3 batch (3D view)
+
+Covers everything the Partial rows for steps 3.2 to 3.5k left unverified. Open `tests/data/test1.vsp` first. Needs real mouse input in the 3D view, so it is run by hand or with `--headed` (ask first).
+
+### Picking and selection (3.2, 3.3, 3.4c, 3.5a, 3.5h)
+
+1. Node Picking: click a surface node. A sphere appears; click it again and it goes. The status bar names the mode.
+2. Cell Picking: click a cell. Its outline appears; click again to remove it.
+3. Polygon (in Node mode, then Cell mode): click 4 points, click near the first point to close. The nodes or cells inside are picked. Repeat, finishing with a double click. Right click removes the last point. Esc leaves the mode.
+4. Polygon with no Node or Cell mode active: it does not refuse. The status bar shows "Polygon selection enabled" and the checkbox reads checked, but nothing draws.
+5. Select Layers and Clear Selection pick and clear as expected.
+
+### Assign and remove (3.4c, 3.5g, 3.5j)
+
+1. Assign a material to picked cells: the colour changes and the picks clear.
+2. Same with Apply to All Layers: the material also applies to the cells behind the picks, away from the viewer. Checked 2026-11-27: the far cells do update.
+3. Assign a BC to picked nodes (single layer, then all layers): BC spheres appear in the BC colour and the node picks clear. All layers keeps boundary nodes only.
+4. Remove the BC (single layer, then all layers): the spheres go. All layers removes without the boundary filter.
+5. With no active stress, a BC assign or remove does nothing and clears the node picks.
+
+### Hover (3.4d, 3.5d, 3.5i)
+
+1. Hover a well: name and type show. Hover a BC sphere: BC type. Hover a cell: cell info. Hover empty space: info clears.
+
+### View, clip and layers (3.4b, 3.5b, 3.5c, 3.5e)
+
+1. Camera Top, Bottom, Front, Back, Left, Right each reorient. Reset Camera works.
+2. Clip toggles and sliders cut the grid; Show Cell Boundaries toggles edges.
+3. Layer range slider in each view direction, then back to all layers. Colours stay right in Material and Property view.
+4. Hide and show a material in the legend: hidden cells disappear and the camera stays put.
+5. Axes: corner marker and large axes visible, and still shown after a layer change.
+
+### Colouring and grid (3.4a, 3.5f)
+
+1. Material view and Property view switch. Property legend shows only in Property view; a custom colour scale applies and resets when the property changes.
+2. Update Grid after a refinement change rebuilds the same cells. Axes resize and the picking mode survives.
+
+### Wells (3.4d, 3.5k)
+
+1. Wells recolour after a stress change (Pumping red, Monitoring blue, Both green, not assigned gray).
+2. Legend well-type checkboxes show and hide each type.
+3. Wells draw with no grid (default bounds).
+
+Record one row in the result log.
+
 ## Result log
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
 | 2026-11-26 | dfef06f | Partial | Pass: open/save-as/reopen test1.vsp, Run Simulation (baseline error), Show Edges, exit prompt Cancel/Discard. Not verified: test2.vsp, Set View, Theme, Edit/Tools dialogs (menu popups not drivable by agent-desktop). Wireframe is a stub (onToggleWireframe only sets a status message). Grid Information panel shows "No grid" after load (baseline not checked). Title bar has no unsaved mark; dirty state only gates Save and the exit prompt. |
 | 2026-11-26 | phase 2.3 | Pass (section 4 only) | Run Simulation on test1.vsp, old exe vs new exe: identical dialog text (baseline "problem.dat does not contain enough data") and 16 byte-identical exported files. Other sections not rerun; only the solver path changed. |
+| 2026-11-26 | edbab4a (phase 3.2) | Partial | Headless only. Pass: launch, open test1.vsp via dialog (title shows the file, grid and BC nodes render), toggle Node Picking, Cell Picking, Polygon Selection (in node and cell mode), Clear Selection, Apply to All Layers, Camera reset, Show Cell Boundaries, Material/Property view, Camera view Left/Right/Top, close with no crash. Not verified: picking and polygon drawing inside the 3D view and the all-layers assign/remove (need real mouse clicks, i.e. --headed); Camera view Front/Bottom/Back (combo items not reachable headless). Both Node and Cell Picking read as checked at once after toggling both (not compared with main). |
+| 2026-11-26 | phase 3.3 (PickingService) | Partial | Headless only: build, ctest 4/4, launch and graceful close. Not verified: every pick path (node, cell, polygon, hover over wells, BC nodes and cells, all-layers assign/remove) needs real clicks in the 3D view (--headed, not approved). |
+| 2026-11-26 | phase 3.4a (GridColoring) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified: Material/Property view switching, custom colour scale, material assignment colours (could not open test1.vsp: the Open dialog refused headless keys with STALE_REF, and --headed was not approved). |
+| 2026-11-26 | phase 3.4b (GridRenderer) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified: clip toggles and sliders, cell boundaries toggle, layer range and all-layers assign/remove, material hide/show, Update Grid after refinement (need an opened project and real clicks; --headed not approved). |
+| 2026-11-26 | phase 3.4c (picked cells in SelectionController) | Partial | Headless only: build, ctest 4/4 (2 new cell tests), launch and clean close. Not verified (batched to end of phase 3): cell pick, polygon cell pick, select-layers, assign material and BC to cells, clear selection. |
+| 2026-11-26 | phase 3.4d (well name cache and type visibility in WellVisualizer) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): well hover name, legend well-type checkboxes (Pumping, Monitoring, Both, NotAssigned). |
+| 2026-11-26 | phase 3.5a (Overlays) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): picked-cell outline, picked-node spheres, BC node spheres and their colours and hide/show, polygon outline while drawing. |
+| 2026-11-26 | phase 3.5b (layer range, one MaterialId sync) | Partial | Headless only: build, ctest 4/4 (new cellLayer test), launch and clean close. Not verified (batched to end of phase 3): layer range slider in each view direction, back to all layers, colours after a layer change in Material and Property view. |
+| 2026-11-26 | phase 3.5c (WorldAxes) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): corner marker and large axes visible, axes resize and move after New Grid and after Update Grid, axes still shown after a layer change. |
+| 2026-11-26 | phase 3.5d (Hover) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): hover over a well (name and type), a BC node (BC type) and a cell, and the cleared info when over nothing. |
+
+| 2026-11-26 | phase 3.5e (camera look, visibility rebuild) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): the six view buttons (Top, Bottom, Front, Back, Left, Right), and hiding/showing a material (camera must stay put, hidden cells must disappear). |
+| 2026-11-26 | phase 3.5f (grid build helper) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): Update Grid after a refinement change must still rebuild the grid with the same cells and refinement.
+| 2026-11-26 | phase 3.5g (BC edit tail) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): assign and remove BC on picked nodes, single layer and all layers; node picks clear and BC spheres update after each.
+| 2026-11-26 | phase 3.5h (PointerTool) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): node, cell and polygon picking (polygon closes on the first point, double click completes, right click undoes), Esc to exit, and the status-bar messages for each mode. |
+| 2026-11-26 | phase 3.5i (hover picks in PointerTool) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): hover over a well (name and type), a BC node (BC type), a cell, and over nothing (info cleared). |
+| 2026-11-26 | phase 3.5j (BC all-layers helper) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): assign and remove a BC on picked nodes across all layers, with and without an active stress. |
+| 2026-11-26 | phase 3.5k (tidy updateWellsVisualization) | Partial | Headless only: build, ctest 4/4, launch and clean close. Not verified (batched to end of phase 3): wells draw and recolor after a stress change, with and without a grid (default bounds). |
+| 2026-11-27 | da8bb78 (phase 3 batch) | Partial | Headed run on test1.vsp (not saved, discarded on exit). Found a Property View crash (heap corruption after opening test1.vsp), bisected to 3.4a (8e19772), fixed in 1f758c3 and verified headed on the fixed build. Pass: node pick and unpick, cell pick and unpick, single-layer and all-layers material assign, single-layer and all-layers BC remove, polygon in node mode, Clear Selection. Pass on 1f758c3: Material and Property view switching (legend only in Property view), custom colour scale (1e-05 to 0.5) and reset on property change, camera Bottom/Front/Back/Left/Right and Reset, layer range in Top and Front in both views, Material1 hide and show from the legend, hover on a cell (ID, position, material), a BC sphere (node, position, type) and empty space (placeholder text). Not run: polygon in cell mode, double-click finish, right-click undo and Esc, select layers, Show Cell Boundaries, clip, Update Grid and axes resize. Cannot run on test1.vsp: BC assign (BC combo lists only "(Remove BC)") and all well checks (no wells). Notes: status bar keeps "Node N selected" after deselect; first click on Assign and on a combo was sometimes swallowed in headed mode; Grid Information reads "No grid" after load. |
