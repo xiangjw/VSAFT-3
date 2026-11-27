@@ -32,6 +32,7 @@ private slots:
 private:
   void setupUI();
   void loadMaterialData();
+  void setColor(const QColor& color);  // keeps currentColor_ and the swatch in step
   void updateRandomCheckboxVisibility();
   void updateEstimateCheckboxVisibility() const;
   void createPropertyRow(QGridLayout* layout, int& row,
