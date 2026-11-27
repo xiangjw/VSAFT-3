@@ -1,4 +1,5 @@
 #include "AboutDialog.h"
+#include "ThemeLoader.h"
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -78,35 +79,10 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   label->setMargin(15);
 
   // Style the label with semi-transparent white background and dark text
-  label->setStyleSheet(
-      "QLabel { "
-      "   background-color: rgba(255, 255, 255, 230); "
-      "   color: #000000; "
-      "   padding: 15px; "
-      "   border-radius: 8px; "
-      "   border: 2px solid rgba(255, 255, 255, 180); "
-      "}"
-      );
+  Theme::setRole(label, "about");
 
   // Style the button box
-  buttonbox->setStyleSheet(
-      "QDialogButtonBox QPushButton { "
-      "   background-color: rgba(255, 255, 255, 200); "
-      "   color: #000000; "
-      "   padding: 8px 24px; "
-      "   border-radius: 4px; "
-      "   border: 1px solid #4682B4; "
-      "   font-weight: bold; "
-      "   min-width: 80px; "
-      "} "
-      "QDialogButtonBox QPushButton:hover { "
-      "   background-color: rgba(255, 255, 255, 255); "
-      "   border: 2px solid #4682B4; "
-      "} "
-      "QDialogButtonBox QPushButton:pressed { "
-      "   background-color: rgba(200, 220, 240, 255); "
-      "}"
-      );
+  Theme::setRole(buttonbox, "about");
 
   // Create layout hierarchy
   auto* mainLayout = new QHBoxLayout(this);

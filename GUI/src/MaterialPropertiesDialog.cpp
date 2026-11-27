@@ -90,7 +90,6 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinMeanLn->setRange(-1e10, 1e10); // ✅ Allows negative values
   widgets.spinMeanLn->setDecimals(10);
   widgets.spinMeanLn->setReadOnly(false); // ✅ Make editable
-  widgets.spinMeanLn->setStyleSheet(""); // ✅ Remove gray background
   widgets.spinMeanLn->setMinimumWidth(120);
   widgets.spinMeanLn->setMaximumWidth(120);
   widgets.spinMeanLn->setVisible(false);
@@ -166,7 +165,6 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   widgets.spinVarianceLn->setRange(-1e10, 1e10); // ✅ Cannot be negative
   widgets.spinVarianceLn->setDecimals(10);
   widgets.spinVarianceLn->setReadOnly(false); // ✅ Make editable
-  widgets.spinVarianceLn->setStyleSheet(""); // ✅ Remove gray background
   widgets.spinVarianceLn->setMinimumWidth(120);
   widgets.spinVarianceLn->setMaximumWidth(120);
   widgets.spinVarianceLn->setVisible(false);

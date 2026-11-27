@@ -17,7 +17,6 @@ LegendItemWidget::LegendItemWidget(const int id, const QString& name, const QCol
   checkBox_->setChecked(checked);
   checkBox_->setFixedSize(20, 20);
   checkBox_->setCursor(Qt::PointingHandCursor);
-  checkBox_->setStyleSheet("");
   connect(checkBox_, &QCheckBox::toggled, this, &LegendItemWidget::onCheckBoxToggled);
 
   // Color button
@@ -31,7 +30,6 @@ LegendItemWidget::LegendItemWidget(const int id, const QString& name, const QCol
 
   // Count label (initially hidden or showing 0)
   //countLabel_ = new QLabel("(0)", this);
-  //countLabel_->setStyleSheet("QLabel { color: gray; font-size: 9pt; }");
 
   layout_->addWidget(checkBox_);
   layout_->addWidget(colorButton_);

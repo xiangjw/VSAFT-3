@@ -68,14 +68,6 @@ void BCDefinitionDialog::setupUI() {
   colorButton_ = new QPushButton(this);
   colorButton_->setMinimumWidth(120);
 
-  /* colorButton_->setText("Color");
-  colorButton_->setStyleSheet(
-      "QPushButton { "
-      "  text-align: left; "
-      "  padding-left: 5px; "
-      "  border: 1px solid #999; "
-      "}"
-  );*/
   connect(colorButton_, &QPushButton::clicked, this, &BCDefinitionDialog::onColorButtonClicked);
 
   typeColorLayout->addWidget(colorButton_);
