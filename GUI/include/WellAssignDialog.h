@@ -71,10 +71,7 @@ private:
 
   // Editor management
   void updateEditorTabs();
-  void createPumpingTab();
-  void createInjectionConcentrationTab();
-  void createFlowMeasurementTabs();
-  void createTransportMeasurementTabs();
+  void addEditorTab(const QString& name, const QString& unit);
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);

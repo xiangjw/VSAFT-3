@@ -19,6 +19,40 @@
 #include "Stress.h"
 #include "WellStressAssignment.h"
 
+namespace {
+using Series = std::vector<Model::TimeValue>;
+using Assignment = Model::WellStressAssignment;
+
+// Every time series the dialog can edit: label, unit and where it lives in a WellStressAssignment.
+struct SeriesInfo {
+  const char* name;
+  const char* unit;
+  const Series& (Assignment::*get)() const;
+  void (Assignment::*set)(const Series&);
+};
+
+const SeriesInfo kSeries[] = {
+    {"Pumping Rates", "m³/day", &Assignment::pumpingRates, &Assignment::setPumpingRates},
+    {"Injection Concentration", "mg/L", &Assignment::injectionConcentrations, &Assignment::setInjectionConcentrations},
+    {"Measured Head", "m", &Assignment::measuredHeads, &Assignment::setMeasuredHeads},
+    {"Measured Flux X", "m³/day", &Assignment::measuredFluxX, &Assignment::setMeasuredFluxX},
+    {"Measured Flux Y", "m³/day", &Assignment::measuredFluxY, &Assignment::setMeasuredFluxY},
+    {"Measured Flux Z", "m³/day", &Assignment::measuredFluxZ, &Assignment::setMeasuredFluxZ},
+    {"Measured Moisture", "-", &Assignment::measuredMoisture, &Assignment::setMeasuredMoisture},
+    {"Measured Concentration", "mg/L", &Assignment::measuredConcentrations, &Assignment::setMeasuredConcentrations},
+    {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
+     &Assignment::setMeasuredConcentrationFlux},
+};
+// Index ranges into kSeries for each group of tabs.
+constexpr int kPumping = 0, kInjection = 1, kFlowFirst = 2, kTransportFirst = 7, kEnd = 9;
+
+const SeriesInfo* findSeries(const QString& name) {
+  for (const auto& s : kSeries) {
+    if (name == QLatin1String(s.name)) return &s;
+  }
+  return nullptr;
+}
+}  // namespace
 // ========== TimeSeriesModel Implementation ==========
 
 TimeSeriesModel::TimeSeriesModel(QObject* parent) : QAbstractTableModel(parent) {}
@@ -300,23 +334,20 @@ void WellAssignDialog::updateEditorTabs() {
 
   const auto& assign = (*assignments_)[currentWellId_];
 
-  // Add pumping tab if pumping is enabled
-  if (assign.hasPumping()) {
-    createPumpingTab();
+  const auto addSeries = [this](const int first, const int end) {
+    for (int s = first; s < end; ++s) addEditorTab(kSeries[s].name, kSeries[s].unit);
+  };
 
-    // Add injection concentration tab if transport enabled
-    if (hasTransport) {
-      createInjectionConcentrationTab();
-    }
+  // Pumping tab if pumping is enabled, plus injection concentration with transport
+  if (assign.hasPumping()) {
+    addSeries(kPumping, kPumping + 1);
+    if (hasTransport) addSeries(kInjection, kInjection + 1);
   }
 
-  // Add monitoring tabs if monitoring is enabled and inverse problem
+  // Monitoring tabs if monitoring is enabled and inverse problem
   if (assign.isMonitoring() && isInverse) {
-    createFlowMeasurementTabs();
-
-    if (hasTransport) {
-      createTransportMeasurementTabs();
-    }
+    addSeries(kFlowFirst, kTransportFirst);
+    if (hasTransport) addSeries(kTransportFirst, kEnd);
   }
 
   // Load data for the first tab
@@ -325,52 +356,10 @@ void WellAssignDialog::updateEditorTabs() {
   }
 }
 
-void WellAssignDialog::createPumpingTab() {
+void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
   EditorTab tab;
-  tab.name = "Pumping Rates";
-  tab.unit = "m³/day";
-  tab.widget = new QWidget(this);
-
-  auto* layout = new QHBoxLayout(tab.widget);
-
-  // Table
-  tab.tableView = new QTableView(this);
-  tab.model = new TimeSeriesModel(this);
-  tab.tableView->setModel(tab.model);
-  tab.tableView->setMaximumWidth(250);
-  layout->addWidget(tab.tableView);
-
-  // Chart
-  tab.chart = new QChart();
-  tab.series = new QLineSeries();
-  tab.chart->addSeries(tab.series);
-  tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
-  tab.chart->legend()->hide();
-
-  tab.axisX = new QValueAxis();
-  tab.axisX->setTitleText("Time (days)");
-  tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
-  tab.series->attachAxis(tab.axisX);
-
-  tab.axisY = new QValueAxis();
-  tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
-  tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
-  tab.series->attachAxis(tab.axisY);
-
-  tab.chartView = new QChartView(tab.chart);
-  tab.chartView->setRenderHint(QPainter::Antialiasing);
-  layout->addWidget(tab.chartView);
-
-  connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-
-  tabs_[tab.name] = tab;
-  editorTabs_->addTab(tab.widget, tab.name);
-}
-
-void WellAssignDialog::createInjectionConcentrationTab() {
-  EditorTab tab;
-  tab.name = "Injection Concentration";
-  tab.unit = "mg/L";
+  tab.name = name;
+  tab.unit = unit;
   tab.widget = new QWidget(this);
 
   auto* layout = new QHBoxLayout(tab.widget);
@@ -384,7 +373,7 @@ void WellAssignDialog::createInjectionConcentrationTab() {
   tab.chart = new QChart();
   tab.series = new QLineSeries();
   tab.chart->addSeries(tab.series);
-  tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
+  tab.chart->setTitle(QString("%1 (%2)").arg(name, unit));
   tab.chart->legend()->hide();
 
   tab.axisX = new QValueAxis();
@@ -393,7 +382,7 @@ void WellAssignDialog::createInjectionConcentrationTab() {
   tab.series->attachAxis(tab.axisX);
 
   tab.axisY = new QValueAxis();
-  tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
+  tab.axisY->setTitleText(QString("%1 (%2)").arg(name, unit));
   tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
   tab.series->attachAxis(tab.axisY);
 
@@ -403,101 +392,9 @@ void WellAssignDialog::createInjectionConcentrationTab() {
 
   connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
 
-  tabs_[tab.name] = tab;
-  editorTabs_->addTab(tab.widget, tab.name);
+  tabs_[name] = tab;
+  editorTabs_->addTab(tab.widget, name);
 }
-
-void WellAssignDialog::createFlowMeasurementTabs() {
-  QStringList varNames = {"Measured Head", "Measured Flux X", "Measured Flux Y", "Measured Flux Z",
-                          "Measured Moisture"};
-  QStringList varUnits = {"m", "m³/day", "m³/day", "m³/day", "-"};
-
-  for (int i = 0; i < varNames.size(); ++i) {
-    EditorTab tab;
-    tab.name = varNames[i];
-    tab.unit = varUnits[i];
-    tab.widget = new QWidget(this);
-
-    auto* layout = new QHBoxLayout(tab.widget);
-
-    tab.tableView = new QTableView(this);
-    tab.model = new TimeSeriesModel(this);
-    tab.tableView->setModel(tab.model);
-    tab.tableView->setMaximumWidth(250);
-    layout->addWidget(tab.tableView);
-
-    tab.chart = new QChart();
-    tab.series = new QLineSeries();
-    tab.chart->addSeries(tab.series);
-    tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
-    tab.chart->legend()->hide();
-
-    tab.axisX = new QValueAxis();
-    tab.axisX->setTitleText("Time (days)");
-    tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
-    tab.series->attachAxis(tab.axisX);
-
-    tab.axisY = new QValueAxis();
-    tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
-    tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
-    tab.series->attachAxis(tab.axisY);
-
-    tab.chartView = new QChartView(tab.chart);
-    tab.chartView->setRenderHint(QPainter::Antialiasing);
-    layout->addWidget(tab.chartView);
-
-    connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-
-    tabs_[tab.name] = tab;
-    editorTabs_->addTab(tab.widget, tab.name);
-  }
-}
-
-void WellAssignDialog::createTransportMeasurementTabs() {
-  QStringList varNames = {"Measured Concentration", "Measured Concentration Flux"};
-  QStringList varUnits = {"mg/L", "mg/day"};
-
-  for (int i = 0; i < varNames.size(); ++i) {
-    EditorTab tab;
-    tab.name = varNames[i];
-    tab.unit = varUnits[i];
-    tab.widget = new QWidget(this);
-
-    auto* layout = new QHBoxLayout(tab.widget);
-
-    tab.tableView = new QTableView(this);
-    tab.model = new TimeSeriesModel(this);
-    tab.tableView->setModel(tab.model);
-    tab.tableView->setMaximumWidth(250);
-    layout->addWidget(tab.tableView);
-
-    tab.chart = new QChart();
-    tab.series = new QLineSeries();
-    tab.chart->addSeries(tab.series);
-    tab.chart->setTitle(QString("%1 (%2)").arg(tab.name, tab.unit));
-    tab.chart->legend()->hide();
-
-    tab.axisX = new QValueAxis();
-    tab.axisX->setTitleText("Time (days)");
-    tab.chart->addAxis(tab.axisX, Qt::AlignBottom);
-    tab.series->attachAxis(tab.axisX);
-
-    tab.axisY = new QValueAxis();
-    tab.axisY->setTitleText(QString("%1 (%2)").arg(tab.name, tab.unit));
-    tab.chart->addAxis(tab.axisY, Qt::AlignLeft);
-    tab.series->attachAxis(tab.axisY);
-
-    tab.chartView = new QChartView(tab.chart);
-    tab.chartView->setRenderHint(QPainter::Antialiasing);
-    layout->addWidget(tab.chartView);
-
-    connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-
-    tabs_[tab.name] = tab;
-    editorTabs_->addTab(tab.widget, tab.name);
-  }
-}
-
 void WellAssignDialog::clearEditorTabs() {
   // Disconnect and delete all tabs
   for (auto& [name, tab] : tabs_) {
@@ -527,61 +424,19 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 }
 
 void WellAssignDialog::loadTabData(const QString& tabName) {
-  if (!tabs_.contains(tabName) || currentWellId_ < 0)
+  const auto* series = findSeries(tabName);
+  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  auto& tab = tabs_[tabName];
-  auto& assign = (*assignments_)[currentWellId_];
-
-  if (tabName == "Pumping Rates") {
-    tab.model->setData(assign.pumpingRates());
-  } else if (tabName == "Injection Concentration") {
-    tab.model->setData(assign.injectionConcentrations());
-  } else if (tabName == "Measured Head") {
-    tab.model->setData(assign.measuredHeads());
-  } else if (tabName == "Measured Flux X") {
-    tab.model->setData(assign.measuredFluxX());
-  } else if (tabName == "Measured Flux Y") {
-    tab.model->setData(assign.measuredFluxY());
-  } else if (tabName == "Measured Flux Z") {
-    tab.model->setData(assign.measuredFluxZ());
-  } else if (tabName == "Measured Moisture") {
-    tab.model->setData(assign.measuredMoisture());
-  } else if (tabName == "Measured Concentration") {
-    tab.model->setData(assign.measuredConcentrations());
-  } else if (tabName == "Measured Concentration Flux") {
-    tab.model->setData(assign.measuredConcentrationFlux());
-  }
+  tabs_[tabName].model->setData(((*assignments_)[currentWellId_].*series->get)());
 }
-
 void WellAssignDialog::saveTabData(const QString& tabName) {
-  if (!tabs_.contains(tabName) || currentWellId_ < 0)
+  const auto* series = findSeries(tabName);
+  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  auto& tab = tabs_[tabName];
-  auto& assign = (*assignments_)[currentWellId_];
-
-  if (tabName == "Pumping Rates") {
-    assign.setPumpingRates(tab.model->getData());
-  } else if (tabName == "Injection Concentration") {
-    assign.setInjectionConcentrations(tab.model->getData());
-  } else if (tabName == "Measured Head") {
-    assign.setMeasuredHeads(tab.model->getData());
-  } else if (tabName == "Measured Flux X") {
-    assign.setMeasuredFluxX(tab.model->getData());
-  } else if (tabName == "Measured Flux Y") {
-    assign.setMeasuredFluxY(tab.model->getData());
-  } else if (tabName == "Measured Flux Z") {
-    assign.setMeasuredFluxZ(tab.model->getData());
-  } else if (tabName == "Measured Moisture") {
-    assign.setMeasuredMoisture(tab.model->getData());
-  } else if (tabName == "Measured Concentration") {
-    assign.setMeasuredConcentrations(tab.model->getData());
-  } else if (tabName == "Measured Concentration Flux") {
-    assign.setMeasuredConcentrationFlux(tab.model->getData());
-  }
+  ((*assignments_)[currentWellId_].*series->set)(tabs_[tabName].model->getData());
 }
-
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
     return;
