@@ -159,16 +159,10 @@ private:
   bool isDirty_{false};
   bool applyToAllLayers_ = false;
 
-  QString simulationDirectory_; // Store last used simulation directory
-
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown
   PropertyLegendDialog* propertyLegendDialog_{nullptr};
 
   void createUniformGrid(int nx, int ny, int nz, double dx, double dy, double dz);
   void loadStyleSheet(const QString& resourcePath);
   void updateWellLegendCounts() const;
-
-  // Helper method
-  bool selectSimulationDirectory();
-  void generateSimulationFiles() const;
 };

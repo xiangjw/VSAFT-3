@@ -2,6 +2,9 @@
 #include "WellPanel.h"
 #include "StressPanel.h"
 #include "ProjectManager.h"
+#include "SimulationRunner.h"
+#include <QApplication>
+#include <QDir>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -33,6 +36,46 @@ const QStringList ControlPanel::SolverOptions = {
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
   loadSettings();
+}
+
+void ControlPanel::runSimulation() {
+  // Dialogs keep the main window as parent, as before the move into this panel
+  QWidget* top = window();
+
+  QString dir = QFileDialog::getExistingDirectory(
+      top, "Select Simulation Directory",
+      simulationDirectory_.isEmpty() ? QDir::currentPath() : simulationDirectory_,
+      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+  if (dir.isEmpty()) {
+    emit statusMessage("Simulation cancelled", 2000);
+    return;
+  }
+  simulationDirectory_ = dir;
+
+  QApplication::setOverrideCursor(Qt::WaitCursor);
+  emit statusMessage("Generating simulation files...", 0);
+
+  try {
+    std::string errorMsg;
+    if (!Module::ProjectManager::instance().exportSimulationFiles(simulationDirectory_.toStdString(), errorMsg)) {
+      throw std::runtime_error(errorMsg);
+    }
+  } catch (const std::exception& e) {
+    QApplication::restoreOverrideCursor();
+    QMessageBox::critical(top, "Error Generating Files",
+                          QString("Failed to create simulation input files:\n%1").arg(e.what()));
+    emit statusMessage("Simulation cancelled", 3000);
+    return;
+  }
+
+  QApplication::restoreOverrideCursor();
+  emit statusMessage("Simulation files generated", 2000);
+
+  SimulationRunner runner(simulationDirectory_, top);
+  connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
+    emit statusMessage(success ? "Simulation completed successfully!" : "Simulation failed or was aborted", 5000);
+  });
+  runner.exec();
 }
 
 void ControlPanel::setupUI() {

@@ -2,7 +2,7 @@
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
-#include "SimulationRunner.h"
+#include "ControlPanel.h"
 #include "ViewPanel.h"
 #include "MaterialsPanel.h"
 #include <QFileDialog>
@@ -231,76 +231,8 @@ void MainWindow::onThemeBlue() {
 // ============ Analysis Menu Slots ============
 
 void MainWindow::onRunSimulation() {
-  // Step 1: Select simulation directory
-  if (!selectSimulationDirectory()) {
-    return;
-  }
-
-  // Step 2: Generate simulation input files
-  QApplication::setOverrideCursor(Qt::WaitCursor);
-  statusBar()->showMessage("Generating simulation files...");
-
-  try {
-    generateSimulationFiles();
-  } catch (const std::exception& e) {
-    QApplication::restoreOverrideCursor();
-    QMessageBox::critical(this, "Error Generating Files",
-                          QString("Failed to create simulation input files:\n%1").arg(e.what()));
-    statusBar()->showMessage("Simulation cancelled", 3000);
-    return;
-  }
-
-  QApplication::restoreOverrideCursor();
-  statusBar()->showMessage("Simulation files generated", 2000);
-
-  // Step 3: Launch SimulationRunner dialog
-  SimulationRunner runner(simulationDirectory_, this);
-
-  connect(&runner, &SimulationRunner::simulationCompleted,
-          this, [this](const bool success) {
-            if (success) {
-              statusBar()->showMessage("Simulation completed successfully!", 5000);
-            } else {
-              statusBar()->showMessage("Simulation failed or was aborted", 5000);
-            }
-          });
-
-  runner.exec();
-}
-
-bool MainWindow::selectSimulationDirectory() {
-  QString initialDir = simulationDirectory_.isEmpty() ? QDir::currentPath() : simulationDirectory_;
-
-  QString dir = QFileDialog::getExistingDirectory(
-      this,
-      "Select Simulation Directory",
-      initialDir,
-      QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks
-      );
-
-  if (dir.isEmpty()) {
-    statusBar()->showMessage("Simulation cancelled", 2000);
-    return false;
-  }
-
-  simulationDirectory_ = dir;
-  return true;
-}
-
-void MainWindow::generateSimulationFiles() const {
-  try {
-    auto& pm = Module::ProjectManager::instance();
-    std::string errorMsg;
-
-    // All the work is done in ProjectManager, which delegates to each data class
-    if (!pm.exportSimulationFiles(simulationDirectory_.toStdString(), errorMsg)) {
-      throw std::runtime_error(errorMsg);
-    }
-
-    statusBar()->showMessage("Simulation files generated successfully", 3000);
-
-  } catch (const std::exception& e) {
-    throw; // Re-throw to be caught by caller
+  if (controlPanel_) {
+    controlPanel_->runSimulation();
   }
 }
 

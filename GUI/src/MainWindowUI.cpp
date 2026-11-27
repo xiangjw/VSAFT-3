@@ -619,6 +619,7 @@ void MainWindow::createLayout() {
   controlLayout->addWidget(controlScrollArea);
 
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
+  connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs
   leftTabs->addTab(generalWidget, "General");
