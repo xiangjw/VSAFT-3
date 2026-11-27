@@ -67,7 +67,7 @@ Skill: `domain-modeling`, `ponytail-audit`.
 
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`
 - [x] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
-- [ ] 5.2 `prototype`: sketch a guided workflow (Grid → Materials → BCs → Wells → Run). Throwaway; you decide whether to keep it.
+- [x] 5.2 `prototype`: sketch a guided workflow (Grid → Materials → BCs → Wells → Run). Throwaway; you decide whether to keep it. Verdict: variant B (checklist with counts and a "Next" button); prototype kept on branch `prototype/guided-workflow` (d6c522b).
 - [ ] 5.3 Implement the chosen workflow in small steps (panel order, enabled/disabled states, progress hints).
 - [ ] 5.4 Simplify `WellAssignDialog` (839 lines) and `MaterialPropertiesDialog` (589 lines) with `codebase-design`.
 - Done when: smoke test passes and all three themes look consistent.
