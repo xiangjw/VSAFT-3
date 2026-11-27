@@ -11,17 +11,21 @@
 #include <algorithm>
 
 namespace {
+enum Step { Grid, Materials, BCs, Wells, Run };  // row order; Run must stay last
+enum Tab { General, Setting, Control };           // left tab indices
+
 struct StepInfo {
   const char* name;
-  int tab;  // left tab that edits this step
+  Tab tab;                 // left tab that edits this step
+  const char* countLabel;  // "%1" is the count; null for Run, which has none
   const char* hint;
 };
 constexpr StepInfo kSteps[] = {
-    {"Grid", 0, "General tab: create a uniform grid or open a project."},
-    {"Materials", 1, "Setting tab: define materials, then assign them to cells."},
-    {"BCs", 1, "Setting tab: define boundary conditions, then assign them to nodes."},
-    {"Wells", 2, "Edit > Well: add pumping and monitoring wells."},
-    {"Run", 2, "Control tab: check the settings, then run the simulation."},
+    {"Grid", General, "%1 cells", "General tab: create a uniform grid or open a project."},
+    {"Materials", Setting, "%1 defined", "Setting tab: define materials, then assign them to cells."},
+    {"BCs", Setting, "%1 defined", "Setting tab: define boundary conditions, then assign them to nodes."},
+    {"Wells", Control, "%1 wells", "Edit > Well: add pumping and monitoring wells."},
+    {"Run", Control, nullptr, "Control tab: check the settings, then run the simulation."},
 };
 
 struct StepState {
@@ -33,18 +37,18 @@ StepState stateOf(const int step, const bool runSucceeded) {
   auto& project = Module::ProjectManager::instance();
   int count = 0;
   switch (step) {
-    case 0:
+    case Grid:
       count = project.gridData().totalCells();
       break;
-    case 1: {  // id 0 is the built-in "Not_Used" entry
+    case Materials: {  // id 0 is the built-in "Not_Used" entry
       const auto& all = project.materialData().getAllMaterials();
       count = static_cast<int>(std::count_if(all.begin(), all.end(), [](const auto& m) { return m.id() != 0; }));
       break;
     }
-    case 2:
+    case BCs:
       count = project.bcData().bcCount();
       break;
-    case 3:
+    case Wells:
       count = project.wellData().wellCount();
       break;
     default:  // Run: no count, done once a run succeeded since the last project change
@@ -54,13 +58,8 @@ StepState stateOf(const int step, const bool runSucceeded) {
 }
 
 QString detail(const int step, const int count, const bool runSucceeded) {
-  switch (step) {
-    case 0: return QString("%1 cells").arg(count);
-    case 1:
-    case 2: return QString("%1 defined").arg(count);
-    case 3: return QString("%1 wells").arg(count);
-    default: return runSucceeded ? QStringLiteral("last run succeeded") : QStringLiteral("run from the Control tab");
-  }
+  if (kSteps[step].countLabel) return QString(kSteps[step].countLabel).arg(count);
+  return runSucceeded ? QStringLiteral("last run succeeded") : QStringLiteral("run from the Control tab");
 }
 }  // namespace
 
@@ -90,7 +89,7 @@ void WorkflowGuide::setRunSucceeded(const bool succeeded) {
 }
 
 void WorkflowGuide::refresh() {
-  nextStep_ = StepCount - 1;
+  nextStep_ = Run;
   bool found = false;
   bool gridDone = false;
   for (int i = 0; i < StepCount; ++i) {
@@ -98,10 +97,10 @@ void WorkflowGuide::refresh() {
     rows_[i]->setText(QString("%1  %2   (%3)")
                           .arg(state.done ? QStringLiteral("✓") : QStringLiteral("○"), kSteps[i].name,
                                detail(i, state.count, runSucceeded_)));
-    if (i == StepCount - 1) {
+    if (i == Run) {
       rows_[i]->setEnabled(gridDone);  // same rule as the Run action: needs a grid
     }
-    gridDone = gridDone || (i == 0 && state.done);
+    gridDone = gridDone || (i == Grid && state.done);
     if (!found && !state.done) {
       nextStep_ = i;
       found = true;

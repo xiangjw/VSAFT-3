@@ -18,10 +18,10 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 |-----------|--------|------|
 | `Model/` | `Model` (shared lib) | Domain classes: grid, materials, BCs, wells, stresses, hard data, settings. Qt `QObject`s linked against VTK. |
 | `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, `.vsp` I/O, undo stack), `UndoCommands.h`, export of solver input files. |
-| `GUI/` | `VSaft3` (exe) | Qt main window, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. |
+| `GUI/` | `VSaft3` (exe) | Qt main window, panels, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. See "GUI structure" below. |
 | `SLE3D/` | `SLE3D` (shared lib, Fortran) | Groundwater solver. Reads the exported input files. |
 | `SLE3DRun/` | `RUNSLE3D` (exe) | Console driver: `RUNSLE3D.exe <dir>` runs the solver on an input folder. |
-| `tests/` | `tst_vsp_roundtrip` | Ctest. `.vsp` save/load round trip on `tests/data/*.vsp`. |
+| `tests/` | `tst_vsp_roundtrip`, `tst_simulation_runner`, `tst_grid_layers`, `tst_selection_controller` | Ctest. `.vsp` round trip on `tests/data/*.vsp`; solver run logic against a fake runner; layer propagation; selection logic. |
 
 ## Dependencies
 
@@ -32,6 +32,25 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
   through `QLibrary`; it does not link the solver.
 - `SLE3DRun` and `GUI` both use the solver through `SLE3D.dll`, with the same
   input files.
+
+## GUI structure
+
+- `MainWindow` (split over `MainWindow.cpp`, `MainWindowMenus.cpp`,
+  `MainWindowFile.cpp`, `MainWindowUI.cpp`, `MainWindowSlots.cpp`) keeps docks,
+  menus, toolbars and wiring. Panel behaviour lives in the panels
+  (`GridPanel`, `MaterialsPanel`, `BCManagerPanel`, `WellPanel`, `StressPanel`,
+  ...). `WorkflowGuide` is the Grid, Materials, BCs, Wells, Run checklist above
+  the left tabs.
+- `VTKView` is a coordinator over modules, described in
+  [ADR 002](adr/002-split-vtkview.md): `GridLayers` and `SelectionController`
+  (plain C++, unit tested), `PickingService`, `PointerTool`, `GridRenderer`,
+  `GridColoring`, `Overlays`, `Hover`, `WorldAxes`, `WellVisualizer`.
+  `SelectionAssign` applies a material or BC to the current selection.
+- `SolverRunner` (`Sle3dDllRunner` is the real one) hides `QLibrary`, `chdir`
+  and the progress callback; `SimulationRunner` is the dialog that runs it on
+  a worker thread.
+- Themes are `GUI/styles/{default,dark,blue}.qss`, applied by `ThemeLoader`.
+  Widgets pick up styles through `Theme::setRole`.
 
 ## Data flow
 
@@ -47,10 +66,9 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 
 ## Known gaps
 
-- `ProjectManager::loadProject` and `saveProject` use a different layout from
-  `writeToStream` and are not called. Treat them as dead code.
-- `Module/include/ProjectManager.h.bak` is a stale copy. Delete it.
 - The exporter writes a 2-line `problem.dat`, but the solver reads 6 values
   (`SLE3D/src/check_input.f`). Solver runs fail until this is fixed.
+- The solver golden test (plan step 0.3) never landed; it is parked in a git
+  stash. Solver output was compared by hand only.
 - Saving is not byte-stable: cell-to-material storage is an `unordered_map`, so
   the round-trip test checks that save N+2 equals save N.

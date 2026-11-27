@@ -119,6 +119,18 @@ half of `onLeftButtonPress` and `onMouseMove`, the projection half of
 `WellVisualizer`: `updateWellsVisualization`, `setWellVisible`,
 `setWellTypeVisible`, `wellNameCache_`.
 
+## Outcome: how the code differs from the sketch above
+
+The interface sketches were written before the extractions. What was built:
+
+- `PickingService` has `pickCell(x, y, actor)`, `pickSurfaceNode(...)`, `pickAnyActor(x, y)`, `nodesInPolygon`, `cellsInPolygon`, `volumeCellOf` and `isNodeOnBoundary`. There is no `pickWell` or `pickBCNode`: wells are found with `pickAnyActor`, and BC node hover is `closestBCNode` in `Hover.h`.
+- `GridRenderer` has `rebuild`, `showFiltered`, `showDataSet`, `rebuildWithVisibility`, `setMaterialVisibility`, `setEdges` and the clip filters. The selection, BC-node and polygon overlays are in a separate `Overlays` module.
+- `GridColoring` has `syncMaterials`, `showMaterials`, `applyProperty`, `setCustomRange` and the legend. There is no `showProperty` or `setBCColor`.
+- Modules added after the table: `Hover` (hover labels and closest BC node), `WorldAxes`, `Overlays`, `PointerTool` (step 3.5h) and `SelectionAssign` (applies a material or BC to the selection, with the active-stress check and its warning dialog).
+- There is no `WellRenderer`; `WellVisualizer` took the well work, as planned in the table.
+- `GridLayers` also holds `Look`/`lookFor`, which maps a view direction to camera orientation. Rule 4 keeps the camera in `VTKView`; this table is only data.
+- Rule 1 is not fully kept: `SelectionAssign.cpp` reads `ProjectManager::instance()` for the active stress and the `VTKView.cpp` write calls remain. The stress check is also duplicated in `VTKView.cpp` with different message text. Known gap, not fixed.
+
 ## Consequences
 
 - `VTKView.cpp` was expected to end at 600 to 900 lines. It ended at 1163 (see

@@ -378,9 +378,7 @@ void MaterialPropertiesDialog::setupUI() {
 void MaterialPropertiesDialog::loadMaterialData() {
   editName_->setText(QString::fromStdString(material_.name()));
 
-  currentColor_ = material_.color();
-  QString colorStyle = QString("background-color: %1;").arg(currentColor_.name());
-  btnColor_->setStyleSheet(colorStyle);
+  setColor(material_.color());
 
   chkHomogeneous_->setChecked(material_.isHomogeneous());
 
@@ -417,10 +415,13 @@ void MaterialPropertiesDialog::loadMaterialData() {
 void MaterialPropertiesDialog::onColorButtonClicked() {
   QColor newColor = QColorDialog::getColor(currentColor_, this, "Choose Material Color");
   if (newColor.isValid()) {
-    currentColor_ = newColor;
-    QString colorStyle = QString("background-color: %1;").arg(currentColor_.name());
-    btnColor_->setStyleSheet(colorStyle);
+    setColor(newColor);
   }
+}
+
+void MaterialPropertiesDialog::setColor(const QColor& color) {
+  currentColor_ = color;
+  btnColor_->setStyleSheet(QString("background-color: %1;").arg(color.name()));
 }
 
 void MaterialPropertiesDialog::onHomogeneousChanged([[maybe_unused]] bool checked) {

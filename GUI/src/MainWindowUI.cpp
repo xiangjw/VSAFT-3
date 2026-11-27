@@ -4,6 +4,7 @@
 #include <QVBoxLayout>
 #include "VTKView.h"
 #include "SelectionAssign.h"
+#include "GridLayers.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
@@ -402,21 +403,7 @@ void MainWindow::connectViewPanelSignals() {
   connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
     vtkView_->setView(dir);
     auto& gridData = Module::ProjectManager::instance().gridData();
-    int maxLayers = 0;
-    switch (dir) {
-      case ViewDirection::Top:
-      case ViewDirection::Bottom:
-        maxLayers = gridData.nz();
-        break;
-      case ViewDirection::Front:
-      case ViewDirection::Back:
-        maxLayers = gridData.ny();
-        break;
-      case ViewDirection::Left:
-      case ViewDirection::Right:
-        maxLayers = gridData.nx();
-        break;
-    }
+    const int maxLayers = GridLayers::forView(dir, {gridData.nx(), gridData.ny(), gridData.nz()}).maxCellLayers;
     viewPanel_->updateLayerRange(maxLayers);
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
