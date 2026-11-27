@@ -109,3 +109,18 @@ QHeaderView::section {
     border: 1px solid #ff8c00;
     padding: 4px;
 }
+
+/* Roles, set with Theme::setRole() */
+QLabel[role="summary"] { background-color: #3c3c3c; padding: 5px; border: 1px solid #ff8c00; }
+QLabel[role="fileInfo"] { background-color: #3c3c3c; padding: 10px; border: 1px solid #ff8c00; }
+QTableWidget[role="spacing"] { gridline-color: #ff8c00; font-size: 8pt; }
+QLabel[role="hint"] { color: #aaaaaa; font-style: italic; }
+QLabel[role="hintBox"] { color: #aaaaaa; font-style: italic; padding: 5px; }
+QLabel[role="accent"] { color: #ff8c00; font-weight: bold; }
+QLabel[role="accentTitle"] { color: #ff8c00; font-weight: bold; font-size: 12pt; }
+QLabel[role="muted"] { color: #aaaaaa; }
+QLabel[role="rangeText"] { color: #aaaaaa; font-size: 10pt; }
+QLabel[role="rangeTextOk"] { color: #7ddc7d; font-size: 10pt; }
+QLabel[role="minValue"] { color: #6a8cff; }
+QLabel[role="maxValue"] { color: #ff6a6a; }
+QPushButton[role="primary"] { font-weight: bold; }

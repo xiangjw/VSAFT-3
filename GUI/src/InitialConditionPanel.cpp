@@ -1,4 +1,5 @@
 ﻿#include "InitialConditionPanel.h"
+#include "ThemeLoader.h"
 #include "InitialConditionTableDialog.h"
 #include "ProjectManager.h"
 #include <QHBoxLayout>
@@ -78,7 +79,7 @@ void InitialConditionPanel::setupUI() {
   // Row 2: Node count label (spans all columns)
   gridLayout->addWidget(new QLabel("Grid:", this), 2, 0);
   lblNodeCount_ = new QLabel("No grid", this);
-  lblNodeCount_->setStyleSheet("QLabel { color: #666; font-style: italic; }");
+  Theme::setRole(lblNodeCount_, "hint");
   gridLayout->addWidget(lblNodeCount_, 2, 1, 1, 3);
 
   layout->addWidget(initialConditionGroup_);
@@ -133,11 +134,11 @@ void InitialConditionPanel::loadInitialConditions() {
   if (gridData.grid() && gridData.isValid()) {
     int totalNodes = gridData.totalNodes();
     lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
-    lblNodeCount_->setStyleSheet("QLabel { color: #2a7fff; font-weight: bold; }");
+    Theme::setRole(lblNodeCount_, "accent");
     btnEditHead_->setEnabled(true);
   } else {
     lblNodeCount_->setText("No grid");
-    lblNodeCount_->setStyleSheet("QLabel { color: #666; font-style: italic; }");
+    Theme::setRole(lblNodeCount_, "hint");
     btnEditHead_->setEnabled(false);
   }
 

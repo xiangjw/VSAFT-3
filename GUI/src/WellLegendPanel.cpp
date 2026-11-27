@@ -1,4 +1,5 @@
 ﻿#include "WellLegendPanel.h"
+#include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QCheckBox>
@@ -82,7 +83,7 @@ void WellLegendPanel::setupUI() {
 
     // Count label
     items_[i].countLabel = new QLabel("(0)", this);
-    items_[i].countLabel->setStyleSheet("QLabel { color: #888; }");
+    Theme::setRole(items_[i].countLabel, "muted");
 
     itemLayout->addWidget(items_[i].checkbox);
     itemLayout->addWidget(items_[i].colorButton);

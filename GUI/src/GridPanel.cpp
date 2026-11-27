@@ -1,4 +1,5 @@
 ﻿#include "GridPanel.h"
+#include "ThemeLoader.h"
 #include "GridDialog.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
@@ -155,7 +156,7 @@ void GridPanel::setupUI() {
 
   // Remove grid lines to make it cleaner
   spacingTable_->setShowGrid(true);
-  spacingTable_->setStyleSheet("QTableWidget { gridline-color: #ddd; font-size: 8pt; }");
+  Theme::setRole(spacingTable_, "spacing");
 
   spacingLayout->addWidget(spacingTable_);
 

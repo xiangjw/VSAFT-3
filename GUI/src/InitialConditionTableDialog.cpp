@@ -1,4 +1,5 @@
 #include "InitialConditionTableDialog.h"
+#include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QTableWidget>
@@ -26,7 +27,7 @@ void InitialConditionTableDialog::setupUI() {
       "View and edit initial conditions for all nodes. Double-click cells to modify values.",
       this);
   lblInfo->setWordWrap(true);
-  lblInfo->setStyleSheet("QLabel { color: #666; font-style: italic; padding: 5px; }");
+  Theme::setRole(lblInfo, "hintBox");
   mainLayout->addWidget(lblInfo);
 
   // Table

@@ -1,4 +1,5 @@
 ﻿#include "PropertyLegendDialog.h"
+#include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QSpinBox>
@@ -20,11 +21,11 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
   auto* infoLayout = new QVBoxLayout(infoGroup);
 
   lblPropertyName_ = new QLabel(this);
-  lblPropertyName_->setStyleSheet("font-weight: bold; font-size: 12pt; color: #2a7fff;");
+  Theme::setRole(lblPropertyName_, "accentTitle");
   infoLayout->addWidget(lblPropertyName_);
 
   lblDataRange_ = new QLabel(this);
-  lblDataRange_->setStyleSheet("color: #666; font-size: 10pt;");
+  Theme::setRole(lblDataRange_, "rangeText");
   infoLayout->addWidget(lblDataRange_);
 
   mainLayout->addWidget(infoGroup);
@@ -69,7 +70,7 @@ PropertyLegendDialog::PropertyLegendDialog(QWidget* parent)
 
   btnApply_ = new QPushButton("Apply", this);
   btnApply_->setDefault(true);
-  btnApply_->setStyleSheet("QPushButton { font-weight: bold; }");
+  Theme::setRole(btnApply_, "primary");
 
   btnClose_ = new QPushButton("Close", this);
 
@@ -162,11 +163,11 @@ void PropertyLegendDialog::onApply() {
   emit settingsApplied(minVal, maxVal, getIntervals(), isLogScale());
 
   // Update status
-  lblDataRange_->setStyleSheet("color: #060; font-size: 10pt;");
+  Theme::setRole(lblDataRange_, "rangeTextOk");
   lblDataRange_->setText("✓ Settings applied");
 
   QTimer::singleShot(2000, this, [this] {
-    lblDataRange_->setStyleSheet("color: #666; font-size: 10pt;");
+    Theme::setRole(lblDataRange_, "rangeText");
     QString rangeText = QString("Data Range: %1 to %2")
                         .arg(dataMin_, 0, 'g', 4)
                         .arg(dataMax_, 0, 'g', 4);

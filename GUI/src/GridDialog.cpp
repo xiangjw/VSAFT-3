@@ -1,4 +1,5 @@
 ﻿#include "GridDialog.h"
+#include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -62,7 +63,7 @@ void GridDialog::setupUI() {
 
   // Summary label
   lblSummary_ = new QLabel("Total cells: 0", this);
-  lblSummary_->setStyleSheet("QLabel { background-color: #f0f0f0; padding: 5px; border: 1px solid #ccc; }");
+  Theme::setRole(lblSummary_, "summary");
   mainLayout->addWidget(lblSummary_);
 
   // Buttons
@@ -273,7 +274,7 @@ void GridDialog::createFromFileTab() {
   layout->addLayout(fileLayout);
 
   lblFileInfo_ = new QLabel("No file selected", this);
-  lblFileInfo_->setStyleSheet("QLabel { background-color: #f9f9f9; padding: 10px; border: 1px solid #ddd; }");
+  Theme::setRole(lblFileInfo_, "fileInfo");
   layout->addWidget(lblFileInfo_);
 
   layout->addStretch();

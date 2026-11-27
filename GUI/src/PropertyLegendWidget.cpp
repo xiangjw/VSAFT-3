@@ -1,4 +1,5 @@
 #include "PropertyLegendWidget.h"
+#include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -25,19 +26,19 @@ void PropertyLegendWidget::setupUI() {
 
   // Property name
   lblPropertyName_ = new QLabel("Property: None", this);
-  lblPropertyName_->setStyleSheet("QLabel { font-weight: bold; color: #2a7fff; }");
+  Theme::setRole(lblPropertyName_, "accent");
   mainLayout->addWidget(lblPropertyName_);
 
   // Range display
   auto* rangeLayout = new QHBoxLayout();
   rangeLayout->addWidget(new QLabel("Min:", this));
   lblMinValue_ = new QLabel("0.0", this);
-  lblMinValue_->setStyleSheet("QLabel { color: #0000ff; }"); // Blue
+  Theme::setRole(lblMinValue_, "minValue");
   rangeLayout->addWidget(lblMinValue_);
   rangeLayout->addStretch();
   rangeLayout->addWidget(new QLabel("Max:", this));
   lblMaxValue_ = new QLabel("1.0", this);
-  lblMaxValue_->setStyleSheet("QLabel { color: #ff0000; }"); // Red
+  Theme::setRole(lblMaxValue_, "maxValue");
   rangeLayout->addWidget(lblMaxValue_);
   mainLayout->addLayout(rangeLayout);
 
