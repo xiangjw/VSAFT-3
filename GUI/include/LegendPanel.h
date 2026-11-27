@@ -33,6 +33,8 @@ public:
   void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const;
 
   void updateWellCounts(int notAssigned, int pumping, int monitoring, int both) const;
+  /// Count wells by role in the current stress period and show the counts.
+  void refreshWellCounts() const;
   QMap<int, bool> getMaterialVisibilityStates() const;
   void setMaterialVisibilityStates(const QMap<int, bool>& states) const;
 

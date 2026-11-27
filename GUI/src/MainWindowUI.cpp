@@ -1056,7 +1056,9 @@ void MainWindow::createLayout() {
     if (vtkView_) {
       vtkView_->updateWellsVisualization();
     }
-    updateWellLegendCounts();
+    if (legendPanel_) {
+      legendPanel_->refreshWellCounts();
+    }
     setDirty(true);
     statusBar()->showMessage("Wells updated", 2000);
   });

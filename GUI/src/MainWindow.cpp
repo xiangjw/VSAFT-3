@@ -596,7 +596,9 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
   }
 
   // Update well counts in legend
-  updateWellLegendCounts();
+  if (legendPanel_) {
+    legendPanel_->refreshWellCounts();
+  }
 
   // Update well visualization in VTK view
   if (vtkView_) {
@@ -608,57 +610,6 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
 
   if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     statusBar()->showMessage(QString("Current stress: %1").arg(QString::fromStdString(currentStress->name)), 3000);
-  }
-}
-
-void MainWindow::updateWellLegendCounts() const {
-  auto& wellData = Module::ProjectManager::instance().wellData();
-  auto& stressData = Module::ProjectManager::instance().stressData();
-
-  const auto& allWells = wellData.getAllWells();
-  const Model::Stress* currentStress = stressData.getCurrentStress();
-
-  int notAssigned = 0; // ✅ Wells NOT in stress OR inactive
-  int pumpingOnly = 0; // ✅ Active + pumping only
-  int monitoringOnly = 0; // ✅ Active + monitoring only
-  int both = 0; // ✅ Active + both pumping and monitoring
-
-  if (!currentStress) {
-    // NO STRESS SELECTED - all wells are "not assigned"
-    notAssigned = static_cast<int>(allWells.size());
-  } else {
-    // Has active stress - count based on assignments
-    for (const auto& well : allWells) {
-      const auto* assignment = currentStress->getWellAssignment(well.id());
-
-      // ✅ NOT ASSIGNED if:
-      // 1. Well not in stress's wellAssignments map, OR
-      // 2. Well is in map but NOT active (inactive = user keeping data for later)
-      if (!assignment || !assignment->isActive()) {
-        notAssigned++;
-        continue;
-      }
-
-      // ✅ ASSIGNED = Well is ACTIVE AND has pumping/monitoring data
-      bool hasPumping = assignment->hasPumping();
-      bool hasMonitoring = assignment->isMonitoring();
-
-      if (hasPumping && hasMonitoring) {
-        both++;
-      } else if (hasPumping) {
-        pumpingOnly++;
-      } else if (hasMonitoring) {
-        monitoringOnly++;
-      } else {
-        // ✅ Edge case: Active but no pumping/monitoring data
-        // Treat as "not assigned" (shouldn't happen in normal usage)
-        notAssigned++;
-      }
-    }
-  }
-
-  if (legendPanel_) {
-    legendPanel_->updateWellCounts(notAssigned, pumpingOnly, monitoringOnly, both);
   }
 }
 
