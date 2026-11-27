@@ -70,19 +70,6 @@ private slots:
   void onRunSimulation();
 
 
-  // Results
-  void onStatePlot();
-  void onPropertyPlot();
-  void onStateContourPlot();
-  void onConductivityPlot();
-  void onStoragePlot();
-  void onMeanPlot();
-  void onOtherPlot();
-  void onHeadPlot();
-  void onDrawdownPlot();
-  void onScatterPlot();
-  void onIterationPlot();
-
   // Help
   void onTecplotDirectory();
   void onUserGuide() const;

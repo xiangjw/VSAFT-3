@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "TecplotLauncher.h"
 #include "VTKView.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
@@ -266,29 +267,41 @@ void MainWindow::createMenus() {
   // --- Result Menu ---
   auto resultMenu = menuBar()->addMenu("R&esult");
 
+  // Each entry opens solver output in Tecplot; tecPlotDir_ is read when the entry is clicked
+  auto pickedFile = [this](const QString& title, const QString& macro) {
+    return [this, title, macro] { TecplotLauncher::plotPickedFile(this, tecPlotDir_, title, macro); };
+  };
+  auto simulationFile = [this](const QString& dataFile, const QString& macro) {
+    return [this, dataFile, macro] { TecplotLauncher::plotSimulationFile(this, tecPlotDir_, dataFile, macro); };
+  };
+
   // Forward submenu
   auto forwardMenu = resultMenu->addMenu("&Forward");
-  forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this, &MainWindow::onStatePlot);
+  forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this,
+                         pickedFile("Forward Observation Data File", "FwdObs-Stress#.mcr"));
 
   auto contourMenu = forwardMenu->addMenu("&Contour");
-  contourMenu->addAction("&Hydraulic Property Field", this, &MainWindow::onPropertyPlot);
-  contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this, &MainWindow::onStateContourPlot);
+  contourMenu->addAction("&Hydraulic Property Field", this,
+                         [this] { TecplotLauncher::plotPropertyField(this, tecPlotDir_); });
+  contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this,
+                         pickedFile("Forward State Data File", "contour.mcr"));
 
   // Inverse submenu
   auto inverseMenu = resultMenu->addMenu("&Inverse");
 
   auto estimateMenu = inverseMenu->addMenu("&Estimated Fields");
-  estimateMenu->addAction("Saturated Hydraulic Conductivity (&Ks)", this, &MainWindow::onConductivityPlot);
-  estimateMenu->addAction("Specific Storage (&Ss)", this, &MainWindow::onStoragePlot);
-  estimateMenu->addAction("&Mean Field", this, &MainWindow::onMeanPlot);
-  estimateMenu->addAction("&Others (estimate.dat)", this, &MainWindow::onOtherPlot);
+  estimateMenu->addAction("Saturated Hydraulic Conductivity (&Ks)", this,
+                          simulationFile("conductivity.dat", "contour.mcr"));
+  estimateMenu->addAction("Specific Storage (&Ss)", this, simulationFile("storage.dat", "contour.mcr"));
+  estimateMenu->addAction("&Mean Field", this, simulationFile("O-mean.dat", "mean.mcr"));
+  estimateMenu->addAction("&Others (estimate.dat)", this, pickedFile("Estimate Data File", "contour.mcr"));
 
   auto performanceMenu = inverseMenu->addMenu("&Performance");
   auto scatterMenu = performanceMenu->addMenu("Scatter &Plot");
-  scatterMenu->addAction("&Head", this, &MainWindow::onHeadPlot);
-  scatterMenu->addAction("&Drawdown", this, &MainWindow::onDrawdownPlot);
-  scatterMenu->addAction("&Others (scatterplot.dat)", this, &MainWindow::onScatterPlot);
-  performanceMenu->addAction("Iteration &Process", this, &MainWindow::onIterationPlot);
+  scatterMenu->addAction("&Head", this, simulationFile("O-scatterplot_head.dat", "scatterplot.mcr"));
+  scatterMenu->addAction("&Drawdown", this, simulationFile("O-scatterplot_drawdown.dat", "scatterplot.mcr"));
+  scatterMenu->addAction("&Others (scatterplot.dat)", this, pickedFile("Scatter Plot Data File", "scatterplot.mcr"));
+  performanceMenu->addAction("Iteration &Process", this, simulationFile("iteration.dat", "criteria.mcr"));
 
   // --- Help Menu ---
   auto helpMenu = menuBar()->addMenu("&Help");

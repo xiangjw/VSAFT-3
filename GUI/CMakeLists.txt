@@ -42,6 +42,7 @@ set(GUI_SOURCES
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
     src/SimulationRunner.cpp
+    src/TecplotLauncher.cpp
     src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
@@ -85,6 +86,7 @@ set(GUI_HEADERS
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
     include/SimulationRunner.h
+    include/TecplotLauncher.h
     include/SolverRunner.h
     include/PropertyLegendWidget.h 
     include/PropertyLegendDialog.h
