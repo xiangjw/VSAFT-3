@@ -69,7 +69,7 @@ Skill: `domain-modeling`, `ponytail-audit`.
 - [x] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
 - [x] 5.2 `prototype`: sketch a guided workflow (Grid → Materials → BCs → Wells → Run). Throwaway; you decide whether to keep it. Verdict: variant B (checklist with counts and a "Next" button); prototype kept on branch `prototype/guided-workflow` (d6c522b).
 - [ ] 5.3 Implement the chosen workflow in small steps (panel order, enabled/disabled states, progress hints).
-- [ ] 5.4 Simplify `WellAssignDialog` (839 lines) and `MaterialPropertiesDialog` (589 lines) with `codebase-design`.
+- [x] 5.4 Simplify `WellAssignDialog` (839 lines) and `MaterialPropertiesDialog` (589 lines) with `codebase-design`. Done: WellAssignDialog is now table-driven (one series table, one addEditorTab) and MaterialPropertiesDialog shares one property list and two lognormal sync helpers; the two files lost about 250 lines in total.
 - Done when: smoke test passes and all three themes look consistent.
 
 ## Phase 6: Review and wrap-up — skill: `code-review`
