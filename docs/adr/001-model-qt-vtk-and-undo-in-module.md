@@ -1,6 +1,6 @@
 # ADR 001: Model stays Qt/VTK-dependent; undo stack stays in Module
 
-Status: Accepted (2026-11-26). Revisit after Phase 3 (view refactor).
+Status: Accepted (2026-11-26). Revisited 2026-11-27 after Phases 3 to 5: decision unchanged.
 
 ## Context
 
@@ -33,6 +33,13 @@ risk changing `.vsp` output, which Phase 0 tests guard.
   storage. That is a large change and needs its own ADR.
 - Phase 3 may add view-side modules under `GUI`. That does not change this
   decision.
+
+## Revisit result (2026-11-27)
+
+Phases 2 to 5 added modules under `GUI` only. No `Model` or `Module` file changed,
+and no test or tool needed `Model` without Qt or VTK. The decision stands. Making
+`Model` plain C++ is not scheduled; treat it as a later project that needs its own
+ADR if one of the triggers below happens.
 
 ## Revisit when
 
