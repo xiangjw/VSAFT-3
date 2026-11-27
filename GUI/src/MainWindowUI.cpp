@@ -1,6 +1,7 @@
 ﻿#include "MainWindow.h"
 #include "TecplotLauncher.h"
 #include "VTKView.h"
+#include "SelectionAssign.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
@@ -264,16 +265,9 @@ QScrollArea* MainWindow::createRightDock() {
   btnAssignMat->setToolTip("Apply material to selected cells");
   btnAssignMat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignMat, &QPushButton::clicked, this, [this] {
-    int materialId = materialCombo_->currentData().toInt();
-    if (applyToAllLayers_) {
-      int minLayer = viewPanel_->getMinLayer();
-      int maxLayer = viewPanel_->getMaxLayer();
-      vtkView_->onAssignMaterialToSelectionAllLayers(materialId, minLayer, maxLayer);
-      statusBar()->showMessage(QString("Assigned material to layers %1-%2").arg(minLayer).arg(maxLayer), 3000);
-    } else {
-      vtkView_->onAssignMaterialToSelection(materialId);
-      statusBar()->showMessage("Assigned material to selected cells", 2000);
-    }
+    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_,
+                                             viewPanel_->getMinLayer(), viewPanel_->getMaxLayer());
+    statusBar()->showMessage(r.message, r.timeoutMs);
   });
   materialAssignLayout->addWidget(btnAssignMat);
   rightLayout->addWidget(materialAssignGroup);
@@ -297,52 +291,9 @@ QScrollArea* MainWindow::createRightDock() {
   btnAssignBC->setToolTip("Apply BC to selected boundary nodes");
   btnAssignBC->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignBC, &QPushButton::clicked, this, [this] {
-    int bcId = bcCombo_->currentData().toInt();
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    if (!stressData.getCurrentStress()) {
-      QMessageBox::warning(this, "No Active Stress",
-                           "Please create and activate a stress period before assigning boundary conditions.\n\n"
-                           "Go to: Stress Panel → Add Stress");
-      return;
-    }
-
-    if (applyToAllLayers_) {
-      auto& gridData = Module::ProjectManager::instance().gridData();
-      ViewDirection currentView = vtkView_->getCurrentViewDirection();
-      int maxLayers = 0;
-      switch (currentView) {
-        case ViewDirection::Top:
-        case ViewDirection::Bottom:
-          maxLayers = gridData.nz();
-          break;
-        case ViewDirection::Front:
-        case ViewDirection::Back:
-          maxLayers = gridData.ny();
-          break;
-        case ViewDirection::Left:
-        case ViewDirection::Right:
-          maxLayers = gridData.nx();
-          break;
-      }
-
-      int minLayer = 1;
-      int maxLayer = maxLayers;
-
-      if (bcId == -1) {
-        vtkView_->onRemoveBCFromSelectionAllLayers(minLayer, maxLayer);
-        statusBar()->showMessage(QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000);
-      } else {
-        vtkView_->onAssignBCToSelectionAllLayers(bcId, minLayer, maxLayer);
-        statusBar()->showMessage(QString("BC assigned to all layers (1-%1)").arg(maxLayer), 3000);
-      }
-    } else {
-      if (bcId == -1) {
-        vtkView_->onRemoveBCFromSelection();
-        statusBar()->showMessage("Removed BC from selected nodes", 2000);
-      } else {
-        vtkView_->onAssignBCToSelection(bcId);
-        statusBar()->showMessage("BC assigned to boundary nodes", 3000);
-      }
+    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcCombo_->currentData().toInt(), applyToAllLayers_, this);
+    if (!r.message.isEmpty()) {
+      statusBar()->showMessage(r.message, r.timeoutMs);
     }
   });
   bcAssignLayout->addWidget(btnAssignBC);
