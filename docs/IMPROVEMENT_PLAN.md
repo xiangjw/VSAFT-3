@@ -73,6 +73,6 @@ Skill: `domain-modeling`, `ponytail-audit`.
 - Done when: smoke test passes and all three themes look consistent.
 
 ## Phase 6: Review and wrap-up — skill: `code-review`
-- [ ] Run `code-review` after each phase against the branch point, not only at the end.
-- [ ] Update `GLOSSARY.md`, the ADRs and `docs/ARCHITECTURE.md`.
-- [ ] Revisit ADR 001 (Model/Module layering): decide whether to do it as a later project.
+- [x] Run `code-review` after each phase against the branch point, not only at the end. Phases 2 to 5 were reviewed together at the end (2026-11-27, since `d2123e6`), not per phase.
+- [x] Update `GLOSSARY.md`, the ADRs and `docs/ARCHITECTURE.md`.
+- [x] Revisit ADR 001 (Model/Module layering): decided to keep it deferred; no trigger has occurred (see the ADR).
