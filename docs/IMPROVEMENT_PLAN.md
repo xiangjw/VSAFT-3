@@ -68,7 +68,7 @@ Skill: `domain-modeling`, `ponytail-audit`.
 ## Phase 5: UI (`phase5-ui`) — skill: `prototype`, `codebase-design`
 - [x] 5.1 Move inline `setStyleSheet` calls (for example `AboutDialog.cpp:81`, `GridDialog.cpp:65`) into `GUI/styles/{default,blue,dark}.qss`; check all three themes visually.
 - [x] 5.2 `prototype`: sketch a guided workflow (Grid → Materials → BCs → Wells → Run). Throwaway; you decide whether to keep it. Verdict: variant B (checklist with counts and a "Next" button); prototype kept on branch `prototype/guided-workflow` (d6c522b).
-- [ ] 5.3 Implement the chosen workflow in small steps (panel order, enabled/disabled states, progress hints).
+- [x] 5.3 Implement the chosen workflow in small steps (panel order, enabled/disabled states, progress hints). Done: a WorkflowGuide checklist above the left tabs (Grid, Materials, BCs, Wells, Run) with a Next button; the Run row is disabled without a grid and ticks after a successful run until the next edit, load or new project. Panel order left unchanged because the checklist already reads in workflow order.
 - [x] 5.4 Simplify `WellAssignDialog` (839 lines) and `MaterialPropertiesDialog` (589 lines) with `codebase-design`. Done: WellAssignDialog is now table-driven (one series table, one addEditorTab) and MaterialPropertiesDialog shares one property list and two lognormal sync helpers; the two files lost about 250 lines in total.
 - Done when: smoke test passes and all three themes look consistent.
 
