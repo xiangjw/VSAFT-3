@@ -53,6 +53,12 @@ QPushButton:pressed {
     background-color: #357abd;
 }
 
+QPushButton:disabled {
+    background-color: #262638;
+    border: 1px solid #3a4a5a;
+    color: #6a6a80;
+}
+
 QTabWidget::pane {
     border: 1px solid #4a90e2;
     background-color: #1e1e2e;
