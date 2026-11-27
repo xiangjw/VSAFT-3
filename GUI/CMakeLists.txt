@@ -45,6 +45,7 @@ set(GUI_SOURCES
     src/TecplotLauncher.cpp
     src/ThemeLoader.cpp
     src/ProjectViewState.cpp
+    src/ViewSettingsFile.cpp
     src/SolverRunner.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
@@ -91,6 +92,7 @@ set(GUI_HEADERS
     include/TecplotLauncher.h
     include/ThemeLoader.h
     include/ProjectViewState.h
+    include/ViewSettingsFile.h
     include/SolverRunner.h
     include/PropertyLegendWidget.h 
     include/PropertyLegendDialog.h

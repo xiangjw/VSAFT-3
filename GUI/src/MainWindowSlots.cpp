@@ -1,10 +1,12 @@
-#include "MainWindow.h"
+﻿#include "MainWindow.h"
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
 #include "ControlPanel.h"
 #include "ViewPanel.h"
 #include "MaterialsPanel.h"
+#include "ProjectViewState.h"
+#include "ViewSettingsFile.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDir>
@@ -261,6 +263,23 @@ void MainWindow::onUserGuide() const {
 
 // ============ View Menu Slots - Save/Load ============
 
+ProjectViewState MainWindow::captureViewState() const {
+  ProjectViewState state;
+  state.viewDirection = static_cast<qint32>(vtkView_ ? vtkView_->getCurrentViewDirection() : ViewDirection::Top);
+  state.minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
+  state.maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
+  state.showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
+  if (vtkView_) {
+    vtkView_->getCameraProperties(state.camPos, state.focalPt, state.viewUp, state.camDistance);
+  }
+  if (legendPanel_) {
+    state.materialVisibility = legendPanel_->getMaterialVisibilityStates();
+    state.bcVisibility = legendPanel_->getBCVisibilityStates();
+    state.wellTypeVisibility = legendPanel_->getWellTypeVisibilityStates();
+  }
+  return state;
+}
+
 void MainWindow::onSaveView() {
   QString fileName = QFileDialog::getSaveFileName(
       this,
@@ -289,53 +308,7 @@ void MainWindow::onSaveView() {
 
   QDataStream out(&file);
   out.setVersion(QDataStream::Qt_6_0);
-
-  // Write file format marker and version
-  quint32 magic = 0x56564957; // "VVIW" (VSAFT View)
-  quint16 version = 1;
-  out << magic << version;
-
-  // Get current view direction from VTKView
-  int viewDirection = static_cast<int>(ViewDirection::Top);
-  if (vtkView_) {
-    viewDirection = static_cast<int>(vtkView_->getCurrentViewDirection());
-  }
-  out << viewDirection;
-
-  // Get layer range from ViewPanel
-  int minLayer = 1;
-  int maxLayer = 1;
-  if (viewPanel_) {
-    minLayer = viewPanel_->getMinLayer();
-    maxLayer = viewPanel_->getMaxLayer();
-  }
-  out << minLayer << maxLayer;
-
-  // Get camera settings from VTKView
-  QVector3D camPos(0, 0, 10);
-  QVector3D camFocal(0, 0, 0);
-  QVector3D camUp(0, 1, 0);
-  double camDistance = 10.0;
-
-  if (vtkView_) {
-    vtkView_->getCameraProperties(camPos, camFocal, camUp, camDistance);
-  }
-  out << camPos << camFocal << camUp << camDistance;
-
-  // Display settings - get actual state
-  bool showCellBoundaries = true; // Default to true
-  if (viewPanel_) {
-    showCellBoundaries = viewPanel_->getShowCellBoundaries();
-  }
-  out << showCellBoundaries;
-  if (legendPanel_) {
-    out << legendPanel_->getMaterialVisibilityStates();
-    out << legendPanel_->getBCVisibilityStates();
-    out << legendPanel_->getWellTypeVisibilityStates();
-  } else {
-    out << QMap<int, bool>() << QMap<int, bool>() << QMap<QString, bool>();
-  }
-
+  ViewSettingsFile::write(out, captureViewState());
   file.close();
 
   QApplication::restoreOverrideCursor();
@@ -368,75 +341,33 @@ void MainWindow::onLoadView() {
   QDataStream in(&file);
   in.setVersion(QDataStream::Qt_6_0);
 
-  // Read and verify file format
-  quint32 magic;
-  quint16 version;
-  in >> magic >> version;
-
-  if (magic != 0x56564957) {
+  ProjectViewState view;
+  if (!ViewSettingsFile::read(in, view)) {
     QApplication::restoreOverrideCursor();
     QMessageBox::warning(this, "VSAFT3",
                          "Invalid view file format.");
     file.close();
     return;
   }
+  file.close();
 
   try {
-    // Read view direction
-    int viewDirection;
-    in >> viewDirection;
-
-    // Read layer range
-    int minLayer, maxLayer;
-    in >> minLayer >> maxLayer;
-
-    // Read camera settings
-    QVector3D camPos, camFocal, camUp;
-    double camDistance;
-    in >> camPos >> camFocal >> camUp >> camDistance;
-
-    // Read display settings
-    bool showCellBoundaries;
-    in >> showCellBoundaries;
-    QMap<int, bool> materialStates;
-    QMap<int, bool> bcStates;
-    QMap<QString, bool> wellStates;
-
-    if (!in.atEnd()) {
-      // Check if there's more data to read
-      in >> materialStates >> bcStates >> wellStates;
-    }
-
-    file.close();
-
     // Apply the loaded settings
     if (vtkView_) {
-      // Apply view direction first
-      vtkView_->setView(static_cast<ViewDirection>(viewDirection));
-
-      // Apply camera settings
-      vtkView_->setCameraProperties(camPos, camFocal, camUp, camDistance);
-
-      // Apply layer visibility
-      vtkView_->setVisibleLayerRange(minLayer, maxLayer);
-
-      // Apply display settings
-      vtkView_->onToggleCellBoundaries(showCellBoundaries);
+      vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
+      vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
+      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
+      vtkView_->onToggleCellBoundaries(view.showEdges != 0);
     }
-    if (legendPanel_ && !materialStates.isEmpty()) {
-      legendPanel_->setMaterialVisibilityStates(materialStates);
-      legendPanel_->setBCVisibilityStates(bcStates);
-      legendPanel_->setWellTypeVisibilityStates(wellStates);
+    if (legendPanel_ && !view.materialVisibility.isEmpty()) {
+      legendPanel_->setMaterialVisibilityStates(view.materialVisibility);
+      legendPanel_->setBCVisibilityStates(view.bcVisibility);
+      legendPanel_->setWellTypeVisibilityStates(view.wellTypeVisibility);
     }
     if (viewPanel_) {
-      // Update view direction in panel
-      viewPanel_->setViewDirection(static_cast<ViewDirection>(viewDirection));
-
-      // Update layer range
-      viewPanel_->setLayerRange(minLayer, maxLayer);
-
-      // Update checkbox state
-      viewPanel_->setShowCellBoundaries(showCellBoundaries);
+      viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
+      viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
+      viewPanel_->setShowCellBoundaries(view.showEdges != 0);
     }
 
     QApplication::restoreOverrideCursor();

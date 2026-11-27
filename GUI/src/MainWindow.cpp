@@ -483,22 +483,7 @@ bool MainWindow::saveFile(const QString& fileName) {
     file.seek(static_cast<qint64>(viewStateOffset));
 
     // View state block, read back by loadFile
-    ProjectViewState view;
-    view.viewDirection = static_cast<qint32>(vtkView_
-                                               ? vtkView_->getCurrentViewDirection()
-                                               : ViewDirection::Top);
-    view.minLayer = viewPanel_ ? viewPanel_->getMinLayer() : 1;
-    view.maxLayer = viewPanel_ ? viewPanel_->getMaxLayer() : 1;
-    view.showEdges = viewPanel_ ? (viewPanel_->getShowCellBoundaries() ? 1 : 0) : 0;
-    if (vtkView_) {
-      vtkView_->getCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
-    }
-    if (legendPanel_) {
-      view.materialVisibility = legendPanel_->getMaterialVisibilityStates();
-      view.bcVisibility = legendPanel_->getBCVisibilityStates();
-      view.wellTypeVisibility = legendPanel_->getWellTypeVisibilityStates();
-    }
-    view.writeTo(ds);
+    captureViewState().writeTo(ds);
 
     file.close();
 

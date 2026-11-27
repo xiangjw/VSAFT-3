@@ -27,6 +27,7 @@ class HardDataPanel;
 class ControlPanel;
 class QComboBox;
 class QTabWidget;
+struct ProjectViewState;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -107,6 +108,7 @@ private:
   void updateBCLegend() const;
   void updateBCComboBox() const;
   void setDirty(bool dirty);
+  ProjectViewState captureViewState() const;
 
   // UI Components
   VTKView* vtkView_{nullptr};
