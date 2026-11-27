@@ -56,9 +56,6 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   // Clear BC node assignments when new grid is created
   stressData_->clearAllBCAssignments();
 
-  // Notify observers
-  notifyGridChanged();
-
   emit materialAssignmentsChanged();
   markDirty();
   return true;
@@ -127,7 +124,6 @@ bool ProjectManager::createVariableGrid(
   // Clear BC assignments
   stressData_->clearAllBCAssignments();
 
-  notifyGridChanged();
   emit materialAssignmentsChanged();
   markDirty();
 
@@ -211,7 +207,6 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
 
   gridData_->setGrid(grid);
 
-  notifyGridChanged();
   emit materialAssignmentsChanged();
   markDirty();
 

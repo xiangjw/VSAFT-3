@@ -82,7 +82,7 @@ This project follows a **three-layer architecture** for maintainability and test
 **See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed architecture documentation.**
 
 ### Technology Stack
-- **Qt 6.10.1** - GUI framework
+- **Qt 6.12.1** - GUI framework
 - **VTK 9.5** - 3D visualization and data processing
 - **C++20** - Modern C++ standard
 - **CMake 3.24+** - Build system
@@ -95,7 +95,7 @@ This project follows a **three-layer architecture** for maintainability and test
 ### Prerequisites
 - **Visual Studio 2022** with MSVC compiler
 - **CMake 3.24+**
-- **Qt 6.10.1** (MSVC 2022 64-bit kit)
+- **Qt 6.12.1** (MSVC 2022 64-bit kit, expected at `../Qt/6.12.1/msvc2022_64`)
 - **VTK 9.5** (built with Qt6 support and OpenGL backend)
 - **Intel MKL** (FFT and linear algebra routines)
 

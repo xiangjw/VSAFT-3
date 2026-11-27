@@ -1,0 +1,43 @@
+# Manual smoke test
+
+Run after every refactor step that touches GUI, Module or Model code.
+Automated tests (`ctest`) cover the `.vsp` round trip only. This checklist covers the rest.
+
+Build first: `binaries/Release/VSaft3.exe` must exist (see the build steps in the plan).
+
+## 1. Open and save
+
+1. Start `VSaft3.exe`.
+2. **File > Open...** and pick `tests/data/test1.vsp`. It loads with no error dialog.
+3. The 3D view shows the grid and the model tree is populated.
+4. **File > Save As...** to a scratch folder, close, reopen the saved file. The view looks the same.
+5. Repeat steps 2-3 with `tests/data/test2.vsp`.
+
+## 2. View
+
+1. **View > Wireframe** and **Show Edges** toggle without crashing.
+2. **View > Set View** > Top, Bottom, Front, Back, Left, Right each reorient the camera.
+3. **View > Theme** > Default, Dark, Blue each restyle the window. Restart and the last theme is kept.
+
+## 3. Edit
+
+1. Open the dialogs in the **Edit** and **Tools** menus. Each opens and closes (Cancel) without error.
+2. Change one value, press OK, and confirm the title bar shows the unsaved-changes mark and **Save** is enabled.
+
+## 4. Run simulation
+
+Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 values. The run is expected to fail until the Fortran side is fixed (see the parked stash "phase0.3").
+
+1. **Analysis > Run Simulation**, pick an empty folder.
+2. The input files appear in the folder (`grid.dat`, `node.dat`, `element.dat`, `material.dat`, ...).
+3. Record the result here: **expected today = "problem.dat does not contain enough data"**. Any other outcome is a behavior change.
+
+## 5. Exit
+
+1. **File > Exit** with unsaved changes asks to save. Choose Discard and the app closes with no crash.
+
+## Result log
+
+| Date | Commit | Pass/Fail | Notes |
+|------|--------|-----------|-------|
+|      |        |           |       |

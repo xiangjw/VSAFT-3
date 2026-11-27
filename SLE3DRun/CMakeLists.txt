@@ -67,8 +67,8 @@ add_dependencies(RUNSLE3D SLE3D)
 # Windows: Copy Intel Fortran runtime DLLs
 if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
     # Check if using oneAPI
-    if(DEFINED ENV{ONEAPI_ROOT})
-        set(INTEL_COMPILER_DIR "$ENV{ONEAPI_ROOT}/compiler/latest/bin")
+    get_filename_component(INTEL_COMPILER_DIR "${CMAKE_Fortran_COMPILER}" DIRECTORY)
+    if(EXISTS "${INTEL_COMPILER_DIR}/libifcoremd.dll")
         
         if(CMAKE_BUILD_TYPE MATCHES "Debug")
             # Debug runtime DLLs
