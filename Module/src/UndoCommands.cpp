@@ -314,57 +314,42 @@ void UpdateBCCommand::redo() {
 // ============================================================================
 
 RemoveBCCommand::RemoveBCCommand(const int bcId,
-                                 const Model::BoundaryCondition& bc,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
   : QUndoCommand(parent)
     , bcId_(bcId)
-    , bc_(bc)
     , manager_(manager) {
+  bc_ = *manager_->bcData().getBC(bcId);
 
-  // Store all nodes assigned to this BC in current stress
-  auto& stressData = manager_->stressData();
-
-  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, assignedBCId] : currentStress->nodeBCAssignments) {
+  for (const auto& stress : manager_->stressData().getAllStresses()) {
+    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
       if (assignedBCId == bcId) {
-        nodeAssignments_[nodeId] = bcId;
+        nodeAssignments_[stress.id][nodeId] = bcId;
       }
     }
   }
 
-  setText(QString("Remove BC: %1").arg(QString::fromStdString(bc.getName())));
+  setText(QString("Remove BC: %1").arg(QString::fromStdString(bc_.getName())));
 }
 
 void RemoveBCCommand::undo() {
-  // Re-add the BC
-  int newId = manager_->bcData().addBC(bc_);
+  manager_->bcData().directAddBC(bc_); // keeps the original id, so assignments stay valid
+  emit manager_->bcData().bcsChanged();
 
-  // Restore node assignments if ID matches
-  if (newId == bcId_) {
-    auto& stressData = manager_->stressData();
-
-    if (auto currentStress = stressData.getCurrentStress()) {
-      for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        currentStress->nodeBCAssignments[nodeId] = bcId;
+  for (const auto& [stressId, nodes] : nodeAssignments_) {
+    if (auto* stress = manager_->stressData().getStress(stressId)) {
+      for (const auto& [nodeId, bcId] : nodes) {
+        stress->nodeBCAssignments[nodeId] = bcId;
       }
-      emit manager_->bcAssignmentsChanged();
     }
   }
+  emit manager_->bcAssignmentsChanged();
 }
 
 void RemoveBCCommand::redo() {
   manager_->bcData().removeBC(bcId_);
-
-  // Remove assignments from current stress
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-      currentStress->nodeBCAssignments.erase(nodeId);
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
+  manager_->stressData().removeBCFromAllStresses(bcId_);
+  emit manager_->bcAssignmentsChanged();
 }
 
 // ============================================================================

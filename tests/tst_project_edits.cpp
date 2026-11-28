@@ -3,6 +3,9 @@
 #include "ProjectManager.h"
 #include "MaterialData.h"
 #include "GridData.h"
+#include "BoundaryConditionData.h"
+#include "Stress.h"
+#include "StressData.h"
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
 class TstProjectEdits : public QObject {
@@ -54,6 +57,48 @@ private slots:
         QCOMPARE(kx(pm, 0), 7.5e-4);
         QCOMPARE(kx(pm, 1), 7.5e-4);
         QCOMPARE(materialIdOf(pm, 2), idBefore); // untouched cell
+    }
+
+    void removeBC_isOneUndoableOperationAcrossStresses() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+
+        Model::BoundaryCondition head("h", Model::BCType::Head);
+        head.getFlowBC() = Model::BCDefinition(5.0);
+        Model::BoundaryCondition other("o", Model::BCType::Head);
+        other.getFlowBC() = Model::BCDefinition(9.0);
+        const int bc = pm.bcData().addBC(head);
+        const int keep = pm.bcData().addBC(other);
+
+        const int s1 = pm.stressData().addStress(Model::Stress());
+        const int s2 = pm.stressData().addStress(Model::Stress());
+        auto& a1 = pm.stressData().getStress(s1)->nodeBCAssignments;
+        auto& a2 = pm.stressData().getStress(s2)->nodeBCAssignments;
+        a1 = {{1, bc}, {2, bc}, {3, keep}};
+        a2 = {{2, bc}, {4, bc}}; // node 2 is shared: 3 distinct nodes, not 4
+
+        QCOMPARE(pm.bcAssignedNodeCount(bc), 3);
+
+        const int stackBefore = pm.undoStack()->count();
+        QVERIFY(pm.removeBC(bc));
+        QCOMPARE(pm.undoStack()->count(), stackBefore + 1);
+        QVERIFY(!pm.bcData().getBC(bc));
+        QCOMPARE(pm.bcAssignedNodeCount(bc), 0);
+        QCOMPARE(a1, (std::map<long, int>{{3, keep}}));
+        QVERIFY(a2.empty());
+
+        pm.undoStack()->undo();
+        QVERIFY(pm.bcData().getBC(bc));
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+        QCOMPARE(a1, (std::map<long, int>{{1, bc}, {2, bc}, {3, keep}}));
+        QCOMPARE(a2, (std::map<long, int>{{2, bc}, {4, bc}}));
+        QCOMPARE(pm.bcAssignedNodeCount(bc), 3);
+
+        pm.undoStack()->redo();
+        QVERIFY(!pm.bcData().getBC(bc));
+        QCOMPARE(a1, (std::map<long, int>{{3, keep}}));
+        QVERIFY(a2.empty());
+        QVERIFY(pm.bcData().getBC(keep));
     }
 };
 

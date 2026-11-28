@@ -186,8 +186,8 @@ private:
 // ============================================================================
 class MODULE_API RemoveBCCommand : public QUndoCommand {
 public:
+  // Snapshots the BC and its assignments in every stress; the BC must exist.
   RemoveBCCommand(int bcId,
-                  const Model::BoundaryCondition& bc,
                   ProjectManager* manager,
                   QUndoCommand* parent = nullptr);
 
@@ -197,7 +197,7 @@ public:
 private:
   int bcId_;
   Model::BoundaryCondition bc_;
-  std::map<long, int> nodeAssignments_; // Store affected nodes
+  std::map<int, std::map<long, int>> nodeAssignments_; // stressId -> nodeId -> bcId (all stresses)
   ProjectManager* manager_;
 };
 

@@ -11,6 +11,7 @@
 #include <QDataStream>
 #include "UndoCommands.h"
 #include <QUndoStack>
+#include <set>
 using Model::GridData;
 using Model::MaterialData;
 using Model::MaterialDefinition;
@@ -154,22 +155,25 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
 }
 
 bool ProjectManager::removeBC(const int bcId) {
-  if (bcId <= 0) {
+  if (bcId <= 0 || !bcData_->getBC(bcId)) {
     return false;
   }
 
-  // ✅ Use BoundaryConditionData API
-  bool success = bcData_->removeBC(bcId);
+  undoStack_->push(new RemoveBCCommand(bcId, this));
+  markDirty();
+  return true;
+}
 
-  if (success) {
-    // bcData_ already emits bcsChanged() signal
-    // Also remove BC assignments from all stresses
-    stressData_->removeBCFromAllStresses(bcId);
-
-    markDirty();
+int ProjectManager::bcAssignedNodeCount(const int bcId) const {
+  std::set<long> nodes;
+  for (const auto& stress : stressData_->getAllStresses()) {
+    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
+      if (assignedBCId == bcId) {
+        nodes.insert(nodeId);
+      }
+    }
   }
-
-  return success;
+  return static_cast<int>(nodes.size());
 }
 
 bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
