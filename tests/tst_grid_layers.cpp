@@ -36,6 +36,23 @@ private slots:
     QCOMPARE(bottom.offset[2], -1.0);
     QCOMPARE(bottom.up[1], -1.0);
   }
+  void clampRangeKeepsBothEndsInsideTheLayers() {
+    const auto zeros = clampRange(0, 0, 5);  // a saved 0-0 must not blank the view
+    QCOMPARE(zeros.min, 1);
+    QCOMPARE(zeros.max, 1);
+    const auto wide = clampRange(-3, 99, 5);
+    QCOMPARE(wide.min, 1);
+    QCOMPARE(wide.max, 5);
+    const auto swapped = clampRange(4, 2, 5);
+    QCOMPARE(swapped.min, 2);
+    QCOMPARE(swapped.max, 2);
+    const auto none = clampRange(3, 3, 0);
+    QCOMPARE(none.min, 1);
+    QCOMPARE(none.max, 1);
+    const auto fine = clampRange(2, 4, 5);
+    QCOMPARE(fine.min, 2);
+    QCOMPARE(fine.max, 4);
+  }
   void cellLayerIsOneBasedAlongTheAxis() {
     // Cell 7 is i=1, j=0, k=1.
     QCOMPARE(cellLayer(7, Axis::X, dims), 2);

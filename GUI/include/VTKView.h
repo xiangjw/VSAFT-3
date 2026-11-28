@@ -242,7 +242,6 @@ private:
   // Node selection visualization
   SelectionController picks_; // picked nodes, cells and the polygon being drawn
   Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
-  vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
   void updateCellOverlay();
   GridLayers::Dims layerDims() const; // grid size from the project
@@ -264,6 +263,10 @@ private:
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
+  // Nodes on the surface of the whole model, whatever layers or materials are shown. Cached until the grid is rebuilt.
+  const std::unordered_set<vtkIdType>& modelSurfaceNodes() const;
+  mutable std::unordered_set<vtkIdType> modelSurfaceNodes_;
+  mutable bool modelSurfaceNodesValid_{false};
 
   // BC node visualization
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible

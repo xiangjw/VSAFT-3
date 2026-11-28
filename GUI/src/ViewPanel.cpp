@@ -1,6 +1,7 @@
 ﻿#include "ViewPanel.h"
 #include "ThemeLoader.h"
 #include "Types.h"
+#include "GridLayers.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
@@ -295,12 +296,15 @@ void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
   spinMinLayer_->blockSignals(true);
   spinMaxLayer_->blockSignals(true);
 
-  // Validate range
-  minLayer = std::max(minLayer, spinMinLayer_->minimum());
-  maxLayer = std::min(maxLayer, spinMaxLayer_->maximum());
-  minLayer = std::min(minLayer, maxLayer);
+  // Both ends inside [1, layer count], the same rule the viewport applies. The layer count is the max
+  // spin's upper bound; the min spin's own maximum follows the current max value, so it is not used.
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, spinMaxLayer_->maximum());
+  minLayer = range.min;
+  maxLayer = range.max;
 
-  // Update values
+  // Re-open the bounds the two boxes limit each other with, then set the values
+  spinMinLayer_->setMaximum(maxLayer);
+  spinMaxLayer_->setMinimum(minLayer);
   spinMinLayer_->setValue(minLayer);
   spinMaxLayer_->setValue(maxLayer);
 

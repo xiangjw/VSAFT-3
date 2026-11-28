@@ -26,6 +26,13 @@ struct Propagation {
 
 Propagation forView(ViewDirection view, Dims dims);
 
+struct LayerRange {
+  int min, max;
+};
+
+/** A visible layer range forced into [1, layerCount] with min <= max (a layerCount below 1 counts as 1). */
+LayerRange clampRange(int min, int max, int layerCount);
+
 /** Where the camera sits and which way is up for a view: `offset` is a unit step from the focal point. */
 struct Look {
   double offset[3];

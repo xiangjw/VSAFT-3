@@ -265,7 +265,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 
 PointerTool::Scene VTKView::pickScene() const {
   auto* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
-  return {grid_, surfaceOutput, pickMap_, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
+  return {grid_, surfaceOutput, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
 }
 
 void VTKView::applyPointerResult(const PointerTool::Result& result) {
@@ -400,6 +400,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   picks_.clearCells();
   overlays_.forgetCells();
   grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+  modelSurfaceNodesValid_ = false;
 
   // Store the grid in GridData so it can be accessed by other components
   gridData.setGrid(grid_);
@@ -410,8 +411,6 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   display_.rebuild(renderer_, grid_);
   updateNodeSelectionOverlay(); // drops the old node marks (picks are already empty)
   updateCellOverlay();
-
-  pickMap_ = display_.surfaceFilter()->GetOutput();
 
   // Setup materials BEFORE camera reset
   ensureHeadArray();
@@ -658,6 +657,7 @@ void VTKView::updateGrid() {
   const auto savedMode = pointer_->mode();
 
   // Rebuild the clip chain, surface filter and actors with the updated grid
+  modelSurfaceNodesValid_ = false;
   display_.rebuild(renderer_, grid_);
 
   axes_.fitTo(bounds_);
@@ -669,9 +669,6 @@ void VTKView::updateGrid() {
   picks_.clearCells();
   updateNodeSelectionOverlay();
   updateCellOverlay();
-
-  // Node and cell picks map through the rebuilt surface
-  pickMap_ = display_.surfaceFilter()->GetOutput();
 
   // Restore material visualization
   ensureHeadArray();
@@ -1053,26 +1050,18 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
 
   const auto dims = layerDims();
 
-  // Store the layer range
-  visibleMinLayer_ = minLayer;
-  visibleMaxLayer_ = maxLayer;
-
   // The axis to filter follows the view direction
   const auto layers = GridLayers::forView(currentViewDirection_, dims);
   const int maxLayers = layers.maxCellLayers;
 
-  // Validate layer range
-  minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, maxLayers);
-  minLayer = std::min(minLayer, maxLayer);
+  // Both ends inside [1, layer count]: a saved 0-0 would otherwise hide every cell
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, maxLayers);
+  minLayer = visibleMinLayer_ = range.min;
+  maxLayer = visibleMaxLayer_ = range.max;
 
   auto cd = grid_->GetCellData();
   if (minLayer == 1 && maxLayer == maxLayers) {
-    // Showing all layers: no filtering
-    cd->RemoveArray("LayerVisibility");
-    cd->RemoveArray("FullGridCellIds");
-    grid_->GetPointData()->RemoveArray("FullGridPointIds");
-    display_.rebuild(renderer_, grid_);
+    cd->RemoveArray("LayerVisibility"); // showing all layers: no layer filter
   } else {
     // Mark cells as visible by their layer index in the viewing direction
     auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
@@ -1083,31 +1072,11 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
       visibility->SetValue(cellId, layer >= minLayer && layer <= maxLayer ? 1 : 0);
     }
     cd->AddArray(visibility);
-
-    // vtkThreshold renumbers cells and points compactly. Tag the full-grid ids so picking can map back
-    // (PickingService prefers these arrays); the surface filter copies them to its output.
-    auto cellIds = vtkSmartPointer<vtkIdTypeArray>::New();
-    cellIds->SetName("FullGridCellIds");
-    cellIds->SetNumberOfTuples(grid_->GetNumberOfCells());
-    std::iota(cellIds->GetPointer(0), cellIds->GetPointer(0) + cellIds->GetNumberOfTuples(), vtkIdType{0});
-    cd->AddArray(cellIds);
-    auto pointIds = vtkSmartPointer<vtkIdTypeArray>::New();
-    pointIds->SetName("FullGridPointIds");
-    pointIds->SetNumberOfTuples(grid_->GetNumberOfPoints());
-    std::iota(pointIds->GetPointer(0), pointIds->GetPointer(0) + pointIds->GetNumberOfTuples(), vtkIdType{0});
-    grid_->GetPointData()->AddArray(pointIds);
-
-    // Use vtkThreshold to extract only visible cells
-    auto threshold = vtkSmartPointer<vtkThreshold>::New();
-    threshold->SetInputData(grid_);
-    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
-    threshold->SetLowerThreshold(1);
-    threshold->SetUpperThreshold(1);
-    threshold->Update();
-    display_.showFiltered(renderer_, threshold->GetOutputPort());
   }
+  grid_->Modified();
 
-  pickMap_ = display_.surfaceFilter()->GetOutput(); // the surface now drawn, for surface-to-volume cell ids
+  // The renderer composes this with the legend's material visibility and tags full-grid ids for picking
+  display_.rebuildWithVisibility(renderer_, grid_);
 
   // Only update the material arrays here; the colouring is restored below
   syncMaterialIdsFromProject();
@@ -1175,13 +1144,25 @@ void VTKView::updateBCNodeOverlay() {
   overlays_.setBCNodes(renderer_, grid_, assignments, bcColors_, bcVisibility_);
   vtkWidget_->renderWindow()->Render();
 }
+const std::unordered_set<vtkIdType>& VTKView::modelSurfaceNodes() const {
+  if (!modelSurfaceNodesValid_) {
+    // The rendered surface depends on layers, legend and clip; BC eligibility must not
+    auto surface = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+    surface->SetInputData(grid_);
+    surface->PassThroughPointIdsOn();
+    surface->Update();
+    modelSurfaceNodes_ = PickingService::surfaceNodeIds(surface->GetOutput());
+    modelSurfaceNodesValid_ = true;
+  }
+  return modelSurfaceNodes_;
+}
+
 std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
   std::vector<vtkIdType> boundaryNodes;
   boundaryNodes.reserve(nodes.size());
 
-  vtkDataSet* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   const auto& materials = Module::ProjectManager::instance().materialData();
-  const auto surfaceNodes = PickingService::surfaceNodeIds(surfaceOutput);
+  const auto& surfaceNodes = modelSurfaceNodes();
   for (vtkIdType nodeId : nodes) {
     if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceNodes, materials)) {
       boundaryNodes.push_back(nodeId);
