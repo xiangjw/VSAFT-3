@@ -367,7 +367,14 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
     return false;
   }
 
-  const bool refines = std::any_of(levels.begin(), levels.end(), [](const unsigned char level) { return level > 1; });
+  // A level > 1 only counts when it differs from the layer's current level (same notion as refineGridCells).
+  const auto& current = direction == 'X' ? gridData_->xRefinement()
+                        : direction == 'Y' ? gridData_->yRefinement() : gridData_->zRefinement();
+  std::vector<bool> refine(levels.size());
+  for (size_t layer = 0; layer < levels.size(); ++layer) {
+    refine[layer] = levels[layer] > 1 && (layer >= current.size() || current[layer] != levels[layer]);
+  }
+  const bool refines = std::any_of(refine.begin(), refine.end(), [](const bool r) { return r; });
   if (!refines && spacing == currentSpacing(*gridData_, axis)) {
     return true; // nothing to apply: no undo step, no dirty, no redo dropped
   }
@@ -375,8 +382,8 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
   gridData_->updateSpacing(direction, spacing);
   bool ok = rebuildGrid();
   for (int layer = 0; ok && layer < static_cast<int>(levels.size()); ++layer) {
-    if (levels[layer] > 1) {
-      ok = applyGridRefinement(direction, layer, layer, levels[layer]);
+    if (refine[layer]) {
+      ok =applyGridRefinement(direction, layer, layer, levels[layer]);
     }
   }
   if (!ok) {

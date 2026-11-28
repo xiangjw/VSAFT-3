@@ -315,8 +315,9 @@ void GridState::restoreTo(ProjectManager& manager) const {
   }
   manager.rebuildGrid();
   if (!withCells) {
+    // Spacing only: assignments and property values are untouched, so no materialAssignmentsChanged (it would
+    // reset the custom colour scale). bcAssignmentsChanged stays: node markers sit at the moved positions.
     emit manager.gridChanged();
-    emit manager.materialAssignmentsChanged();
     emit manager.bcAssignmentsChanged();
     return;
   }

@@ -157,6 +157,48 @@ private slots:
         QVERIFY(pm.undoStack()->canRedo());
     }
 
+    void reapplyingExistingSubdivision_isNotAnEdit() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const std::vector<double> original = pm.gridData().xSpacing();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0}));
+        pm.markClean();
+        pm.undoStack()->undo(); // the spacing edit waits in redo; layer 0 is still split in two
+        pm.markClean();
+        QVERIFY(pm.undoStack()->canRedo());
+
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+        QVERIFY(pm.applyAxisEdit('X', original, {2, 1, 1})); // level 2 on the layer that is already split
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+
+        QVERIFY(pm.applyAxisEdit('X', original, {3, 1, 1})); // a real level change still applies
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!pm.undoStack()->canRedo());
+    }
+
+    void spacingOnlyUndoRedo_signalsGridButNotAssignments() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy assignments(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+
+        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {1, 1}));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QCOMPARE(grid.count(), 3);
+        QCOMPARE(assignments.count(), 0); // would reset the custom colour scale
+
+        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1})); // refinement changes cells: the view needs both
+        QCOMPARE(assignments.count(), 1);
+        pm.undoStack()->undo();
+        QCOMPARE(assignments.count(), 2);
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

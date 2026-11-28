@@ -247,8 +247,8 @@ void GridPanel::fillSpacingTable() {
     itemLayer->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 0, itemLayer);
 
-    // Size - use 2 decimals for consistency
-    auto* itemSize = new QTableWidgetItem(QString::number(spacing[i], 'f', 2));
+    // Shortest round-trip text: an unedited row parses back to the exact model value, so Apply sees no change.
+    auto* itemSize = new QTableWidgetItem(QString::number(spacing[i], 'g', QLocale::FloatingPointShortest));
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
