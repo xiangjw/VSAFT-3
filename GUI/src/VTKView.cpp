@@ -737,7 +737,21 @@ void VTKView::onWellsModified() {
   updateWellsVisualization();
 }
 
-void VTKView::ensureMaterialArrays() const {
+void VTKView::ensureMaterialArrays() {
+  if (!grid_) return;
+
+  // CellVisibility is derived from the legend's hidden set and the current ids, so an assignment, an undo or a
+  // replaced grid (which has no such array) can never leave a hidden material drawn or a shown one missing.
+  // With nothing hidden and no array there is no filter to keep.
+  syncMaterialIdsFromProject();
+  const bool anyHidden = std::any_of(materialVisibility_.begin(), materialVisibility_.end(),
+                                     [](const auto& entry) { return !entry.second; });
+  bool visibilityChanged = false;
+  if (anyHidden || grid_->GetCellData()->GetArray("CellVisibility")) {
+    GridRenderer::setMaterialVisibility(grid_, materialVisibility_, &visibilityChanged);
+  }
+  if (visibilityChanged) rebuildActorsWithVisibilityFilter();
+
   coloring_.syncMaterials(scene(), Module::ProjectManager::instance().materialData(), getMaterials());
 }
 

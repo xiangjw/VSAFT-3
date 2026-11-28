@@ -211,6 +211,49 @@ private slots:
         QCOMPARE(pm.modelSettings().title(), QString("open project"));
     }
 
+    // A valid header over a grid body that GridData rejects (zero dimension, negative spacing count) is a bad
+    // file, not an exception, and the open project stays as it was.
+    void invalidGridBody_isBadBodyNotAnException_data() {
+        QTest::addColumn<qint32>("nx");
+        QTest::addColumn<qint32>("xsSize");
+        QTest::newRow("zero dimension") << qint32(0) << qint32(0);
+        QTest::newRow("negative dimension") << qint32(-2) << qint32(0);
+        QTest::newRow("negative spacing count") << qint32(1) << qint32(-1);
+        QTest::newRow("spacing count != dimension") << qint32(2) << qint32(1);
+    }
+
+    void invalidGridBody_isBadBodyNotAnException() {
+        QFETCH(qint32, nx);
+        QFETCH(qint32, xsSize);
+        QByteArray body;
+        {
+            QDataStream b(&body, QIODevice::WriteOnly);
+            b << quint8(1) << nx << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+            b << xsSize;
+            for (qint32 i = 0; i < xsSize; ++i) b << 1.0;
+            b << qint32(1) << 1.0 << qint32(1) << 1.0;  // y, z spacings
+            b << qint32(0) << qint32(0) << qint32(0);   // refinement flags
+        }
+        QByteArray file;
+        {
+            QDataStream h(&file, QIODevice::WriteOnly);
+            h << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        }
+        file += body;
+
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        Module::ProjectLoadResult r;
+        try {
+            r = loadBytes(file);
+        } catch (const std::exception& e) {
+            QFAIL(e.what());
+        }
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+    }
+
     void offsetZeroAndValidOffsetsStillLoad() {
         QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
         QVERIFY(Module::loadProjectFile(example("test2.vsp")).ok());

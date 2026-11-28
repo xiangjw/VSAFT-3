@@ -204,7 +204,9 @@ private:
   bool eventFilter(QObject* watched, QEvent* event) override;
   double viewportFramingScale_{1.0};
   void ensureHeadArray() const;
-  void ensureMaterialArrays() const;
+  /// Material ids, CellVisibility (from the legend's hidden set), actors and colours follow the project. The one
+  /// place that runs after assignments change and after the grid is rebuilt or replaced.
+  void ensureMaterialArrays();
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;

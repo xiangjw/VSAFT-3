@@ -53,9 +53,11 @@ public:
 
   /**
    * Fills the "CellVisibility" array of `grid` from each cell's "MaterialId"; a material missing from
-   * `visible` is shown. Returns false if the grid has no cell data or no "MaterialId" array.
+   * `visible` is shown. Returns false if the grid has no cell data or no "MaterialId" array. `changed`, when
+   * given, tells whether the array was created or any cell's value differs, i.e. whether the actors are stale.
    */
-  static bool setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible);
+  static bool setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible,
+                                    bool* changed = nullptr);
 
   /** Removes both actors and forgets them. */
   void removeActors(vtkRenderer* renderer);

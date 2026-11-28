@@ -164,7 +164,10 @@ void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& 
 
     auto surfOutput = surfaceFilter->GetOutput();
     auto surfCd = surfOutput->GetCellData();
-    auto origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("vtkOriginalCellIds"));
+    // vtkOriginalCellIds index the filter's own input: the compacted, filtered grid when a legend/layer filter
+    // is on. FullGridCellIds (carried through the filters) index the full grid, which gridMatIdx is.
+    auto origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("FullGridCellIds"));
+    if (!origCellIds) origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("vtkOriginalCellIds"));
     auto gridMatIdx = vtkUnsignedIntArray::SafeDownCast(cd->GetArray("MaterialIndex"));
 
     if (origCellIds && gridMatIdx) {

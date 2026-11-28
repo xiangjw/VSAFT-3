@@ -543,11 +543,13 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   // The members are long-lived objects that views connect to, so they cannot be swapped for new ones.
   QIODevice* device = ds.device();
   const qint64 start = device->pos();
-  {
+  try {
     ProjectManager scratch;
     if (!scratch.readBody(ds)) {
       return false;
     }
+  } catch (const std::exception&) {
+    return false; // GridData rejected the body (bad dimensions, absurd sizes): a bad file, not a crash
   }
   if (!device->seek(start)) {
     return false; // cannot rewind (sequential device): fail before touching the open project

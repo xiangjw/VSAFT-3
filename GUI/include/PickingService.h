@@ -46,8 +46,8 @@ public:
   /** Volume cell behind a surface cell, through the surface output's original cell ids. Identity when they are missing. */
   static long volumeCellOf(vtkDataSet* surfaceOutput, long surfaceCellId);
 
-  /** Volume nodes whose screen position is inside the polygon. Surface nodes only when the surface carries original ids. */
-  std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput, vtkDataSet* grid);
+  /** Volume nodes whose screen position is inside the polygon: drawn surface nodes only, none when the surface has no ids. */
+  std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput);
 
   /** Volume cells whose centre is inside the polygon. */
   std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid);
