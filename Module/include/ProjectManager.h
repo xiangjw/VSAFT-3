@@ -170,7 +170,7 @@ public:
 
   int addStress(const Model::Stress& stress);
   void updateStress(int stressId, const Model::Stress& stress);
-  void removeStress(int stressId);
+  bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   void moveStress(int stressId, int newPosition);
 
   // Hard data operations

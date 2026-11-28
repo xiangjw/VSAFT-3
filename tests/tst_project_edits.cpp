@@ -340,6 +340,134 @@ private slots:
         QCOMPARE(spy.count(), 4);
         QCOMPARE(spy.last().at(0).toBool(), false);
     }
+
+    // ---- node BC assignment is undoable and consistent with other history ----
+
+    void assignBC_isUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int x = pm.bcData().addBC(Model::BoundaryCondition("x", Model::BCType::Head));
+        const int y = pm.bcData().addBC(Model::BoundaryCondition("y", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
+
+        QVERIFY(pm.assignBCToNodes(x, {0, 1}));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.assignBCToNodes(y, {1, 2})); // overwrites node 1
+        QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, y}, {2, y}}));
+
+        pm.removeNodeAssignments({0});
+        QCOMPARE(nodes, (std::map<long, int>{{1, y}, {2, y}}));
+
+        pm.undoStack()->undo(); // clear
+        QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, y}, {2, y}}));
+        pm.undoStack()->undo(); // assign y: node 1 goes back to x, node 2 unassigned
+        QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, x}}));
+        pm.undoStack()->redo();
+        QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, y}, {2, y}}));
+
+        QVERIFY(!pm.assignBCToNodes(x, {9999}));      // out of range: nothing pushed
+        QCOMPARE(pm.undoStack()->count(), 3);
+    }
+
+    void gridUndo_keepsLaterNodeAssignmentsConsistent() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
+
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 2));
+        QVERIFY(pm.assignBCToNodes(bc, {0, 1})); // after the refine, in the new numbering
+
+        pm.undoStack()->undo(); // the assignment first ...
+        QVERIFY(nodes.empty());
+        pm.undoStack()->undo(); // ... then the refine; nothing stale remains
+        QVERIFY(nodes.empty());
+        pm.undoStack()->redo();
+        pm.undoStack()->redo();
+        QCOMPARE(nodes, (std::map<long, int>{{0, bc}, {1, bc}}));
+    }
+
+    void stressAddRemove_clearsHistoryButStaysDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        pm.markClean();
+
+        const int id = pm.addStress(Model::Stress());
+        QCOMPARE(pm.undoStack()->count(), 0); // a snapshot must not run against a changed stress list
+        QVERIFY(pm.isDirty());
+
+        QVERIFY(pm.setGridSpacing('X', {2.0, 2.0}));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.removeStress(id));
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(pm.isDirty());
+        QVERIFY(!pm.removeStress(9999));
+    }
+
+    void removeBC_assignNewerThenUndoBoth() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int x = pm.bcData().addBC(Model::BoundaryCondition("x", Model::BCType::Head));
+        const int y = pm.bcData().addBC(Model::BoundaryCondition("y", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
+        QVERIFY(pm.assignBCToNodes(x, {3}));
+
+        QVERIFY(pm.removeBC(x));
+        QVERIFY(nodes.empty());
+        QVERIFY(pm.assignBCToNodes(y, {3})); // a node that used to carry x
+
+        pm.undoStack()->undo(); // the y assignment
+        QVERIFY(nodes.empty());
+        pm.undoStack()->undo(); // the delete: x and its node come back
+        QCOMPARE(nodes, (std::map<long, int>{{3, x}}));
+        QVERIFY(pm.bcData().getBC(x));
+
+        pm.undoStack()->redo();
+        pm.undoStack()->redo();
+        QCOMPARE(nodes, (std::map<long, int>{{3, y}}));
+    }
+
+    void removeBC_undoRestoresListPosition() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int a = pm.bcData().addBC(Model::BoundaryCondition("a", Model::BCType::Head));
+        const int b = pm.bcData().addBC(Model::BoundaryCondition("b", Model::BCType::Head));
+        const int c = pm.bcData().addBC(Model::BoundaryCondition("c", Model::BCType::Head));
+
+        QVERIFY(pm.removeBC(b));
+        pm.undoStack()->undo();
+        const auto& all = pm.bcData().getAllBCs();
+        QCOMPARE(all.size(), size_t(3));
+        QCOMPARE(all[0].getId(), a);
+        QCOMPARE(all[1].getId(), b);
+        QCOMPARE(all[2].getId(), c);
+    }
+
+    void assignMaterial_undoEmitsOneSignal() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 3, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3, 4, 5}, id));
+
+        QSignalSpy cells(&pm.materialData(), &Model::MaterialData::materialAssignmentsChanged);
+        QSignalSpy manager(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        pm.undoStack()->undo();
+        QCOMPARE(cells.count(), 0); // restored without a signal per cell
+        QCOMPARE(manager.count(), 1);
+    }
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

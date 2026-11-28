@@ -12,10 +12,8 @@ namespace WellClassifier {
 
 enum class Category { NotAssigned = 0, Pumping = 1, Monitoring = 2, Both = 3 };
 
-/** A well is NotAssigned unless it is present in the stress, active, and pumps and/or monitors. */
-Category classify(bool present, bool active, bool pumping, bool monitoring);
-
-/** The one place assignment flags become a category; null assignment = NotAssigned. */
+/** The one place assignment flags become a category: NotAssigned unless the well is present in the stress,
+ *  active, and pumps and/or monitors (null assignment = NotAssigned). */
 Category classify(const Model::WellStressAssignment* assignment);
 
 /** The category of well `wellId` in `stress`; NotAssigned when there is no stress or no assignment. */

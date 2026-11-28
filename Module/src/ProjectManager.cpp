@@ -11,6 +11,7 @@
 #include <QDataStream>
 #include "UndoCommands.h"
 #include <QUndoStack>
+#include <QScopeGuard>
 #include <set>
 using Model::GridData;
 using Model::MaterialData;
@@ -213,32 +214,19 @@ bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& no
     }
   }
 
-  // Assign BC to nodes in current stress
-  for (long nodeId : nodeIds) {
-    currentStress->assignBCToNode(nodeId, bcId);
-  }
-
-  emit bcAssignmentsChanged();
-
-  markDirty();
+  // Undoable: grid-edit and BC-delete snapshots rely on every node assignment being in the history.
+  undoStack_->push(new NodeBCEditCommand(currentStress->id, nodeIds, bcId, this));
   return true;
 }
 
 void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
   // Get current stress
-  auto* currentStress = stressData_->getCurrentStress();
+  const auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
     return; // No active stress
   }
 
-  // Remove BC assignments from nodes in current stress
-  for (long nodeId : nodeIds) {
-    currentStress->removeBCFromNode(nodeId);
-  }
-
-  emit bcAssignmentsChanged();
-
-  markDirty();
+  undoStack_->push(new NodeBCEditCommand(currentStress->id, nodeIds, -1, this));
 }
 
 // ========== Time Step Operations ==========
@@ -537,6 +525,14 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
+  // Success or failure, data may be (partly) replaced: commands must not outlive it and the
+  // result is a clean project.
+  const QScopeGuard resetHistory([this] {
+    undoStack_->clear();
+    nonUndoableDirty_ = false;
+    emitIfDirtyChanged();
+  });
+
   // ---- 1. Grid ----
   quint8 hasGrid;
   ds >> hasGrid;
@@ -886,9 +882,6 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  undoStack_->clear(); // commands refer to the replaced data
-  nonUndoableDirty_ = false;
-  emitIfDirtyChanged();
   return true;
 }
 
@@ -920,6 +913,10 @@ int ProjectManager::addStress(const Model::Stress& stress) {
     return -1;
   }
 
+  // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
+  // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
+  // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
+  undoStack_->clear();
   int id = stressData_->addStress(stress);
   markDirty();
   return id;
@@ -934,9 +931,13 @@ void ProjectManager::updateStress(const int stressId, const Model::Stress& stres
   markDirty();
 }
 
-void ProjectManager::removeStress(const int stressId) {
-  stressData_->removeStress(stressId);
+bool ProjectManager::removeStress(const int stressId) {
+  if (!stressData_->removeStress(stressId)) {
+    return false;
+  }
+  undoStack_->clear(); // see addStress: snapshots must not outlive a structural stress edit
   markDirty();
+  return true;
 }
 
 void ProjectManager::moveStress(const int stressId, const int newPosition) {

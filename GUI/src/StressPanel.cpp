@@ -93,8 +93,7 @@ void StressPanel::onAddStress() {
   newStress.name = newName.toStdString();
   newStress.active = true;
 
-  int newId = stressData.addStress(newStress);
-  Module::ProjectManager::instance().markDirty(); // not undoable
+  int newId = Module::ProjectManager::instance().addStress(newStress); // not undoable: clears the history
 
   refreshTable();
   emit signalStressesChanged();
@@ -186,8 +185,7 @@ void StressPanel::onRemoveStress() {
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    if (stressData.removeStress(stressId)) {
-      Module::ProjectManager::instance().markDirty(); // not undoable
+    if (Module::ProjectManager::instance().removeStress(stressId)) { // not undoable: clears the history
       refreshTable();
       emit signalStressesChanged();
 
@@ -299,8 +297,7 @@ void StressPanel::ensureStressSelected() {
     Model::Stress defaultStress;
     defaultStress.name = "Stress01";
     defaultStress.active = true;
-    stressData.addStress(defaultStress);
-    Module::ProjectManager::instance().markDirty();
+    Module::ProjectManager::instance().addStress(defaultStress);
   }
 
   // Ensure one is selected

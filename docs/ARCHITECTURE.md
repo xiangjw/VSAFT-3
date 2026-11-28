@@ -17,11 +17,11 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 | Directory | Target | Role |
 |-----------|--------|------|
 | `Model/` | `Model` (shared lib) | Domain classes: grid, materials, BCs, wells, stresses, hard data, settings. Qt `QObject`s linked against VTK. |
-| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, `.vsp` I/O, undo stack), `UndoCommands.h`, export of solver input files. |
+| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, undo stack), `ProjectFile` (`.vsp` header, offsets and atomic save/load, with typed load/save errors), `UndoCommands.h`, export of solver input files. |
 | `GUI/` | `VSaft3` (exe) | Qt main window, panels, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. See "GUI structure" below. |
 | `SLE3D/` | `SLE3D` (shared lib, Fortran) | Groundwater solver. Reads the exported input files. |
 | `SLE3DRun/` | `RUNSLE3D` (exe) | Console driver: `RUNSLE3D.exe <dir>` runs the solver on an input folder. |
-| `tests/` | `tst_vsp_roundtrip`, `tst_simulation_runner`, `tst_grid_layers`, `tst_selection_controller` | Ctest. `.vsp` round trip on `tests/data/*.vsp`; solver run logic against a fake runner; layer propagation; selection logic. |
+| `tests/` | `tst_vsp_roundtrip`, `tst_project_edits`, `tst_well_classifier`, `tst_simulation_runner`, `tst_grid_layers`, `tst_selection_controller` | Ctest. `.vsp` save/load through `ProjectFile` (round trip on `tests/data/*.vsp`, corrupt-file errors); project edits, undo and dirty state on `ProjectManager`; well categories; solver run logic against a fake runner; layer propagation; selection logic. |
 
 ## Dependencies
 
@@ -45,6 +45,8 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
   [ADR 002](adr/002-split-vtkview.md): `GridLayers` and `SelectionController`
   (plain C++, unit tested), `PickingService`, `PointerTool`, `GridRenderer`,
   `GridColoring`, `Overlays`, `Hover`, `WorldAxes`, `WellVisualizer`.
+  `WellClassifier` (plain C++, unit tested) is the one place a well's stress
+  assignment becomes a category; the view, legend counts and hover text use it.
   `SelectionAssign` applies a material or BC to the current selection.
 - `SolverRunner` (`Sle3dDllRunner` is the real one) hides `QLibrary`, `chdir`
   and the progress callback; `SimulationRunner` is the dialog that runs it on

@@ -20,7 +20,7 @@ ProjectLoadResult loadProjectFile(const QString& path) {
   quint32 magic = 0;
   ds >> magic;
   if (ds.status() == QDataStream::ReadPastEnd) {
-    r.error = ProjectLoadError::Truncated;
+    r.error = ProjectLoadError::BadMagic; // too short to even hold the magic: not a project file
     return r;
   }
   if (magic != kProjectMagic) {

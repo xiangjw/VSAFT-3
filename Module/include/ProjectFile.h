@@ -10,10 +10,10 @@ namespace Module {
 enum class ProjectLoadError {
   None,
   CannotOpen, ///< file missing or unreadable; ProjectLoadResult::detail has the OS reason
-  BadMagic,   ///< not a VSAFT3 project file
+  BadMagic,   ///< not a VSAFT3 project file (including a file too short to hold the magic)
   OldVersion, ///< saved with a format older than kProjectVersion
   BadOffset,  ///< view-block offset points into the header
-  Truncated,  ///< file shorter than the header or than its recorded view-block offset
+  Truncated,  ///< valid magic, but shorter than the header or than its recorded view-block offset
   BadBody     ///< ProjectManager::readFromStream rejected the project body
 };
 

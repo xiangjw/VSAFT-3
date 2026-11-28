@@ -136,7 +136,7 @@ private slots:
         { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
 
         QCOMPARE(Module::loadProjectFile(dir_.filePath("missing.vsp")).error, Err::CannotOpen);
-        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::Truncated);
+        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::BadMagic); // too short to hold the magic
 
         QByteArray badMagic = good;
         badMagic[0] = 'X';
@@ -156,6 +156,34 @@ private slots:
         const auto r = loadBytes(withHeader(noView, Module::kProjectMagic, Module::kProjectVersion, noView.size()));
         QCOMPARE(r.error, Err::None);
         QVERIFY(r.viewBlock.isEmpty());
+    }
+
+    void shortFiles_badMagicUnlessMagicIsValid() {
+        QCOMPARE(loadBytes(QByteArray()).error, Err::BadMagic);
+        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::BadMagic);
+        QCOMPARE(loadBytes(QByteArray("VSAF")).error, Err::BadMagic); // 4 bytes, wrong magic
+
+        QByteArray magicOnly;
+        QDataStream ds(&magicOnly, QIODevice::WriteOnly);
+        ds << Module::kProjectMagic;
+        QCOMPARE(loadBytes(magicOnly).error, Err::Truncated); // valid magic, no header
+    }
+
+    void failedLoad_clearsHistoryAndLeavesProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        const QByteArray good = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        pm.markDirty();
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+
+        const int hdr = Module::kProjectHeaderBytes;
+        const auto r = loadBytes(withHeader(good.left(hdr + 3), Module::kProjectMagic, Module::kProjectVersion, hdr + 3));
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.undoStack()->count(), 0); // commands must not outlive the replaced data
+        QVERIFY(!pm.isDirty());
     }
 };
 

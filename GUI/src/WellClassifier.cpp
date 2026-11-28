@@ -4,17 +4,19 @@
 
 namespace WellClassifier {
 
-Category classify(const bool present, const bool active, const bool pumping, const bool monitoring) {
+namespace {
+Category classifyFlags(const bool present, const bool active, const bool pumping, const bool monitoring) {
   if (!present || !active) return Category::NotAssigned;
   if (pumping && monitoring) return Category::Both;
   if (pumping) return Category::Pumping;
   if (monitoring) return Category::Monitoring;
   return Category::NotAssigned;  // active but neither pumping nor monitoring
 }
+}  // namespace
 
 Category classify(const Model::WellStressAssignment* assignment) {
-  return classify(assignment != nullptr, assignment && assignment->isActive(), assignment && assignment->hasPumping(),
-                  assignment && assignment->isMonitoring());
+  return classifyFlags(assignment != nullptr, assignment && assignment->isActive(),
+                       assignment && assignment->hasPumping(), assignment && assignment->isMonitoring());
 }
 
 Category classify(const Model::Stress* stress, const int wellId) {
