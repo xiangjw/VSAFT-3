@@ -12,6 +12,7 @@
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopeGuard>
+#include <algorithm>
 #include <set>
 using Model::GridData;
 using Model::MaterialData;
@@ -91,6 +92,17 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   bool gridExists = gridData_->isInitialized();
   bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
 
+  // Check every cell has a property slot before touching the material: a write failing after the
+  // definition changed would leave the update half applied.
+  std::vector<long> affectedCells;
+  if (gridExists) {
+    affectedCells = materialData_->getCellsWithMaterial(materialId);
+    const long slotCount = gridData_->cellPropertyCount(); // not "slots": Qt macro
+    if (std::any_of(affectedCells.begin(), affectedCells.end(), [slotCount](const long id) { return id >= slotCount; })) {
+      return false;
+    }
+  }
+
   // ✅ Extract BASE grid parameters (ignoring refinement)
   int baseNx = gridData_->nx(); // Base grid dimensions
   int baseNy = gridData_->ny();
@@ -122,7 +134,6 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   if (success && gridExists) {
     // Update cell properties for all cells with this material
-    std::vector<long> affectedCells = materialData_->getCellsWithMaterial(materialId);
     // GridData updates properties AND emits signal
     gridData_->updateMaterialProperties(affectedCells, materialId, *materialData_, isInverseProblem);
   }
@@ -525,14 +536,29 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
-  // Success or failure, data may be (partly) replaced: commands must not outlive it and the
-  // result is a clean project.
+  // Parse into a scratch project first: a bad file then leaves this project (data, undo, dirty) untouched.
+  // The members are long-lived objects that views connect to, so they cannot be swapped for new ones.
+  QIODevice* device = ds.device();
+  const qint64 start = device->pos();
+  {
+    ProjectManager scratch;
+    if (!scratch.readBody(ds)) {
+      return false;
+    }
+  }
+  device->seek(start);
+  ds.resetStatus();
+
+  // The data is replaced: commands must not outlive it and the result is a clean project.
   const QScopeGuard resetHistory([this] {
     undoStack_->clear();
     nonUndoableDirty_ = false;
     emitIfDirtyChanged();
   });
+  return readBody(ds);
+}
 
+bool ProjectManager::readBody(QDataStream& ds) {
   // ---- 1. Grid ----
   quint8 hasGrid;
   ds >> hasGrid;
@@ -882,7 +908,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  return true;
+  return ds.status() == QDataStream::Ok; // the settings block has no check of its own
 }
 
 // ========== Dirty State ==========

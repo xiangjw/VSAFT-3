@@ -494,6 +494,11 @@ void MainWindow::connectModelSignals() {
     onProjectEdited();
     statusBar()->showMessage("Material assignments updated", 2000);
   });
+  // Assign, and its undo/redo, signal on the manager: refresh the usage table and the viewport.
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
+    materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
+    vtkView_->onMaterialAssignmentsModified();
+  });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     if (!vtkView_->enablePolygonSelection()) {
       viewPanel_->showPickingMode(vtkView_->getPickingMode(), vtkView_->pickingTarget());
@@ -528,11 +533,15 @@ void MainWindow::connectModelSignals() {
     onProjectEdited();
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
-  // Refresh BC node counts whenever assignments change (assign/remove from nodes)
+  // Refresh BC usage and the node markers whenever assignments change (assign/remove, undo/redo)
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::bcAssignmentsChanged, this, [this] {
     if (bcPanel_) {
+      if (const Model::Stress* current = Module::ProjectManager::instance().stressData().getCurrentStress()) {
+        bcPanel_->updateBCUsage(current->nodeBCAssignments);
+      }
       bcPanel_->refreshBCList();
     }
+    vtkView_->onBoundaryConditionsModified();
     onProjectEdited();
   });
   // StressData signal connections

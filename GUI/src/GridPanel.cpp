@@ -282,11 +282,14 @@ void GridPanel::onApplySpacing() {
     }
     newSpacing.push_back(size);
 
-    // Get refinement level - can be any positive integer (2, 3, 4, 5, etc.)
+    // Refinement level = number of divisions (1 = none). Checked against the Module's limit here,
+    // before anything is applied: the spacing and refine signals cannot report a rejection.
+    constexpr int maxLevel = Module::ProjectManager::kMaxRefinementLevel;
     int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
-    if (!ok || refLevel < 1) {
+    if (!ok || refLevel < 1 || refLevel > maxLevel) {
       QMessageBox::warning(this, "Invalid Input",
-                           QString("Invalid refinement level at layer %1. Must be >= 1.").arg(i + 1));
+                           QString("Invalid refinement level at layer %1. Must be between 1 and %2.")
+                           .arg(i + 1).arg(maxLevel));
       return;
     }
     refinementLevels.push_back(refLevel);

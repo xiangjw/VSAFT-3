@@ -255,6 +255,10 @@ public:
   double getCellProperty(int cellIndex, HydroProperty property) const;
   HydroPropertySet getCellProperties(int cellIndex) const;
   void setCellProperties(int cellIndex, const HydroPropertySet& properties);
+  // Property storage holds one entry per cell of the built grid (refined count, not the base nx*ny*nz).
+  int cellPropertyCount() const { return static_cast<int>(cellProperties_.size()); }
+  // Keeps the leading entries; new entries are default-valued.
+  void resizeCellProperties(int count) { cellProperties_.resize(count); }
 
   // ========== NEW: CellView Access ==========
   /**
