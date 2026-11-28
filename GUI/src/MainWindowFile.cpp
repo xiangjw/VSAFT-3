@@ -319,7 +319,7 @@ bool MainWindow::saveFile(const QString& fileName) {
     QFile file(fileName);
     if (!file.open(QFile::WriteOnly)) {
       QApplication::restoreOverrideCursor();
-      QMessageBox::warning(parent, "VSAFT3",
+      QMessageBox::warning(this, "VSAFT3",
                            tr("Cannot write file %1:\n%2.")
                            .arg(QDir::toNativeSeparators(fileName), file.errorString()));
       return false;
