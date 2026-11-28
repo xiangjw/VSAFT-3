@@ -5,6 +5,7 @@
 #include <QString>
 #include <vector>
 #include <map>
+#include <unordered_map>
 
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
@@ -301,6 +302,41 @@ private:
   int wellId_;
   Model::WellStressAssignment assignment_;
   ProjectManager* manager_;
+};
+
+// ============================================================================
+// Grid Edit Command (spacing, refinement)
+// ============================================================================
+// Everything a grid edit can change: spacing, refinement levels, material assignments,
+// cell properties and the BC node assignments of every stress.
+struct MODULE_API GridState {
+  std::vector<double> spacing[3];
+  std::vector<unsigned char> refinement[3];
+  std::unordered_map<long, int> materialAssignments;
+  std::vector<Model::HydroPropertySet> cellProperties;
+  std::map<int, std::map<long, int>> nodeBCAssignments; // stress id -> node id -> BC id
+
+  static GridState capture(const ProjectManager& manager);
+  void restoreTo(ProjectManager& manager) const;
+};
+
+// The edit is already applied when the command is pushed; the first redo() is skipped.
+class MODULE_API GridEditCommand : public QUndoCommand {
+public:
+  GridEditCommand(const QString& text,
+                  GridState before,
+                  GridState after,
+                  ProjectManager* manager,
+                  QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  GridState before_;
+  GridState after_;
+  ProjectManager* manager_;
+  bool applied_{true};
 };
 
 } // namespace Module

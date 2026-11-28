@@ -8,6 +8,7 @@
 #include "MaterialData.h"
 #include "StressData.h"
 #include "Stress.h"
+#include "GridData.h"
 
 namespace Module {
 
@@ -480,6 +481,83 @@ void RemoveWellFromStressCommand::redo() {
   if (auto* stress = manager_->stressData().getStress(stressId_)) {
     stress->removeWellAssignment(wellId_);
   }
+}
+
+// ============================================================================
+// GridEditCommand
+// ============================================================================
+
+GridState GridState::capture(const ProjectManager& manager) {
+  GridState state;
+  const auto& grid = manager.gridData();
+  state.spacing[0] = grid.xSpacing();
+  state.spacing[1] = grid.ySpacing();
+  state.spacing[2] = grid.zSpacing();
+  state.refinement[0] = grid.xRefinement();
+  state.refinement[1] = grid.yRefinement();
+  state.refinement[2] = grid.zRefinement();
+  state.materialAssignments = manager.materialData().getAllCellAssignments();
+  for (int cellId = 0; cellId < grid.totalCells(); ++cellId) {
+    state.cellProperties.push_back(grid.getCellProperties(cellId));
+  }
+  for (const auto& stress : manager.stressData().getAllStresses()) {
+    state.nodeBCAssignments[stress.id] = stress.nodeBCAssignments;
+  }
+  return state;
+}
+
+void GridState::restoreTo(ProjectManager& manager) const {
+  auto& grid = manager.gridData();
+  grid.setXSpacing(spacing[0]);
+  grid.setYSpacing(spacing[1]);
+  grid.setZSpacing(spacing[2]);
+  constexpr char directions[3] = {'X', 'Y', 'Z'};
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int layer = 0; layer < static_cast<int>(refinement[axis].size()); ++layer) {
+      grid.refineCellsInDirection(directions[axis], layer, layer, refinement[axis][layer]);
+    }
+  }
+  manager.rebuildGrid();
+
+  auto& materials = manager.materialData();
+  materials.clearCellAssignments();
+  for (const auto& [cellId, materialId] : materialAssignments) {
+    materials.assignMaterialToCell(cellId, materialId);
+  }
+  for (int cellId = 0; cellId < static_cast<int>(cellProperties.size()); ++cellId) {
+    grid.setCellProperties(cellId, cellProperties[cellId]);
+  }
+  for (const auto& [stressId, assignments] : nodeBCAssignments) {
+    if (auto* stress = manager.stressData().getStress(stressId)) {
+      stress->nodeBCAssignments = assignments;
+    }
+  }
+  emit manager.materialAssignmentsChanged();
+  emit manager.bcAssignmentsChanged();
+  emit manager.gridChanged();
+}
+
+GridEditCommand::GridEditCommand(const QString& text,
+                                 GridState before,
+                                 GridState after,
+                                 ProjectManager* manager,
+                                 QUndoCommand* parent)
+  : QUndoCommand(text, parent)
+    , before_(std::move(before))
+    , after_(std::move(after))
+    , manager_(manager) {
+}
+
+void GridEditCommand::undo() {
+  before_.restoreTo(*manager_);
+}
+
+void GridEditCommand::redo() {
+  if (applied_) {
+    applied_ = false;
+    return;
+  }
+  after_.restoreTo(*manager_);
 }
 
 } // namespace Module

@@ -6,6 +6,7 @@
 #include "BoundaryConditionData.h"
 #include "Stress.h"
 #include "StressData.h"
+#include <vtkUnstructuredGrid.h>
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
 class TstProjectEdits : public QObject {
@@ -57,6 +58,96 @@ private slots:
         QCOMPARE(kx(pm, 0), 7.5e-4);
         QCOMPARE(kx(pm, 1), 7.5e-4);
         QCOMPARE(materialIdOf(pm, 2), idBefore); // untouched cell
+    }
+
+    void gridSpacing_undoRedoRestoresSpacingAndGrid() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const auto gridWidth = [&pm] {
+            double b[6];
+            pm.gridData().grid()->GetBounds(b);
+            return b[1] - b[0];
+        };
+        const std::vector<double> wide{1.0, 3.0};
+
+        QVERIFY(!pm.setGridSpacing('X', {1.0}));        // wrong size
+        QVERIFY(!pm.setGridSpacing('X', {1.0, -1.0}));  // non-positive
+        QVERIFY(!pm.setGridSpacing('Q', wide));         // unknown direction
+        QCOMPARE(pm.undoStack()->count(), 0);
+
+        QVERIFY(pm.setGridSpacing('X', wide));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.gridData().xSpacing(), wide);
+        QCOMPARE(gridWidth(), 4.0);
+
+        pm.undoStack()->undo();
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 1.0}));
+        QCOMPARE(gridWidth(), 2.0);
+
+        pm.undoStack()->redo();
+        QCOMPARE(pm.gridData().xSpacing(), wide);
+        QCOMPARE(gridWidth(), 4.0);
+    }
+
+    void refineGrid_remapsMaterialsAndNodes_undoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0)); // layer 0 = cells 0..3, layer 1 = 4..7
+
+        Model::MaterialDefinition mat(0, "sand");
+        mat.setProperty(Model::HydroProperty::Kx, 7.5e-4);
+        mat.setProperty(Model::HydroProperty::Ky, 7.5e-4);
+        mat.setProperty(Model::HydroProperty::Kz, 7.5e-4);
+        const int sand = pm.addMaterial(mat);
+        const int base = materialIdOf(pm, 0);
+        QVERIFY(sand > 0 && base > 0 && sand != base);
+        QVERIFY(pm.assignMaterialToCells({1, 7}, sand));
+        QVERIFY(pm.assignMaterialToCells({2}, 0)); // "Not Used" must stay not used
+
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        auto* stress = pm.stressData().getStress(stressId);
+        stress->nodeBCAssignments = {{9, 5}, {18, 6}}; // base nodes (0,0,1) and (0,0,2), 3x3 nodes per layer
+        const int stackBefore = pm.undoStack()->count();
+
+        QVERIFY(!pm.refineGridCells('Z', 0, 0, 1));  // level out of range
+        QVERIFY(!pm.refineGridCells('Z', 0, 2, 2));  // layer out of range
+        QCOMPARE(pm.undoStack()->count(), stackBefore);
+
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // layer 0 splits in two: 3 layers of 4 cells
+        QCOMPARE(pm.undoStack()->count(), stackBefore + 1);
+        const auto afterRefine = [&] {
+            QCOMPARE(pm.gridData().nz(), 2); // base layer range is unchanged
+            QCOMPARE(int(pm.gridData().zRefinement()[0]), 2);
+            QCOMPARE(int(pm.gridData().zRefinement()[1]), 0);
+            QCOMPARE(int(pm.gridData().grid()->GetNumberOfCells()), 12);
+            QCOMPARE(materialIdOf(pm, 1), sand);  // old cell 1 -> new cells 1 and 5
+            QCOMPARE(materialIdOf(pm, 5), sand);
+            QCOMPARE(materialIdOf(pm, 11), sand); // old cell 7 (layer 1) -> new layer 2
+            QCOMPARE(materialIdOf(pm, 7), base);
+            QCOMPARE(materialIdOf(pm, 2), 0);     // old cell 2 -> new cells 2 and 6
+            QCOMPARE(materialIdOf(pm, 6), 0);
+            QCOMPARE(materialIdOf(pm, 0), base);
+            // old nodes keep their BC; they sit on new z-node rows 2 and 3
+            const auto expected = std::map<long, int>{{18, 5}, {27, 6}};
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, expected);
+        };
+        afterRefine();
+
+        pm.undoStack()->undo();
+        QCOMPARE(int(pm.gridData().zRefinement()[0]), 0);
+        QCOMPARE(int(pm.gridData().grid()->GetNumberOfCells()), 8);
+        QCOMPARE(materialIdOf(pm, 1), sand);
+        QCOMPARE(materialIdOf(pm, 7), sand);
+        QCOMPARE(materialIdOf(pm, 2), 0);
+        QCOMPARE(materialIdOf(pm, 5), base);
+        QCOMPARE(kx(pm, 1), 7.5e-4);
+        const auto original = std::map<long, int>{{9, 5}, {18, 6}};
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, original);
+
+        pm.undoStack()->redo();
+        afterRefine();
     }
 
     void removeMaterial_blocksInUse() {

@@ -84,29 +84,19 @@ QTabWidget* MainWindow::createLeftTabs() {
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
   connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
           [this](const char direction, const std::vector<double>& spacing) {
-            auto& gridData = Module::ProjectManager::instance().gridData();
-            if (direction == 'X') {
-              gridData.setXSpacing(spacing);
-            } else if (direction == 'Y') {
-              gridData.setYSpacing(spacing);
-            } else if (direction == 'Z') {
-              gridData.setZSpacing(spacing);
+            if (!Module::ProjectManager::instance().setGridSpacing(direction, spacing)) {
+              return;
             }
-            vtkView_->updateGrid();
             setDirty(true);
           });
 
   connect(gridPanel_, &GridPanel::signalRefineLayer, this,
           [this](const char direction, const int layer, const unsigned char level) {
-            auto& gridData = Module::ProjectManager::instance().gridData();
-            gridData.refineCellsInDirection(direction, layer, layer, level);
-            vtkView_->updateGrid();
-            if (viewPanel_) {
-              viewPanel_->updateLayerRange(gridData.nz());
+            auto& pm = Module::ProjectManager::instance();
+            if (!pm.refineGridCells(direction, layer, layer, level)) {
+              return;
             }
-            if (initialConditionPanel_) {
-              initialConditionPanel_->onGridChanged();
-            }
+            const auto& gridData = pm.gridData();
             statusBar()->showMessage(
                 QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
                 3000);
@@ -490,6 +480,14 @@ void MainWindow::connectModelSignals() {
     }
     setDirty(true);
     statusBar()->showMessage("Materials updated", 2000);
+  });
+
+  // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this] {
+    vtkView_->updateGrid(); // base layer count is unchanged, so the view's layer range stays as the user set it
+    if (initialConditionPanel_) {
+      initialConditionPanel_->onGridChanged();
+    }
   });
 
   connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this] {
