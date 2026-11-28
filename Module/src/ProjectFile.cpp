@@ -2,6 +2,7 @@
 #include "ProjectManager.h"
 #include <QDataStream>
 #include <QFile>
+#include <QSaveFile>
 
 namespace Module {
 
@@ -57,6 +58,44 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     return r;
   }
   if (hasView) r.viewBlock = bytes.mid(static_cast<qsizetype>(viewOffset));
+  return r;
+}
+
+ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlock) {
+  ProjectSaveResult r;
+
+  QByteArray body;
+  QDataStream bodyStream(&body, QIODevice::WriteOnly);
+  ProjectManager::instance().writeToStream(bodyStream);
+  if (bodyStream.status() != QDataStream::Ok) {
+    r.error = ProjectSaveError::WriteFailed;
+    r.detail = QStringLiteral("project data could not be serialized");
+    return r;
+  }
+
+  const quint64 viewOffset = viewBlock.isEmpty() ? 0 : kProjectHeaderBytes + static_cast<quint64>(body.size());
+  QByteArray bytes;
+  QDataStream ds(&bytes, QIODevice::WriteOnly);
+  ds << kProjectMagic << kProjectVersion << viewOffset;
+  bytes += body;
+  bytes += viewBlock;
+
+  QSaveFile file(path);
+  if (!file.open(QFile::WriteOnly)) {
+    r.error = ProjectSaveError::CannotOpen;
+    r.detail = file.errorString();
+    return r;
+  }
+  if (file.write(bytes) != bytes.size()) {
+    r.error = ProjectSaveError::WriteFailed;
+    r.detail = file.errorString();
+    file.cancelWriting();
+    return r;
+  }
+  if (!file.commit()) {
+    r.error = ProjectSaveError::CommitFailed;
+    r.detail = file.errorString();
+  }
   return r;
 }
 
