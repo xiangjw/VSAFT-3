@@ -111,20 +111,20 @@ std::optional<std::array<double, 3>> PickingService::pickPoint(const int x, cons
   return std::array<double, 3>{p[0], p[1], p[2]};
 }
 
-std::vector<long long> PickingService::nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput,
-                                                      vtkDataSet* grid) {
+std::vector<long long> PickingService::nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput) {
   std::vector<long long> inside;
-  if (!grid || polygon.polygon().empty()) return inside;
+  if (polygon.polygon().empty()) return inside;
 
-  const auto origPointIds = nodeIdsOf(surfaceOutput);
-  if (!origPointIds) qDebug() << "Warning: No original point IDs found - selecting from grid directly";
+  // Only drawn nodes are selectable. No id array means nothing is drawn (an empty surface has none): never
+  // fall back to the full grid, that would select hidden nodes.
+  const auto ids = nodeIdsOf(surfaceOutput);
+  if (!ids) return inside;
 
-  vtkDataSet* source = origPointIds ? surfaceOutput : grid;
-  for (vtkIdType i = 0; i < source->GetNumberOfPoints(); ++i) {
+  for (vtkIdType i = 0; i < surfaceOutput->GetNumberOfPoints() && i < ids->GetNumberOfTuples(); ++i) {
     double p[3];
-    source->GetPoint(i, p);
+    surfaceOutput->GetPoint(i, p);
     const auto [x, y] = toDisplay(p[0], p[1], p[2]);
-    if (polygon.contains(x, y)) inside.push_back(origPointIds ? origPointIds->GetValue(i) : i);
+    if (polygon.contains(x, y)) inside.push_back(ids->GetValue(i));
   }
   return inside;
 }

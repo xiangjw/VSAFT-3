@@ -113,7 +113,7 @@ void PointerTool::selectNodesInPolygon(const Scene& scene) {
     return;
   }
 
-  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput, scene.grid);
+  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput);
   for (const auto nodeId : nodeIds) picks_.addNode(nodeId);
 
   qDebug() << "Polygon selected" << nodeIds.size() << "nodes. Total:" << picks_.nodes().size();

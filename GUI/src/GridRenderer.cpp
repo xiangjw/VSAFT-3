@@ -237,15 +237,22 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
   return true;
 }
 
-bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible) {
+bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible,
+                                         bool* changed) {
   auto* cellData = grid->GetCellData();
   if (!cellData) return false;
 
   auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
   if (!matIdArray) return false;
 
+  if (changed) *changed = false;
   auto visibilityArray = vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
+  if (visibilityArray && visibilityArray->GetNumberOfTuples() != grid->GetNumberOfCells()) {
+    cellData->RemoveArray("CellVisibility");  // stale after a refinement: start over
+    visibilityArray = nullptr;
+  }
   if (!visibilityArray) {
+    if (changed) *changed = true;
     visibilityArray = vtkUnsignedCharArray::New();  // owned by the cell data once added
     visibilityArray->SetName("CellVisibility");
     visibilityArray->SetNumberOfComponents(1);
@@ -256,7 +263,9 @@ bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_
 
   for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
     const auto it = visible.find(matIdArray->GetValue(cellId));
-    visibilityArray->SetValue(cellId, it == visible.end() || it->second ? 1 : 0);
+    const unsigned char now = it == visible.end() || it->second ? 1 : 0;
+    if (changed && visibilityArray->GetValue(cellId) != now) *changed = true;
+    visibilityArray->SetValue(cellId, now);
   }
 
   visibilityArray->Modified();
