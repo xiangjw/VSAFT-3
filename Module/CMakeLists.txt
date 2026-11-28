@@ -7,6 +7,7 @@ set(MODULE_SOURCES
     src/ProjectManager.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
+    src/ProjectFile.cpp
 )
 
 # Module library headers
@@ -14,6 +15,7 @@ set(MODULE_HEADERS
     include/ProjectManager.h
     include/ModuleExport.h
     include/UndoCommands.h
+    include/ProjectFile.h
 )
 
 # Create shared library

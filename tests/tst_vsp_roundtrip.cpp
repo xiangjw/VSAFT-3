@@ -1,23 +1,21 @@
-﻿#include <QtTest/QtTest>
+#include <QtTest/QtTest>
 #include <QBuffer>
 #include <QDataStream>
 #include <QFile>
+#include <QTemporaryDir>
+#include "ProjectFile.h"
 #include "ProjectManager.h"
 
-// Phase 0.2: .vsp round trip of the project section.
+// .vsp round trip of the project section, loaded through the production
+// Module::loadProjectFile (magic, version, offsets, body read), no GUI.
 //
-// The file layout is the one MainWindow writes (GUI/src/MainWindow.cpp ~480):
-//   quint32 magic "VSFT" | quint16 version (2) | quint64 viewStateOffset |
-//   project body (ProjectManager::writeToStream) | view state at viewStateOffset
-//
-// The former ProjectManager::loadProject/saveProject (removed) did not use this
-// layout (they skipped the offset), so they could not read the example files.
-// This test goes through the
-// stream functions and the same header MainWindow uses.
+// File layout: quint32 magic "VSFT" | quint16 version (2) | quint64 viewStateOffset |
+//   project body (ProjectManager::writeToStream) | view block at viewStateOffset
 class TstVspRoundTrip : public QObject {
     Q_OBJECT
 
 private:
+    using Err = Module::ProjectLoadError;
     static constexpr int kHeaderBytes = 4 + 2 + 8;
 
     static QByteArray readAll(const QString& path) {
@@ -26,18 +24,28 @@ private:
         return f.readAll();
     }
 
-    // Project body bytes: from after the header up to the view-state offset.
-    static QByteArray projectBody(const QByteArray& file) {
-        QDataStream ds(file);
-        quint32 magic = 0;
-        quint16 version = 0;
-        quint64 viewStateOffset = 0;
-        ds >> magic >> version >> viewStateOffset;
-        if (magic != 0x56534654 || version < 2 || viewStateOffset < kHeaderBytes ||
-            viewStateOffset > static_cast<quint64>(file.size()))
-            return {};
-        return file.mid(kHeaderBytes, static_cast<int>(viewStateOffset) - kHeaderBytes);
+    static QString example(const QString& name) {
+        return QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/" + name;
     }
+
+    static QByteArray header(quint32 magic, quint16 version, quint64 offset) {
+        QByteArray h;
+        QDataStream ds(&h, QIODevice::WriteOnly);
+        ds << magic << version << offset;
+        return h;
+    }
+
+    // Writes bytes to a temp file and loads it.
+    Module::ProjectLoadResult loadBytes(const QByteArray& bytes) {
+        const QString path = dir_.filePath("case.vsp");
+        QFile f(path);
+        [&] { QVERIFY(f.open(QFile::WriteOnly | QFile::Truncate)); }();
+        f.write(bytes);
+        f.close();
+        return Module::loadProjectFile(path);
+    }
+
+    QTemporaryDir dir_;
 
 private slots:
     void roundTrip_data() {
@@ -48,23 +56,15 @@ private slots:
 
     void roundTrip() {
         QFETCH(QString, example);
-        const QString src = QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/" + example;
+        const QString src = TstVspRoundTrip::example(example);
         const QByteArray original = readAll(src);
         QVERIFY2(!original.isEmpty(), qPrintable("cannot read " + src));
 
-        const QByteArray body = projectBody(original);
-        QVERIFY2(!body.isEmpty(), "example has no valid VSFT v2 header");
-
         auto& pm = Module::ProjectManager::instance();
-
-        // Read: body only, through readFromStream.
-        QByteArray bodyIn = body;
-        {
-            QBuffer in(&bodyIn);
-            in.open(QIODevice::ReadOnly);
-            QDataStream ds(&in);
-            QVERIFY2(pm.readFromStream(ds), "readFromStream failed on example body");
-        }
+        const auto loaded = Module::loadProjectFile(src);
+        QCOMPARE(loaded.error, Err::None);
+        QVERIFY2(!loaded.viewBlock.isEmpty(), "example has a view block");
+        const qsizetype bodySize = original.size() - kHeaderBytes - loaded.viewBlock.size();
 
         // Write: body through writeToStream.
         QByteArray written1;
@@ -77,7 +77,7 @@ private slots:
         // Same size as the original, but bytes differ: the cell->material map is
         // an unordered_map, so write order follows insertion order. Compare
         // content via a cycle instead.
-        QCOMPARE(written1.size(), body.size());
+        QCOMPARE(written1.size(), bodySize);
 
         auto cycle = [&](const QByteArray& in) {
             QByteArray src = in, out;
@@ -97,6 +97,43 @@ private slots:
         // MSVC's unordered_map reverses order on each reload, so the stable
         // property is period 2: save N+2 == save N.
         QVERIFY2(written3 == written1, "save/load/save/load/save drifts");
+    }
+
+    void errors() {
+        const QByteArray good = readAll(example("test1.vsp"));
+        QVERIFY(!good.isEmpty());
+        quint64 off = 0;
+        { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
+
+        QCOMPARE(Module::loadProjectFile(dir_.filePath("missing.vsp")).error, Err::CannotOpen);
+        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::Truncated);
+
+        QByteArray badMagic = good;
+        badMagic[0] = 'X';
+        QCOMPARE(loadBytes(badMagic).error, Err::BadMagic);
+
+        QCOMPARE(loadBytes(header(0x56534654, 1, off) + good.mid(kHeaderBytes)).error, Err::OldVersion);
+
+        QCOMPARE(loadBytes(header(0x56534654, 2, 5) + good.mid(kHeaderBytes)).error, Err::BadOffset);
+        QCOMPARE(loadBytes(good.left(good.size() / 2)).error, Err::Truncated);
+
+        // Body cut short but offset still inside the file: the body read must fail.
+        QCOMPARE(loadBytes(header(0x56534654, 2, kHeaderBytes + 3) + good.mid(kHeaderBytes, 3)).error,
+                 Err::BadBody);
+    }
+
+    void missingViewBlockFallsBack() {
+        const QByteArray good = readAll(example("test1.vsp"));
+        quint64 off = 0;
+        { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
+        const QByteArray body = good.mid(kHeaderBytes, static_cast<int>(off) - kHeaderBytes);
+
+        // Offset 0 (no view saved) and offset at end of file both load, with an empty view block.
+        for (quint64 o : {quint64(0), off}) {
+            const auto r = loadBytes(header(0x56534654, 2, o) + body);
+            QCOMPARE(r.error, Err::None);
+            QVERIFY(r.viewBlock.isEmpty());
+        }
     }
 };
 
