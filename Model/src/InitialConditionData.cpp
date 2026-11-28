@@ -1,25 +1,29 @@
 #include "InitialConditionData.h"
 #include <cmath>
 #include <limits>
+#include <functional>
+#include <utility>
 
 namespace Model {
 
 InitialConditionData::InitialConditionData() = default;
 
-void InitialConditionData::setUniformHead(const double head) {
+bool InitialConditionData::setUniformHead(const double head) {
+  if (!isValidUniform(head, uniformConcentration_)) return false;
   if (uniformHead_ != head) {
-    // Only emit if changed
     uniformHead_ = head;
     emit initialConditionsChanged();
   }
+  return true;
 }
 
-void InitialConditionData::setUniformConcentration(const double conc) {
+bool InitialConditionData::setUniformConcentration(const double conc) {
+  if (!isValidUniform(uniformHead_, conc)) return false;
   if (uniformConcentration_ != conc) {
-    // Only emit if changed
     uniformConcentration_ = conc;
     emit initialConditionsChanged();
   }
+  return true;
 }
 
 bool InitialConditionData::isValidUniform(const double head, const double concentration) {
@@ -34,6 +38,7 @@ bool InitialConditionData::setNodeState(const long nodeId, const State& state) {
   if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) {
     return false;
   }
+  if (const auto it = nodeStates_.find(nodeId); it != nodeStates_.end() && it->second == state) return true;
   nodeStates_[nodeId] = state;
   emit initialConditionsChanged();
   return true;
@@ -85,53 +90,47 @@ bool InitialConditionData::hasNodeOverride(const long nodeId) const {
 }
 
 void InitialConditionData::removeNodeOverride(const long nodeId) {
-  nodeStates_.erase(nodeId);
-  emit initialConditionsChanged();
+  if (nodeStates_.erase(nodeId) > 0) emit initialConditionsChanged();
 }
 
 void InitialConditionData::clearAllOverrides() {
+  if (nodeStates_.empty()) return;
   nodeStates_.clear();
   emit initialConditionsChanged();
 }
 
-bool InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, const double head) {
-  State probe;
-  probe.setHead(head);
-  if (!probe.isValid()) return false;
-  blockSignals(true);
-  bool ok = true;
-  for (long nodeId : nodeIds) {
-    ok = setNodeHead(nodeId, head) && ok; // only a negative id can still fail
+// All-or-nothing: every entry is checked before any is stored; one signal, and only if something changed.
+bool InitialConditionData::applyBatch(const std::vector<long>& nodeIds, const std::function<void(State&)>& edit) {
+  std::vector<std::pair<long, State>> next;
+  next.reserve(nodeIds.size());
+  for (const long nodeId : nodeIds) {
+    State state = getNodeState(nodeId);
+    edit(state);
+    if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) return false;
+    next.emplace_back(nodeId, state);
   }
-  blockSignals(false);
-  emit initialConditionsChanged();
-  return ok;
+  bool changed = false;
+  for (const auto& [nodeId, state] : next) {
+    const auto it = nodeStates_.find(nodeId);
+    if (it == nodeStates_.end() || !(it->second == state)) {
+      nodeStates_[nodeId] = state;
+      changed = true;
+    }
+  }
+  if (changed) emit initialConditionsChanged();
+  return true;
+}
+
+bool InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, const double head) {
+  return applyBatch(nodeIds, [head](State& s) { s.setHead(head); });
 }
 
 bool InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, const double concentration) {
-  State probe;
-  probe.setConcentration(concentration);
-  if (!probe.isValid()) return false;
-  blockSignals(true);
-  bool ok = true;
-  for (long nodeId : nodeIds) {
-    ok = setNodeConcentration(nodeId, concentration) && ok;
-  }
-  blockSignals(false);
-  emit initialConditionsChanged();
-  return ok;
+  return applyBatch(nodeIds, [concentration](State& s) { s.setConcentration(concentration); });
 }
 
 bool InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const State& state) {
-  if (!state.isValid()) return false;
-  blockSignals(true);
-  bool ok = true;
-  for (long nodeId : nodeIds) {
-    ok = setNodeState(nodeId, state) && ok;
-  }
-  blockSignals(false);
-  emit initialConditionsChanged();
-  return ok;
+  return applyBatch(nodeIds, [&state](State& s) { s = state; });
 }
 
 std::vector<long> InitialConditionData::nodesWithOverrides() const {

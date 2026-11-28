@@ -10,6 +10,7 @@
 #include "InitialConditionData.h"
 #include <vtkUnstructuredGrid.h>
 #include <array>
+#include <limits>
 #include <stdexcept>
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
@@ -439,6 +440,87 @@ private slots:
         QCOMPARE(ic.overrideCount(), size_t(0));
         QVERIFY(pm.setNodeInitialState(11, ok));
         QCOMPARE(ic.getNodeHead(11), 5.0);
+    }
+
+    void uniformSetters_refuseWhatTheWriterRefuses_noSignalForNoOps() {
+        Model::InitialConditionData ic;
+        QSignalSpy spy(&ic, &Model::InitialConditionData::initialConditionsChanged);
+        const double head = ic.uniformHead();
+        ic.setUniformConcentration(-1.0);
+        ic.setUniformHead(std::nan(""));
+        ic.setUniformHead(std::numeric_limits<double>::infinity());
+        QCOMPARE(ic.uniformConcentration(), 0.0);
+        QCOMPARE(ic.uniformHead(), head);
+        ic.setUniformHead(head); // identical: no-op
+        QCOMPARE(spy.count(), 0);
+        ic.setUniformHead(15000.0); // valid for the file format, beyond the panel's spin range
+        QCOMPARE(ic.uniformHead(), 15000.0);
+        ic.setUniformConcentration(3.0);
+        QCOMPARE(ic.uniformHead(), 15000.0); // each setter touches only its own field
+        QCOMPARE(spy.count(), 2);
+    }
+
+    void bulkSetters_areAtomicAndSignalOnlyOnChange() {
+        Model::InitialConditionData ic;
+        QSignalSpy spy(&ic, &Model::InitialConditionData::initialConditionsChanged);
+        QVERIFY(!ic.setNodesHead({0, -1}, 42.0)); // one bad id refuses the whole batch
+        QVERIFY(!ic.setNodesHead({-1}, 42.0));
+        QVERIFY(!ic.setNodesConcentration({0, -1}, 1.0));
+        QVERIFY(!ic.setNodesConcentration({0}, -1.0));
+        Model::State s;
+        s.setHead(1.0);
+        QVERIFY(!ic.setNodesState({-3, 0}, s));
+        QCOMPARE(ic.overrideCount(), size_t(0));
+        QCOMPARE(spy.count(), 0);
+
+        QVERIFY(ic.setNodesHead({0, 1}, 42.0));
+        QCOMPARE(ic.overrideCount(), size_t(2));
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(ic.setNodesHead({0, 1}, 42.0)); // nothing changes: valid, but silent
+        QVERIFY(ic.setNodesHead({}, 42.0));
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void initialConditionEdits_ownDirtyTracking() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // 12 nodes
+        auto& ic = pm.initialConditionData();
+        Model::State ok;
+        ok.setHead(5.0);
+        Model::State bad;
+        bad.setConcentration(-1.0);
+
+        pm.markClean();
+        QVERIFY(pm.setNodeInitialState(3, ok));
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        QVERIFY(!pm.setNodeInitialState(99, ok)); // refused
+        QVERIFY(!pm.setNodeInitialState(3, bad));
+        QVERIFY(pm.setNodeInitialState(3, ok)); // identical
+        QVERIFY(!pm.isDirty());
+
+        ic.setUniformConcentration(-1.0); // refused
+        ic.setUniformHead(ic.uniformHead()); // identical
+        ic.setNodesHead({-1}, 1.0);
+        ic.removeNodeOverride(7); // nothing there
+        QVERIFY(!pm.isDirty());
+
+        ic.setUniformHead(9.0);
+        QVERIFY(pm.isDirty());
+        pm.markClean();
+        ic.setNodesConcentration({1, 2}, 4.0);
+        QVERIFY(pm.isDirty());
+        pm.markClean();
+        ic.removeNodeOverride(1);
+        QVERIFY(pm.isDirty());
+        pm.markClean();
+        ic.clearAllOverrides();
+        QVERIFY(pm.isDirty());
+        pm.markClean();
+        ic.clearAllOverrides(); // already empty
+        QVERIFY(!pm.isDirty());
     }
 
     // Overrides are keyed by node id: on a replaced grid they would land on unrelated nodes.

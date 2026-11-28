@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
+#include <functional>
 #include <QObject>
 
 namespace Model {
@@ -26,8 +27,10 @@ public:
 
   // ========== Global/Uniform Initial Conditions ==========
 
-  void setUniformHead(double head);
-  void setUniformConcentration(double conc);
+  // Each changes only its own field. A value the project file would refuse (non-finite head, negative or
+  // non-finite concentration) returns false: nothing is stored, no signal. An identical value is a silent no-op.
+  bool setUniformHead(double head);
+  bool setUniformConcentration(double conc);
 
   double uniformHead() const { return uniformHead_; }
   double uniformConcentration() const { return uniformConcentration_; }
@@ -62,7 +65,8 @@ public:
   // ========== Bulk Operations ==========
 
   // Apply to multiple nodes
-  // Each returns false (and changes nothing) when the value is invalid.
+  // Atomic: each returns false and changes nothing (no signal) if any entry is refused (negative id, invalid
+  // value). Otherwise one signal, only when some node actually changed.
   bool setNodesHead(const std::vector<long>& nodeIds, double head);
   bool setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
   bool setNodesState(const std::vector<long>& nodeIds, const State& state);
@@ -98,6 +102,8 @@ signals:
   void initialConditionsChanged();
 
 private:
+  bool applyBatch(const std::vector<long>& nodeIds, const std::function<void(State&)>& edit);
+
   double uniformHead_{100.0};
   double uniformConcentration_{0.0};
   std::unordered_map<long, State> nodeStates_;

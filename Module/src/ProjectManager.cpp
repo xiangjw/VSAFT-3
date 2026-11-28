@@ -43,6 +43,10 @@ ProjectManager::ProjectManager()
     hardData_(std::make_unique<Model::HardData>()),
     undoStack_(std::make_unique<QUndoStack>()) {
   connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
+  // Initial-condition edits are not undoable. The data emits only for an actual change (a renumbering by a grid
+  // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves.
+  connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this,
+          &ProjectManager::markDirty);
   // Grid edits keep full snapshots, so the history must be bounded. Qt marks the stack never-clean when the
   // saved state is dropped, so isDirty() stays true then.
   undoStack_->setUndoLimit(kUndoLimit);

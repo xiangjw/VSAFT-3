@@ -92,14 +92,12 @@ void InitialConditionPanel::setupUI() {
   layout->addStretch();
 
   // Connect signals (same as before)
+  // Each spin box writes only its own field: an untouched saved value (even one beyond the spin range) is never
+  // clamped into the project. The flux inputs are pending values for Apply, stored nowhere until then.
   connect(spnConstantHead_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
-  connect(spnUniformFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
+          this, &InitialConditionPanel::onUniformHeadChanged);
   connect(spnConstantConc_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
-  connect(spnUniformSoluteFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
+          this, &InitialConditionPanel::onUniformConcentrationChanged);
 
   connect(btnApplyUniform_, &QPushButton::clicked, this, &InitialConditionPanel::onApplyUniform);
   connect(btnEditHead_, &QPushButton::clicked, this, &InitialConditionPanel::onEditTable);
@@ -109,7 +107,6 @@ void InitialConditionPanel::setupUI() {
 
 void InitialConditionPanel::loadInitialConditions() {
   auto& icData = Module::ProjectManager::instance().initialConditionData();
-  auto& gridData = Module::ProjectManager::instance().gridData();
 
   isLoading_ = true;
 
@@ -119,7 +116,12 @@ void InitialConditionPanel::loadInitialConditions() {
   spnUniformFlux_->setValue(0.0);
   spnUniformSoluteFlux_->setValue(0.0);
 
-  // ✅ FIX: Check if grid is valid before showing node count
+  isLoading_ = false;
+  refreshNodeCount();
+}
+
+void InitialConditionPanel::refreshNodeCount() {
+  auto& gridData = Module::ProjectManager::instance().gridData();
   if (gridData.grid() && gridData.isValid()) {
     int totalNodes = gridData.totalRefinedNodes();
     lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
@@ -130,20 +132,17 @@ void InitialConditionPanel::loadInitialConditions() {
     Theme::setRole(lblNodeCount_, "hint");
     btnEditHead_->setEnabled(false);
   }
-
-  isLoading_ = false;
 }
 
 
-void InitialConditionPanel::onUniformValueChanged() const {
-  if (isLoading_)
-    return;
+void InitialConditionPanel::onUniformHeadChanged(const double head) const {
+  if (!isLoading_)
+    Module::ProjectManager::instance().initialConditionData().setUniformHead(head);
+}
 
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
-  icData.setUniformHead(spnConstantHead_->value());
-  icData.setUniformConcentration(spnConstantConc_->value());
-
+void InitialConditionPanel::onUniformConcentrationChanged(const double conc) const {
+  if (!isLoading_)
+    Module::ProjectManager::instance().initialConditionData().setUniformConcentration(conc);
 }
 
 void InitialConditionPanel::onApplyUniform() {
