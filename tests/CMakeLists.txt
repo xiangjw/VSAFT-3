@@ -9,6 +9,11 @@ target_compile_definitions(tst_vsp_roundtrip PRIVATE
 target_link_libraries(tst_vsp_roundtrip PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME vsp_roundtrip COMMAND tst_vsp_roundtrip)
 
+# Project edits (undo/redo) through ProjectManager: Module only, no GUI.
+add_executable(tst_project_edits tst_project_edits.cpp)
+target_link_libraries(tst_project_edits PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME project_edits COMMAND tst_project_edits)
+
 # The dialog sources are compiled in directly: they live in the VSaft3 executable.
 add_executable(tst_simulation_runner tst_simulation_runner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SimulationRunner.cpp
@@ -42,7 +47,7 @@ target_link_libraries(tst_selection_controller PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME selection_controller COMMAND tst_selection_controller)
 
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller)
+foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller)
     add_custom_command(TARGET ${tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
 endforeach()
