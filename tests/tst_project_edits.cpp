@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QUndoStack>
 #include "ProjectManager.h"
+#include "UndoCommands.h"
 #include "MaterialData.h"
 #include "GridData.h"
 #include "BoundaryConditionData.h"
@@ -809,23 +810,83 @@ private slots:
     }
 
     // Timing guard, not a benchmark: the bound is ~100x the expected cost, so only a per-cell axis rescan
-    // (O(cells x layers), the old behaviour) can trip it, not a slow CI machine.
-    void gridSpacing_largeGridUndoRedoStaysFast() {
+    // (O(cells x layers), the old behaviour) can trip it, not a slow CI machine. Refine undo/redo is the path
+    // that snapshots every cell and maps it through the base-cell map; a spacing edit no longer does.
+    void gridRefine_largeGridUndoRedoStaysFast() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
-        QVERIFY(pm.createNewGrid(200, 200, 4, 1.0, 1.0, 1.0));
+        QVERIFY(pm.createNewGrid(60, 60, 4, 1.0, 1.0, 1.0));
         QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // refined axis: exercises the non-identity base-cell map
         const double before = kx(pm, 0);
-        std::vector<double> wide(200, 2.0);
 
         QElapsedTimer timer;
         timer.start();
-        QVERIFY(pm.setGridSpacing('X', wide));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
-        QVERIFY2(timer.elapsed() < 10000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
         QCOMPARE(kx(pm, 0), before);
-        QCOMPARE(kx(pm, 200L * 200L * 5 - 1), before); // last refined cell, same default properties
+        QCOMPARE(kx(pm, 60L * 60L * 5 - 1), before); // last refined cell, same default properties
+    }
+
+    void gridSpacing_snapshotHoldsNoPerCellData() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 2, 2, 1.0, 1.0, 1.0));
+        const auto light = Module::GridState::capture(pm, false);
+        QVERIFY(light.cellProperties.empty());
+        QVERIFY(light.manualProperties.empty());
+        QVERIFY(light.materialAssignments.empty());
+        QVERIFY(light.nodeBCAssignments.empty());
+        QCOMPARE(light.spacing[0].size(), size_t(3));
+
+        // Undo/redo of a spacing edit restores spacing and leaves cell data as it was
+        const double before = kx(pm, 0);
+        QVERIFY(pm.setGridSpacing('X', {1.0, 2.0, 3.0}));
+        pm.undoStack()->undo();
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 1.0, 1.0}));
+        pm.undoStack()->redo();
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 2.0, 3.0}));
+        QCOMPARE(kx(pm, 0), before);
+    }
+
+    void undoLimit_droppedCleanStateKeepsProjectDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QCOMPARE(pm.undoStack()->undoLimit(), Module::ProjectManager::kUndoLimit);
+        pm.markClean();
+        QVERIFY(!pm.isDirty());
+
+        // Push past the limit so the saved state's command falls off the bottom of the stack
+        for (int i = 0; i < Module::ProjectManager::kUndoLimit + 5; ++i) {
+            QVERIFY(pm.setGridSpacing('X', {1.0 + i % 2, 1.0}));
+        }
+        QCOMPARE(pm.undoStack()->count(), Module::ProjectManager::kUndoLimit);
+        while (pm.undoStack()->canUndo()) pm.undoStack()->undo();
+        QVERIFY(pm.isDirty()); // the oldest undo is not the saved state any more
+
+        // Within the limit the clean state is still found
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {3.0, 1.0}));
+        QVERIFY(pm.isDirty());
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+    }
+
+    void refinedDims_followRefinementLevels() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+        QCOMPARE(pm.gridData().refinedNx(), 2);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        QVERIFY(pm.refineGridCells('Z', 1, 1, 2));
+        QCOMPARE(pm.gridData().refinedNx(), 4);
+        QCOMPARE(pm.gridData().refinedNy(), 1);
+        QCOMPARE(pm.gridData().refinedNz(), 4);
+        QCOMPARE(pm.gridData().grid()->GetNumberOfCells(), vtkIdType(4 * 1 * 4));
     }
 
 };

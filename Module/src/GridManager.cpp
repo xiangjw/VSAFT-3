@@ -324,14 +324,14 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
     return false;
   }
 
-  auto before = GridState::capture(*this);
+  auto before = GridState::capture(*this, false); // spacing keeps every cell, so no per-cell snapshot
   gridData_->updateSpacing(direction, spacing);
   if (!rebuildGrid()) {
     before.restoreTo(*this);
     return false;
   }
   undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
-                                       GridState::capture(*this), this));
+                                       GridState::capture(*this, false), this));
   emit gridChanged();
   return true;
 }

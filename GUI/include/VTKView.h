@@ -52,6 +52,8 @@ public:
 
   // NEW: Layer-based visibility
   void setVisibleLayerRange(int minLayer, int maxLayer);
+  /// Cell layers of the built (refined) grid along the current view axis: the full layer range is 1..this.
+  int maxLayerCount() const;
 
   // Well visualizer access
   WellVisualizer& getWellVisualizer() const { return *wellVisualizer_; }

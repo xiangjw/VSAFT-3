@@ -62,6 +62,7 @@ public:
 
   // Largest subdivision count one layer accepts; refineGridCells rejects more.
   static constexpr int kMaxRefinementLevel = 10;
+  static constexpr int kUndoLimit = 50; // commands kept; a refine snapshot holds every cell, so history must be bounded
   bool refineGridCells(char direction, int start, int end, unsigned char level);
   // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
   bool setGridSpacing(char direction, const std::vector<double>& spacing);

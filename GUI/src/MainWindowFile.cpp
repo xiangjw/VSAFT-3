@@ -225,13 +225,10 @@ bool MainWindow::loadFile(const QString& fileName) {
     // Restore view state
     if (viewPanel_) {
       viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
-      viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
       viewPanel_->setShowCellBoundaries(view.showEdges != 0);
-      viewPanel_->updateLayerRange(view.maxLayer);
     }
     if (vtkView_) {
       vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
-      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
       vtkView_->onToggleCellBoundaries(view.showEdges != 0);
     }
 
@@ -281,7 +278,11 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     if (vtkView_) {
       vtkView_->updateGrid();
-      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer); // updateGrid rebuilt the unfiltered display
+      // Layer limits come from the final (refined) grid; then the saved range goes to sidebar and viewport alike
+      if (viewPanel_) {
+        viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+        viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
+      }
       if (view.camDistance > 0.0 && view.camPos != view.focalPt) {
         vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
         if (viewPanel_ && !vtkView_->cameraMatchesNamedView()) viewPanel_->showCustomView();

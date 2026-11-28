@@ -219,6 +219,10 @@ public:
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
   int getTotalCellsWithRefinement() const;
+  // Cell counts of the built (refined) grid along each axis; equal nx/ny/nz when nothing is refined.
+  int refinedNx() const;
+  int refinedNy() const;
+  int refinedNz() const;
   static std::unordered_map<long, std::vector<long>> calculateCellMapping();
   void refineCell(int i, int j, int k, unsigned char level);
 

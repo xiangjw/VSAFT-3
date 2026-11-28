@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <QMap>
 #include <QByteArray>
 #include <QString>
@@ -13,7 +14,7 @@ class QDataStream;
 struct ProjectViewState {
   qint32 viewDirection = static_cast<qint32>(ViewDirection::Top);
   qint32 minLayer = 1;
-  qint32 maxLayer = 1;
+  qint32 maxLayer = std::numeric_limits<qint32>::max();  // no view block: clamps to the full layer range
   quint8 showEdges = 0;
   QVector3D camPos;
   QVector3D focalPt;

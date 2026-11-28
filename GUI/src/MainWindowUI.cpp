@@ -5,7 +5,6 @@
 #include <QVBoxLayout>
 #include "VTKView.h"
 #include "SelectionAssign.h"
-#include "GridLayers.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
@@ -436,9 +435,7 @@ void MainWindow::connectViewPanelSignals() {
 
   connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
     vtkView_->setView(dir);
-    auto& gridData = Module::ProjectManager::instance().gridData();
-    const int maxLayers = GridLayers::forView(dir, {gridData.nx(), gridData.ny(), gridData.nz()}).maxCellLayers;
-    viewPanel_->updateLayerRange(maxLayers);
+    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });
@@ -486,9 +483,10 @@ void MainWindow::connectModelSignals() {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
     }
     vtkView_->updateGrid();
-    // The rebuilt renderer shows every layer; reapply the panel's filter (view state, not undoable; clamped by the view)
+    // The rebuilt grid may have other layers (refinement): reset sidebar and viewport together to the full range.
+    // View state, so no undo and no dirty.
     if (viewPanel_) {
-      vtkView_->setVisibleLayerRange(viewPanel_->getMinLayer(), viewPanel_->getMaxLayer());
+      viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
     }
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();

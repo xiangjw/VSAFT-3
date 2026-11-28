@@ -288,6 +288,18 @@ void GridData::clearRefinement() {
   zRefinement_.assign(nz_, 0);
 }
 
+namespace {
+int refinedCount(const std::vector<unsigned char>& levels) {
+  int total = 0;
+  for (const unsigned char level : levels) total += level == 0 ? 1 : level;
+  return total;
+}
+}  // namespace
+
+int GridData::refinedNx() const { return refinedCount(xRefinement_); }
+int GridData::refinedNy() const { return refinedCount(yRefinement_); }
+int GridData::refinedNz() const { return refinedCount(zRefinement_); }
+
 int GridData::getTotalCellsWithRefinement() const {
   int totalX = 0, totalY = 0, totalZ = 0;
 
