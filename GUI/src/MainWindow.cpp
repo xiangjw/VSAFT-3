@@ -170,22 +170,15 @@ void MainWindow::writeSettings() const {
 }
 
 
-void MainWindow::setDirty(const bool dirty) {
+void MainWindow::onProjectEdited() {
   if (workflowGuide_) {
-    if (dirty) {
-      workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale
-    }
-    workflowGuide_->refresh();  // every project edit, load and new goes through here
-  }
-  if (isDirty_ != dirty) {
-    isDirty_ = dirty;
-    updateMenuState();
+    workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale; also refreshes
   }
 }
 
 void MainWindow::updateMenuState() const {
   if (actSave_) {
-    actSave_->setEnabled(isDirty_ && !currentFile_.isEmpty());
+    actSave_->setEnabled(Module::ProjectManager::instance().isDirty() && !currentFile_.isEmpty());
   }
 }
 

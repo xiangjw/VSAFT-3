@@ -83,11 +83,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
   connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
-          [this](const char direction, const std::vector<double>& spacing) {
-            if (!Module::ProjectManager::instance().setGridSpacing(direction, spacing)) {
-              return;
-            }
-            setDirty(true);
+          [](const char direction, const std::vector<double>& spacing) {
+            Module::ProjectManager::instance().setGridSpacing(direction, spacing);
           });
 
   connect(gridPanel_, &GridPanel::signalRefineLayer, this,
@@ -100,7 +97,6 @@ QTabWidget* MainWindow::createLeftTabs() {
             statusBar()->showMessage(
                 QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
                 3000);
-            setDirty(true);
           });
 
   // Settings panel
@@ -146,7 +142,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, [this] { setDirty(true); });
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -478,12 +473,14 @@ void MainWindow::connectModelSignals() {
     for (const auto& mat : materials) {
       materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Materials updated", 2000);
   });
 
   // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this] {
+    onProjectEdited();
     vtkView_->updateGrid(); // base layer count is unchanged, so the view's layer range stays as the user set it
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();
@@ -494,7 +491,7 @@ void MainWindow::connectModelSignals() {
     auto& matData = Module::ProjectManager::instance().materialData();
     auto cellAssignments = matData.getAllCellAssignments();
     materialsPanel_->updateMaterialUsage(cellAssignments);
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Material assignments updated", 2000);
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
@@ -528,7 +525,7 @@ void MainWindow::connectModelSignals() {
     }
     vtkView_->onBoundaryConditionsModified();
     updateBCComboBox();
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
   // Refresh BC node counts whenever assignments change (assign/remove from nodes)
@@ -536,12 +533,12 @@ void MainWindow::connectModelSignals() {
     if (bcPanel_) {
       bcPanel_->refreshBCList();
     }
-    setDirty(true);
+    onProjectEdited();
   });
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
@@ -553,14 +550,15 @@ void MainWindow::connectModelSignals() {
     if (hardDataPanel_) {
       hardDataPanel_->refreshTable();
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Hard data updated", 2000);
   });
 
   // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
   connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    setDirty(true);
+    Module::ProjectManager::instance().markDirty(); // the panels edit InitialConditionData directly, not undoable
+    onProjectEdited();
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
 
@@ -573,7 +571,7 @@ void MainWindow::connectModelSignals() {
     if (legendPanel_) {
       legendPanel_->refreshWellCounts();
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Wells updated", 2000);
   });
 }

@@ -100,7 +100,7 @@ private:
   void updateSaveState() const;
   void updateBCLegend() const;
   void updateBCComboBox() const;
-  void setDirty(bool dirty);
+  void onProjectEdited(); // a model change (also undo/redo): the last run is stale, the workflow guide recounts
 
   // UI Components
   VTKView* vtkView_{nullptr};
@@ -141,7 +141,6 @@ private:
   QString currentTheme_{"default"};
   QString currentFile_;
   QString tecplotExe_; // path of the Tecplot executable (QSettings key kept as "TecPlot Directory")
-  bool isDirty_{false};
   bool applyToAllLayers_ = false;
 
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown

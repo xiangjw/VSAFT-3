@@ -230,6 +230,116 @@ private slots:
         QVERIFY(a2.empty());
         QVERIFY(pm.bcData().getBC(keep));
     }
+
+    // ---- dirty state comes from the undo stack ----
+
+    void dirty_editMakesDirty_undoBackToSavedClears() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        pm.markClean(); // saved here
+        QVERIFY(!pm.isDirty());
+
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.markClean();
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QVERIFY(pm.isDirty());
+
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+        pm.undoStack()->redo();
+        QVERIFY(pm.isDirty());
+    }
+
+    void dirty_markCleanAfterEdit_undoPastSavePointIsDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        pm.markClean();
+        QVERIFY(!pm.isDirty());
+
+        pm.undoStack()->undo(); // away from the saved state
+        QVERIFY(pm.isDirty());
+        pm.undoStack()->redo(); // back to it
+        QVERIFY(!pm.isDirty());
+    }
+
+    void dirty_markDirtyCoversNonUndoableChange() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.markClean();
+
+        pm.markDirty();
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), 0); // nothing to undo
+
+        // An undo round trip cannot clear a non-undoable change.
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        pm.undoStack()->undo();
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        QVERIFY(!pm.isDirty());
+    }
+
+    void dirty_settingsChangeMarksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(!pm.isDirty());
+        pm.updateModelSettings(pm.modelSettings());
+        QVERIFY(pm.isDirty());
+    }
+
+    void dirty_newProjectResetsToClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QVERIFY(pm.isDirty());
+
+        pm.newProject();
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(!pm.undoStack()->canUndo());
+    }
+
+    void dirty_dirtyChangedEmitsOnlyOnTransition() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.markClean();
+
+        QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.last().at(0).toBool(), true);
+
+        QVERIFY(pm.assignMaterialToCells({1}, id)); // already dirty
+        QCOMPARE(spy.count(), 1);
+
+        pm.undoStack()->undo();
+        QCOMPARE(spy.count(), 1);
+        pm.undoStack()->undo(); // saved state again
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(spy.last().at(0).toBool(), false);
+
+        pm.markDirty();
+        QCOMPARE(spy.count(), 3);
+        QCOMPARE(spy.last().at(0).toBool(), true);
+        pm.markDirty(); // no change
+        QCOMPARE(spy.count(), 3);
+
+        pm.markClean();
+        QCOMPARE(spy.count(), 4);
+        QCOMPARE(spy.last().at(0).toBool(), false);
+    }
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

@@ -284,7 +284,6 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   }
   undoStack_->push(new GridEditCommand(QString("Refine %1 layers").arg(direction), std::move(before),
                                        GridState::capture(*this), this));
-  markDirty();
   emit gridChanged();
   return true;
 }
@@ -310,7 +309,6 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   }
   undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
                                        GridState::capture(*this), this));
-  markDirty();
   emit gridChanged();
   return true;
 }
