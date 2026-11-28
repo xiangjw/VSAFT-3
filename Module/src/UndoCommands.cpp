@@ -48,31 +48,45 @@ Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved,
 // material-derived value of a child is its base cell's. The manual-override mask and the restore must both use
 // the base cell id: comparing against the child's own numeric id reads another cell's field value and would
 // make the inherited sample look hand-set, so redo would restore it even after the material changed.
-long baseCellId(const long cellId, const std::vector<unsigned char> refinement[3]) {
-  int refined[3]; // cells per axis in the refined grid
-  for (int axis = 0; axis < 3; ++axis) {
-    if (refinement[axis].empty()) {
+//
+// Known limitation (accepted): the manual-override mask is a snapshot-time heuristic. A grid redo can restore an
+// obsolete manual per-cell value if the material was edited after the snapshot, and AssignMaterialCommand::undo
+// compares against the cell's own id, not its base cell's, for an inherited random-field sample.
+//
+// Built once per capture/restore: the per-axis refined-index -> base-layer tables make each lookup O(1).
+class BaseCellMap {
+public:
+  explicit BaseCellMap(const std::vector<unsigned char> refinement[3]) {
+    for (int axis = 0; axis < 3; ++axis) {
+      if (refinement[axis].empty()) {
+        return; // identity
+      }
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+      for (size_t layer = 0; layer < refinement[axis].size(); ++layer) {
+        const int level = std::max<int>(1, refinement[axis][layer]);
+        identity_ = identity_ && level == 1;
+        base_[axis].insert(base_[axis].end(), level, static_cast<long>(layer));
+      }
+      baseCount_[axis] = static_cast<long>(refinement[axis].size());
+    }
+  }
+
+  long operator()(const long cellId) const {
+    if (identity_) {
       return cellId;
     }
-    refined[axis] = 0;
-    for (const unsigned char level : refinement[axis]) {
-      refined[axis] += level == 0 ? 1 : level;
-    }
+    const long nx = static_cast<long>(base_[0].size());
+    const long ny = static_cast<long>(base_[1].size());
+    return base_[0][cellId % nx] +
+           baseCount_[0] * (base_[1][cellId / nx % ny] + baseCount_[1] * base_[2][cellId / nx / ny]);
   }
-  const long index[3] = {cellId % refined[0], cellId / refined[0] % refined[1], cellId / refined[0] / refined[1]};
-  long base[3];
-  for (int axis = 0; axis < 3; ++axis) {
-    long layer = 0;
-    long end = refinement[axis][0] == 0 ? 1 : refinement[axis][0];
-    while (index[axis] >= end && layer + 1 < static_cast<long>(refinement[axis].size())) {
-      ++layer;
-      end += refinement[axis][layer] == 0 ? 1 : refinement[axis][layer];
-    }
-    base[axis] = layer;
-  }
-  const long baseCount[3] = {static_cast<long>(refinement[0].size()), static_cast<long>(refinement[1].size())};
-  return base[0] + baseCount[0] * (base[1] + baseCount[1] * base[2]);
-}
+
+private:
+  bool identity_{true};
+  std::vector<long> base_[3]; // refined index along the axis -> base layer index
+  long baseCount_[3]{};
+};
 
 bool isInverse(const ProjectManager& manager) {
   return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
@@ -273,10 +287,11 @@ GridState GridState::capture(const ProjectManager& manager) {
   state.refinement[2] = grid.zRefinement();
   state.materialAssignments = manager.materialData().getAllCellAssignments();
   const bool inverse = isInverse(manager);
+  const BaseCellMap baseCellId(state.refinement);
   for (int cellId = 0; cellId < grid.cellPropertyCount(); ++cellId) {
     state.cellProperties.push_back(grid.getCellProperties(cellId));
     state.manualProperties.push_back(manualMask(state.cellProperties.back(), manager.materialData(), inverse,
-                                                baseCellId(cellId, state.refinement),
+                                                baseCellId(cellId),
                                                 manager.materialData().getCellMaterialId(cellId)));
   }
   for (const auto& stress : manager.stressData().getAllStresses()) {
@@ -305,9 +320,10 @@ void GridState::restoreTo(ProjectManager& manager) const {
   }
   grid.resizeCellProperties(static_cast<int>(cellProperties.size()));
   const bool inverse = isInverse(manager);
+  const BaseCellMap baseCellId(refinement);
   for (int cellId = 0; cellId < static_cast<int>(cellProperties.size()); ++cellId) {
     grid.setCellProperties(cellId, restoredProperties(cellProperties[cellId], manualProperties[cellId], materials,
-                                                      inverse, baseCellId(cellId, refinement),
+                                                      inverse, baseCellId(cellId),
                                                       materials.getCellMaterialId(cellId)));
   }
   for (const auto& [stressId, assignments] : nodeBCAssignments) {

@@ -808,6 +808,26 @@ private slots:
         QCOMPARE(kx(pm, 0), sample);
     }
 
+    // Timing guard, not a benchmark: the bound is ~100x the expected cost, so only a per-cell axis rescan
+    // (O(cells x layers), the old behaviour) can trip it, not a slow CI machine.
+    void gridSpacing_largeGridUndoRedoStaysFast() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(200, 200, 4, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // refined axis: exercises the non-identity base-cell map
+        const double before = kx(pm, 0);
+        std::vector<double> wide(200, 2.0);
+
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(pm.setGridSpacing('X', wide));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QVERIFY2(timer.elapsed() < 10000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
+        QCOMPARE(kx(pm, 0), before);
+        QCOMPARE(kx(pm, 200L * 200L * 5 - 1), before); // last refined cell, same default properties
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)
