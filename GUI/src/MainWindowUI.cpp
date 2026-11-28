@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "ThemeLoader.h"
 #include "TecplotLauncher.h"
 #include "WorkflowGuide.h"
 #include <QVBoxLayout>
@@ -33,7 +34,15 @@
 #include <QGroupBox>
 #include <QMessageBox>
 #include <QScrollArea>
+#include <QTimer>
+#include <QStackedWidget>
 #include <QFrame>
+#include <QFormLayout>
+#include <QGridLayout>
+
+namespace {
+constexpr QMargins sidebarMargins(Theme::sidebarInset, Theme::sidebarInset, Theme::sidebarInset, Theme::sidebarInset);
+}
 // ============ Menu Creation ============
 // ============ Status Bar Creation ============
 
@@ -46,8 +55,8 @@ void MainWindow::createStatusBar() const {
 
 QTabWidget* MainWindow::createLeftTabs() {
   auto leftTabs = new QTabWidget(this);
-  leftTabs->setMaximumWidth(320); // Reduced from 350
-  leftTabs->setMinimumWidth(300); // Reduced from 280
+  leftTabs->setMaximumWidth(338);
+  leftTabs->setMinimumWidth(330);
 
   // ========== TAB 1: GENERAL (with scrollable area) ==========
   auto generalWidget = new QWidget(leftTabs);
@@ -64,8 +73,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   auto generalContent = new QWidget();
   auto generalContentLayout = new QVBoxLayout(generalContent);
-  generalContentLayout->setContentsMargins(5, 5, 5, 5);
-  generalContentLayout->setSpacing(3);
+  generalContentLayout->setContentsMargins(sidebarMargins);
+  generalContentLayout->setSpacing(Theme::sidebarSectionSpacing);
 
   // Grid panel - make more compact
   gridPanel_ = new GridPanel(generalContent);
@@ -127,8 +136,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   auto settingContentWidget = new QWidget();
   auto settingContentLayout = new QVBoxLayout(settingContentWidget);
-  settingContentLayout->setSpacing(3); // Reduced spacing
-  settingContentLayout->setContentsMargins(5, 5, 5, 5);
+  settingContentLayout->setSpacing(Theme::sidebarSectionSpacing);
+  settingContentLayout->setContentsMargins(sidebarMargins);
 
   materialsPanel_ = new MaterialsPanel(settingContentWidget);
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
@@ -168,8 +177,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   auto controlContent = new QWidget();
   auto controlContentLayout = new QVBoxLayout(controlContent);
-  controlContentLayout->setContentsMargins(5, 5, 5, 5);
-  controlContentLayout->setSpacing(3);
+  controlContentLayout->setContentsMargins(sidebarMargins);
+  controlContentLayout->setSpacing(Theme::sidebarSectionSpacing);
 
   controlPanel_ = new ControlPanel(controlContent);
   controlPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
@@ -186,8 +195,14 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   // Add tabs
   leftTabs->addTab(generalWidget, "General");
-  leftTabs->addTab(settingWidget, "Setting");
+  leftTabs->addTab(settingWidget, "Settings");
   leftTabs->addTab(controlWidget, "Control");
+  // Tab content grows as the project fills in, so re-measure when a tab is shown
+  connect(leftTabs, &QTabWidget::currentChanged, this,
+          [this] { QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize); });
+  for (auto* g : leftTabs->findChildren<QGroupBox*>()) {
+    if (!g->title().isEmpty() && !g->parentWidget()->inherits("QGroupBox")) Theme::makeCollapsible(g);
+  }
   return leftTabs;
 }
 
@@ -204,20 +219,26 @@ void MainWindow::createLayout() {
   // ========== CENTER: VTK View ==========
   vtkView_ = new VTKView(&materialData.getAllMaterials(), splitter);
 
-  auto rightScrollArea = createRightDock();
-
-
   // Add to splitter with optimized sizes for 1920x1080
   auto* leftColumn = new QWidget(splitter);
   auto* leftColumnLayout = new QVBoxLayout(leftColumn);
-  leftColumnLayout->setContentsMargins(0, 0, 0, 0);
+  leftColumnLayout->setContentsMargins(sidebarMargins);
+  leftColumnLayout->setSpacing(8);
   workflowGuide_ = new WorkflowGuide(leftTabs, leftColumn);
   leftColumnLayout->addWidget(workflowGuide_);
   leftColumnLayout->addWidget(leftTabs);
-  leftColumn->setMaximumWidth(320);
+  leftColumn->setMaximumWidth(leftTabs->maximumWidth() + 2 * Theme::sidebarInset);
+
+  auto* rightColumn = new QWidget(splitter);
+  auto* rightColumnLayout = new QVBoxLayout(rightColumn);
+  rightColumnLayout->setContentsMargins(sidebarMargins);
+  rightScrollArea_ = createRightDock();
+  rightColumnLayout->addWidget(rightScrollArea_);
+  rightColumn->setMaximumWidth(268);
+
   splitter->addWidget(leftColumn);
   splitter->addWidget(vtkView_);
-  splitter->addWidget(rightScrollArea);
+  splitter->addWidget(rightColumn);
 
   splitter->setStretchFactor(0, 0);
   splitter->setStretchFactor(1, 1);
@@ -239,88 +260,122 @@ void MainWindow::createLayout() {
 QScrollArea* MainWindow::createRightDock() {
   // ========== RIGHT SIDE: Optimized for 1920x1080 ==========
   auto rightWidget = new QWidget(this); // reparented to the scroll area by setWidget
-  rightWidget->setMaximumWidth(280); // Reduced from 300
-  rightWidget->setMinimumWidth(230); // Reduced from 250
 
   // Make entire right panel scrollable
   auto rightScrollArea = new QScrollArea(this);
   rightScrollArea->setWidgetResizable(true);
-  rightScrollArea->setFrameShape(QFrame::NoFrame);
+  Theme::setRole(rightScrollArea, "sidebarPane");
   rightScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   rightScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
   rightScrollArea->setWidget(rightWidget);
-  rightScrollArea->setMaximumWidth(280);
-  rightScrollArea->setMinimumWidth(230);
+  rightScrollArea->setMinimumWidth(232);
 
   auto rightLayout = new QVBoxLayout(rightWidget);
-  rightLayout->setContentsMargins(5, 5, 5, 5);
-  rightLayout->setSpacing(3); // Reduced spacing
+  rightLayout->setContentsMargins(sidebarMargins);
+  rightLayout->setSpacing(Theme::sidebarSectionSpacing);
 
   // View Controls - make more compact
   viewPanel_ = new ViewPanel(rightWidget);
   viewPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   rightLayout->addWidget(viewPanel_);
 
-  // Material Assignment - compact
-  auto materialAssignGroup = new QGroupBox("Assign Material", rightWidget);
-  materialAssignGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  auto materialAssignLayout = new QVBoxLayout(materialAssignGroup);
-  materialAssignLayout->setSpacing(2);
-  materialAssignLayout->setContentsMargins(5, 5, 5, 5);
+  auto infoGroup = new QGroupBox(tr("Inspect"), rightWidget);
+  infoGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  auto infoGroupLayout = new QVBoxLayout(infoGroup);
+  infoGroupLayout->setContentsMargins(0, 0, 0, 0);
+  infoPanel_ = new InfoPanel(infoGroup);
+  infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  infoGroupLayout->addWidget(infoPanel_);
 
-  materialCombo_ = new QComboBox(rightWidget);
+  auto* assignment = new QStackedWidget(rightWidget);
+  assignment->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  auto* assignmentLayout = new QHBoxLayout();
+  assignmentLayout->addWidget(assignment);
+  viewPanel_->addAssignmentControls(assignmentLayout);
+  auto* assignmentHint = new QLabel(tr("Nodes → BCs · Cells → materials"), assignment);
+  Theme::setRole(assignmentHint, "muted");
+  assignment->addWidget(assignmentHint);
+
+  auto* materialPage = new QWidget(assignment);
+  auto* materialRow = new QHBoxLayout(materialPage);
+  materialRow->setContentsMargins(0, 0, 0, 0);
+  materialRow->setSpacing(Theme::sidebarFieldSpacing);
+  assignment->addWidget(materialPage);
+  materialCombo_ = new QComboBox(materialPage);
+  materialCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   materialCombo_->setToolTip("Choose material to assign");
+  materialCombo_->setAccessibleName(tr("Material for selected cells"));
   materialCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  materialAssignLayout->addWidget(materialCombo_);
+  materialRow->addWidget(materialCombo_, 1);
 
-  auto btnAssignMat = new QPushButton("Assign to Selected", rightWidget);
+  auto* btnAssignMat = new QPushButton(tr("Assign"), materialPage);
+  btnAssignMat->setAccessibleName(tr("Assign Material"));
+  Theme::setRole(btnAssignMat, "action");
   btnAssignMat->setToolTip("Apply material to selected cells");
-  btnAssignMat->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   connect(btnAssignMat, &QPushButton::clicked, this, [this] {
     const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_,
                                              viewPanel_->getMinLayer(), viewPanel_->getMaxLayer());
     statusBar()->showMessage(r.message, r.timeoutMs);
   });
-  materialAssignLayout->addWidget(btnAssignMat);
-  rightLayout->addWidget(materialAssignGroup);
+  materialRow->addWidget(btnAssignMat);
 
-  // BC Assignment - compact
-  auto bcAssignGroup = new QGroupBox("Assign BC", rightWidget);
-  bcAssignGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  auto bcAssignLayout = new QVBoxLayout(bcAssignGroup);
-  bcAssignLayout->setSpacing(2);
-  bcAssignLayout->setContentsMargins(5, 5, 5, 5);
-
-  bcCombo_ = new QComboBox(rightWidget);
-  bcCombo_->addItem("(Remove BC)", -1);
-  bcCombo_->insertSeparator(1);
+  auto* boundaryPage = new QWidget(assignment);
+  auto* boundaryRow = new QHBoxLayout(boundaryPage);
+  boundaryRow->setContentsMargins(0, 0, 0, 0);
+  boundaryRow->setSpacing(Theme::sidebarFieldSpacing);
+  assignment->addWidget(boundaryPage);
+  bcCombo_ = new QComboBox(boundaryPage);
+  bcCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   bcCombo_->setToolTip("Choose boundary condition to assign or remove");
+  bcCombo_->setAccessibleName(tr("Boundary condition for selected nodes"));
   bcCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  bcAssignLayout->addWidget(bcCombo_);
+  boundaryRow->addWidget(bcCombo_, 1);
   updateBCComboBox();
 
-  auto btnAssignBC = new QPushButton("Assign to Selected", rightWidget);
-  btnAssignBC->setToolTip("Apply BC to selected boundary nodes");
-  btnAssignBC->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  auto* btnAssignBC = new QPushButton(tr("Apply BC"), boundaryPage);
+  btnAssignBC->setToolTip(tr("Apply or remove a boundary condition on the selected nodes"));
+  Theme::setRole(btnAssignBC, "action");
   connect(btnAssignBC, &QPushButton::clicked, this, [this] {
     const auto r = SelectionAssign::boundaryCondition(vtkView_, bcCombo_->currentData().toInt(), applyToAllLayers_, this);
     if (!r.message.isEmpty()) {
       statusBar()->showMessage(r.message, r.timeoutMs);
     }
   });
-  bcAssignLayout->addWidget(btnAssignBC);
-  rightLayout->addWidget(bcAssignGroup);
+  boundaryRow->addWidget(btnAssignBC);
+  connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
+          [this, assignment, assignmentHint, materialPage, boundaryPage] {
+    const auto target = vtkView_->pickingTarget();
+    if (target == SelectionMode::Cell) assignment->setCurrentWidget(materialPage);
+    else if (target == SelectionMode::Node) assignment->setCurrentWidget(boundaryPage);
+    else assignment->setCurrentWidget(assignmentHint);
+    viewPanel_->showPickingMode(vtkView_->getPickingMode(), target);
+  });
 
-  // Legends - compact with stretch
+  rightLayout->addWidget(infoGroup);
+
+  for (auto* g : rightWidget->findChildren<QGroupBox*>()) {
+    if (!g->title().isEmpty()) Theme::makeCollapsible(g);
+  }
+
+  viewPanel_->addVisibilityControls(rightLayout);
   legendPanel_ = new LegendPanel(rightWidget);
-  legendPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-  rightLayout->addWidget(legendPanel_, 1);
+  legendPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  rightLayout->addWidget(legendPanel_);
+  rightLayout->addStretch();
 
   connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
+  connect(legendPanel_, &LegendPanel::boundaryColorChanged, this, [](const int bcId, const QColor& color) {
+    auto& project = Module::ProjectManager::instance();
+    if (const auto* bc = project.bcData().getBC(bcId)) {
+      auto updated = *bc;
+      updated.setColor(color.red(), color.green(), color.blue());
+      project.updateBC(bcId, updated);
+    }
+  });
   connect(legendPanel_, &LegendPanel::wellVisibilityChanged, vtkView_, &VTKView::setWellVisible);
   connect(legendPanel_, &LegendPanel::wellTypeVisibilityChanged, vtkView_, &VTKView::setWellTypeVisible);
-  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [this](const int materialId, const QColor& color) {
+  connect(legendPanel_, &LegendPanel::materialColorChanged, this, [](const int materialId, const QColor& color) {
     auto& materialData = Module::ProjectManager::instance().materialData();
     const Model::MaterialDefinition* originalMat = materialData.getMaterial(materialId);
     if (originalMat) {
@@ -330,15 +385,6 @@ QScrollArea* MainWindow::createRightDock() {
     }
   });
   connect(vtkView_, &VTKView::propertyLegendDoubleClicked, this, &MainWindow::showPropertyLegendDialog);
-  // Info Panel - compact at bottom
-  infoPanel_ = new InfoPanel(rightWidget);
-  infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  auto infoGroup = new QGroupBox("Info", rightWidget);
-  infoGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  auto infoGroupLayout = new QVBoxLayout(infoGroup);
-  infoGroupLayout->setContentsMargins(3, 3, 3, 3);
-  infoGroupLayout->addWidget(infoPanel_);
-  rightLayout->addWidget(infoGroup);
   return rightScrollArea;
 }
 
@@ -400,6 +446,8 @@ void MainWindow::connectViewPanelSignals() {
     statusBar()->showMessage("Default view: Zoom extent, view from top", 2000);
   });
 
+  connect(vtkView_, &VTKView::signalViewRotated, viewPanel_, &ViewPanel::showCustomView);
+
   connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
     vtkView_->setView(dir);
     auto& gridData = Module::ProjectManager::instance().gridData();
@@ -416,17 +464,11 @@ void MainWindow::connectViewPanelSignals() {
 
   connect(viewPanel_, &ViewPanel::signalApplyToAllLayersChanged, this, [this](const bool enabled) {
     applyToAllLayers_ = enabled;
-    statusBar()->showMessage(
-        enabled ? "Material assignment will apply to all visible layers" : "Material assignment only to selected cells",
-        2000);
   });
 
   if (viewPanel_ && vtkView_) {
     connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
-    connect(viewPanel_, &ViewPanel::signalEnableCellPicking, this, [this] {
-      vtkView_->enableCellPicking();
-      statusBar()->showMessage("Cell picking enabled (Shift=add, Ctrl=remove)", 2000);
-    });
+    connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
     connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this] { vtkView_->enableNodePicking(); });
     connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });
     connect(viewPanel_, &ViewPanel::signalClearSelection, this, [this] { vtkView_->onClearCellSelection(); });
@@ -459,11 +501,10 @@ void MainWindow::connectModelSignals() {
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     if (!vtkView_->enablePolygonSelection()) {
-      viewPanel_->setPickingMode(SelectionMode::None);  // uncheck the button
+      viewPanel_->showPickingMode(vtkView_->getPickingMode(), vtkView_->pickingTarget());
       statusBar()->showMessage("Polygon needs Node or Cell picking first", 3000);
       return;
     }
-    statusBar()->showMessage("Polygon selection enabled", 2000);
   });
 
   connect(vtkView_, &VTKView::signalNodePicked, this,
@@ -487,6 +528,7 @@ void MainWindow::connectModelSignals() {
     if (legendPanel_) {
       legendPanel_->setBoundaryConditions(bcData.getAllBCs());
     }
+    vtkView_->onBoundaryConditionsModified();
     updateBCComboBox();
     setDirty(true);
     statusBar()->showMessage("Boundary conditions updated", 2000);

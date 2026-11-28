@@ -1,24 +1,19 @@
 ﻿#include "BaseLegendPanel.h"
 #include "LegendItemWidget.h"
+#include "ThemeLoader.h"
 #include <QVBoxLayout>
 #include <QScrollArea>
-#include <QLabel>
 #include <QCheckBox>
 
 BaseLegendPanel::BaseLegendPanel(const QString& title, QWidget* parent)
-  : QWidget(parent)
-    , title_(title) {
+  : QGroupBox(title, parent) {
 
   mainLayout_ = new QVBoxLayout(this);
-  mainLayout_->setContentsMargins(5, 5, 5, 5);
   mainLayout_->setSpacing(2);
 
-  // Title
-  titleLabel_ = new QLabel(QString("<b>%1</b>").arg(title), this);
-  mainLayout_->addWidget(titleLabel_);
-
   // ✅ NEW: "All" checkbox (two states: on/off)
-  allCheckBox_ = new QCheckBox("All", this);
+  allCheckBox_ = new QCheckBox(tr("Show all"), this);
+  allCheckBox_->setAccessibleName(tr("Show all %1").arg(title));
   allCheckBox_->setChecked(true);
   allCheckBox_->setTristate(false); // ✅ Only two states
   connect(allCheckBox_, &QCheckBox::toggled, this, &BaseLegendPanel::onAllCheckBoxToggled);
@@ -29,15 +24,18 @@ BaseLegendPanel::BaseLegendPanel(const QString& title, QWidget* parent)
   scrollArea_->setWidgetResizable(true);
   scrollArea_->setFrameShape(QFrame::NoFrame);
   scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  scrollArea_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 
   contentWidget_ = new QWidget();
   contentLayout_ = new QVBoxLayout(contentWidget_);
-  contentLayout_->setContentsMargins(0, 0, 0, 0);
+  contentLayout_->setContentsMargins(17, 0, 5, 0);
   contentLayout_->setSpacing(1);
   contentLayout_->addStretch();
 
   scrollArea_->setWidget(contentWidget_);
+  fitItemList();
   mainLayout_->addWidget(scrollArea_);
+  Theme::makeCollapsible(this);
 }
 
 void BaseLegendPanel::clear() {
@@ -45,6 +43,7 @@ void BaseLegendPanel::clear() {
     item->deleteLater();
   }
   items_.clear();
+  fitItemList();
   updateAllCheckBoxState();
 }
 
@@ -61,6 +60,7 @@ void BaseLegendPanel::addLegendItem(const int id, const QString& name, const QCo
   contentLayout_->insertWidget(contentLayout_->count() - 1, item);
   items_[id] = item;
 
+  fitItemList();
   updateAllCheckBoxState();
 }
 
@@ -75,7 +75,17 @@ void BaseLegendPanel::removeLegendItem(const int id) {
   if (auto* item = items_.take(id)) {
     item->deleteLater();
   }
+  fitItemList();
   updateAllCheckBoxState();
+}
+
+void BaseLegendPanel::fitItemList() {
+  const int rows = qMin(items_.size(), 4);
+  const int height = rows == 0 ? 0
+      : rows * items_.first()->sizeHint().height() + (rows - 1) * contentLayout_->spacing();
+  scrollArea_->setFixedHeight(height);
+  allCheckBox_->setEnabled(rows > 0);
+  updateGeometry();
 }
 
 QColor BaseLegendPanel::getItemColor(const int id) const {

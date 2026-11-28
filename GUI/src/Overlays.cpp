@@ -140,8 +140,8 @@ void Overlays::setBCNodes(vtkRenderer* renderer, vtkDataSet* grid, const std::ma
 
   if (!assignments || assignments->empty()) return;
 
-  const double bcSphereRadius = maxDimension(grid) * 0.012;
-  constexpr std::array<unsigned char, 3> defaultColor = {128, 128, 128};
+  const double bcSphereRadius = maxDimension(grid) * 0.013;
+  constexpr std::array<unsigned char, 3> defaultColor = {176, 176, 176};
 
   auto points = vtkSmartPointer<vtkPoints>::New();
   auto pointColors = vtkSmartPointer<vtkUnsignedCharArray>::New();
@@ -200,7 +200,8 @@ void Overlays::setBCNodes(vtkRenderer* renderer, vtkDataSet* grid, const std::ma
 
   bcNodes_ = vtkSmartPointer<vtkActor>::New();
   bcNodes_->SetMapper(mapper);
-  bcNodes_->GetProperty()->SetOpacity(0.85);
+  bcNodes_->GetProperty()->SetAmbient(0.45);
+  bcNodes_->GetProperty()->SetDiffuse(0.55);
 
   renderer->AddActor(bcNodes_);
 

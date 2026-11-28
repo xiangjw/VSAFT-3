@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-class QTextBrowser;
+class QLabel;
 
 class InfoPanel : public QWidget {
   Q_OBJECT
@@ -21,5 +21,5 @@ public:
   void showWellInfo(const QString& name, const QString& type, double x, double y, double z) const;
 
 private:
-  QTextBrowser* browser_{nullptr};
+  QLabel* label_{nullptr};
 };

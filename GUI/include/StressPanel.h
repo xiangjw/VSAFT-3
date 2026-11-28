@@ -4,7 +4,7 @@
 
 class QTableWidget;
 class QPushButton;
-class QTextEdit;
+class QLabel;
 
 /**
  * @brief Panel for managing stress scenarios
@@ -39,5 +39,5 @@ private:
   QPushButton* btnEdit_{nullptr};
   QPushButton* btnDuplicate_{nullptr};
   QPushButton* btnRemove_{nullptr};
-  QTextEdit* txtInfo_{nullptr};
+  QLabel* stressSummary_{nullptr};
 };

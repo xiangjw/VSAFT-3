@@ -9,6 +9,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QLineEdit;
 class QCheckBox;
+class QLabel;
 
 /**
  * @brief Well management panel
@@ -37,6 +38,7 @@ private:
   void showEditDialog(int wellId);
 
   QTableWidget* tblWells_{nullptr};
+  QLabel* noWellsLabel_{nullptr};
   QPushButton* btnAdd_{nullptr};
   QPushButton* btnEdit_{nullptr};
   QPushButton* btnRemove_{nullptr};

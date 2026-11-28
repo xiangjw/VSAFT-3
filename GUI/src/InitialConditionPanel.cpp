@@ -22,70 +22,60 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent) : QWidget(parent) 
 
 void InitialConditionPanel::setupUI() {
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(Theme::sidebarSectionSpacing);
 
-  auto* infoLabel = new QLabel(
-      "<b>Initial Conditions</b><br>"
-      "<i>Set uniform initial values for all nodes.</i>",
-      this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
-
-  // Single group for all initial conditions
-  initialConditionGroup_ = new QGroupBox("Uniform Values", this);
-  auto* gridLayout = new QGridLayout(initialConditionGroup_);
-  gridLayout->setSpacing(3);
+  initialConditionGroup_ = new QGroupBox("Initial Conditions", this);
+  auto* groupLayout = new QVBoxLayout(initialConditionGroup_);
+  groupLayout->setSpacing(Theme::sidebarSectionSpacing);
+  auto* gridLayout = new QGridLayout();
+  groupLayout->addLayout(gridLayout);
+  gridLayout->setHorizontalSpacing(Theme::sidebarFieldSpacing);
+  gridLayout->setVerticalSpacing(Theme::sidebarRowSpacing);
+  gridLayout->setColumnMinimumWidth(0, Theme::sidebarLabelWidth);
   gridLayout->setColumnStretch(1, 1);
-  gridLayout->setColumnStretch(3, 1);
-
-  // Row 0: Head and Flux
-  auto* lblHead = new QLabel("Head:", this);
+  auto* lblHead = new QLabel(tr("Hydraulic head"), this);
   gridLayout->addWidget(lblHead, 0, 0);
   spnConstantHead_ = new QDoubleSpinBox(this);
   spnConstantHead_->setRange(-1000, 10000);
   spnConstantHead_->setDecimals(2);
   spnConstantHead_->setValue(100.0);
-  // REMOVE suffix
   gridLayout->addWidget(spnConstantHead_, 0, 1);
 
-  auto* lblFlux = new QLabel("Flux:", this);
-  gridLayout->addWidget(lblFlux, 0, 2);
+  auto* lblFlux = new QLabel(tr("Water flux"), this);
+  gridLayout->addWidget(lblFlux, 1, 0);
   spnUniformFlux_ = new QDoubleSpinBox(this);
   spnUniformFlux_->setRange(-1.0, 1.0);
   spnUniformFlux_->setDecimals(6);
   spnUniformFlux_->setValue(0.0);
-  // REMOVE suffix
-  gridLayout->addWidget(spnUniformFlux_, 0, 3);
+  gridLayout->addWidget(spnUniformFlux_, 1, 1);
 
-  // Row 1: Concentration and Solute Flux
-  auto* lblConc = new QLabel("Conc:", this);
-  gridLayout->addWidget(lblConc, 1, 0);
+  auto* lblConc = new QLabel(tr("Concentration"), this);
+  gridLayout->addWidget(lblConc, 2, 0);
   spnConstantConc_ = new QDoubleSpinBox(this);
   spnConstantConc_->setRange(0, 100000);
   spnConstantConc_->setDecimals(2);
   spnConstantConc_->setValue(0.0);
-  // REMOVE suffix
-  gridLayout->addWidget(spnConstantConc_, 1, 1);
+  gridLayout->addWidget(spnConstantConc_, 2, 1);
 
-  auto* lblSoluteFlux = new QLabel("S.Flux:", this);
-  gridLayout->addWidget(lblSoluteFlux, 1, 2);
+  auto* lblSoluteFlux = new QLabel(tr("Solute flux"), this);
+  gridLayout->addWidget(lblSoluteFlux, 3, 0);
   spnUniformSoluteFlux_ = new QDoubleSpinBox(this);
   spnUniformSoluteFlux_->setRange(-1000.0, 1000.0);
   spnUniformSoluteFlux_->setDecimals(6);
   spnUniformSoluteFlux_->setValue(0.0);
-  // REMOVE suffix
-  gridLayout->addWidget(spnUniformSoluteFlux_, 1, 3);
+  gridLayout->addWidget(spnUniformSoluteFlux_, 3, 1);
 
-  // Row 2: Node count label (spans all columns)
-  gridLayout->addWidget(new QLabel("Grid:", this), 2, 0);
+  gridLayout->addWidget(new QLabel(tr("Grid"), this), 4, 0);
   lblNodeCount_ = new QLabel("No grid", this);
   Theme::setRole(lblNodeCount_, "hint");
-  gridLayout->addWidget(lblNodeCount_, 2, 1, 1, 3);
+  gridLayout->addWidget(lblNodeCount_, 4, 1);
 
   layout->addWidget(initialConditionGroup_);
 
   // Buttons - ALL IN ONE LINE (compact)
   auto* buttonLayout = new QHBoxLayout();
+  buttonLayout->setSpacing(Theme::sidebarFieldSpacing);
 
   btnApplyUniform_ = new QPushButton("Apply", this);
   btnEditHead_ = new QPushButton("Edit", this);
@@ -93,13 +83,12 @@ void InitialConditionPanel::setupUI() {
   btnImport_ = new QPushButton("Import", this);
   btnExport_ = new QPushButton("Export", this);
 
-  buttonLayout->addWidget(btnApplyUniform_);
-  buttonLayout->addWidget(btnEditHead_);
-  buttonLayout->addWidget(btnImport_);
-  buttonLayout->addWidget(btnExport_);
-  buttonLayout->addStretch();
+  buttonLayout->addWidget(btnApplyUniform_, 1);
+  buttonLayout->addWidget(btnEditHead_, 1);
+  buttonLayout->addWidget(btnImport_, 1);
+  buttonLayout->addWidget(btnExport_, 1);
 
-  layout->addLayout(buttonLayout);
+  groupLayout->addLayout(buttonLayout);
   layout->addStretch();
 
   // Connect signals (same as before)

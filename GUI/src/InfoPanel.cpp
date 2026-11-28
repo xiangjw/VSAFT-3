@@ -1,26 +1,26 @@
 #include "InfoPanel.h"
 #include <QVBoxLayout>
-#include <QTextBrowser>
+#include <QLabel>
 
 InfoPanel::InfoPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
+  layout->setContentsMargins(0, 0, 0, 0);
 
-  browser_ = new QTextBrowser(this);
-  browser_->setOpenExternalLinks(false);
-  browser_->setMaximumHeight(120);
-
-  layout->addWidget(browser_);
+  label_ = new QLabel(this);
+  label_->setTextFormat(Qt::RichText);
+  label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  label_->setWordWrap(true);
+  layout->addWidget(label_);
 
   clearInfo();
 }
 
 void InfoPanel::setInfo(const QString& html) const {
-  browser_->setHtml(html);
+  label_->setText(html);
 }
 
 void InfoPanel::clearInfo() const {
-  browser_->setHtml("<i>Hover over a cell to see information</i>");
+  setInfo(tr("<i>Hover over a cell</i>"));
 }
 
 void InfoPanel::showCellInfo(const QString& title, const long cellId, const double x, const double y, const double z,

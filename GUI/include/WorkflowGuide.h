@@ -6,7 +6,7 @@
 class QPushButton;
 class QTabWidget;
 
-/// Checklist above the left tabs: Grid, Materials, BCs, Wells, Run. Each row shows whether the
+/// Progress above the left tabs: Grid, Materials, BCs, Wells, Run. Each chip shows whether the
 /// step has data and jumps to the tab that edits it; "Next" jumps to the first open step.
 /// Read-only on the project. Call refresh() whenever project data may have changed.
 class WorkflowGuide : public QWidget {
@@ -19,7 +19,7 @@ public:
 private:
   static constexpr int StepCount = 5;
   QTabWidget* tabs_;
-  std::array<QPushButton*, StepCount> rows_{};
+  std::array<QPushButton*, StepCount> chips_{};
   QPushButton* next_{nullptr};
   int nextStep_{0};
   bool runSucceeded_{false};

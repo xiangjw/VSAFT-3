@@ -1,4 +1,6 @@
 #include "WellPanel.h"
+#include <QGroupBox>
+#include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "WellDefinition.h"
 #include <QHBoxLayout>
@@ -20,18 +22,25 @@ WellPanel::WellPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void WellPanel::setupUI() {
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
+  auto* outerLayout = new QVBoxLayout(this);
+  outerLayout->setContentsMargins(0, 0, 0, 0);
+  auto* group = new QGroupBox(tr("Wells"), this);
+  outerLayout->addWidget(group);
+  auto* layout = new QVBoxLayout(group);
+  layout->setSpacing(Theme::sidebarRowSpacing);
 
-  auto* infoLabel = new QLabel(
-      "<b>Wells</b><br>"
-      "<i>Define well</i>",
-      this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
+  // Keep the table and empty state inside the same collapsible section child.
+  auto* wellList = new QWidget(group);
+  auto* wellListLayout = new QVBoxLayout(wellList);
+  wellListLayout->setContentsMargins(0, 0, 0, 0);
+  layout->addWidget(wellList);
+
+  noWellsLabel_ = new QLabel(tr("No wells"), wellList);
+  Theme::setRole(noWellsLabel_, "muted");
+  wellListLayout->addWidget(noWellsLabel_);
 
   // Table with 2 columns (Name, Location)
-  tblWells_ = new QTableWidget(this);
+  tblWells_ = new Theme::SidebarTable(wellList);
   tblWells_->setColumnCount(2);
   tblWells_->setHorizontalHeaderLabels({"Name", "Location (x, y, z)"});
   tblWells_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -39,37 +48,35 @@ void WellPanel::setupUI() {
   tblWells_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   tblWells_->horizontalHeader()->setStretchLastSection(true);
   tblWells_->setAlternatingRowColors(true);
-  tblWells_->verticalHeader()->setVisible(false);
   tblWells_->setColumnWidth(0, 80);
-  tblWells_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  layout->addWidget(tblWells_);
+  wellListLayout->addWidget(tblWells_);
 
-  // First button row: Add, Edit, Remove
+  // First button row: Add, Edit, Delete
   auto* btnLayout = new QHBoxLayout();
+  btnLayout->setSpacing(Theme::sidebarRowSpacing);
 
   btnAdd_ = new QPushButton("Add", this);
   btnEdit_ = new QPushButton("Edit", this);
-  btnRemove_ = new QPushButton("Remove", this);
+  btnRemove_ = new QPushButton("Delete", this);
 
   btnEdit_->setEnabled(false);
   btnRemove_->setEnabled(false);
 
-  btnLayout->addWidget(btnAdd_);
-  btnLayout->addWidget(btnEdit_);
-  btnLayout->addWidget(btnRemove_);
-  btnLayout->addStretch();
+  btnLayout->addWidget(btnAdd_, 1);
+  btnLayout->addWidget(btnEdit_, 1);
+  btnLayout->addWidget(btnRemove_, 1);
 
   layout->addLayout(btnLayout);
 
   // Second button row: Import, Export
   auto* btnLayout2 = new QHBoxLayout();
+  btnLayout2->setSpacing(Theme::sidebarRowSpacing);
 
   btnImport_ = new QPushButton("Import", this);
   btnExport_ = new QPushButton("Export", this);
 
-  btnLayout2->addWidget(btnImport_);
-  btnLayout2->addWidget(btnExport_);
-  btnLayout2->addStretch();
+  btnLayout2->addWidget(btnImport_, 1);
+  btnLayout2->addWidget(btnExport_, 1);
 
   layout->addLayout(btnLayout2);
 
@@ -90,6 +97,11 @@ void WellPanel::refreshTable() const {
 
   auto& wellData = Module::ProjectManager::instance().wellData();
   const auto& wells = wellData.getAllWells();
+  noWellsLabel_->setVisible(wells.empty());
+  tblWells_->setVisible(!wells.empty());
+  // The first well is the next setup step: make the empty-list action obvious
+  btnAdd_->setText(wells.empty() ? tr("Add well") : tr("Add"));
+  Theme::setRole(btnAdd_, wells.empty() ? "primary" : "");
 
   for (size_t i = 0; i < wells.size(); ++i) {
     const auto& well = wells[i];
@@ -142,7 +154,7 @@ void WellPanel::showEditDialog(const int wellId) {
 
   QDialog dialog(this);
   dialog.setWindowTitle(isEdit ? "Edit Well" : "Add Well");
-  dialog.resize(350, 220);
+  dialog.setMinimumWidth(350);
 
   auto* layout = new QFormLayout(&dialog);
 
@@ -163,24 +175,25 @@ void WellPanel::showEditDialog(const int wellId) {
   spnX->setRange(-100000, 100000);
   spnX->setDecimals(2);
   spnX->setValue(isEdit ? existingWell.x() : 0.0);
-  layout->addRow("X Coordinate (m):", spnX);
+  layout->addRow("X Coordinate:", spnX);
 
   // Y Coordinate
   auto* spnY = new QDoubleSpinBox(&dialog);
   spnY->setRange(-100000, 100000);
   spnY->setDecimals(2);
   spnY->setValue(isEdit ? existingWell.y() : 0.0);
-  layout->addRow("Y Coordinate (m):", spnY);
+  layout->addRow("Y Coordinate:", spnY);
 
   // Z Coordinate (Elevation)
   auto* spnZ = new QDoubleSpinBox(&dialog);
   spnZ->setRange(-1000, 10000);
   spnZ->setDecimals(2);
   spnZ->setValue(isEdit ? existingWell.z() : 0.0);
-  layout->addRow("Elevation (m):", spnZ);
+  layout->addRow("Elevation:", spnZ);
   // Buttons
   auto* buttonBox = new QDialogButtonBox(
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addRow(buttonBox);
@@ -219,8 +232,8 @@ void WellPanel::onRemoveWell() {
 
   QString wellName = tblWells_->item(items.first()->row(), 0)->text();
 
-  auto reply = QMessageBox::question(this, "Remove Well",
-                                     QString("Remove well '%1'?\n\n"
+  auto reply = QMessageBox::question(this, "Delete Well",
+                                     QString("Delete well '%1'?\n\n"
                                          "This will also remove all stress assignments for this well.")
                                      .arg(wellName),
                                      QMessageBox::Yes | QMessageBox::No);

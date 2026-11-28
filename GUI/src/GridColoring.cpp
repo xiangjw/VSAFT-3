@@ -1,5 +1,6 @@
 ﻿#include "GridColoring.h"
 
+#include "Types.h"
 #include <QDebug>
 #include <cmath>
 #include <unordered_map>
@@ -79,7 +80,7 @@ void GridColoring::applyMaterialPalette(const Scene& scene, const std::vector<Mo
   lut->Build();
 
   for (int i = 0; i < n; ++i) {
-    const QColor c = materials[i].color();
+    const QColor c = ColorUtils::materialDisplayColor(materials[i].id(), materials[i].color());
     lut->SetTableValue(i, c.redF(), c.greenF(), c.blueF(), 1.0);
   }
 

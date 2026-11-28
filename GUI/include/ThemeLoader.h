@@ -1,8 +1,14 @@
 #pragma once
 
 #include <QString>
+#include <QTableWidget>
 
+class QGroupBox;
+class QFormLayout;
 class QWidget;
+class QColor;
+class QIcon;
+class QVBoxLayout;
 
 /// Applies the built-in Qt style sheets (:/styles/*.qss) to the application.
 namespace Theme {
@@ -14,5 +20,27 @@ QString apply(const QString& themeName, QWidget* parent);
 /// Marks a widget with a style role. The theme files (styles/*.qss) style it through
 /// selectors such as QLabel[role="hint"]. Safe to call again when the role changes.
 void setRole(QWidget* widget, const char* role);
+
+inline constexpr int colorSwatchSize = 16;
+QIcon colorSwatch(const QColor& color);
+
+class SidebarTable : public QTableWidget {
+public:
+  explicit SidebarTable(QWidget* parent, int swatchColumn = -1);
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
+};
+
+/// Makes a group box collapse to its title when the title indicator is clicked.
+/// Widgets hidden before the collapse stay hidden after expanding.
+void makeCollapsible(QGroupBox* group, bool initiallyExpanded = true);
+
+inline constexpr int sidebarSectionSpacing = 9;
+inline constexpr int sidebarRowSpacing = 4;
+inline constexpr int sidebarLabelWidth = 78;
+inline constexpr int sidebarFieldSpacing = 8;
+inline constexpr int sidebarInset = 5;
+void alignSidebarForm(QFormLayout* form, int labelWidth = sidebarLabelWidth);
+void addSidebarHeading(QVBoxLayout* layout, const QString& text);
 
 } // namespace Theme

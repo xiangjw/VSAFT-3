@@ -245,6 +245,7 @@ void GridRenderer::setEdges(const bool visible) const {
     if (!actor) continue;
     actor->GetProperty()->SetRepresentationToSurface();
     actor->GetProperty()->SetEdgeVisibility(visible);
+    actor->GetProperty()->SetLineWidth(1.4f);
     actor->GetProperty()->SetEdgeColor(0.1, 0.1, 0.1);
   }
 }

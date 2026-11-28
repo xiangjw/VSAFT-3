@@ -14,6 +14,11 @@
         <file>icons/Cut.png</file>
         <file>icons/done.png</file>
         <file>icons/down.png</file>
+        <file>icons/check_white.png</file>
+        <file>icons/chevron_down.png</file>
+        <file>icons/chevron_up.png</file>
+        <file>icons/chevron_right.png</file>
+        <file>icons/chevron_down_s.png</file>
         <file>icons/dup.png</file>
         <file>icons/Group.png</file>
         <file>icons/hard.png</file>
@@ -34,6 +39,7 @@
         <file>icons/well.png</file>
         <file>icons/water.png</file>
         <file>icons/expand.png</file>
+        <file>icons/expand_light.png</file>
         <file>icons/about.png</file>
         <file>styles/default.qss</file>
         <file>styles/blue.qss</file>
@@ -41,6 +47,8 @@
         <file>icons/Hard.png</file>
         <file>icons/Saveas.png</file>
         <file>icons/list.png</file>
+        <file>icons/Undo.png</file>
+        <file>icons/Redo.png</file>
         <file>icons/layers.png</file>
     </qresource>
 </RCC>

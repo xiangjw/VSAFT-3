@@ -1,5 +1,6 @@
 ﻿#include "BoundaryLegendPanel.h"
 #include "LegendItemWidget.h"
+#include "Types.h"
 
 BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
   : BaseLegendPanel("Boundary Conditions", parent) {
@@ -11,6 +12,7 @@ BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
 }
 
 void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
+  const auto visibility = getVisibilityStates();
   clear();
 
   for (const auto& bc : bcs) {
@@ -21,10 +23,10 @@ void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::Boundar
     // Get BC color
     unsigned char r, g, b;
     bc.getColor(r, g, b);
-    QColor color(r, g, b);
+    const QColor color = ColorUtils::boundaryDisplayColor(QColor(r, g, b));
 
     // Add to legend
-    addLegendItem(bc.getId(), displayName, color, true);
+    addLegendItem(bc.getId(), displayName, color, visibility.value(bc.getId(), true));
   }
 }
 

@@ -83,8 +83,10 @@ private:
   void connectViewPanelSignals();
   void connectModelSignals();
   void readSettings();
+  void updateSidebarMinimumSize();
   void writeSettings() const;
   void applyTheme(const QString& themeName);
+  void tintToolbarIcons(bool light);
 
   // File operations helpers
   static QString addExtension(const QString& fileName, const QString& nameFilter);
@@ -114,6 +116,7 @@ private:
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
   WorkflowGuide* workflowGuide_{nullptr};
+  QScrollArea* rightScrollArea_{nullptr};
 
   // Quick assignment combos
   QComboBox* materialCombo_{nullptr};

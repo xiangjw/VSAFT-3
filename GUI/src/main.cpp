@@ -106,7 +106,6 @@ int main(int argc, char* argv[]) {
 
   // Create main window (but don't show it yet)
   MainWindow w;
-  w.resize(1400, 900);
 
   // Show splash for 2 seconds, then show main window
   QTimer::singleShot(1000, [&] {

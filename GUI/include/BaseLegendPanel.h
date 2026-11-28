@@ -1,13 +1,12 @@
 ﻿#pragma once
 
-#include <QWidget>
+#include <QGroupBox>
 #include <QMap>
 #include <QColor>
 #include <QString>
 
 class QVBoxLayout;
 class QScrollArea;
-class QLabel;
 class QCheckBox;
 class LegendItemWidget;
 
@@ -20,7 +19,7 @@ class LegendItemWidget;
  * - Labels for item names
  * - "All" checkbox to show/hide all items
  */
-class BaseLegendPanel : public QWidget {
+class BaseLegendPanel : public QGroupBox {
   Q_OBJECT
 
 public:
@@ -49,8 +48,6 @@ protected:
   LegendItemWidget* getItem(const int id) const { return items_.value(id, nullptr); }
   QList<int> getAllItemIds() const { return items_.keys(); }
 
-  QString title() const { return title_; }
-
 private slots:
   void onItemColorChanged(int id, QColor color);
   void onItemToggled(int id, bool checked);
@@ -58,10 +55,9 @@ private slots:
 
 private:
   void updateAllCheckBoxState(); // ✅ NEW: Update "All" checkbox based on items
+  void fitItemList();
 
-  QString title_;
   QVBoxLayout* mainLayout_{nullptr};
-  QLabel* titleLabel_{nullptr};
   QCheckBox* allCheckBox_{nullptr}; // ✅ NEW: "All" checkbox
   QWidget* contentWidget_{nullptr};
   QVBoxLayout* contentLayout_{nullptr};

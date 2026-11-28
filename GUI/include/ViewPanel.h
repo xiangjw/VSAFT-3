@@ -9,6 +9,8 @@ class QPushButton;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLayout;
+class QVBoxLayout;
 
 class ViewPanel : public QWidget {
   Q_OBJECT
@@ -17,10 +19,13 @@ public:
   explicit ViewPanel(QWidget* parent = nullptr);
   ~ViewPanel() override = default;
 
+  void addAssignmentControls(QLayout* controls);
+  void addVisibilityControls(QVBoxLayout* layout);
   void updateWellLegend(int notAssigned, int pumping, int monitoring, int both) const;
   void updateLayerRange(int maxLayers);
 
   void setViewDirection(ViewDirection direction) const;
+  void showCustomView() const; // combo shows "Custom" after the camera is rotated off a named view
 
   // Getters for layer range
   int getMinLayer() const { return spinMinLayer_ ? spinMinLayer_->value() : 1; }
@@ -35,8 +40,8 @@ public:
 
   // NEW: Public methods for external control
   void setPickingMode(SelectionMode mode);
+  void showPickingMode(SelectionMode mode, SelectionMode target);
   void clearSelection();
-  SelectionMode currentPickingMode() const { return currentPickingMode_; }
 
 signals:
   void signalDefaultView();
@@ -52,7 +57,6 @@ signals:
 
   void signalLayerRangeChanged(int minLayer, int maxLayer);
   void signalApplyToAllLayersChanged(bool enabled);
-  void signalPickingModeChanged(SelectionMode mode); // NEW: Notify mode change
 
 private slots:
   void onSelectionModeChanged();
@@ -66,9 +70,7 @@ private:
   QGroupBox* cameraGroup_{nullptr};
   QPushButton* btnDefaultView_{nullptr};
   QComboBox* cmbViewDirection_{nullptr};
-  QLabel* lblMinLayer_{nullptr};
   QSpinBox* spinMinLayer_{nullptr};
-  QLabel* lblMaxLayer_{nullptr};
   QSpinBox* spinMaxLayer_{nullptr};
 
   QGroupBox* selectionGroup_{nullptr};
@@ -78,7 +80,6 @@ private:
   QPushButton* btnClearSelection_{nullptr};
   QCheckBox* chkApplyAllLayers_{nullptr};
 
-  QGroupBox* displayGroup_{nullptr};
   QCheckBox* chkShowBoundaries_{nullptr};
   QCheckBox* chkShowGridLines_{nullptr};
 
@@ -88,5 +89,4 @@ private:
   QLabel* lblMonitoringWells_{nullptr};
   QLabel* lblBothWells_{nullptr};
 
-  SelectionMode currentPickingMode_{SelectionMode::None};
 };

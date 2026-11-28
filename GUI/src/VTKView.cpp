@@ -1,5 +1,7 @@
 ﻿#include "VTKView.h"
 #include <algorithm>
+#include <cmath>
+#include "ThemeLoader.h"
 #include <vtkExtractSelection.h>
 #include <vtkNew.h>
 #include <vtkSelection.h>
@@ -10,6 +12,8 @@
 #include "ProjectManager.h"
 #include "Stress.h"
 #include <QVBoxLayout>
+#include <QLabel>
+#include <QResizeEvent>
 #include <QVector3D>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
@@ -38,6 +42,7 @@
 #include <vtkUnstructuredGrid.h>
 #include <vtkMapper.h>
 #include <vtkCamera.h>
+#include <vtkMath.h>
 #include <vtkCaptionActor2D.h>
 #include <vtkTextProperty.h>
 #include <vtkTextActor.h>
@@ -97,6 +102,26 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   vtkWidget_ = new QVTKOpenGLNativeWidget(this);
   layout->addWidget(vtkWidget_);
 
+  auto* pickingHint = new QLabel(vtkWidget_);
+  pickingHint->setTextFormat(Qt::PlainText);
+  pickingHint->setAttribute(Qt::WA_TransparentForMouseEvents);
+  Theme::setRole(pickingHint, "pickingHint");
+  pickingHint->move(12, 12);
+  pickingHint->hide();
+  connect(this, &VTKView::signalPickingModeChanged, pickingHint, [pickingHint](SelectionMode, const QString& description) {
+    pickingHint->setText(description);
+    pickingHint->adjustSize();
+    pickingHint->setVisible(!description.isEmpty());
+    pickingHint->raise();
+  });
+
+  emptyHint_ = new QLabel(tr("No grid yet\nCreate a grid on the General tab or open a project"), vtkWidget_);
+  emptyHint_->setAlignment(Qt::AlignCenter);
+  emptyHint_->setAttribute(Qt::WA_TransparentForMouseEvents);
+  Theme::setRole(emptyHint_, "emptyState");
+  auto* emptyLayout = new QVBoxLayout(vtkWidget_);
+  emptyLayout->addWidget(emptyHint_, 0, Qt::AlignCenter);
+
   glWindow_ = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
   vtkWidget_->setRenderWindow(glWindow_);
 
@@ -109,12 +134,30 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   wellVisualizer_ = std::make_unique<WellVisualizer>();
 
   renderer_->SetBackground(0.1, 0.1, 0.15);
-  axes_.create(renderer_, vtkWidget_->interactor());
+  axes_.create(vtkWidget_->interactor());
   installInteractorStyle();
+  vtkWidget_->installEventFilter(this);
 }
 
 // CRITICAL: Define destructor in .cpp where WellVisualizer is fully defined
 VTKView::~VTKView() = default;
+
+bool VTKView::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == vtkWidget_ && event->type() == QEvent::Resize) {
+    const QSize size = static_cast<QResizeEvent*>(event)->size();
+    if (size.width() > 0 && size.height() > 0) {
+      // Widen the vertical field of view in narrow panes without moving the camera.
+      const double scale = std::max(1.0, 1.1 * size.height() / size.width());
+      const double change = scale / viewportFramingScale_;
+      auto* camera = renderer_->GetActiveCamera();
+      const double halfAngle = vtkMath::RadiansFromDegrees(camera->GetViewAngle()) / 2.0;
+      camera->SetViewAngle(vtkMath::DegreesFromRadians(2.0 * std::atan(std::tan(halfAngle) * change)));
+      camera->SetParallelScale(camera->GetParallelScale() * change);
+      viewportFramingScale_ = scale;
+    }
+  }
+  return QWidget::eventFilter(watched, event);
+}
 
 
 void VTKView::installInteractorStyle() {
@@ -126,9 +169,34 @@ void VTKView::installInteractorStyle() {
                                         &VTKView::onLeftButtonDoubleClick);
   vtkWidget_->interactor()->AddObserver(vtkCommand::RightButtonPressEvent, this, &VTKView::onRightButtonPress);
   vtkWidget_->interactor()->AddObserver(vtkCommand::MouseMoveEvent, this, &VTKView::onMouseMove);
+  vtkWidget_->interactor()->AddObserver(vtkCommand::EndInteractionEvent, this, &VTKView::onEndInteraction);
+}
+
+bool VTKView::cameraMatchesNamedView() const {
+  if (!renderer_ || !renderer_->IsActiveCameraCreated()) return true;
+  vtkCamera* camera = renderer_->GetActiveCamera();
+  const auto look = GridLayers::lookFor(currentViewDirection_);
+  double dir[3];
+  vtkMath::Subtract(camera->GetPosition(), camera->GetFocalPoint(), dir);
+  vtkMath::Normalize(dir);
+  return vtkMath::Dot(dir, look.offset) >= 0.999;
+}
+
+void VTKView::onEndInteraction(vtkObject*, unsigned long, void*) {
+  if (!cameraMatchesNamedView()) emit signalViewRotated();
 }
 
 // ========== ENABLE PICKING MODES ==========
+
+SelectionMode VTKView::getPickingMode() const {
+  return pointer_->mode();
+}
+
+SelectionMode VTKView::pickingTarget() const {
+  const auto mode = getPickingMode();
+  if (mode != SelectionMode::Polygon) return mode;
+  return pointer_->polygonTargetsNodes() ? SelectionMode::Node : SelectionMode::Cell;
+}
 
 void VTKView::enableNodePicking() {
   pointer_->enterNodeMode();
@@ -136,7 +204,7 @@ void VTKView::enableNodePicking() {
   clearPolygonFeedback();
 
   setCursor(Qt::PointingHandCursor);
-  emit signalPickingModeChanged("Node Picking: Click to toggle selection, Esc to exit");
+  emit signalPickingModeChanged(SelectionMode::Node, tr("Click to toggle a node · Esc to exit"));
   qDebug() << "Node picking mode enabled";
 }
 
@@ -146,7 +214,7 @@ void VTKView::enableCellPicking() {
   clearPolygonFeedback();
 
   setCursor(Qt::OpenHandCursor);
-  emit signalPickingModeChanged("Cell Picking: Click to toggle selection, Esc to exit");
+  emit signalPickingModeChanged(SelectionMode::Cell, tr("Click to toggle a cell · Esc to exit"));
   qDebug() << "Cell picking mode enabled";
 }
 
@@ -154,9 +222,8 @@ bool VTKView::enablePolygonSelection() {
   // The polygon targets whatever node or cell mode is active
   if (!pointer_->enterPolygonMode()) return false;
 
-  emit signalPickingModeChanged(pointer_->polygonTargetsNodes()
-      ? "Polygon Node Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel"
-      : "Polygon Cell Selection: Click=add point, Double-click/Start=complete, Right-click=undo, Esc=cancel");
+  emit signalPickingModeChanged(SelectionMode::Polygon,
+                                tr("Click to add points · Double-click to finish\nRight-click to undo · Esc to exit"));
 
   clearPolygonFeedback();
 
@@ -178,7 +245,7 @@ void VTKView::disablePickingMode() {
   clearPolygonFeedback();
 
   setCursor(Qt::ArrowCursor);
-  emit signalPickingModeChanged("Normal camera mode");
+  emit signalPickingModeChanged(SelectionMode::None, {});
 
   vtkWidget_->renderWindow()->Render();
   qDebug() << "Picking mode disabled";
@@ -347,6 +414,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
 
   axes_.fitTo(bounds_);
   axes_.show(renderer_); // RemoveAllViewProps above dropped it
+  emptyHint_->hide();
   // Enable cell boundaries
   cellBoundariesVisible_ = true;
   display_.setEdges(true);
@@ -361,6 +429,7 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
 
 void VTKView::resetCamera() const {
   renderer_->ResetCamera();
+  renderer_->GetActiveCamera()->Zoom(1.3); // ResetCamera fits the bounding sphere, which leaves a wide margin
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -517,7 +586,7 @@ void VTKView::updateBCColors() {
   for (const auto& bc : allBCs) {
     unsigned char r, g, b;
     bc.getColor(r, g, b);
-    bcColors_[bc.getId()] = QColor(r, g, b); // ✅ Use getColor() and getId()
+    bcColors_[bc.getId()] = ColorUtils::boundaryDisplayColor(QColor(r, g, b));
   }
 }
 
@@ -576,6 +645,7 @@ void VTKView::updateGrid() {
 
   axes_.fitTo(bounds_);
   axes_.show(renderer_);
+  emptyHint_->hide();
 
   // Node and cell picks map through the rebuilt surface
   pickMap_ = display_.surfaceFilter()->GetOutput();
@@ -1041,6 +1111,8 @@ void VTKView::setCameraProperties(const QVector3D& position, const QVector3D& fo
   camera->SetPosition(position.x(), position.y(), position.z());
   camera->SetFocalPoint(focalPoint.x(), focalPoint.y(), focalPoint.z());
   camera->SetViewUp(viewUp.x(), viewUp.y(), viewUp.z());
+  camera->SetViewAngle(vtkMath::DegreesFromRadians(
+      2.0 * std::atan(std::tan(vtkMath::RadiansFromDegrees(15.0)) * viewportFramingScale_)));
 
   // Recalculate camera to maintain distance
   camera->OrthogonalizeViewUp();

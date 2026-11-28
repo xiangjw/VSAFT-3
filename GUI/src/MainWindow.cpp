@@ -27,6 +27,15 @@
 #include <QDir>
 #include <QComboBox>
 #include <QVector3D>
+#include <QLayout>
+#include <QAction>
+#include <QToolBar>
+#include <QPainter>
+#include <QPixmap>
+#include <QImage>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <algorithm>
 
 MainWindow::~MainWindow() {
   if (vtkView_) {
@@ -59,7 +68,7 @@ void MainWindow::readSettings() {
 
   // Restore window geometry
   settings.beginGroup("Geometry");
-  resize(settings.value("Window Size", QSize(1920, 1080)).toSize());
+  const auto windowSize = settings.value("Window Size", QSize(1400, 900)).toSize();
   move(settings.value("Window Position", QPoint(200, 200)).toPoint());
   bool isMax = settings.value("Window Maximized", false).toBool();
   settings.endGroup();
@@ -85,6 +94,9 @@ void MainWindow::readSettings() {
 
   // Apply the saved theme
   applyTheme(savedTheme);
+  setMinimumWidth(1100);
+  updateSidebarMinimumSize();
+  resize(windowSize);
 
   // Update theme menu checkmarks
   if (actThemeDefault_)
@@ -98,6 +110,28 @@ void MainWindow::readSettings() {
   updateRecentFileActions();
 
   statusBar()->showMessage("Settings loaded", 2000);
+}
+
+void MainWindow::updateSidebarMinimumSize() {
+  // Include the content hidden behind each tab's scroll area in the window minimum.
+  ensurePolished();
+  auto* tabs = centralWidget()->findChild<QTabWidget*>();
+  QList<QScrollArea*> areas{rightScrollArea_};
+  for (int i = 0; i < tabs->count(); ++i)
+    areas.append(tabs->widget(i)->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly));
+
+  for (auto* area : areas) {
+    auto* content = area->widget();
+    if (area == rightScrollArea_) {
+      legendPanel_->updateGeometry();
+      content->layout()->invalidate();
+    }
+    const int frame = 2 * area->frameWidth();
+    const int width = area == rightScrollArea_ ? area->minimumWidth() - frame
+        : tabs->minimumWidth() - 2 * tabs->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, tabs) - frame;
+    const int height = std::max(content->minimumSizeHint().height(), content->heightForWidth(width));
+    area->setMinimumHeight(height + frame);
+  }
 }
 
 void MainWindow::writeSettings() const {
@@ -175,6 +209,42 @@ void MainWindow::applyTheme(const QString& themeName) {
   const QString message = Theme::apply(themeName, this);
   if (!message.isEmpty()) {
     statusBar()->showMessage(message, 3000);
+  }
+  tintToolbarIcons(themeName != "default");
+}
+
+// The toolbar PNGs are dark line art: on a dark toolbar they read as disabled, so recolour them there
+void MainWindow::tintToolbarIcons(const bool light) {
+  // Recolour only the dark, grey line-art pixels; coloured parts (Run, About, the blue plus on New) are kept
+  const auto tinted = [](const QPixmap& source, const QColor& color, const bool keepColour) {
+    QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < image.height(); ++y) {
+      for (int x = 0; x < image.width(); ++x) {
+        const QColor c = image.pixelColor(x, y);
+        if (c.alpha() == 0 || (keepColour && c.saturation() > 90) || c.lightness() > 110) continue;
+        QColor out = color;
+        out.setAlpha(c.alpha());
+        image.setPixelColor(x, y, out);
+      }
+    }
+    return QPixmap::fromImage(image);
+  };
+  for (auto* toolbar : findChildren<QToolBar*>()) {
+    for (auto* action : toolbar->actions()) {
+      if (action->icon().isNull()) continue;
+      if (!action->property("baseIcon").isValid()) action->setProperty("baseIcon", action->icon());
+      const QIcon base = action->property("baseIcon").value<QIcon>();
+      if (!light) {
+        action->setIcon(base);
+        continue;
+      }
+      const QSize size(48, 48);
+      QIcon icon;
+      icon.addPixmap(tinted(base.pixmap(size), QColor("#e6e6e6"), true), QIcon::Normal, QIcon::Off);
+      icon.addPixmap(tinted(base.pixmap(size), QColor("#6a6a6a"), false), QIcon::Disabled, QIcon::Off);
+      icon.addPixmap(base.pixmap(size, QIcon::Normal, QIcon::On), QIcon::Normal, QIcon::On);  // checked tile is tinted: keep the dark glyph
+      action->setIcon(icon);
+    }
   }
 }
 

@@ -1,8 +1,11 @@
 ﻿#include "MaterialsPanel.h"
+#include <QGroupBox>
 #include "MaterialPropertiesDialog.h"
 #include "ProjectManager.h"
-#include "Types.h"  // ✅ ADD THIS - for ColorUtils
-#include <QHBoxLayout>
+#include "ThemeLoader.h"
+#include "Types.h"
+#include <QGridLayout>
+#include <QVBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QLabel>
@@ -13,7 +16,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QIcon>
-#include <QPixmap>
 
 MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
   // ❌ REMOVED: materials_(materials)
@@ -22,68 +24,50 @@ MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void MaterialsPanel::setupUI() {
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
+  auto* outerLayout = new QVBoxLayout(this);
+  outerLayout->setContentsMargins(0, 0, 0, 0);
+  auto* group = new QGroupBox(tr("Materials"), this);
+  outerLayout->addWidget(group);
+  auto* layout = new QVBoxLayout(group);
+  layout->setSpacing(4);
 
-  auto* infoLabel = new QLabel(
-      "<b>Material</b><br>"
-      "<i>Define geological materials with hydraulic properties.</i>",
-      this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
-
-  // Table with compact columns
-  tblMaterials_ = new QTableWidget(this);
+  tblMaterials_ = new Theme::SidebarTable(group, 1);
   tblMaterials_->setColumnCount(4);
-  tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homo", "Cells"});
+  tblMaterials_->setHorizontalHeaderLabels({"Name", "Color", "Homogeneous", "Cells"});
+  tblMaterials_->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignCenter);
+  tblMaterials_->horizontalHeaderItem(2)->setTextAlignment(Qt::AlignCenter);
+  tblMaterials_->horizontalHeaderItem(3)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
   tblMaterials_->setSelectionBehavior(QAbstractItemView::SelectRows);
   tblMaterials_->setSelectionMode(QAbstractItemView::SingleSelection);
   tblMaterials_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-  tblMaterials_->horizontalHeader()->setStretchLastSection(false); // Changed to false
   tblMaterials_->setAlternatingRowColors(true);
-  tblMaterials_->verticalHeader()->setVisible(false);
+  tblMaterials_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+  tblMaterials_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
 
-  // Set COMPACT column widths to fit without scrolling
-  tblMaterials_->setColumnWidth(0, 100); // Name (shortened)
-  tblMaterials_->setColumnWidth(1, 50); // Color (narrower)
-  tblMaterials_->setColumnWidth(2, 50); // Homo (abbreviated header, narrower)
-  tblMaterials_->setColumnWidth(3, 50); // Cells (narrower)
-
-  // Total width: 70+40+45+95+40 = 290px (fits in 300px panel)
-
-  // Set all columns to fixed size (no resizing)
-  for (int i = 0; i < 4; ++i) {
-    tblMaterials_->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Fixed);
-  }
-
-  tblMaterials_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  tblMaterials_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // Disable horizontal scroll
   layout->addWidget(tblMaterials_);
 
   // Button row
-  auto* buttonLayout = new QHBoxLayout();
+  auto* buttonLayout = new QGridLayout();
+  buttonLayout->setSpacing(Theme::sidebarFieldSpacing);
 
   btnAdd_ = new QPushButton("Add", this);
-  btnAdd_->setMinimumWidth(60);
   btnAdd_->setToolTip("Add a new material to the model");
 
-  btnRemove_ = new QPushButton("Remove", this);
-  btnRemove_->setMinimumWidth(60);
+  btnRemove_ = new QPushButton("Delete", this);
   btnRemove_->setEnabled(false);
-  btnRemove_->setToolTip("Remove selected material (only if not used by any cells)");
+  btnRemove_->setToolTip("Select a material in the table first");
 
   btnDefine_ = new QPushButton("Edit", this);
-  btnDefine_->setMinimumWidth(60);
   btnDefine_->setEnabled(false);
-  btnDefine_->setToolTip("Edit detailed properties for selected material");
+  btnDefine_->setToolTip("Select a material in the table first");
 
-  buttonLayout->addWidget(btnAdd_);
-  buttonLayout->addWidget(btnRemove_);
-  buttonLayout->addWidget(btnDefine_);
-  buttonLayout->addStretch();
+  buttonLayout->addWidget(btnAdd_, 0, 0);
+  buttonLayout->addWidget(btnDefine_, 0, 1);
+  buttonLayout->addWidget(btnRemove_, 0, 2);
+  for (int column = 0; column < 3; ++column)
+    buttonLayout->setColumnStretch(column, 1);
 
   layout->addLayout(buttonLayout);
-  setLayout(layout);
 
   // Connect signals
   connect(tblMaterials_, &QTableWidget::itemSelectionChanged,
@@ -124,7 +108,6 @@ void MaterialsPanel::updateMaterialsList() const {
 
     int row = tblMaterials_->rowCount();
     tblMaterials_->insertRow(row);
-    tblMaterials_->setRowHeight(row, 24);
 
     qDebug() << "  Adding to table row" << row << ": Material ID" << mat.id()
         << "Name:" << QString::fromStdString(mat.name());
@@ -137,8 +120,7 @@ void MaterialsPanel::updateMaterialsList() const {
 
     // Color column - show color swatch (keep non-editable, click to change)
     auto* itemColor = new QTableWidgetItem();
-    itemColor->setBackground(mat.color());
-    itemColor->setText(""); // No text, just color
+    itemColor->setIcon(Theme::colorSwatch(ColorUtils::materialDisplayColor(mat.id(), mat.color())));
     itemColor->setFlags(itemColor->flags() & ~Qt::ItemIsEditable); // Not editable
     tblMaterials_->setItem(row, 1, itemColor);
 
@@ -152,19 +134,9 @@ void MaterialsPanel::updateMaterialsList() const {
     // Assigned cells
     int cellCount = materialData.countCellsWithMaterial(mat.id());
     auto* itemCells = new QTableWidgetItem(QString::number(cellCount));
-    itemCells->setTextAlignment(Qt::AlignCenter);
+    itemCells->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     itemCells->setFlags(itemCells->flags() & ~Qt::ItemIsEditable);
     tblMaterials_->setItem(row, 3, itemCells);
-
-    // Gray out unused materials
-    if (cellCount == 0) {
-      for (int col = 0; col < 4; ++col) {
-        if (col != 1) {
-          // Don't gray out color column
-          tblMaterials_->item(row, col)->setForeground(QColor(150, 150, 150));
-        }
-      }
-    }
   }
 
   tblMaterials_->blockSignals(false);
@@ -205,6 +177,9 @@ void MaterialsPanel::onMaterialSelectionChanged() {
   bool hasSelection = !tblMaterials_->selectedItems().isEmpty();
   btnRemove_->setEnabled(hasSelection);
   btnDefine_->setEnabled(hasSelection);
+  const QString why = hasSelection ? QString() : tr("Select a material in the table first");
+  btnRemove_->setToolTip(hasSelection ? tr("Delete selected material (only if not used by any cells)") : why);
+  btnDefine_->setToolTip(hasSelection ? tr("Edit detailed properties for selected material") : why);
 
   if (hasSelection) {
     int row = tblMaterials_->currentRow();
@@ -241,7 +216,7 @@ void MaterialsPanel::onAddMaterial() {
   if (ok && !name.trimmed().isEmpty()) {
     Model::MaterialDefinition newMat(0, name.trimmed().toStdString());
 
-    newMat.setColor(ColorUtils::getDistinctColor(userMaterialCount));
+    newMat.setColor(ColorUtils::materialColor(userMaterialCount));
 
     // Set default properties
     newMat.setKx(1.0e-5);
@@ -274,7 +249,7 @@ void MaterialsPanel::onRemoveMaterial() {
   int usageCount = tblMaterials_->item(row, 3)->text().toInt(); // ✅ CHANGED: Column 3 (Cells)
 
   if (usageCount > 0) {
-    QMessageBox::warning(this, "Cannot Remove",
+    QMessageBox::warning(this, "Cannot Delete",
                          QString("This material is used by %1 cell(s).\n"
                              "Please reassign those cells to another material first.")
                          .arg(usageCount));
@@ -282,8 +257,8 @@ void MaterialsPanel::onRemoveMaterial() {
   }
 
   QMessageBox::StandardButton reply = QMessageBox::question(
-      this, "Remove Material",
-      QString("Are you sure you want to remove material '%1'?").arg(tblMaterials_->item(row, 0)->text()),
+      this, "Delete Material",
+      QString("Are you sure you want to delete material '%1'?").arg(tblMaterials_->item(row, 0)->text()),
       QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
@@ -344,12 +319,11 @@ void MaterialsPanel::populateAssignCombo(QComboBox* combo) {
   // Add all materials including "Not_Used" (ID 0)
   for (const auto& mat : materials) {
     // Create colored icon for the combo box
-    QPixmap pixmap(16, 16);
-    pixmap.fill(mat.color());
-    QIcon icon(pixmap);
+    const QIcon icon = Theme::colorSwatch(ColorUtils::materialDisplayColor(mat.id(), mat.color()));
 
     // Add material to combo box
-    combo->addItem(icon, QString::fromStdString(mat.name()), mat.id());
+    const auto label = mat.id() == 0 ? tr("No material") : QString::fromStdString(mat.name());
+    combo->addItem(icon, label, mat.id());
   }
 
   // Default to Material1 (ID=1) instead of Not_Used
@@ -381,20 +355,6 @@ void MaterialsPanel::updateMaterialUsage(const std::unordered_map<long, int>& ce
     int cellCount = materialCellCount[materialId];
 
     tblMaterials_->item(row, 3)->setText(QString::number(cellCount));
-
-    // Highlight unused materials (gray them out)
-    if (cellCount == 0) {
-      for (int col = 0; col < 4; ++col) {
-        if (col != 1) {
-          // Don't gray out color column
-          tblMaterials_->item(row, col)->setForeground(QColor(150, 150, 150));
-        }
-      }
-    } else {
-      for (int col = 0; col < 4; ++col) {
-        tblMaterials_->item(row, col)->setForeground(Qt::black);
-      }
-    }
   }
 }
 

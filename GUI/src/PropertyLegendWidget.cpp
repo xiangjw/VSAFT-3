@@ -128,6 +128,7 @@ void PropertyLegendWidget::onEditSettings() {
   auto* buttonBox = new QDialogButtonBox(
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults,
       &dialog);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
 
   connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

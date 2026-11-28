@@ -1,10 +1,12 @@
-﻿#include "BCDefinitionDialog.h"
+﻿#include "ThemeLoader.h"
+#include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
 #include "Types.h"
 #include "ModelSettings.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QDialogButtonBox>
 #include <QLabel>
 #include <QHeaderView>
 #include <QColorDialog>
@@ -132,19 +134,13 @@ void BCDefinitionDialog::setupUI() {
   mainLayout->addWidget(transportGroup_);
 
   // Dialog buttons
-  auto* buttonLayout = new QHBoxLayout();
-  buttonLayout->addStretch();
-
-  okButton_ = new QPushButton("OK", this);
-  cancelButton_ = new QPushButton("Cancel", this);
-
-  connect(okButton_, &QPushButton::clicked, this, &BCDefinitionDialog::onAccepted);
-  connect(cancelButton_, &QPushButton::clicked, this, &QDialog::reject);
-
-  buttonLayout->addWidget(okButton_);
-  buttonLayout->addWidget(cancelButton_);
-
-  mainLayout->addLayout(buttonLayout);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  okButton_ = buttons->button(QDialogButtonBox::Ok);
+  cancelButton_ = buttons->button(QDialogButtonBox::Cancel);
+  Theme::setRole(okButton_, "primary");
+  connect(buttons, &QDialogButtonBox::accepted, this, &BCDefinitionDialog::onAccepted);
+  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  mainLayout->addWidget(buttons);
 }
 
 void BCDefinitionDialog::loadBCData() {
@@ -155,9 +151,7 @@ void BCDefinitionDialog::loadBCData() {
     std::string bcName = pm.bcData().generateNextBCName();
     nameEdit_->setText(QString::fromStdString(bcName));
 
-    // ✅ Use distinct color
-    int bcCount = pm.bcData().bcCount();
-    selectedColor_ = ColorUtils::getDistinctColor(bcCount);
+    selectedColor_ = ColorUtils::boundaryColor(pm.bcData().bcCount());
 
     // Default: Head type with value 100.0 at time 0
     currentBC_ = Model::BoundaryCondition(bcName, Model::BCType::Head);

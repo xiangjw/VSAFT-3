@@ -7,40 +7,21 @@
 #include <QFrame>
 
 WellLegendPanel::WellLegendPanel(QWidget* parent)
-  : QWidget(parent) {
+  : QGroupBox("Well Status", parent) {
   setupUI();
+  Theme::makeCollapsible(this);
+  setChecked(false);
 }
 
 void WellLegendPanel::setupUI() {
   mainLayout_ = new QVBoxLayout(this);
   mainLayout_->setContentsMargins(5, 5, 5, 5);
-  mainLayout_->setSpacing(5);
+  mainLayout_->setSpacing(4);
 
-  // Title
-  titleLabel_ = new QLabel("<b>Well Status</b>", this);
-  mainLayout_->addWidget(titleLabel_);
-
-  // Add separator
-  auto* separator = new QFrame(this);
-  separator->setFrameShape(QFrame::HLine);
-  separator->setFrameShadow(QFrame::Sunken);
-  mainLayout_->addWidget(separator);
-
-  // ✅ ADD "ALL" CHECKBOX AT THE TOP
-  auto* allLayout = new QHBoxLayout();
-  allLayout->setSpacing(5);
-
-  allCheckbox_ = new QCheckBox(this);
+  allCheckbox_ = new QCheckBox("All", this);
   allCheckbox_->setChecked(true);
-  allCheckbox_->setFixedWidth(20);
   allCheckbox_->setToolTip("Toggle all wells visibility");
-
-  auto* allLabel = new QLabel("<b>All</b>", this);
-
-  allLayout->addWidget(allCheckbox_);
-  allLayout->addWidget(allLabel, 1);
-
-  mainLayout_->addLayout(allLayout);
+  mainLayout_->addWidget(allCheckbox_);
 
   // Connect "All" checkbox
   connect(allCheckbox_, &QCheckBox::toggled, this, [this](const bool checked) {
@@ -54,18 +35,18 @@ void WellLegendPanel::setupUI() {
   // Create legend items for each category
   for (int i = 0; i < 4; ++i) {
     auto* itemLayout = new QHBoxLayout();
-    itemLayout->setSpacing(5);
+    itemLayout->setSpacing(4);
+    itemLayout->setContentsMargins(12, 2, 2, 2);
 
     // Checkbox
     items_[i].checkbox = new QCheckBox(this);
     items_[i].checkbox->setChecked(true);
-    items_[i].checkbox->setFixedWidth(20);
+    items_[i].checkbox->setFixedSize(20, 20);
     items_[i].checkbox->setToolTip("Toggle visibility");
 
     // Color button
     items_[i].colorButton = new QPushButton(this);
-    items_[i].colorButton->setFixedSize(40, 20);
-    items_[i].colorButton->setCursor(Qt::PointingHandCursor);
+    items_[i].colorButton->setFixedSize(20, 10);
     items_[i].colorButton->setEnabled(false); // Color is fixed for well categories
     items_[i].color = getDefaultColor(i);
 
@@ -73,7 +54,7 @@ void WellLegendPanel::setupUI() {
         "QPushButton {"
         "  background-color: rgb(%1, %2, %3);"
         "  border: 1px solid #888;"
-        "  border-radius: 2px;"
+        "  border-radius: 5px; padding: 0; min-height: 0;"
         "}"
         ).arg(items_[i].color.red()).arg(items_[i].color.green()).arg(items_[i].color.blue());
     items_[i].colorButton->setStyleSheet(colorStyle);
@@ -92,7 +73,7 @@ void WellLegendPanel::setupUI() {
 
     mainLayout_->addLayout(itemLayout);
 
-    // ✅ FIXED: Connect checkbox to emit wellTypeVisibilityChanged with correct type name
+    // FIXED: Connect checkbox to emit wellTypeVisibilityChanged with correct type name
     connect(items_[i].checkbox, &QCheckBox::toggled, this, [this, i](const bool checked) {
       // Emit signal with well type name (matches VTKView expectations)
       QString typeName = getCategoryTypeName(i);
@@ -107,11 +88,17 @@ void WellLegendPanel::setupUI() {
 }
 
 void WellLegendPanel::updateCounts(const int notUsed, const int pumpingOnly, const int monitoringOnly,
-                                   const int both) const {
+                                   const int both) {
   updateCategoryCount(PumpingOnly, pumpingOnly);
   updateCategoryCount(MonitoringOnly, monitoringOnly);
   updateCategoryCount(Both, both);
   updateCategoryCount(NotUsed, notUsed);
+
+  const bool hasWells = notUsed + pumpingOnly + monitoringOnly + both > 0;
+  if (hasWells_ != hasWells) {
+    hasWells_ = hasWells;
+    setChecked(hasWells);
+  }
 }
 
 void WellLegendPanel::updateCategoryCount(const int category, const int count) const {

@@ -62,6 +62,7 @@ private:
 
   // Constants
   static constexpr int COL_NAME = 0;
-  static constexpr int COL_TYPE = 1;
-  static constexpr int COL_NODES = 2;
+  static constexpr int COL_COLOR = 1;
+  static constexpr int COL_TYPE = 2;
+  static constexpr int COL_NODES = 3;
 };
