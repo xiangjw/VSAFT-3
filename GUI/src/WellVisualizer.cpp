@@ -37,7 +37,7 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
         it != wellAssignments.end() ? &it->second : nullptr;
 
     // Determine type and create actor
-    WellType type = determineWellType(assignment);
+    const WellType type = WellClassifier::classify(assignment);
     WellActor wellActor = createWellActor(
         well.x(), well.y(), well.z(), type, gridBounds);
 
@@ -141,11 +141,6 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
   length = 2.0 * radius;
 }
 
-WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* assignment) {
-  return WellClassifier::classify(assignment != nullptr, assignment && assignment->isActive(),
-                                  assignment && assignment->hasPumping(), assignment && assignment->isMonitoring());
-}
-
 QColor WellVisualizer::getWellColor(const WellType wellType) {
   switch (wellType) {
     case WellType::Pumping:
@@ -197,8 +192,7 @@ QString WellVisualizer::wellName(const int wellId) const {
 void WellVisualizer::setWellTypeVisible(const QString& wellType, const bool visible,
                                         const std::vector<Model::WellDefinition>& wells, const Model::Stress* stress) {
   for (const auto& well : wells) {
-    const auto type = determineWellType(stress ? stress->getWellAssignment(well.id()) : nullptr);
-    const bool matches = WellClassifier::visibilityKey(type) == wellType;
+    const bool matches = WellClassifier::visibilityKey(WellClassifier::classify(stress, well.id())) == wellType;
     if (matches) setWellVisible(well.id(), visible);
   }
 }

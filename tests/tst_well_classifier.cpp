@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "Stress.h"
 #include "WellClassifier.h"
 
 using namespace WellClassifier;
@@ -43,6 +44,47 @@ private slots:
     QCOMPARE(c.pumping, 1);
     QCOMPARE(c.monitoring, 1);
     QCOMPARE(c.both, 3);
+  }
+  // One stress holding a well per combination: id = bits (present, active, pumping, monitoring).
+  // Wells that are not present have no assignment. Count, legend toggle and hover must agree.
+  void countFilterAndHoverAgreeForEveryCombination() {
+    Model::Stress stress;
+    for (int bits = 0; bits < 16; ++bits) {
+      if (!(bits & 1)) continue;
+      Model::WellStressAssignment a;
+      a.setWellId(bits);
+      a.setActive(bits & 2);
+      if (bits & 4) a.enablePumping();
+      a.setMonitoring(bits & 8);
+      stress.assignWell(bits, a);
+    }
+    Counts counts;
+    for (int id = 0; id < 16; ++id) {
+      const bool present = id & 1, active = id & 2, pumping = id & 4, monitoring = id & 8;
+      QString expectedLabel = "Not Assigned";
+      if (present && active) {
+        if (pumping && monitoring) expectedLabel = "Pumping & Monitoring";
+        else if (pumping) expectedLabel = "Pumping";
+        else if (monitoring) expectedLabel = "Monitoring";
+      }
+      const Category category = classify(&stress, id);
+      counts.add(category);
+      QCOMPARE(hoverLabel(&stress, id), expectedLabel);
+      QCOMPARE(label(category), expectedLabel);
+      int toggles = 0;  // exactly one legend toggle matches this well
+      for (auto c : {Category::NotAssigned, Category::Pumping, Category::Monitoring, Category::Both})
+        toggles += visibilityKey(c) == visibilityKey(category);
+      QCOMPARE(toggles, 1);
+    }
+    QCOMPARE(counts.notAssigned + counts.pumping + counts.monitoring + counts.both, 16);
+    QCOMPARE(counts.notAssigned, 13);  // 8 absent, 4 present but inactive (1,5,9,13), id 3 active with no role
+    QCOMPARE(counts.pumping, 1);
+    QCOMPARE(counts.monitoring, 1);
+    QCOMPARE(counts.both, 1);
+  }
+  void noStressMeansNotAssignedEverywhereAndNoActiveStressOnHover() {
+    QCOMPARE(classify(nullptr, 3), Category::NotAssigned);
+    QCOMPARE(hoverLabel(nullptr, 3), QString("No Active Stress"));
   }
 };
 
