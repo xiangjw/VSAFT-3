@@ -125,6 +125,38 @@ private slots:
         QCOMPARE(pm.gridData().xSpacing(), wide);
     }
 
+    void unchangedGridEdits_neverTouchUndoHistoryOrDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        const std::vector<double> original = pm.gridData().xSpacing();
+        const std::vector<double> wide(3, 2.0);
+        QVERIFY(pm.setGridSpacing('X', wide));
+        pm.undoStack()->undo(); // back at the saved state, the edit waits in redo
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+        const std::vector<unsigned char> noRefine(3, 1);
+        QVERIFY(pm.applyAxisEdit('X', original, noRefine)); // Apply on the unchanged table
+        QVERIFY(pm.setGridSpacing('X', original));
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+
+        QVERIFY(pm.refineGridCells('X', 0, 1, 2));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        const int count = pm.undoStack()->count();
+        changed.clear();
+        QVERIFY(pm.refineGridCells('X', 0, 1, 2)); // already at level 2
+        QCOMPARE(pm.undoStack()->count(), count);
+        QCOMPARE(changed.count(), 0);
+        pm.undoStack()->undo();
+        QVERIFY(pm.undoStack()->canRedo());
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

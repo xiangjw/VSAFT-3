@@ -21,8 +21,8 @@ LayerRange clampRange(const int min, const int max, const int layerCount) {
   return {std::clamp(min, 1, hi), hi};
 }
 
-LayerRange rangeAfterEdit(const int min, const int max, const int oldCount, const int newCount) {
-  if (min <= 1 && max >= oldCount) return clampRange(1, newCount, newCount);
+LayerRange rangeAfterEdit(const int min, const int max, const bool wasFullRange, const int newCount) {
+  if (wasFullRange) return clampRange(1, newCount, newCount);
   return clampRange(min, max, newCount);
 }
 

@@ -213,7 +213,10 @@ private:
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;
-  void updateMaterialColors() const;
+  void updateMaterialColors();
+  /// Re-applies whichever colouring is active (material or the current property). Material-array refreshes switch the
+  /// mappers to MaterialIndex, so each one ends here.
+  void restoreColoring();
   void applyMaterialLUTColors() const;
   void applyBCOverlayColors();
 

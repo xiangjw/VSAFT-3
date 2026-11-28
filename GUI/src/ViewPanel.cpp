@@ -210,6 +210,7 @@ void ViewPanel::onMinLayerChanged(const int value) {
     return;
 
   spinMaxLayer_->setMinimum(value);
+  refreshFullRange();
   emit signalLayerRangeChanged(value, spinMaxLayer_->value());
 }
 
@@ -217,7 +218,12 @@ void ViewPanel::onMaxLayerChanged(const int value) {
   if (!spinMinLayer_)
     return;
   spinMinLayer_->setMaximum(value);
+  refreshFullRange();
   emit signalLayerRangeChanged(spinMinLayer_->value(), value);
+}
+
+void ViewPanel::refreshFullRange() {
+  fullRange_ = spinMinLayer_->value() <= 1 && spinMaxLayer_->value() >= spinMaxLayer_->maximum();
 }
 
 void ViewPanel::updateLayerRange(const int maxLayers) {
@@ -245,6 +251,7 @@ void ViewPanel::updateLayerRange(const int maxLayers) {
   // Unblock signals
   spinMinLayer_->blockSignals(false);
   spinMaxLayer_->blockSignals(false);
+  fullRange_ = true;
 
   // Emit the change
   emit signalLayerRangeChanged(1, maxLayers);
@@ -253,8 +260,7 @@ void ViewPanel::updateLayerRange(const int maxLayers) {
 void ViewPanel::keepLayerRange(const int maxLayers) {
   if (!spinMinLayer_ || !spinMaxLayer_)
     return;
-  const auto range = GridLayers::rangeAfterEdit(spinMinLayer_->value(), spinMaxLayer_->value(),
-                                                spinMaxLayer_->maximum(), maxLayers);
+  const auto range = GridLayers::rangeAfterEdit(spinMinLayer_->value(), spinMaxLayer_->value(), fullRange_, maxLayers);
   spinMinLayer_->blockSignals(true);
   spinMaxLayer_->blockSignals(true);
   spinMinLayer_->setMinimum(1);
@@ -329,6 +335,7 @@ void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
   // Unblock signals
   spinMinLayer_->blockSignals(false);
   spinMaxLayer_->blockSignals(false);
+  refreshFullRange();
 
   // Emit change signal
   emit signalLayerRangeChanged(minLayer, maxLayer);
