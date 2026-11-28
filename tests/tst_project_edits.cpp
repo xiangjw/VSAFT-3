@@ -418,6 +418,47 @@ private slots:
         QVERIFY(11 < pm.gridData().totalRefinedNodes());
     }
 
+    void invalidOverride_isRejectedAtSetTime() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // 12 nodes
+        auto& ic = pm.initialConditionData();
+
+        Model::State negativeConc;
+        negativeConc.setConcentration(-1.0);
+        ic.setNodeState(1, negativeConc);
+        ic.setNodeHead(2, std::nan(""));
+        ic.setNodeConcentration(3, -5.0);
+        QCOMPARE(ic.overrideCount(), size_t(0));
+
+        Model::State ok;
+        ok.setHead(5.0);
+        QVERIFY(!pm.setNodeInitialState(-1, ok));
+        QVERIFY(!pm.setNodeInitialState(12, ok)); // past the last node
+        QVERIFY(!pm.setNodeInitialState(1, negativeConc));
+        QCOMPARE(ic.overrideCount(), size_t(0));
+        QVERIFY(pm.setNodeInitialState(11, ok));
+        QCOMPARE(ic.getNodeHead(11), 5.0);
+    }
+
+    // Overrides are keyed by node id: on a replaced grid they would land on unrelated nodes.
+    void replacingTheGrid_clearsNodeOverridesButKeepsUniformValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(37.5);
+        ic.setNodeHead(1, 44.0);
+        QVERIFY(pm.createNewGrid(1, 1, 1, 10.0, 1.0, 1.0));
+        QCOMPARE(ic.overrideCount(), size_t(0));
+        QCOMPARE(ic.uniformHead(), 37.5);
+
+        ic.setNodeHead(1, 44.0);
+        QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}, 0.0, 0.0, 0.0));
+        QCOMPARE(ic.overrideCount(), size_t(0));
+        QCOMPARE(ic.uniformHead(), 37.5);
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

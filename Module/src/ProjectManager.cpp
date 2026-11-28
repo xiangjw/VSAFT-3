@@ -432,6 +432,15 @@ qint64 refinedCells(const qint32 layers, const std::vector<unsigned char>& refin
 
 } // namespace
 
+long ProjectManager::initialConditionNodeCount() const {
+  return gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
+}
+
+bool ProjectManager::setNodeInitialState(const long nodeId, const Model::State& state) {
+  return Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount()) &&
+         initialConditionData_.setNodeState(nodeId, state);
+}
+
 void ProjectManager::writeToStream(QDataStream& ds) const {
   // ---- 1. Grid ----
   quint8 hasGrid = gridData_->isInitialized() ? 1 : 0;
@@ -606,13 +615,23 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 
   // ---- 8. Initial conditions (optional; omitted when default) ----
   // Override ids are in the refined node numbering; ids with no node in the grid are dropped, so the file always
-  // loads (the reader rejects ids outside the saved grid).
+  // loads (the reader rejects ids outside the saved grid). A uniform value or kept override the reader would
+  // reject fails the stream instead, so the save never commits a file that cannot reopen.
   const auto ic = initialConditionData_.serialize();
   const Model::InitialConditionData::SerializedData defaults = Model::InitialConditionData().serialize();
-  const long nodeCount = gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
+  const long nodeCount = initialConditionNodeCount();
   std::map<long, Model::State> overrides; // sorted: the file does not depend on hash order
   for (const auto& [nodeId, state] : ic.nodeOverrides) {
-    if (nodeId >= 0 && nodeId < nodeCount) overrides.emplace(nodeId, state);
+    if (nodeId < 0 || nodeId >= nodeCount) continue;
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
+      ds.setStatus(QDataStream::WriteFailed);
+      return;
+    }
+    overrides.emplace(nodeId, state);
+  }
+  if (!Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
+    ds.setStatus(QDataStream::WriteFailed);
+    return;
   }
   if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
       !overrides.empty()) {
@@ -1019,17 +1038,24 @@ bool ProjectManager::readBody(QDataStream& ds) {
     ds >> tag >> ic.uniformHead >> ic.uniformConcentration >> count;
     // Smallest entry: node id (8) + field mask (1).
     if (ds.status() != QDataStream::Ok || tag != kInitialConditionTag || count < 0 ||
-        count > ds.device()->bytesAvailable() / 9) {
+        count > ds.device()->bytesAvailable() / 9 ||
+        !Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
       return false;
     }
     for (qint32 i = 0; i < count; ++i) {
       qint64 nodeId;
       ds >> nodeId;
       Model::State state;
-      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes || !readState(ds, state)) {
+      // Validate before inserting, and refuse a repeated id, so a later entry cannot overwrite an earlier one.
+      if (ds.status() != QDataStream::Ok || !readState(ds, state) || nodeId < 0 || nodeId >= savedNodes ||
+          !Model::InitialConditionData::isValidEntry(static_cast<long>(nodeId), state, static_cast<long>(savedNodes)) ||
+          !ic.nodeOverrides.emplace(static_cast<long>(nodeId), state).second) {
         return false;
       }
-      ic.nodeOverrides[static_cast<long>(nodeId)] = state;
+    }
+    // The block is the whole rest of the (bounded) body: leftover bytes mean a damaged count, not a smaller block.
+    if (!ds.atEnd()) {
+      return false;
     }
   }
   initialConditionData_.deserialize(ic);

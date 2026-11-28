@@ -174,6 +174,10 @@ public:
     return initialConditionData_;
   }
 
+  // Sets one node's initial-condition override. Returns false and changes nothing when the state is invalid or the
+  // id is not a node of the current grid (the same rule the .vsp reader and writer apply).
+  bool setNodeInitialState(long nodeId, const Model::State& state);
+
   // Well operations
   Model::WellData& wellData() { return *wellData_; }
   const Model::WellData& wellData() const { return *wellData_; }
@@ -246,6 +250,9 @@ private:
 
   // Parses a project body into this instance's data; false if the stream was bad or truncated.
   bool readBody(QDataStream& ds);
+
+  // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
+  long initialConditionNodeCount() const;
 
   // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
   bool applyGridRefinement(char direction, int start, int end, unsigned char level);

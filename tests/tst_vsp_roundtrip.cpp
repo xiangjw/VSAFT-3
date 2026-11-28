@@ -378,6 +378,66 @@ private slots:
         untouched();
     }
 
+    // The reader must consume the whole bounded block: a count damaged to zero must not silently drop the entries.
+    void initialConditions_countZeroWithLeftoverBytesIsBadBody() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(3, 11.0); // one-entry block
+        QByteArray bytes = savedBytes(false);
+        const qsizetype tagAt = bytes.lastIndexOf("ICND");
+        QVERIFY(tagAt > 0);
+        const qsizetype countAt = tagAt + 4 + 8 + 8; // tag, uniform head, uniform concentration
+        for (int i = 0; i < 4; ++i) bytes[countAt + i] = 0;
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(2, 6.0);
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+        QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+    }
+
+    void initialConditions_duplicateIdsAreBadBody() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions(); // overrides on nodes 3 and 11
+        QByteArray bytes = savedBytes(false);
+        QByteArray idEleven;
+        { QDataStream ds(&idEleven, QIODevice::WriteOnly); ds << qint64(11) << quint8(1); }
+        const qsizetype at = bytes.lastIndexOf(idEleven);
+        QVERIFY(at > 0);
+        bytes[at + 7] = 3; // both entries now claim node 3
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(2, 6.0);
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+        QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+    }
+
+    // Invalid initial conditions must never be committed: the file would not reopen.
+    void initialConditions_saveWithInvalidDataKeepsExistingFileAndStaysDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        const QString path = dir_.filePath("keep.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const QByteArray before = readAll(path);
+
+        auto data = pm.initialConditionData().serialize();
+        Model::State bad;
+        bad.setConcentration(-1.0);
+        data.nodeOverrides[1] = bad;
+        pm.initialConditionData().deserialize(data); // bypasses the setters, as only a damaged state can
+        pm.markDirty();
+
+        const auto saved = Module::saveProjectFile(path, QByteArray());
+        QCOMPARE(saved.error, SaveErr::WriteFailed);
+        QCOMPARE(readAll(path), before);
+        QVERIFY(pm.isDirty());
+    }
+
     void offsetZeroAndValidOffsetsStillLoad() {
         QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
         QVERIFY(Module::loadProjectFile(example("test2.vsp")).ok());

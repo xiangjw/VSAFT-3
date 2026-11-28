@@ -69,7 +69,9 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
   ProjectManager::instance().writeToStream(bodyStream);
   if (bodyStream.status() != QDataStream::Ok) {
     r.error = ProjectSaveError::WriteFailed;
-    r.detail = QStringLiteral("project data could not be serialized");
+    const auto& ic = ProjectManager::instance().initialConditionData();
+    r.detail = ic.isValid() ? QStringLiteral("project data could not be serialized")
+                            : QString::fromStdString("invalid initial conditions: " + ic.validationMessage());
     return r;
   }
 
