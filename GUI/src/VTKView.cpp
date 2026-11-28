@@ -972,6 +972,14 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*
   finishBCEdit();
 }
 
+void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {
+  materialVisibility_.clear();
+  for (auto it = states.constBegin(); it != states.constEnd(); ++it) materialVisibility_[it.key()] = it.value();
+  // A grid being replaced signals before the view is rebuilt; buildGrid then applies the map itself.
+  const auto& gridData = Module::ProjectManager::instance().gridData();
+  if (grid_ && grid_->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) ensureMaterialArrays();
+}
+
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
   if (!grid_ || !display_.volumeActor() || !renderer_) {
     qDebug() << "Cannot set material visibility: grid or actors not ready";

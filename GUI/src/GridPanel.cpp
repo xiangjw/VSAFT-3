@@ -1,4 +1,5 @@
 ﻿#include "GridPanel.h"
+#include <algorithm>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
@@ -296,25 +297,10 @@ void GridPanel::onApplySpacing() {
     zSpacing_ = newSpacing;
   }
 
-  // First, apply spacing changes
-  emit signalUpdateSpacing(currentDirection_, newSpacing);
-
-  // Then apply refinement for each layer that has refinement > 1
-  bool anyRefinement = false;
-  for (int i = 0; i < rowCount; ++i) {
-    if (refinementLevels[i] > 1) {
-      anyRefinement = true;
-
-      // The refinement level IS the number of divisions
-      // refLevel=2 means divide into 2 pieces
-      // refLevel=3 means divide into 3 pieces, etc.
-      int level = refinementLevels[i];
-
-      // Emit signal for this specific layer
-      // The signal parameters are: (direction, layer_index, number_of_divisions)
-      emit signalRefineLayer(currentDirection_, i, static_cast<unsigned char>(level));
-    }
-  }
+  const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
+  // The refinement level IS the number of divisions (2 = split in two, ...)
+  emit signalApplyAxisEdit(currentDirection_, newSpacing,
+                           std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()));
 
   updateGridInfo();
 

@@ -53,6 +53,17 @@ private slots:
     QCOMPARE(fine.min, 2);
     QCOMPARE(fine.max, 4);
   }
+  void rangeAfterEditKeepsTheUsersRange() {
+    const auto same = rangeAfterEdit(2, 2, 4, 4);  // spacing edit: layer 2 stays layer 2
+    QCOMPARE(same.min, 2);
+    QCOMPARE(same.max, 2);
+    const auto full = rangeAfterEdit(1, 4, 4, 8);  // full range follows a refinement
+    QCOMPARE(full.min, 1);
+    QCOMPARE(full.max, 8);
+    const auto clamped = rangeAfterEdit(3, 4, 8, 2); // partial range clamped when layers shrink
+    QCOMPARE(clamped.min, 2);
+    QCOMPARE(clamped.max, 2);
+  }
   void cellLayerIsOneBasedAlongTheAxis() {
     // Cell 7 is i=1, j=0, k=1.
     QCOMPARE(cellLayer(7, Axis::X, dims), 2);

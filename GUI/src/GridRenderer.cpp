@@ -264,7 +264,8 @@ bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_
   for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
     const auto it = visible.find(matIdArray->GetValue(cellId));
     const unsigned char now = it == visible.end() || it->second ? 1 : 0;
-    if (changed && visibilityArray->GetValue(cellId) != now) *changed = true;
+    // A new array holds uninitialised bytes and already reported changed; only compare an existing one.
+    if (changed && !*changed && visibilityArray->GetValue(cellId) != now) *changed = true;
     visibilityArray->SetValue(cellId, now);
   }
 

@@ -21,6 +21,11 @@ LayerRange clampRange(const int min, const int max, const int layerCount) {
   return {std::clamp(min, 1, hi), hi};
 }
 
+LayerRange rangeAfterEdit(const int min, const int max, const int oldCount, const int newCount) {
+  if (min <= 1 && max >= oldCount) return clampRange(1, newCount, newCount);
+  return clampRange(min, max, newCount);
+}
+
 Look lookFor(const ViewDirection view) {
   switch (view) {
     case ViewDirection::Top:    return {{0, 0, 1}, {0, 1, 0}};
