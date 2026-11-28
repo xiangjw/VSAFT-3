@@ -778,6 +778,36 @@ private slots:
         pm.undoStack()->redo();
         check();
     }
+    void refineGridRedo_inheritedRandomFieldSampleFollowsMaterialEdit() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        const auto randomKx = [](const double mean) {
+            Model::MaterialDefinition mat(0, "random");
+            mat.setHomogeneous(false);
+            mat.setProperty(Model::HydroProperty::Kx,
+                            Model::RandomValue(mean, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                               Model::HydroProperty::Kx));
+            return mat;
+        };
+        Model::MaterialDefinition plain(0, "random");
+        const int rf = pm.addMaterial(plain);
+        QVERIFY(pm.updateMaterial(rf, randomKx(1e-3))); // homogeneous -> random: generates the base-grid field
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, rf));
+        QVERIFY(kx(pm, 0) != kx(pm, 1)); // the field varies cell to cell
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1: both inherit cell 0's sample
+        QCOMPARE(kx(pm, 1), kx(pm, 0));
+        QVERIFY(pm.updateMaterial(rf, randomKx(5e-3))); // new mean, same field parameters
+        const double sample = kx(pm, 0); // cell 0's index is the same before and after refinement
+
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        // A child's derived value is its parent's, so redo rebuilds it from the current material, not the stale sample
+        QCOMPARE(kx(pm, 1), sample);
+        QCOMPARE(kx(pm, 0), sample);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

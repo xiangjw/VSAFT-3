@@ -659,6 +659,12 @@ void VTKView::updateGrid() {
   axes_.show(renderer_);
   emptyHint_->hide();
 
+  // Picks hold ids of the old grid; a refinement undo/redo can shrink or reshuffle it, so drop them
+  picks_.clearNodes();
+  picks_.clearCells();
+  updateNodeSelectionOverlay();
+  updateCellOverlay();
+
   // Node and cell picks map through the rebuilt surface
   pickMap_ = display_.surfaceFilter()->GetOutput();
 
