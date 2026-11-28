@@ -154,6 +154,10 @@ void InitialConditionPanel::onApplyUniform() {
     return;
   }
 
+  // Head and concentration come from the model, not the spin boxes (which round a saved value to their decimals).
+  // Deliberate edits of those boxes are already stored by their own handlers.
+  auto& pm = Module::ProjectManager::instance();
+  const auto& icData = pm.initialConditionData();
   auto reply = QMessageBox::question(
       this,
       "Apply Uniform Values",
@@ -164,9 +168,9 @@ void InitialConditionPanel::onApplyUniform() {
           "Solute Flux: %5 mg/L/s\n\n"
           "This will overwrite all node-specific values.")
       .arg(gridData.totalRefinedNodes())
-      .arg(spnConstantHead_->value(), 0, 'f', 2)
+      .arg(icData.uniformHead(), 0, 'f', 2)
       .arg(spnUniformFlux_->value(), 0, 'e', 6)
-      .arg(spnConstantConc_->value(), 0, 'f', 2)
+      .arg(icData.uniformConcentration(), 0, 'f', 2)
       .arg(spnUniformSoluteFlux_->value(), 0, 'e', 6),
       QMessageBox::Yes | QMessageBox::No,
       QMessageBox::No
@@ -175,26 +179,10 @@ void InitialConditionPanel::onApplyUniform() {
   if (reply != QMessageBox::Yes)
     return;
 
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
-  // Clear all overrides
-  icData.clearAllOverrides();
-
-  // Update uniform values
-  icData.setUniformHead(spnConstantHead_->value());
-  icData.setUniformConcentration(spnConstantConc_->value());
-
-  // Create uniform state with all values
-  Model::State uniformState;
-  uniformState.setHead(spnConstantHead_->value());
-  uniformState.setFlux(spnUniformFlux_->value());
-  uniformState.setConcentration(spnConstantConc_->value());
-  uniformState.setSoluteFlux(spnUniformSoluteFlux_->value());
-
-  // Apply to all nodes
-  int totalNodes = gridData.totalRefinedNodes();
-  for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
-    icData.setNodeState(nodeId, uniformState);
+  const int totalNodes = gridData.totalRefinedNodes();
+  if (!pm.applyUniformToAllNodes(spnUniformFlux_->value(), spnUniformSoluteFlux_->value())) {
+    QMessageBox::warning(this, "Apply Failed", "The uniform values could not be applied.");
+    return;
   }
 
   QMessageBox::information(this, "Applied",
@@ -214,7 +202,9 @@ void InitialConditionPanel::onEditTable() {
   // Create and show dialog
   InitialConditionTableDialog dialog(this);
 
-  if (dialog.exec() == QDialog::Accepted) {}
+  if (dialog.exec() == QDialog::Accepted && !dialog.saveTable()) {
+    QMessageBox::warning(this, "Edit Failed", "The edited values could not be stored.");
+  }
 }
 
 void InitialConditionPanel::onImport() {

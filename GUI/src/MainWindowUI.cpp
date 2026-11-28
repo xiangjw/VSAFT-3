@@ -484,7 +484,7 @@ void MainWindow::connectModelSignals() {
       viewPanel_->keepLayerRange(vtkView_->maxLayerCount());
     }
     if (initialConditionPanel_) {
-      initialConditionPanel_->onGridChanged();
+      initialConditionPanel_->refreshNodeCount(); // node count only: pending flux inputs survive edits and undo/redo
     }
   });
 

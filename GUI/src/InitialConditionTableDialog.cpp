@@ -110,6 +110,7 @@ void InitialConditionTableDialog::loadTable() {
 
   int totalNodes = gridData.totalRefinedNodes();
   tableNodes_->setRowCount(totalNodes);
+  baseline_.assign(static_cast<size_t>(totalNodes) * 4, 0.0);
 
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
     Model::State state = icData.getNodeState(nodeId);
@@ -138,51 +139,35 @@ void InitialConditionTableDialog::loadTable() {
     auto itemSoluteFlux = new QTableWidgetItem();
     itemSoluteFlux->setData(Qt::DisplayRole, state.soluteFlux().value_or(0.0));
     tableNodes_->setItem(nodeId, 4, itemSoluteFlux);
+
+    for (int field = 0; field < 4; ++field)
+      baseline_[static_cast<size_t>(nodeId) * 4 + field] = tableNodes_->item(nodeId, field + 1)->data(Qt::DisplayRole).toDouble();
   }
 
   isLoading_ = false;
 }
 
-void InitialConditionTableDialog::saveTable() const {
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
+bool InitialConditionTableDialog::saveTable() const {
+  std::vector<std::pair<long, Model::State>> edits;
   for (int row = 0; row < tableNodes_->rowCount(); ++row) {
-    long nodeId = tableNodes_->item(row, 0)->text().toLong();
-
-    Model::State state;
-
-    // Read head
-    if (auto* item = tableNodes_->item(row, 1)) {
-      bool ok;
-      double head = item->data(Qt::DisplayRole).toDouble(&ok);
-      if (ok)
-        state.setHead(head);
+    Model::State changed;
+    bool any = false;
+    for (int field = 0; field < 4; ++field) {
+      const auto* item = tableNodes_->item(row, field + 1);
+      bool ok = false;
+      const double value = item ? item->data(Qt::DisplayRole).toDouble(&ok) : 0.0;
+      if (!ok || value == baseline_[static_cast<size_t>(row) * 4 + field])
+        continue;
+      any = true;
+      switch (field) {
+        case 0: changed.setHead(value); break;
+        case 1: changed.setFlux(value); break;
+        case 2: changed.setConcentration(value); break;
+        default: changed.setSoluteFlux(value); break;
+      }
     }
-
-    // Read flux
-    if (auto* item = tableNodes_->item(row, 2)) {
-      bool ok;
-      double flux = item->data(Qt::DisplayRole).toDouble(&ok);
-      if (ok)
-        state.setFlux(flux);
-    }
-
-    // Read concentration
-    if (auto* item = tableNodes_->item(row, 3)) {
-      bool ok;
-      double conc = item->data(Qt::DisplayRole).toDouble(&ok);
-      if (ok)
-        state.setConcentration(conc);
-    }
-
-    // Read solute flux
-    if (auto* item = tableNodes_->item(row, 4)) {
-      bool ok;
-      double soluteFlux = item->data(Qt::DisplayRole).toDouble(&ok);
-      if (ok)
-        state.setSoluteFlux(soluteFlux);
-    }
-
-    icData.setNodeState(nodeId, state);
+    if (any)
+      edits.emplace_back(tableNodes_->item(row, 0)->text().toLong(), changed);
   }
+  return Module::ProjectManager::instance().applyNodeInitialEdits(edits);
 }

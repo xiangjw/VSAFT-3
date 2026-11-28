@@ -178,6 +178,15 @@ public:
   // id is not a node of the current grid (the same rule the .vsp reader and writer apply).
   bool setNodeInitialState(long nodeId, const Model::State& state);
 
+  // Apply flux: every node of the grid gets the stored uniform head and concentration with these fluxes, replacing
+  // all overrides (one signal). False, nothing changed, for a non-finite flux or no grid.
+  bool applyUniformToAllNodes(double flux, double soluteFlux);
+
+  // Node editor commit: each entry carries only the fields the user changed. They are written over the node's
+  // existing override (a node without one gains an override of just those fields). Atomic: one bad entry (invalid
+  // value, id outside the grid) refuses the whole batch; one signal, only when something changed.
+  bool applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits);
+
   // Well operations
   Model::WellData& wellData() { return *wellData_; }
   const Model::WellData& wellData() const { return *wellData_; }
@@ -246,6 +255,7 @@ private:
   std::string projectFilename_;
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
+  bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   void emitIfDirtyChanged();
 
   // Parses a project body into this instance's data; false if the stream was bad or truncated.
