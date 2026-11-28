@@ -3,6 +3,7 @@
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
+#include "ProjectFile.h"
 #include "StressPanel.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
@@ -28,8 +29,8 @@
 #include <QTimer>
 
 namespace {
-constexpr quint32 kProjectMagic = 0x56534654; // "VSFT"
-constexpr quint16 kProjectVersion = 2;       // oldest version loadFile accepts; saveFile writes it
+using Module::kProjectMagic;
+using Module::kProjectVersion;
 }
 
 bool MainWindow::checkDirty() {
@@ -176,57 +177,45 @@ QString MainWindow::addExtension(const QString& fileName, const QString& nameFil
   return fileName + "." + ext;
 }
 
+namespace {
+void showLoadError(QWidget* parent, const Module::ProjectLoadResult& r, const QString& fileName) {
+  using E = Module::ProjectLoadError;
+  switch (r.error) {
+  case E::CannotOpen:
+    QMessageBox::warning(parent, "VSAFT3",
+                         QString("Failed to open file %1.
+%2")
+                         .arg(QDir::toNativeSeparators(fileName), r.detail));
+    break;
+  case E::BadMagic:
+    QMessageBox::warning(parent, "VSAFT3",
+                         "Invalid file format. This is not a valid VSAFT3 project file.");
+    break;
+  case E::OldVersion:
+    QMessageBox::warning(parent, "VSAFT3", "This file was saved with an older format and cannot be opened.");
+    break;
+  default: // BadOffset, Truncated, BadBody
+    QMessageBox::critical(parent, "VSAFT3", "Failed to load project data.");
+    break;
+  }
+}
+}
+
 bool MainWindow::loadFile(const QString& fileName) {
   try {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Loading project...");
 
-    QFile file(fileName);
-    if (!file.open(QFile::ReadOnly)) {
+    const Module::ProjectLoadResult loaded = Module::loadProjectFile(fileName);
+    if (!loaded.ok()) {
       QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           QString("Failed to open file %1.\n%2")
-                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+      showLoadError(this, loaded, fileName);
       return false;
     }
-
-    QDataStream ds(&file);
-
-    quint32 magic;
-    ds >> magic;
-    if (magic != kProjectMagic) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           "Invalid file format. This is not a valid VSAFT3 project file.");
-      file.close();
-      return false;
-    }
-
-    quint16 version;
-    ds >> version;
-    if (version < kProjectVersion) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           "This file was saved with an older format and cannot be opened.");
-      file.close();
-      return false;
-    }
-
-    quint64 viewStateOffset;
-    ds >> viewStateOffset;
-
     auto& pm = Module::ProjectManager::instance();
-    if (!pm.readFromStream(ds)) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::critical(this, "VSAFT3", "Failed to load project data.");
-      file.close();
-      return false;
-    }
     pm.setProjectFilename(fileName.toStdString());
 
-    const ProjectViewState view = ProjectViewState::readFrom(ds, file, viewStateOffset);
-
-    file.close();
+    const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
     // Rebuild VTK grid
     auto& gridData = pm.gridData();
@@ -330,7 +319,7 @@ bool MainWindow::saveFile(const QString& fileName) {
     QFile file(fileName);
     if (!file.open(QFile::WriteOnly)) {
       QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
+      QMessageBox::warning(parent, "VSAFT3",
                            tr("Cannot write file %1:\n%2.")
                            .arg(QDir::toNativeSeparators(fileName), file.errorString()));
       return false;
