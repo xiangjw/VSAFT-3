@@ -41,6 +41,9 @@ ProjectManager::ProjectManager()
     hardData_(std::make_unique<Model::HardData>()),
     undoStack_(std::make_unique<QUndoStack>()) {
   connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
+  // Grid edits keep full snapshots, so the history must be bounded. Qt marks the stack never-clean when the
+  // saved state is dropped, so isDirty() stays true then.
+  undoStack_->setUndoLimit(kUndoLimit);
 
   // Initialize with default materials immediately (before any grid exists)
   materialData_->initializeWithDefaultMaterial(0); // 0 cells initially

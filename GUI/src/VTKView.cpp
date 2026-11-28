@@ -52,6 +52,7 @@
 #include <vtkPolyDataMapper2D.h>
 #include <vtkUnsignedCharArray.h>
 #include <algorithm>
+#include <numeric>
 #include <unordered_map>
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
@@ -1014,8 +1015,9 @@ void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
 }
 
 GridLayers::Dims VTKView::layerDims() const {
+  // Ids follow the built grid, which is the refined one
   const auto& g = Module::ProjectManager::instance().gridData();
-  return {g.nx(), g.ny(), g.nz()};
+  return {g.refinedNx(), g.refinedNy(), g.refinedNz()};
 }
 
 void VTKView::syncMaterialIdsFromProject() const {
@@ -1041,6 +1043,10 @@ void VTKView::syncMaterialIdsFromProject() const {
   grid_->Modified();
 }
 
+int VTKView::maxLayerCount() const {
+  return GridLayers::forView(currentViewDirection_, layerDims()).maxCellLayers;
+}
+
 void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   if (!grid_)
     return;
@@ -1063,9 +1069,9 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   auto cd = grid_->GetCellData();
   if (minLayer == 1 && maxLayer == maxLayers) {
     // Showing all layers: no filtering
-    if (cd->HasArray("LayerVisibility")) {
-      cd->RemoveArray("LayerVisibility");
-    }
+    cd->RemoveArray("LayerVisibility");
+    cd->RemoveArray("FullGridCellIds");
+    grid_->GetPointData()->RemoveArray("FullGridPointIds");
     display_.rebuild(renderer_, grid_);
   } else {
     // Mark cells as visible by their layer index in the viewing direction
@@ -1078,6 +1084,19 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     }
     cd->AddArray(visibility);
 
+    // vtkThreshold renumbers cells and points compactly. Tag the full-grid ids so picking can map back
+    // (PickingService prefers these arrays); the surface filter copies them to its output.
+    auto cellIds = vtkSmartPointer<vtkIdTypeArray>::New();
+    cellIds->SetName("FullGridCellIds");
+    cellIds->SetNumberOfTuples(grid_->GetNumberOfCells());
+    std::iota(cellIds->GetPointer(0), cellIds->GetPointer(0) + cellIds->GetNumberOfTuples(), vtkIdType{0});
+    cd->AddArray(cellIds);
+    auto pointIds = vtkSmartPointer<vtkIdTypeArray>::New();
+    pointIds->SetName("FullGridPointIds");
+    pointIds->SetNumberOfTuples(grid_->GetNumberOfPoints());
+    std::iota(pointIds->GetPointer(0), pointIds->GetPointer(0) + pointIds->GetNumberOfTuples(), vtkIdType{0});
+    grid_->GetPointData()->AddArray(pointIds);
+
     // Use vtkThreshold to extract only visible cells
     auto threshold = vtkSmartPointer<vtkThreshold>::New();
     threshold->SetInputData(grid_);
@@ -1087,6 +1106,8 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     threshold->Update();
     display_.showFiltered(renderer_, threshold->GetOutputPort());
   }
+
+  pickMap_ = display_.surfaceFilter()->GetOutput(); // the surface now drawn, for surface-to-volume cell ids
 
   // Only update the material arrays here; the colouring is restored below
   syncMaterialIdsFromProject();

@@ -109,8 +109,10 @@ private:
 // Grid Edit Command (spacing, refinement)
 // ============================================================================
 // Everything a grid edit can change: spacing, refinement levels, material assignments,
-// cell properties and the BC node assignments of every stress.
+// cell properties and the BC node assignments of every stress. A spacing edit changes none of the per-cell
+// data (cell count, assignments and properties stay), so its snapshot keeps only spacing and refinement.
 struct MODULE_API GridState {
+  bool withCells{true}; // false: the per-cell members below are empty and restoreTo leaves them alone
   std::vector<double> spacing[3];
   std::vector<unsigned char> refinement[3];
   std::unordered_map<long, int> materialAssignments;
@@ -118,7 +120,7 @@ struct MODULE_API GridState {
   std::vector<PropertyMask> manualProperties; // per cell: properties set by hand (all set for cells with no material)
   std::map<int, std::map<long, int>> nodeBCAssignments; // stress id -> node id -> BC id
 
-  static GridState capture(const ProjectManager& manager);
+  static GridState capture(const ProjectManager& manager, bool withCells = true);
   void restoreTo(ProjectManager& manager) const;
 };
 

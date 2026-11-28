@@ -276,8 +276,9 @@ void NodeBCEditCommand::redo() {
 // GridEditCommand
 // ============================================================================
 
-GridState GridState::capture(const ProjectManager& manager) {
+GridState GridState::capture(const ProjectManager& manager, const bool withCells) {
   GridState state;
+  state.withCells = withCells;
   const auto& grid = manager.gridData();
   state.spacing[0] = grid.xSpacing();
   state.spacing[1] = grid.ySpacing();
@@ -285,6 +286,7 @@ GridState GridState::capture(const ProjectManager& manager) {
   state.refinement[0] = grid.xRefinement();
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
+  if (!withCells) return state;
   state.materialAssignments = manager.materialData().getAllCellAssignments();
   const bool inverse = isInverse(manager);
   const BaseCellMap baseCellId(state.refinement);
@@ -312,6 +314,12 @@ void GridState::restoreTo(ProjectManager& manager) const {
     }
   }
   manager.rebuildGrid();
+  if (!withCells) {
+    emit manager.gridChanged();
+    emit manager.materialAssignmentsChanged();
+    emit manager.bcAssignmentsChanged();
+    return;
+  }
 
   auto& materials = manager.materialData();
   materials.clearCellAssignments();
