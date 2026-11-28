@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "UndoCommands.h"
 #include "ProjectManager.h"
 #include "MaterialDefinition.h"
@@ -124,36 +125,19 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
     , materialId_(materialId)
     , material_(material)
     , manager_(manager) {
-
-  // Store all cells assigned to this material
-  auto& materialData = manager_->materialData();
-  const auto& allAssignments = materialData.getAllCellAssignments();
-
-  for (const auto& [cellId, matId] : allAssignments) {
-    if (matId == materialId) {
-      cellAssignments_[cellId] = materialId;
-    }
-  }
-
   setText(QString("Remove Material: %1").arg(QString::fromStdString(material.name())));
 }
 
 void RemoveMaterialCommand::undo() {
-  // Re-add the material
-  int newId = manager_->materialData().addMaterial(material_);
-
-  // Restore cell assignments if the ID matches
-  if (newId == materialId_) {
-    for (const auto& [cellId, matId] : cellAssignments_) {
-      manager_->materialData().assignMaterialToCells({cellId}, matId);
-    }
-    emit manager_->materialAssignmentsChanged();
-  }
+  // Re-insert with the original id, at its original position (ids ascend in insertion order)
+  auto& data = manager_->materialData();
+  data.directAddMaterial(material_);
+  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
+  emit data.materialsChanged();
 }
 
 void RemoveMaterialCommand::redo() {
   manager_->materialData().removeMaterial(materialId_);
-  emit manager_->materialAssignmentsChanged();
 }
 
 // ============================================================================

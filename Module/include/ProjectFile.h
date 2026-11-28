@@ -31,7 +31,25 @@ constexpr quint32 kProjectMagic = 0x56534654;
 constexpr quint16 kProjectVersion = 2;
 constexpr int kProjectHeaderBytes = 4 + 2 + 8;
 
+/// Why saveProjectFile failed. The previous file at the path is left untouched in every case.
+enum class ProjectSaveError {
+  None,
+  CannotOpen,  ///< temp file next to the target cannot be created; ProjectSaveResult::detail has the OS reason
+  WriteFailed, ///< the project body did not serialize, or the temp file took fewer bytes than offered
+  CommitFailed ///< renaming the temp file over the target failed
+};
+
+struct ProjectSaveResult {
+  ProjectSaveError error = ProjectSaveError::None;
+  QString detail; ///< OS error text
+  bool ok() const { return error == ProjectSaveError::None; }
+};
+
 /// Reads a project file into ProjectManager::instance(). Offset 0 means "no view block".
 MODULE_API ProjectLoadResult loadProjectFile(const QString& path);
+
+/// Writes ProjectManager::instance() plus viewBlock (empty = none, offset 0) to path
+/// through a temp file renamed into place, so a failed save never damages an existing file.
+MODULE_API ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlock);
 
 } // namespace Module

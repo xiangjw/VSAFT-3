@@ -85,11 +85,4 @@ private:
 
   static void calculateDimensions(const double gridBounds[6],
                                   double& radius, double& length);
-
-  /**
-   * @brief Determine well type from stress assignment
-   * @param assignment Pointer to assignment (nullptr = NotAssigned)
-   * @return WellType based on assignment presence and flags
-   */
-  static WellType determineWellType(const Model::WellStressAssignment* assignment);
 };
