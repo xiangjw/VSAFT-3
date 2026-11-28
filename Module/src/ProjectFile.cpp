@@ -49,6 +49,18 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     return r;
   }
 
+  if (hasView) {
+    // Only the initial-conditions section can follow the settings inside the body, and a view block never starts with
+    // its tag: an offset on it would end the body early (default initial conditions) and misread the section as a view.
+    QDataStream atOffset(bytes.mid(static_cast<qsizetype>(viewOffset), 4));
+    quint32 tag = 0;
+    atOffset >> tag;
+    if (atOffset.status() == QDataStream::Ok && tag == kInitialConditionTag) {
+      r.error = ProjectLoadError::BadBody;
+      return r;
+    }
+  }
+
   const qsizetype bodyEnd = hasView ? static_cast<qsizetype>(viewOffset) : bytes.size();
   const QByteArray body = bytes.mid(kProjectHeaderBytes, bodyEnd - kProjectHeaderBytes);
   QDataStream bodyStream(body);

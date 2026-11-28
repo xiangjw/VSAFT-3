@@ -65,7 +65,9 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    and the per-node overrides (node id in the refined numbering, field mask,
    values). It is omitted when the initial conditions are the defaults, so older
    files load with defaults and no version bump is needed. A cut or invalid section
-   (bad tag, id outside the saved grid) fails the load as `BadBody`.
+   (bad tag, id outside the saved grid) fails the load as `BadBody`. So does a header view
+   offset that lands on the `ICND` tag: the section would otherwise end the body early
+   (default initial conditions) and be misread as a view block.
 3. To run a simulation, `ProjectManager::exportSimulationFiles` writes the solver
    input files (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`,
    `material.dat`, ...). `GUI` (`SimulationRunner`) or `RUNSLE3D` then runs

@@ -256,7 +256,23 @@ private:
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
+  bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
+
+  // Holds dirtyChanged while alive, then publishes the final state once (nothing if it did not change).
+  class DirtyBatch {
+  public:
+    explicit DirtyBatch(ProjectManager& pm) : pm_(pm) { pm_.holdDirtySignal_ = true; }
+    ~DirtyBatch() {
+      pm_.holdDirtySignal_ = false;
+      pm_.emitIfDirtyChanged();
+    }
+    DirtyBatch(const DirtyBatch&) = delete;
+    DirtyBatch& operator=(const DirtyBatch&) = delete;
+
+  private:
+    ProjectManager& pm_;
+  };
 
   // Parses a project body into this instance's data; false if the stream was bad or truncated.
   bool readBody(QDataStream& ds);

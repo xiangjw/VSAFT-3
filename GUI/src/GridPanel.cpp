@@ -1,5 +1,6 @@
 ﻿#include "GridPanel.h"
 #include <algorithm>
+#include <cmath>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
@@ -276,7 +277,7 @@ void GridPanel::onApplySpacing() {
     // Get size
     bool ok;
     double size = spacingTable_->item(i, 1)->text().toDouble(&ok);
-    if (!ok || size <= 0.0) {
+    if (!ok || !std::isfinite(size) || size <= 0.0) {
       QMessageBox::warning(this, "Invalid Input",
                            QString("Invalid size value at layer %1").arg(i + 1));
       return;

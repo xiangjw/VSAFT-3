@@ -23,5 +23,6 @@ private:
 
   QTableWidget* tableNodes_{nullptr};
   bool isLoading_{false};
+  std::vector<double> shown_;    // last valid value of each cell: where an invalid entry reverts to
   std::vector<double> baseline_; // head, flux, conc, solute flux per row as loaded: unchanged cells are not written
 };

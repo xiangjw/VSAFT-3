@@ -148,9 +148,12 @@ bool InitialConditionData::replaceOverrides(const std::vector<long>& nodeIds, co
 bool InitialConditionData::mergeNodeStates(const std::vector<std::pair<long, State>>& edits) {
   std::unordered_map<long, State> next = nodeStates_;
   for (const auto& [nodeId, edit] : edits) {
-    State& state = next[nodeId]; // empty for a node without an override
+    if (edit.isEmpty()) continue; // nothing to merge: no empty override for a node without one
+    State& state = next[nodeId];  // empty for a node without an override
     if (edit.hasHead()) state.setHead(*edit.head());
     if (edit.hasFlux()) state.setFlux(*edit.flux());
+    if (edit.pressureHead()) state.setPressureHead(*edit.pressureHead());
+    if (edit.waterContent()) state.setWaterContent(*edit.waterContent());
     if (edit.hasConcentration()) state.setConcentration(*edit.concentration());
     if (edit.hasSoluteFlux()) state.setSoluteFlux(*edit.soluteFlux());
     if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) return false;

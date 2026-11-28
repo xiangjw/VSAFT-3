@@ -1448,6 +1448,86 @@ private slots:
         QCOMPARE(pm.gridData().grid()->GetNumberOfCells(), vtkIdType(4 * 1 * 4));
     }
 
+    // ---- eighteenth review ----
+
+    // Non-finite spacing is refused by every spacing entry point: no state change, no undo step, no signal.
+    void spacing_nonFiniteIsRefusedEverywhere() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        const auto xBefore = pm.gridData().xSpacing();
+        QSignalSpy gridSpy(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy dirtySpy(&pm, &Module::ProjectManager::dirtyChanged);
+
+        const double inf = std::numeric_limits<double>::infinity();
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        for (const double bad : {inf, nan}) {
+            QVERIFY(!pm.applyAxisEdit('X', {1.0, bad}, {1, 1}));
+            QVERIFY(!pm.setGridSpacing('X', {bad, 1.0}));
+            QVERIFY(!pm.createNewGrid(2, 1, 1, bad, 1.0, 1.0));
+            QVERIFY(!pm.createVariableGrid({1.0, bad}, {1.0}, {1.0}));
+        }
+        QCOMPARE(pm.gridData().xSpacing(), xBefore);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(gridSpy.count(), 0);
+        QCOMPARE(dirtySpy.count(), 0);
+    }
+
+    // A batch carries every supported field; none may be dropped, and a batch that merges nothing is a no-op.
+    void applyNodeInitialEdits_keepsPressureHeadAndWaterContent() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        pm.markClean();
+
+        Model::State water;
+        water.setWaterContent(0.25);
+        Model::State pressure;
+        pressure.setPressureHead(-3.5);
+        QVERIFY(pm.applyNodeInitialEdits({{1, water}, {2, pressure}}));
+        QVERIFY(pm.isDirty());
+        QCOMPARE(ic.getNodeState(1).waterContent().value_or(-1), 0.25);
+        QCOMPARE(ic.getNodeState(2).pressureHead().value_or(0), -3.5);
+
+        // Empty edits change nothing: no override, no signal, no dirty.
+        pm.markClean();
+        QSignalSpy icSpy(&ic, &Model::InitialConditionData::initialConditionsChanged);
+        QSignalSpy dirtySpy(&pm, &Module::ProjectManager::dirtyChanged);
+        QVERIFY(pm.applyNodeInitialEdits({{5, Model::State()}}));
+        QVERIFY(!ic.hasNodeOverride(5));
+        QCOMPARE(icSpy.count(), 0);
+        QCOMPARE(dirtySpy.count(), 0);
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Replacing a dirty grid is one transition at most: the history reset must not publish a clean project first.
+    void dirty_replacingDirtyGridNeverReportsClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0})); // the only source of dirtiness: an undo command
+        QVERIFY(pm.isDirty());
+
+        QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}));
+        QVERIFY(pm.isDirty());
+        for (const auto& args : spy) QVERIFY(args.at(0).toBool());
+        QVERIFY(spy.count() <= 2);
+
+        // From a clean project it publishes the final (dirty) state once.
+        pm.markClean();
+        spy.clear();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(spy.last().at(0).toBool());
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)
