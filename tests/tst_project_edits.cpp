@@ -55,6 +55,45 @@ private slots:
         QCOMPARE(kx(pm, 1), 7.5e-4);
         QCOMPARE(materialIdOf(pm, 2), idBefore); // untouched cell
     }
+
+    void removeMaterial_blocksInUse() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "clay"));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, id));
+        QCOMPARE(pm.materialCellCount(id), 2);
+
+        const int stack = pm.undoStack()->count();
+        QVERIFY(!pm.removeMaterial(id));
+        QVERIFY(pm.materialData().getMaterial(id) != nullptr);
+        QCOMPARE(pm.undoStack()->count(), stack); // rejected: nothing pushed
+    }
+
+    void removeMaterial_unusedIsUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int a = pm.addMaterial(Model::MaterialDefinition(0, "a"));
+        const int b = pm.addMaterial(Model::MaterialDefinition(0, "b"));
+        QCOMPARE(pm.materialCellCount(a), 0);
+
+        QVERIFY(pm.removeMaterial(a));
+        QVERIFY(pm.materialData().getMaterial(a) == nullptr);
+        QVERIFY(pm.materialData().getMaterial(b) != nullptr);
+
+        pm.undoStack()->undo();
+        const auto* back = pm.materialData().getMaterial(a);
+        QVERIFY(back != nullptr);
+        QCOMPARE(back->name(), std::string("a")); // same id and content
+        const auto& all = pm.materialData().getAllMaterials();
+        QCOMPARE(all.size(), size_t(4)); // Not_Used, Material1, a, b: original order
+        QCOMPARE(all[2].id(), a);
+        QCOMPARE(all[3].id(), b);
+
+        pm.undoStack()->redo();
+        QVERIFY(pm.materialData().getMaterial(a) == nullptr);
+    }
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

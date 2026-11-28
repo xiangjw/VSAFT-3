@@ -66,6 +66,9 @@ public:
   bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
   int addMaterial(const Model::MaterialDefinition& material);
   bool updateMaterial(int materialId, const Model::MaterialDefinition& material);
+  // Cells currently assigned to the material (the in-use rule's usage)
+  int materialCellCount(int materialId) const;
+  // Undoable. Returns false (nothing changes) for ID 0, unknown ids, and materials with cellCount > 0.
   bool removeMaterial(int materialId);
 
   // ✅ NEW: Cell Property Operations (ONLY ADDITION - NO CHANGES TO EXISTING CODE)

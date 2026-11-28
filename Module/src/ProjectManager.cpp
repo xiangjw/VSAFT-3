@@ -128,18 +128,19 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   return success;
 }
 
+int ProjectManager::materialCellCount(const int materialId) const {
+  return materialData_->countCellsWithMaterial(materialId);
+}
+
 bool ProjectManager::removeMaterial(const int materialId) {
-  // Don't allow removing "Not Used" material (ID 0)
-  if (materialId <= 0) {
+  // Don't allow removing "Not Used" (ID 0), unknown materials, or materials still assigned to cells
+  if (materialId <= 0 || !materialData_->getMaterial(materialId) || materialCellCount(materialId) > 0) {
     return false;
   }
 
-  // ✅ MaterialData handles clearing random fields for this material
-  bool result = materialData_->removeMaterial(materialId);
-  if (result) {
-    markDirty();
-  }
-  return result;
+  undoStack_->push(new RemoveMaterialCommand(materialId, *materialData_->getMaterial(materialId), this));
+  markDirty();
+  return true;
 }
 
 // ========== Boundary Condition Operations ==========

@@ -98,8 +98,7 @@ public:
 
 private:
   int materialId_;
-  Model::MaterialDefinition material_;
-  std::map<long, int> cellAssignments_; // Store affected cells
+  Model::MaterialDefinition material_; // Only unused materials are removed, so no cell assignments to restore
   ProjectManager* manager_;
 };
 
