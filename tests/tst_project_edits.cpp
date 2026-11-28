@@ -31,6 +31,8 @@ private slots:
         const int id = pm.addMaterial(mat);
         QVERIFY(id > 0);
 
+        const int idBefore = materialIdOf(pm, 0);
+        QVERIFY(idBefore != id);
         const double before = kx(pm, 0);
         QVERIFY(before != 7.5e-4);
 
@@ -42,7 +44,7 @@ private slots:
         QCOMPARE(kx(pm, 0), 7.5e-4);
 
         pm.undoStack()->undo();
-        QCOMPARE(materialIdOf(pm, 0), 0);
+        QCOMPARE(materialIdOf(pm, 0), idBefore);
         QCOMPARE(kx(pm, 0), before);
         QCOMPARE(kx(pm, 1), before);
 
@@ -51,7 +53,7 @@ private slots:
         QCOMPARE(materialIdOf(pm, 1), id);
         QCOMPARE(kx(pm, 0), 7.5e-4);
         QCOMPARE(kx(pm, 1), 7.5e-4);
-        QCOMPARE(materialIdOf(pm, 2), 0);
+        QCOMPARE(materialIdOf(pm, 2), idBefore); // untouched cell
     }
 };
 
