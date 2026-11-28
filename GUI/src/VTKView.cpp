@@ -330,7 +330,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
         if (const Model::WellDefinition* well = pm.wellData().getWell(wellId)) {
           QString wellName = wellVisualizer_->wellName(wellId);
           if (wellName.isEmpty()) wellName = QString::fromStdString(well->name()); // Fallback if cache miss
-          emit signalWellHovered(wellId, wellName, Hover::wellTypeLabel(stress, wellId), well->x(), well->y(),
+          emit signalWellHovered(wellId, wellName, WellClassifier::hoverLabel(stress, wellId), well->x(), well->y(),
                                  well->z());
           return;
         }
