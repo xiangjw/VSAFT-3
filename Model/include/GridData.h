@@ -304,9 +304,9 @@ public:
   std::string validationMessage() const;
 
   // ========== Statistics ==========
-  int totalNodes() const;
+  int totalNodes() const; // base grid, before refinement
   int totalRefinedCells() const;
-  int totalRefinedNodes() const;
+  int totalRefinedNodes() const; // nodes of the refined grid: the ids node-indexed data (BC, IC) can use
 
   // ========== Export ==========
   bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;

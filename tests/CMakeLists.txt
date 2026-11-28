@@ -58,7 +58,12 @@ add_executable(tst_material_legend tst_material_legend.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/ThemeLoader.h)
 target_include_directories(tst_material_legend PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_material_legend PRIVATE Qt6::Widgets Qt6::Test Model)
-add_test(NAME material_legend COMMAND tst_material_legend -platform offscreen)
+# A Qt install without the offscreen plugin runs the test on the default platform instead.
+if(TARGET Qt6::QOffscreenIntegrationPlugin)
+    add_test(NAME material_legend COMMAND tst_material_legend -platform offscreen)
+else()
+    add_test(NAME material_legend COMMAND tst_material_legend)
+endif()
 
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
 foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend)
@@ -68,7 +73,9 @@ endforeach()
 
 # The app deploys only qwindows into binaries/Release/platforms, and a local platforms folder hides
 # the Qt install's plugins. The widget test runs headless, so put the offscreen plugin beside it.
-add_custom_command(TARGET tst_material_legend POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:tst_material_legend>/platforms
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
-            $<TARGET_FILE_DIR:tst_material_legend>/platforms)
+if(TARGET Qt6::QOffscreenIntegrationPlugin)
+    add_custom_command(TARGET tst_material_legend POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:tst_material_legend>/platforms
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
+                $<TARGET_FILE_DIR:tst_material_legend>/platforms)
+endif()

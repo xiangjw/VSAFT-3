@@ -561,7 +561,7 @@ int GridData::totalRefinedCells() const {
 }
 
 int GridData::totalRefinedNodes() const {
-  return totalRefinedCells() + 1;
+  return (refinedNx() + 1) * (refinedNy() + 1) * (refinedNz() + 1);
 }
 
 // ========== Private Helpers ==========

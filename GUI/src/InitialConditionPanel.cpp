@@ -121,7 +121,7 @@ void InitialConditionPanel::loadInitialConditions() {
 
   // ✅ FIX: Check if grid is valid before showing node count
   if (gridData.grid() && gridData.isValid()) {
-    int totalNodes = gridData.totalNodes();
+    int totalNodes = gridData.totalRefinedNodes();
     lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
     Theme::setRole(lblNodeCount_, "accent");
     btnEditHead_->setEnabled(true);
@@ -164,7 +164,7 @@ void InitialConditionPanel::onApplyUniform() {
           "Concentration: %4 mg/L\n"
           "Solute Flux: %5 mg/L/s\n\n"
           "This will overwrite all node-specific values.")
-      .arg(gridData.totalNodes())
+      .arg(gridData.totalRefinedNodes())
       .arg(spnConstantHead_->value(), 0, 'f', 2)
       .arg(spnUniformFlux_->value(), 0, 'e', 6)
       .arg(spnConstantConc_->value(), 0, 'f', 2)
@@ -193,7 +193,7 @@ void InitialConditionPanel::onApplyUniform() {
   uniformState.setSoluteFlux(spnUniformSoluteFlux_->value());
 
   // Apply to all nodes
-  int totalNodes = gridData.totalNodes();
+  int totalNodes = gridData.totalRefinedNodes();
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
     icData.setNodeState(nodeId, uniformState);
   }
@@ -324,7 +324,7 @@ void InitialConditionPanel::onExport() {
   out << "#\n";
 
   // Write all nodes
-  int totalNodes = gridData.totalNodes();
+  int totalNodes = gridData.totalRefinedNodes();
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
     Model::State state = icData.getNodeState(nodeId);
 

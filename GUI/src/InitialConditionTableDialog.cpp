@@ -108,7 +108,7 @@ void InitialConditionTableDialog::loadTable() {
 
   isLoading_ = true;
 
-  int totalNodes = gridData.totalNodes();
+  int totalNodes = gridData.totalRefinedNodes();
   tableNodes_->setRowCount(totalNodes);
 
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {

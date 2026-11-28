@@ -257,6 +257,55 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{3, bc}}));
     }
 
+    void removedNode_bcAndInitialConditionSurviveUndoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        auto& ic = pm.initialConditionData();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // nodes along X: 0 0.5 1 2 (ids 0..3)
+        // The midpoint (node 1) exists only with 2 subdivisions; 3 subdivisions remove it.
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}, {3, bc}};
+        ic.setNodeHead(1, 77.0);
+        ic.setNodeHead(3, 55.0);
+        pm.markClean();
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // nodes: 0 1/3 2/3 1 2
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{4, bc}}));
+        QVERIFY(!ic.hasNodeOverride(1));
+        QCOMPARE(ic.getNodeHead(4), 55.0);
+
+        const auto restored = [&] {
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{1, bc}, {3, bc}}));
+            QCOMPARE(ic.nodesWithOverrides().size(), size_t(2));
+            QCOMPARE(ic.getNodeHead(1), 77.0);
+            QCOMPARE(ic.getNodeHead(3), 55.0);
+        };
+        for (int round = 0; round < 2; ++round) {
+            pm.undoStack()->undo();
+            restored();
+            QVERIFY(!pm.isDirty()); // back at the clean point with the data it had
+            pm.undoStack()->redo();
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{4, bc}}));
+            QVERIFY(!ic.hasNodeOverride(1));
+            QCOMPARE(ic.getNodeHead(4), 55.0);
+        }
+    }
+
+    void initialConditionOverrideMovedPastBaseNodeCount_isWithinRefinedNodeCount() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0)); // 8 nodes
+        QCOMPARE(pm.gridData().totalRefinedNodes(), 8);
+        pm.initialConditionData().setNodeHead(7, 33.0);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // 3 x 2 x 2 = 12 nodes; node 7 moves to 11
+        QCOMPARE(pm.gridData().totalRefinedNodes(), 12);
+        QVERIFY(pm.initialConditionData().hasNodeOverride(11));
+        QVERIFY(11 < pm.gridData().totalRefinedNodes());
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

@@ -11,6 +11,7 @@
 #include "Stress.h"
 #include "StressData.h"
 #include "HardData.h"
+#include <map>
 #include <memory>
 #include <functional>
 #include <vector>
@@ -21,6 +22,13 @@
 #include <QDataStream>
 
 namespace Module {
+
+// Node-indexed data of a project: BC assignments of every stress (stress id -> node -> bc) and
+// initial-condition overrides.
+struct NodeSnapshot {
+  std::map<int, std::map<long, int>> bc;
+  std::unordered_map<long, Model::State> overrides;
+};
 
 /**
  * @brief Central business logic coordinator
@@ -73,7 +81,10 @@ public:
   bool rebuildGrid();
   // Moves node-indexed data (BC assignments, initial-condition overrides) from the node numbering of
   // refinement `from` to that of `to`, by physical position; nodes with no counterpart are dropped.
-  void remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3]);
+  // `restore` (in the numbering of `to`) gives back the entries that drop discards, for undoing a removal.
+  void remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3],
+                     const NodeSnapshot* restore = nullptr);
+  NodeSnapshot nodeSnapshot() const;
 
   // ========== Material Operations ==========
   bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);

@@ -10,6 +10,7 @@
 
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
+#include "ProjectManager.h" // NodeSnapshot
 
 namespace Model {
 class MaterialDefinition;
@@ -109,7 +110,8 @@ private:
 // Grid Edit Command (spacing, refinement)
 // ============================================================================
 // Everything a grid edit can change: spacing, refinement levels, material assignments,
-// cell properties. Node-indexed data (BC, initial conditions) is remapped by position, not snapshotted.
+// cell properties. Node-indexed data (BC, initial conditions) is remapped by position; the snapshot is used only
+// to give back the entries a remap discards (nodes that a refinement change removes).
 // A spacing edit changes none of the per-cell data (cell count, assignments and properties stay), so its
 // snapshot keeps only spacing and refinement.
 struct MODULE_API GridState {
@@ -119,6 +121,7 @@ struct MODULE_API GridState {
   std::unordered_map<long, int> materialAssignments;
   std::vector<Model::HydroPropertySet> cellProperties;
   std::vector<PropertyMask> manualProperties; // per cell: properties set by hand (all set for cells with no material)
+  NodeSnapshot nodes; // node-indexed data in this state's numbering
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
   void restoreTo(ProjectManager& manager) const;
