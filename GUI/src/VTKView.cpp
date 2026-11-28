@@ -611,13 +611,13 @@ void VTKView::applyBCOverlayColors() {
 }
 
 
-void VTKView::updateMaterialColors() const {
+void VTKView::updateMaterialColors() {
   if (!grid_)
     return;
 
   refreshMaterialIndexArray();
   grid_->Modified(); // Mark grid as modified
-  setMaterialColoring();
+  restoreColoring();
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -753,6 +753,15 @@ void VTKView::ensureMaterialArrays() {
   if (visibilityChanged) rebuildActorsWithVisibilityFilter();
 
   coloring_.syncMaterials(scene(), Module::ProjectManager::instance().materialData(), getMaterials());
+  restoreColoring();  // syncMaterials points the mappers at MaterialIndex
+}
+
+void VTKView::restoreColoring() {
+  if (currentViewMode_ == ViewMode::Property) {
+    applyPropertyColoring(currentProperty_);
+  } else {
+    setMaterialColoring();
+  }
 }
 
 void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
@@ -1107,11 +1116,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   axes_.show(renderer_);
 
   // Restore the current view mode after rebuilding the actors
-  if (currentViewMode_ == ViewMode::Property) {
-    applyPropertyColoring(currentProperty_);
-  } else {
-    setMaterialColoring();
-  }
+  restoreColoring();
 
   vtkWidget_->renderWindow()->Render();
   qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
@@ -1215,7 +1220,7 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   }
   // Reapply material coloring
   if (display_.volumeActor() && display_.surfaceActor()) {
-    setMaterialColoring();
+    restoreColoring();
   }
 
   // Restore cell boundaries

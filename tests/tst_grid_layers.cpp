@@ -54,15 +54,29 @@ private slots:
     QCOMPARE(fine.max, 4);
   }
   void rangeAfterEditKeepsTheUsersRange() {
-    const auto same = rangeAfterEdit(2, 2, 4, 4);  // spacing edit: layer 2 stays layer 2
+    const auto same = rangeAfterEdit(2, 2, false, 4);  // spacing edit: layer 2 stays layer 2
     QCOMPARE(same.min, 2);
     QCOMPARE(same.max, 2);
-    const auto full = rangeAfterEdit(1, 4, 4, 8);  // full range follows a refinement
+    const auto full = rangeAfterEdit(1, 4, true, 8);  // full range follows a refinement
     QCOMPARE(full.min, 1);
     QCOMPARE(full.max, 8);
-    const auto clamped = rangeAfterEdit(3, 4, 8, 2); // partial range clamped when layers shrink
+    const auto clamped = rangeAfterEdit(3, 4, false, 2); // partial range clamped when layers shrink
     QCOMPARE(clamped.min, 2);
     QCOMPARE(clamped.max, 2);
+  }
+  void undoRedoOfARefinementKeepsAPartialRange() {
+    // 2 layers refined to 5, user shows 1-3 (partial). Undo clamps to 1-2; redo must not read that as "all".
+    auto range = rangeAfterEdit(1, 3, false, 2);
+    QCOMPARE(range.max, 2);
+    range = rangeAfterEdit(range.min, range.max, false, 5);
+    QCOMPARE(range.min, 1);
+    QCOMPARE(range.max, 2);
+  }
+  void aFullRangeStaysFullThroughUndoAndRedo() {
+    auto range = rangeAfterEdit(1, 5, true, 2);
+    QCOMPARE(range.max, 2);
+    range = rangeAfterEdit(range.min, range.max, true, 5);
+    QCOMPARE(range.max, 5);
   }
   void cellLayerIsOneBasedAlongTheAxis() {
     // Cell 7 is i=1, j=0, k=1.

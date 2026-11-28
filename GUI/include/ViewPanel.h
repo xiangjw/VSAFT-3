@@ -74,6 +74,8 @@ private:
   QComboBox* cmbViewDirection_{nullptr};
   QSpinBox* spinMinLayer_{nullptr};
   QSpinBox* spinMaxLayer_{nullptr};
+  bool fullRange_{true};  ///< The user chose every layer; set by user/reset actions only, never inferred from clamped values
+  void refreshFullRange();
 
   QGroupBox* selectionGroup_{nullptr};
   QPushButton* btnPickNode_{nullptr};

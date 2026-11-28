@@ -243,6 +243,10 @@ void remapNodes(Model::StressData& stresses, const AxisMap axes[3]) {
   }
 }
 
+const std::vector<double>& currentSpacing(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.xSpacing() : axis == 1 ? grid.ySpacing() : grid.zSpacing();
+}
+
 } // namespace
 
 bool ProjectManager::rebuildGrid() {
@@ -297,6 +301,13 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   if (start < 0 || end >= maxIndex || start > end) {
     return false;
   }
+  // Already at this level: nothing changes, so no undo step, no dirty, no redo dropped.
+  const auto& levels = direction == 'X' ? gridData_->xRefinement()
+                       : direction == 'Y' ? gridData_->yRefinement() : gridData_->zRefinement();
+  if (std::all_of(levels.begin() + start, levels.begin() + end + 1,
+                  [level](const unsigned char current) { return current == level; })) {
+    return true;
+  }
 
   auto before = GridState::capture(*this);
   if (!applyGridRefinement(direction, start, end, level)) {
@@ -322,6 +333,10 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   }
   if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return size <= 0.0; })) {
     return false;
+  }
+
+  if (spacing == currentSpacing(*gridData_, axis)) {
+    return true; // unchanged: no undo step, no dirty, no redo dropped
   }
 
   auto before = GridState::capture(*this, false); // spacing keeps every cell, so no per-cell snapshot
@@ -353,6 +368,9 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
   }
 
   const bool refines = std::any_of(levels.begin(), levels.end(), [](const unsigned char level) { return level > 1; });
+  if (!refines && spacing == currentSpacing(*gridData_, axis)) {
+    return true; // nothing to apply: no undo step, no dirty, no redo dropped
+  }
   auto before = GridState::capture(*this, refines); // spacing alone keeps every cell, so no per-cell snapshot
   gridData_->updateSpacing(direction, spacing);
   bool ok = rebuildGrid();
