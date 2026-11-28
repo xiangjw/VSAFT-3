@@ -33,6 +33,10 @@ struct LayerRange {
 /** A visible layer range forced into [1, layerCount] with min <= max (a layerCount below 1 counts as 1). */
 LayerRange clampRange(int min, int max, int layerCount);
 
+/** The range to show on a replacement grid after a spacing/refine edit or its undo/redo: a range that covered
+ *  every old layer keeps covering every new one; any other is clamped to the new layer count. */
+LayerRange rangeAfterEdit(int min, int max, int oldCount, int newCount);
+
 /** Where the camera sits and which way is up for a view: `offset` is a unit step from the focal point. */
 struct Look {
   double offset[3];

@@ -250,6 +250,24 @@ void ViewPanel::updateLayerRange(const int maxLayers) {
   emit signalLayerRangeChanged(1, maxLayers);
 }
 
+void ViewPanel::keepLayerRange(const int maxLayers) {
+  if (!spinMinLayer_ || !spinMaxLayer_)
+    return;
+  const auto range = GridLayers::rangeAfterEdit(spinMinLayer_->value(), spinMaxLayer_->value(),
+                                                spinMaxLayer_->maximum(), maxLayers);
+  spinMinLayer_->blockSignals(true);
+  spinMaxLayer_->blockSignals(true);
+  spinMinLayer_->setMinimum(1);
+  spinMinLayer_->setMaximum(range.max);
+  spinMaxLayer_->setMinimum(range.min);
+  spinMaxLayer_->setMaximum(maxLayers);
+  spinMinLayer_->setValue(range.min);
+  spinMaxLayer_->setValue(range.max);
+  spinMinLayer_->blockSignals(false);
+  spinMaxLayer_->blockSignals(false);
+  emit signalLayerRangeChanged(range.min, range.max);
+}
+
 void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const int monitoring, const int both) const {
   static auto notAssignedFmt = QStringLiteral("Not Assigned: %1");
   static auto pumpingFmt = QStringLiteral("Pumping: %1");

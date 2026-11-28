@@ -66,6 +66,9 @@ public:
   bool refineGridCells(char direction, int start, int end, unsigned char level);
   // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
   bool setGridSpacing(char direction, const std::vector<double>& spacing);
+  // One axis spacing plus per-layer refinement levels (1 = leave the layer) as a single undo step, so one
+  // Apply can never push more than one command toward kUndoLimit. Emits gridChanged once.
+  bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
   bool rebuildGrid();
 

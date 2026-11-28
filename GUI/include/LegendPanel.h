@@ -24,7 +24,7 @@ public:
    * @brief Update material legend items
    * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
    */
-  void setMaterials(const std::vector<Model::MaterialDefinition>& materials) const;
+  void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
 
   /**
    * @brief Update boundary condition legend items
@@ -36,7 +36,7 @@ public:
   /// Count wells by role in the current stress period and show the counts.
   void refreshWellCounts() const;
   QMap<int, bool> getMaterialVisibilityStates() const;
-  void setMaterialVisibilityStates(const QMap<int, bool>& states) const;
+  void setMaterialVisibilityStates(const QMap<int, bool>& states);
 
   QMap<int, bool> getBCVisibilityStates() const;
   void setBCVisibilityStates(const QMap<int, bool>& states) const;
@@ -47,6 +47,8 @@ public:
 signals:
   // Visibility signals (for VTK view)
   void materialVisibilityChanged(int materialId, bool visible);
+  /// The legend was rebuilt or restored: the renderer must replace its whole visibility map with these checkbox states.
+  void materialVisibilityReset(const QMap<int, bool>& states);
   void boundaryVisibilityChanged(int bcId, bool visible);
   void wellVisibilityChanged(int wellId, bool visible);
   void wellTypeVisibilityChanged(const QString& wellType, bool visible); // ✅ ADD: Well type visibility

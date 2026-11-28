@@ -336,4 +336,43 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   return true;
 }
 
+bool ProjectManager::applyAxisEdit(const char direction, const std::vector<double>& spacing,
+                                   const std::vector<unsigned char>& levels) {
+  if (!gridData_->isInitialized()) {
+    return false;
+  }
+  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+  const int cells[3] = {gridData_->nx(), gridData_->ny(), gridData_->nz()};
+  if (axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) || levels.size() != spacing.size()) {
+    return false;
+  }
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return size <= 0.0; }) ||
+      std::any_of(levels.begin(), levels.end(),
+                  [](const unsigned char level) { return level < 1 || level > kMaxRefinementLevel; })) {
+    return false;
+  }
+
+  const bool refines = std::any_of(levels.begin(), levels.end(), [](const unsigned char level) { return level > 1; });
+  auto before = GridState::capture(*this, refines); // spacing alone keeps every cell, so no per-cell snapshot
+  gridData_->updateSpacing(direction, spacing);
+  bool ok = rebuildGrid();
+  for (int layer = 0; ok && layer < static_cast<int>(levels.size()); ++layer) {
+    if (levels[layer] > 1) {
+      ok = applyGridRefinement(direction, layer, layer, levels[layer]);
+    }
+  }
+  if (!ok) {
+    before.restoreTo(*this);
+    return false;
+  }
+  undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
+                                       GridState::capture(*this, refines), this));
+  emit gridChanged();
+  if (refines) {
+    emit materialAssignmentsChanged();
+    emit bcAssignmentsChanged();
+  }
+  return true;
+}
+
 } // namespace Module

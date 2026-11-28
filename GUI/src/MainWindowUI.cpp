@@ -81,21 +81,15 @@ QTabWidget* MainWindow::createLeftTabs() {
   generalContentLayout->addWidget(gridPanel_);
 
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
-  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
-          [](const char direction, const std::vector<double>& spacing) {
-            Module::ProjectManager::instance().setGridSpacing(direction, spacing);
-          });
-
-  connect(gridPanel_, &GridPanel::signalRefineLayer, this,
-          [this](const char direction, const int layer, const unsigned char level) {
+  connect(gridPanel_, &GridPanel::signalApplyAxisEdit, this,
+          [this](const char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
             auto& pm = Module::ProjectManager::instance();
-            if (!pm.refineGridCells(direction, layer, layer, level)) {
+            if (!pm.applyAxisEdit(direction, spacing, levels)) {
               return;
             }
             const auto& gridData = pm.gridData();
             statusBar()->showMessage(
-                QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
-                3000);
+                QString("Grid updated: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
           });
 
   // Settings panel
@@ -349,6 +343,7 @@ QScrollArea* MainWindow::createRightDock() {
   rightLayout->addStretch();
 
   connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
+  connect(legendPanel_, &LegendPanel::materialVisibilityReset, vtkView_, &VTKView::setMaterialVisibilityStates);
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
   connect(legendPanel_, &LegendPanel::boundaryColorChanged, this, [](const int bcId, const QColor& color) {
     auto& project = Module::ProjectManager::instance();
@@ -483,10 +478,10 @@ void MainWindow::connectModelSignals() {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
     }
     vtkView_->updateGrid();
-    // The rebuilt grid may have other layers (refinement): reset sidebar and viewport together to the full range.
-    // View state, so no undo and no dirty.
+    // gridChanged is only an edit or its undo/redo (creation and load reset the range themselves): keep the user's
+    // range on the replacement grid, clamped if refinement changed the layer count. View state, so no undo, no dirty.
     if (viewPanel_) {
-      viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+      viewPanel_->keepLayerRange(vtkView_->maxLayerCount());
     }
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();

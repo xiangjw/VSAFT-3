@@ -92,6 +92,39 @@ private slots:
         QCOMPARE(gridWidth(), 4.0);
     }
 
+    void applyAxisEdit_wholeApplyIsOneUndoStep() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        constexpr int layers = 51; // one refine command per layer would exceed kUndoLimit
+        QVERIFY(pm.createNewGrid(layers, 1, 1, 1.0, 1.0, 1.0));
+        const std::vector<double> original = pm.gridData().xSpacing();
+        std::vector<double> wide(layers, 2.0);
+        std::vector<unsigned char> levels(layers, 2);
+
+        QVERIFY(!pm.applyAxisEdit('X', wide, {2}));  // levels do not match the layers
+        levels[0] = Module::ProjectManager::kMaxRefinementLevel + 1;
+        QVERIFY(!pm.applyAxisEdit('X', wide, levels)); // level out of range
+        levels[0] = 2;
+        QCOMPARE(pm.undoStack()->count(), 0);
+
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+        QVERIFY(pm.applyAxisEdit('X', wide, levels));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2 * layers);
+        QCOMPARE(pm.gridData().xSpacing(), wide);
+
+        pm.undoStack()->undo();
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), layers);
+        QCOMPARE(pm.gridData().xSpacing(), original);
+        QCOMPARE(int(pm.gridData().xRefinement()[0]), 0);
+        QCOMPARE(int(pm.gridData().xRefinement()[layers - 1]), 0);
+
+        pm.undoStack()->redo();
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2 * layers);
+        QCOMPARE(pm.gridData().xSpacing(), wide);
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
