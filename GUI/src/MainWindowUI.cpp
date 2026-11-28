@@ -85,6 +85,7 @@ QTabWidget* MainWindow::createLeftTabs() {
           [this](const char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
             auto& pm = Module::ProjectManager::instance();
             if (!pm.applyAxisEdit(direction, spacing, levels)) {
+              QMessageBox::warning(this, "Invalid Input", "Invalid size value: layer sizes must give distinct coordinates");
               return;
             }
             const auto& gridData = pm.gridData();

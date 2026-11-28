@@ -12,6 +12,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildStructuredHexGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
   // Create points
   for (int k = 0; k <= nz; ++k) {
@@ -76,6 +77,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
   // Calculate cumulative coordinates
   std::vector<double> xCoords, yCoords, zCoords;
@@ -171,6 +173,7 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
   // Calculate refined coordinates for each direction
   std::vector<double> xCoords, yCoords, zCoords;

@@ -39,7 +39,8 @@ enum class ProjectSaveError {
   None,
   CannotOpen,  ///< temp file next to the target cannot be created; ProjectSaveResult::detail has the OS reason
   WriteFailed, ///< the project body did not serialize, or the temp file took fewer bytes than offered
-  CommitFailed ///< renaming the temp file over the target failed
+  CommitFailed, ///< renaming the temp file over the target failed
+  BadViewBlock ///< the view block starts with the reserved initial-conditions tag: the reader would reject the file
 };
 
 struct ProjectSaveResult {

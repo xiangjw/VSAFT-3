@@ -41,6 +41,10 @@ public:
   // The one rule for an override entry, shared by the setters, the .vsp writer and the .vsp reader so they cannot
   // disagree: a node of the grid (id in [0, nodeCount)) and a valid state (finite, non-negative concentration, ...).
   static bool isValidEntry(long nodeId, const State& state, long nodeCount);
+  // Uniform head and concentration are finite, the concentration is >= 0, and both stay within +-kUniformLimit.
+  // The bound is the panel's spin-box range, so a valid stored value is never clamped on display (and then
+  // impossible to replace by typing the value shown). Setters, .vsp writer and reader all go through this rule.
+  static constexpr double kUniformLimit = 1e9;
   static bool isValidUniform(double head, double concentration);
 
   // Set complete state for a node. An invalid state (or negative id) is rejected: returns false, nothing changes.

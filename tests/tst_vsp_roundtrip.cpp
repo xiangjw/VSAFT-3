@@ -460,6 +460,21 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // The reader rejects a view block that starts with the ICND tag, so the writer must refuse it up front.
+    void viewBlockWithReservedTag_failsAndKeepsExistingFileAndDirtyState() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject(); // earlier cases leave deliberately invalid data behind
+        const QString path = dir_.filePath("keep_view.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const QByteArray before = readAll(path);
+        pm.markDirty();
+
+        const auto saved = Module::saveProjectFile(path, QByteArray("ICND"));
+        QCOMPARE(saved.error, SaveErr::BadViewBlock);
+        QCOMPARE(readAll(path), before);
+        QVERIFY(pm.isDirty());
+    }
+
     void offsetZeroAndValidOffsetsStillLoad() {
         QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
         QVERIFY(Module::loadProjectFile(example("test2.vsp")).ok());

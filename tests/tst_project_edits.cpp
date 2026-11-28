@@ -453,10 +453,12 @@ private slots:
         QCOMPARE(ic.uniformHead(), head);
         ic.setUniformHead(head); // identical: no-op
         QCOMPARE(spy.count(), 0);
-        ic.setUniformHead(15000.0); // valid for the file format, beyond the panel's spin range
-        QCOMPARE(ic.uniformHead(), 15000.0);
+        ic.setUniformHead(150000.0); // valid, and inside the panel's spin range: shown unclamped
+        QVERIFY(!ic.setUniformHead(Model::InitialConditionData::kUniformLimit * 2)); // beyond the shared bound
+        QVERIFY(!ic.setUniformConcentration(Model::InitialConditionData::kUniformLimit * 2));
+        QCOMPARE(ic.uniformHead(), 150000.0);
         ic.setUniformConcentration(3.0);
-        QCOMPARE(ic.uniformHead(), 15000.0); // each setter touches only its own field
+        QCOMPARE(ic.uniformHead(), 150000.0); // each setter touches only its own field
         QCOMPARE(spy.count(), 2);
     }
 
@@ -973,6 +975,46 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), 0);
         QVERIFY(pm.isDirty());
         QVERIFY(!pm.removeStress(9999));
+    }
+
+    // History is cleared before the change is recorded: a dirty project must never report clean in between.
+    void stressAddRemove_neverReportsCleanFromADirtyProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0})); // undoable and unsaved
+        QVERIFY(pm.isDirty());
+
+        QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(pm.removeStress(id));
+        QVERIFY(pm.isDirty());
+        for (const auto& args : spy) QVERIFY(args.at(0).toBool());
+    }
+
+    // Coordinates are cumulative doubles: a width lost to rounding would build a zero-width cell.
+    void spacing_unrepresentableAxisIsRefusedWithNoStateChange() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        const std::vector<double> original = pm.gridData().xSpacing();
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
+
+        QVERIFY(!pm.applyAxisEdit('X', {1e16, 1.0}, {1, 1}));
+        QVERIFY(!pm.setGridSpacing('X', {1e16, 1.0}));
+        QVERIFY(!pm.createNewGrid(2, 1, 1, 1e308, 1.0, 1.0));   // overflows to infinity
+        QVERIFY(!pm.createVariableGrid({1e16, 1.0}, {1.0}, {1.0}));
+        QVERIFY(!pm.createVariableGrid({1.0, 1.0}, {1.0}, {1.0}, 1e16)); // widths below the origin's precision
+        QCOMPARE(pm.gridData().xSpacing(), original);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QCOMPARE(grid.count(), 0);
+        QCOMPARE(dirty.count(), 0);
+        QVERIFY(!pm.isDirty());
+
+        QVERIFY(pm.applyAxisEdit('X', {1e6, 0.001}, {1, 1})); // plain double precision keeps these apart
     }
 
     void removeBC_assignNewerThenUndoBoth() {
