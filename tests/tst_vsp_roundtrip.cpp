@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include "ProjectFile.h"
 #include "ProjectManager.h"
+#include "InitialConditionData.h"
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
 // (magic, version, offsets, body, atomic write), no GUI.
@@ -49,6 +50,42 @@ private:
         QDataStream ds(&h, QIODevice::WriteOnly);
         ds << magic << version << offset;
         return h + file.mid(Module::kProjectHeaderBytes);
+    }
+
+
+    // ---- initial conditions: optional trailing section of the body ----
+
+    // A 2x1x1 grid (12 nodes) with a non-default uniform state and two overrides, one with every field set.
+    static void setUpInitialConditions() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(37.5);
+        ic.setUniformConcentration(2.0);
+        Model::State full;
+        full.setHead(11.0);
+        full.setFlux(0.5);
+        full.setConcentration(3.0);
+        full.setSoluteFlux(4.0);
+        ic.setNodeState(3, full);
+        Model::State headOnly;
+        headOnly.setHead(22.0);
+        ic.setNodeState(11, headOnly);
+    }
+
+    static void verifyInitialConditions() {
+        const auto& ic = Module::ProjectManager::instance().initialConditionData();
+        QCOMPARE(ic.uniformHead(), 37.5);
+        QCOMPARE(ic.uniformConcentration(), 2.0);
+        QCOMPARE(ic.overrideCount(), size_t(2));
+        const auto full = ic.getNodeState(3);
+        QCOMPARE(full.head().value_or(-1), 11.0);
+        QCOMPARE(full.flux().value_or(-1), 0.5);
+        QCOMPARE(full.concentration().value_or(-1), 3.0);
+        QCOMPARE(full.soluteFlux().value_or(-1), 4.0);
+        QVERIFY(!full.pressureHead().has_value());
+        QCOMPARE(ic.getNodeHead(11), 22.0);
     }
 
     QTemporaryDir dir_;
@@ -252,6 +289,93 @@ private slots:
         }
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 3);
+    }
+
+    void initialConditions_roundTripAndNewProjectReload() {
+        auto& pm = Module::ProjectManager::instance();
+        // The GUI marks the project dirty on any IC change; a load must still end clean.
+        const auto dirtyOnChange = connect(&pm.initialConditionData(), &Model::InitialConditionData::initialConditionsChanged,
+                                           &pm, [&pm] { pm.markDirty(); });
+        setUpInitialConditions();
+        const QString path = dir_.filePath("ic.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QVERIFY(!pm.isDirty());
+
+        pm.newProject(); // resets them...
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+        QVERIFY(pm.initialConditionData().uniformHead() != 37.5);
+        QCOMPARE(Module::loadProjectFile(path).error, Err::None); // ...and the file gives them back
+        verifyInitialConditions();
+        QVERIFY(!pm.isDirty());
+        disconnect(dirtyOnChange);
+
+        // Stable across another save/load, and in a fixed byte order.
+        const QString again = dir_.filePath("ic2.vsp");
+        QVERIFY(Module::saveProjectFile(again, QByteArray()).ok());
+        QCOMPARE(readAll(again), readAll(path));
+    }
+
+    void initialConditions_olderFileLoadsWithDefaults() {
+        auto& pm = Module::ProjectManager::instance();
+        // Written without the block: what every file saved before initial conditions were persisted looks like.
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray older = savedBytes(false);
+
+        setUpInitialConditions();
+        QCOMPARE(loadBytes(older).error, Err::None);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+        QCOMPARE(pm.initialConditionData().uniformHead(), Model::InitialConditionData().uniformHead());
+        QCOMPARE(pm.initialConditionData().uniformConcentration(), Model::InitialConditionData().uniformConcentration());
+
+        setUpInitialConditions();
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+    }
+
+    void initialConditions_damagedBlockIsBadBodyAndLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        const QByteArray good = savedBytes(false);
+
+        const auto openProject = [&pm] {
+            pm.newProject();
+            QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+            pm.initialConditionData().setUniformHead(5.0);
+            pm.initialConditionData().setNodeHead(2, 6.0);
+        };
+        const auto untouched = [&pm] {
+            QCOMPARE(pm.gridData().nx(), 3);
+            QCOMPARE(pm.initialConditionData().uniformHead(), 5.0);
+            QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+            QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+        };
+
+        // The block is 82 bytes: 24 of tag, uniform values and count, then 41 (node 3) and 17 (node 11).
+        for (const int cut : {1, 12, 30, 60, 70, 80}) {
+            openProject();
+            QCOMPARE(loadBytes(good.left(good.size() - cut)).error, Err::BadBody);
+            untouched();
+        }
+
+        // An id past the saved grid's last node (11) is not a valid file either.
+        QByteArray idEleven;
+        { QDataStream ds(&idEleven, QIODevice::WriteOnly); ds << qint64(11) << quint8(1); }
+        const qsizetype at = good.lastIndexOf(idEleven);
+        QVERIFY(at > 0);
+        QByteArray outOfRange = good;
+        outOfRange[at + 7] = 12;
+        openProject();
+        QCOMPARE(loadBytes(outOfRange).error, Err::BadBody);
+        untouched();
+
+        QByteArray badTag = good; // the block's tag, the first thing after the settings
+        const qsizetype tagAt = good.lastIndexOf("ICND");
+        QVERIFY(tagAt > 0);
+        badTag[tagAt] = 'X';
+        openProject();
+        QCOMPARE(loadBytes(badTag).error, Err::BadBody);
+        untouched();
     }
 
     void offsetZeroAndValidOffsetsStillLoad() {
