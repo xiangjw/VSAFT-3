@@ -1,5 +1,6 @@
 #include "ProjectViewState.h"
 #include <QDataStream>
+#include <QIODevice>
 
 namespace {
 constexpr quint32 kViewStateMagic = 0x56534656; // "VSFV"
