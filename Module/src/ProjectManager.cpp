@@ -546,7 +546,9 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
       return false;
     }
   }
-  device->seek(start);
+  if (!device->seek(start)) {
+    return false; // cannot rewind (sequential device): fail before touching the open project
+  }
   ds.resetStatus();
 
   // The data is replaced: commands must not outlive it and the result is a clean project.
@@ -1166,12 +1168,13 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   }
 
   bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  int totalCells = gridData_->totalCells();
-
-  for (int cellId = 0; cellId < totalCells; ++cellId) {
-    int materialId = gridData_->getCellMaterial(cellId);
-    Model::HydroPropertySet props = materialData_->getCellProperties(cellId, materialId, isInverseProblem);
-    gridData_->setCellProperties(cellId, props);
+  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
+  // material keeps its stored value: it has no definition to derive one from.
+  const int slotCount = gridData_->cellPropertyCount();
+  for (int cellId = 0; cellId < slotCount; ++cellId) {
+    if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
+      gridData_->setCellProperties(cellId, materialData_->getCellProperties(cellId, materialId, isInverseProblem));
+    }
   }
 }
 
