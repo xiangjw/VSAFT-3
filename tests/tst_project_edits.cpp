@@ -7,7 +7,9 @@
 #include "BoundaryConditionData.h"
 #include "Stress.h"
 #include "StressData.h"
+#include "InitialConditionData.h"
 #include <vtkUnstructuredGrid.h>
+#include <array>
 #include <stdexcept>
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
@@ -197,6 +199,62 @@ private slots:
         QCOMPARE(assignments.count(), 1);
         pm.undoStack()->undo();
         QCOMPARE(assignments.count(), 2);
+    }
+
+    void spacingOnlyEdit_applyUndoRedoEmitIdenticalSignals() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy materials(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        QSignalSpy bcs(&pm, &Module::ProjectManager::bcAssignmentsChanged);
+        const auto counts = [&] { return std::array<int, 3>{int(grid.count()), int(materials.count()), int(bcs.count())}; };
+        const auto reset = [&] { grid.clear(); materials.clear(); bcs.clear(); };
+
+        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {1, 1}));
+        const auto applied = counts();
+        QCOMPARE(applied, (std::array<int, 3>{1, 0, 1})); // markers move with the nodes; colour scale survives
+        reset();
+        pm.undoStack()->undo();
+        QCOMPARE(counts(), applied);
+        reset();
+        pm.undoStack()->redo();
+        QCOMPARE(counts(), applied);
+        reset();
+        QVERIFY(pm.setGridSpacing('X', {1.0, 1.0}));
+        QCOMPARE(counts(), applied);
+    }
+
+    void refineGrid_initialConditionOverridesFollowTheirNodes_undoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // nodes along X: 0 1 2, two rows (j) of three
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{2, bc}};
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(2, 55.0); // the node at X = 2
+        ic.setNodeHead(1, 44.0); // the node at X = 1: absent after the refine only if it moves wrongly
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // first layer splits: nodes at X = 0, 0.5, 1, 2
+        QCOMPARE(ic.nodesWithOverrides().size(), size_t(2));
+        QVERIFY(ic.hasNodeOverride(3)); // X = 2 is now node 3; node 2 = X 1
+        QCOMPARE(ic.getNodeHead(3), 55.0);
+        QCOMPARE(ic.getNodeHead(2), 44.0);
+        QVERIFY(!ic.hasNodeOverride(1));
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{3, bc}}));
+
+        pm.undoStack()->undo(); // back on the unrefined numbering: same physical nodes, same ids as before
+        QCOMPARE(ic.nodesWithOverrides().size(), size_t(2));
+        QCOMPARE(ic.getNodeHead(2), 55.0);
+        QCOMPARE(ic.getNodeHead(1), 44.0);
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{2, bc}}));
+
+        pm.undoStack()->redo();
+        QCOMPARE(ic.getNodeHead(3), 55.0);
+        QCOMPARE(ic.getNodeHead(2), 44.0);
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{3, bc}}));
     }
 
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
@@ -943,7 +1001,6 @@ private slots:
         QVERIFY(light.cellProperties.empty());
         QVERIFY(light.manualProperties.empty());
         QVERIFY(light.materialAssignments.empty());
-        QVERIFY(light.nodeBCAssignments.empty());
         QCOMPARE(light.spacing[0].size(), size_t(3));
 
         // Undo/redo of a spacing edit restores spacing and leaves cell data as it was

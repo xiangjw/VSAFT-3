@@ -23,8 +23,10 @@ public:
   /**
    * @brief Update material legend items
    * @param materials User-defined materials (ID 0 "Not Used" is added automatically)
+   * @param keepVisibility true after a material edit (hidden materials stay hidden); false for a new or
+   *        replaced project (everything visible; load then applies its saved states)
    */
-  void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
+  void setMaterials(const std::vector<Model::MaterialDefinition>& materials, bool keepVisibility);
 
   /**
    * @brief Update boundary condition legend items

@@ -46,8 +46,22 @@ target_include_directories(tst_selection_controller PRIVATE ${PROJECT_SOURCE_DIR
 target_link_libraries(tst_selection_controller PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME selection_controller COMMAND tst_selection_controller)
 
+# The legend panels are widgets only; ThemeLoader supplies their styling helpers.
+add_executable(tst_material_legend tst_material_legend.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/MaterialLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BaseLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/LegendItemWidget.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/MaterialLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BaseLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/LegendItemWidget.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/ThemeLoader.h)
+target_include_directories(tst_material_legend PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_material_legend PRIVATE Qt6::Widgets Qt6::Test Model)
+add_test(NAME material_legend COMMAND tst_material_legend -platform offscreen)
+
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller)
+foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend)
     add_custom_command(TARGET ${tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
 endforeach()

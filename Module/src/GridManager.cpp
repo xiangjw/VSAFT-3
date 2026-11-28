@@ -5,6 +5,7 @@
 #include "StressData.h"
 #include "UndoCommands.h"
 #include <algorithm>
+#include <QSignalBlocker>
 
 using Model::GridData;
 using Model::GridBuilder;
@@ -213,34 +214,71 @@ void remapProperties(Model::GridData& grid, const AxisMap axes[3]) {
   }
 }
 
-// Node assignments follow their node to its new id; a node with no counterpart is dropped.
-void remapNodes(Model::StressData& stresses, const AxisMap axes[3]) {
-  std::vector<int> moved[3]; // old node index -> new node index
-  for (int axis = 0; axis < 3; ++axis) {
-    moved[axis].assign(axes[axis].oldCells + 1, -1);
-    for (size_t node = 0; node < axes[axis].node.size(); ++node) {
-      if (axes[axis].node[node] >= 0) {
-        moved[axis][axes[axis].node[node]] = static_cast<int>(node);
+// Node-indexed data (BC assignments of every stress, initial-condition overrides) follows its node to the new
+// id; a node with no counterpart is dropped. One map serves them all, so they cannot diverge.
+class NodeMap {
+public:
+  explicit NodeMap(const AxisMap axes[3]) {
+    for (int axis = 0; axis < 3; ++axis) {
+      moved_[axis].assign(axes[axis].oldCells + 1, -1);
+      for (size_t node = 0; node < axes[axis].node.size(); ++node) {
+        if (axes[axis].node[node] >= 0) {
+          moved_[axis][axes[axis].node[node]] = static_cast<int>(node);
+        }
       }
+      oldCells_[axis] = axes[axis].oldCells;
+      newCells_[axis] = axes[axis].newCells();
     }
   }
-  const long oldNx = axes[0].oldCells + 1;
-  const long oldNy = axes[1].oldCells + 1;
-  const long newNx = axes[0].newCells() + 1;
-  const long newNy = axes[1].newCells() + 1;
+  // New id of an old node, or -1 if it has no counterpart.
+  long operator()(const long nodeId) const {
+    const long oldNx = oldCells_[0] + 1;
+    const long oldNy = oldCells_[1] + 1;
+    const long k = nodeId / (oldNx * oldNy);
+    if (nodeId < 0 || k > oldCells_[2]) {
+      return -1;
+    }
+    const int i = moved_[0][nodeId % oldNx];
+    const int j = moved_[1][nodeId / oldNx % oldNy];
+    if (i < 0 || j < 0 || moved_[2][k] < 0) {
+      return -1;
+    }
+    const long newNx = newCells_[0] + 1;
+    const long newNy = newCells_[1] + 1;
+    return i + newNx * (j + newNy * moved_[2][k]);
+  }
+
+private:
+  std::vector<int> moved_[3]; // old node index -> new node index
+  int oldCells_[3]{};
+  int newCells_[3]{};
+};
+
+void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initial, const AxisMap axes[3]) {
+  const NodeMap newId(axes);
   for (auto& stress : stresses.getAllStresses()) {
     auto* editable = stresses.getStress(stress.id);
     std::map<long, int> remapped;
     for (const auto& [nodeId, bcId] : editable->nodeBCAssignments) {
-      const long k = nodeId / (oldNx * oldNy);
-      const int i = moved[0][nodeId % oldNx];
-      const int j = moved[1][nodeId / oldNx % oldNy];
-      if (k <= axes[2].oldCells && i >= 0 && j >= 0 && moved[2][k] >= 0) {
-        remapped[i + newNx * (j + newNy * moved[2][k])] = bcId;
+      if (const long id = newId(nodeId); id >= 0) {
+        remapped[id] = bcId;
       }
     }
     editable->nodeBCAssignments = std::move(remapped);
   }
+  if (initial.overrideCount() == 0) {
+    return;
+  }
+  auto data = initial.serialize();
+  std::unordered_map<long, Model::State> overrides;
+  for (const auto& [nodeId, state] : data.nodeOverrides) {
+    if (const long id = newId(nodeId); id >= 0) {
+      overrides[id] = state;
+    }
+  }
+  data.nodeOverrides = std::move(overrides);
+  const QSignalBlocker quiet(&initial); // a renumbering is not an edit: no dirty, and undo back to clean stays clean
+  initial.deserialize(data);
 }
 
 const std::vector<double>& currentSpacing(const Model::GridData& grid, const int axis) {
@@ -263,20 +301,28 @@ bool ProjectManager::rebuildGrid() {
 
 bool ProjectManager::applyGridRefinement(const char direction, const int start, const int end,
                                          const unsigned char level) {
-  const std::vector<int> before[3] = {layerCounts(gridData_->xRefinement()), layerCounts(gridData_->yRefinement()),
-                                      layerCounts(gridData_->zRefinement())};
+  const std::vector<unsigned char> before[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
+                                                gridData_->zRefinement()};
   gridData_->refineCellsInDirection(direction, start, end, level);
-  const std::vector<int> after[3] = {layerCounts(gridData_->xRefinement()), layerCounts(gridData_->yRefinement()),
-                                     layerCounts(gridData_->zRefinement())};
-  const AxisMap axes[3] = {makeAxisMap(before[0], after[0]), makeAxisMap(before[1], after[1]),
-                           makeAxisMap(before[2], after[2])};
+  const std::vector<unsigned char> after[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
+                                               gridData_->zRefinement()};
+  const AxisMap axes[3] = {makeAxisMap(layerCounts(before[0]), layerCounts(after[0])),
+                           makeAxisMap(layerCounts(before[1]), layerCounts(after[1])),
+                           makeAxisMap(layerCounts(before[2]), layerCounts(after[2]))};
 
   remapProperties(*gridData_, axes);
   remapMaterials(*materialData_, axes);
-  remapNodes(*stressData_, axes);
+  remapNodes(*stressData_, initialConditionData_, axes);
   // Refinement doesn't change the base dimensions, so random fields stay.
 
   return rebuildGrid(); // the caller signals: gridChanged first, then the assignments on the new grid
+}
+
+void ProjectManager::remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3]) {
+  const AxisMap axes[3] = {makeAxisMap(layerCounts(from[0]), layerCounts(to[0])),
+                           makeAxisMap(layerCounts(from[1]), layerCounts(to[1])),
+                           makeAxisMap(layerCounts(from[2]), layerCounts(to[2]))};
+  remapNodes(*stressData_, initialConditionData_, axes);
 }
 
 bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {
@@ -348,6 +394,7 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
                                        GridState::capture(*this, false), this));
   emit gridChanged();
+  emit bcAssignmentsChanged(); // same set as undo/redo: node markers sit at the moved positions
   return true;
 }
 
@@ -394,9 +441,9 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
                                        GridState::capture(*this, refines), this));
   emit gridChanged();
   if (refines) {
-    emit materialAssignmentsChanged();
-    emit bcAssignmentsChanged();
+    emit materialAssignmentsChanged(); // spacing alone must not: it would reset the custom colour scale
   }
+  emit bcAssignmentsChanged();
   return true;
 }
 
