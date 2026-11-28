@@ -26,6 +26,14 @@ target_include_directories(tst_grid_layers PRIVATE ${PROJECT_SOURCE_DIR}/GUI/inc
 target_link_libraries(tst_grid_layers PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME grid_layers COMMAND tst_grid_layers)
 
+# WellClassifier is pure (QString only).
+add_executable(tst_well_classifier tst_well_classifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/WellClassifier.h)
+target_include_directories(tst_well_classifier PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_well_classifier PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME well_classifier COMMAND tst_well_classifier)
+
 add_executable(tst_selection_controller tst_selection_controller.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/SelectionController.h)
@@ -34,7 +42,7 @@ target_link_libraries(tst_selection_controller PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME selection_controller COMMAND tst_selection_controller)
 
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_simulation_runner tst_grid_layers tst_selection_controller)
+foreach(tgt tst_vsp_roundtrip tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller)
     add_custom_command(TARGET ${tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
 endforeach()
