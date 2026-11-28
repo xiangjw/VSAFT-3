@@ -4,20 +4,8 @@
 #include <vtkDataSet.h>
 
 #include "BoundaryConditionData.h"
-#include "Stress.h"
 
 namespace Hover {
-
-QString wellTypeLabel(const Model::Stress* stress, const int wellId) {
-  if (!stress) return "No Active Stress";
-
-  const Model::WellStressAssignment* assignment = stress->getWellAssignment(wellId);
-  if (!assignment || !assignment->isActive()) return "Not Assigned";
-  if (assignment->hasPumping() && assignment->isMonitoring()) return "Pumping & Monitoring";
-  if (assignment->hasPumping()) return "Pumping";
-  if (assignment->isMonitoring()) return "Monitoring";
-  return "Inactive";
-}
 
 QString bcTypeLabel(const Model::BoundaryCondition* bc) {
   if (!bc) return "Unknown";

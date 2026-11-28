@@ -1,5 +1,7 @@
 #include "WellClassifier.h"
 
+#include "Stress.h"
+
 namespace WellClassifier {
 
 Category classify(const bool present, const bool active, const bool pumping, const bool monitoring) {
@@ -8,6 +10,19 @@ Category classify(const bool present, const bool active, const bool pumping, con
   if (pumping) return Category::Pumping;
   if (monitoring) return Category::Monitoring;
   return Category::NotAssigned;  // active but neither pumping nor monitoring
+}
+
+Category classify(const Model::WellStressAssignment* assignment) {
+  return classify(assignment != nullptr, assignment && assignment->isActive(), assignment && assignment->hasPumping(),
+                  assignment && assignment->isMonitoring());
+}
+
+Category classify(const Model::Stress* stress, const int wellId) {
+  return classify(stress ? stress->getWellAssignment(wellId) : nullptr);
+}
+
+QString hoverLabel(const Model::Stress* stress, const int wellId) {
+  return stress ? label(classify(stress, wellId)) : QString("No Active Stress");
 }
 
 QString label(const Category category) {

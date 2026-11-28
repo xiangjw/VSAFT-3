@@ -7,15 +7,11 @@
 class vtkDataSet;
 
 namespace Model {
-class Stress;
 class BoundaryCondition;
 }  // namespace Model
 
 /** What the status line says about the thing under the mouse. No widgets, no picking. */
 namespace Hover {
-
-/** "Pumping", "Monitoring", ... for a well in `stress`; "No Active Stress" when `stress` is null. */
-QString wellTypeLabel(const Model::Stress* stress, int wellId);
 
 /** "Head", "Flux", ... for a BC; "Unknown" when `bc` is null. */
 QString bcTypeLabel(const Model::BoundaryCondition* bc);
