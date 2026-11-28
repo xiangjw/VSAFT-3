@@ -482,23 +482,10 @@ GridColoring::Scene VTKView::scene() const {
 }
 
 void VTKView::onMaterialsModified() {
-  // Update the visualization when materials are modified
-  if (grid_) {
-    // Just update the colors, don't rebuild arrays
-    if (display_.surfaceActor() && display_.volumeActor()) {
-      auto surfMapper = vtkPolyDataMapper::SafeDownCast(display_.surfaceActor()->GetMapper());
-      //auto volMapper = vtkDataSetMapper::SafeDownCast(display_.volumeActor()->GetMapper());
-
-      // Check if we're already using material coloring
-      if (surfMapper && surfMapper->GetScalarVisibility()) {
-        // Just update the LUT with new colors
-        applyMaterialLUTColors();
-        vtkWidget_->renderWindow()->Render();
-      } else {
-        // Not yet set up for material coloring, do full setup
-        updateMaterialColors();
-      }
-    }
+  // The material list changed: reindex and recolour for the current view mode (never infer the mode from the
+  // mappers; Property mode also has scalars visible, with a different palette and scale bar).
+  if (grid_ && display_.surfaceActor() && display_.volumeActor()) {
+    updateMaterialColors();
   }
 }
 
@@ -759,8 +746,10 @@ void VTKView::ensureMaterialArrays() {
 void VTKView::restoreColoring() {
   if (currentViewMode_ == ViewMode::Property) {
     applyPropertyColoring(currentProperty_);
+    coloring_.showLegend(true);
   } else {
     setMaterialColoring();
+    coloring_.showLegend(false);
   }
 }
 

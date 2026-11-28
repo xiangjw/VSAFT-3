@@ -377,10 +377,11 @@ void GridColoring::buildLookupTable(const Scene& scene, const double minValue, c
     legend_->GetTitleTextProperty()->SetFontSize(12);
     legend_->GetTitleTextProperty()->SetBold(true);
 
-    if (scene.renderer) scene.renderer->AddViewProp(legend_);
   } else {
     legend_->SetLookupTable(lut);
   }
+  // A rebuild (RemoveAllViewProps) drops the bar from the renderer: put it back whenever it is missing.
+  if (scene.renderer && !scene.renderer->HasViewProp(legend_)) scene.renderer->AddViewProp(legend_);
 
   legend_->SetVisibility(true);
 }
