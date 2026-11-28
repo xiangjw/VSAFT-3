@@ -37,7 +37,7 @@ void InitialConditionPanel::setupUI() {
   auto* lblHead = new QLabel(tr("Hydraulic head"), this);
   gridLayout->addWidget(lblHead, 0, 0);
   spnConstantHead_ = new QDoubleSpinBox(this);
-  spnConstantHead_->setRange(-1000, 10000);
+  spnConstantHead_->setRange(-Model::InitialConditionData::kUniformLimit, Model::InitialConditionData::kUniformLimit);
   spnConstantHead_->setDecimals(2);
   spnConstantHead_->setValue(100.0);
   gridLayout->addWidget(spnConstantHead_, 0, 1);
@@ -53,7 +53,7 @@ void InitialConditionPanel::setupUI() {
   auto* lblConc = new QLabel(tr("Concentration"), this);
   gridLayout->addWidget(lblConc, 2, 0);
   spnConstantConc_ = new QDoubleSpinBox(this);
-  spnConstantConc_->setRange(0, 100000);
+  spnConstantConc_->setRange(0, Model::InitialConditionData::kUniformLimit);
   spnConstantConc_->setDecimals(2);
   spnConstantConc_->setValue(0.0);
   gridLayout->addWidget(spnConstantConc_, 2, 1);

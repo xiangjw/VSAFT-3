@@ -27,7 +27,8 @@ bool InitialConditionData::setUniformConcentration(const double conc) {
 }
 
 bool InitialConditionData::isValidUniform(const double head, const double concentration) {
-  return std::isfinite(head) && std::isfinite(concentration) && concentration >= 0;
+  return std::isfinite(head) && std::isfinite(concentration) && concentration >= 0 &&
+         std::fabs(head) <= kUniformLimit && concentration <= kUniformLimit;
 }
 
 bool InitialConditionData::isValidEntry(const long nodeId, const State& state, const long nodeCount) {

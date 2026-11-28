@@ -76,6 +76,13 @@ ProjectLoadResult loadProjectFile(const QString& path) {
 ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlock) {
   ProjectSaveResult r;
 
+  // The reader rejects a view block that starts with the ICND tag: refuse before touching the target.
+  if (viewBlock.startsWith(QByteArray("ICND"))) {
+    r.error = ProjectSaveError::BadViewBlock;
+    r.detail = QStringLiteral("view block starts with the reserved initial-conditions tag");
+    return r;
+  }
+
   QByteArray body;
   QDataStream bodyStream(&body, QIODevice::WriteOnly);
   ProjectManager::instance().writeToStream(bodyStream);

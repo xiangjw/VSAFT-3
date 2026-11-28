@@ -1129,6 +1129,7 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
   // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
   // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
+  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
   undoStack_->clear();
   int id = stressData_->addStress(stress);
   markDirty();
@@ -1148,7 +1149,8 @@ bool ProjectManager::removeStress(const int stressId) {
   if (!stressData_->removeStress(stressId)) {
     return false;
   }
-  undoStack_->clear(); // see addStress: snapshots must not outlive a structural stress edit
+  const DirtyBatch batch(*this); // see addStress
+  undoStack_->clear(); // snapshots must not outlive a structural stress edit
   markDirty();
   return true;
 }

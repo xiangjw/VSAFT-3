@@ -17,6 +17,25 @@ namespace Module {
 namespace {
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
+
+// The builder stores the cumulative coordinates (origin + widths, each width split into its subdivisions) as doubles.
+// An axis is representable when they are all finite and strictly increasing: a width lost to rounding (1e16 then 1)
+// would make a zero-width cell. `subdivisions` is per layer (0 or 1 = unsplit), empty when no layer is refined.
+bool axisRepresentable(const double origin, const std::vector<double>& spacing,
+                       const std::vector<unsigned char>& subdivisions = {}) {
+  double coordinate = origin;
+  if (!std::isfinite(coordinate)) return false;
+  for (size_t layer = 0; layer < spacing.size(); ++layer) {
+    const int parts = layer < subdivisions.size() && subdivisions[layer] > 1 ? subdivisions[layer] : 1;
+    const double step = spacing[layer] / parts;
+    for (int part = 0; part < parts; ++part) {
+      const double next = coordinate + step;
+      if (!std::isfinite(next) || !(next > coordinate)) return false;
+      coordinate = next;
+    }
+  }
+  return true;
+}
 } // namespace
 
 // ========== Grid Operations ==========
@@ -35,6 +54,10 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   // Check reasonable limits (prevent memory issues)
   constexpr int MAX_CELLS = 1000000;
   if (nx * ny * nz > MAX_CELLS) {
+    return false;
+  }
+  if (!axisRepresentable(0.0, std::vector<double>(nx, dx)) || !axisRepresentable(0.0, std::vector<double>(ny, dy)) ||
+      !axisRepresentable(0.0, std::vector<double>(nz, dz))) {
     return false;
   }
 
@@ -96,6 +119,10 @@ bool ProjectManager::createVariableGrid(
   for (const auto* axis : {&xSpacing, &ySpacing, &zSpacing}) {
     if (!std::all_of(axis->begin(), axis->end(), validSize))
       return false;
+  }
+  if (!axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
+      !axisRepresentable(originZ, zSpacing)) {
+    return false;
   }
 
   // Generate grid
@@ -306,6 +333,14 @@ void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initia
   initial.deserialize(data);
 }
 
+double currentOrigin(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.originX() : axis == 1 ? grid.originY() : grid.originZ();
+}
+
+const std::vector<unsigned char>& currentRefinement(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.xRefinement() : axis == 1 ? grid.yRefinement() : grid.zRefinement();
+}
+
 const std::vector<double>& currentSpacing(const Model::GridData& grid, const int axis) {
   return axis == 0 ? grid.xSpacing() : axis == 1 ? grid.ySpacing() : grid.zSpacing();
 }
@@ -415,7 +450,8 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   if (axis < 0 || spacing.size() != static_cast<size_t>(cells[axis])) {
     return false;
   }
-  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); })) {
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); }) ||
+      !axisRepresentable(currentOrigin(*gridData_, axis), spacing, currentRefinement(*gridData_, axis))) {
     return false;
   }
 
@@ -449,6 +485,15 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
   if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); }) ||
       std::any_of(levels.begin(), levels.end(),
                   [](const unsigned char level) { return level < 1 || level > kMaxRefinementLevel; })) {
+    return false;
+  }
+  // Layers that keep their current refinement stay split; a level > 1 replaces it.
+  std::vector<unsigned char> splits = currentRefinement(*gridData_, axis);
+  splits.resize(levels.size(), 1);
+  for (size_t layer = 0; layer < levels.size(); ++layer) {
+    if (levels[layer] > 1) splits[layer] = levels[layer];
+  }
+  if (!axisRepresentable(currentOrigin(*gridData_, axis), spacing, splits)) {
     return false;
   }
 
