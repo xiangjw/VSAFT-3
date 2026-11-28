@@ -221,7 +221,7 @@ bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& no
   }
 
   // Validate node IDs
-  int totalNodes = gridData_->totalNodes();
+  int totalNodes = gridData_->totalRefinedNodes();
   for (long nodeId : nodeIds) {
     if (nodeId < 0 || nodeId >= totalNodes) {
       return false;
@@ -327,6 +327,7 @@ void ProjectManager::newProject() {
   wellData_ = std::make_unique<Model::WellData>();
   stressData_ = std::make_unique<Model::StressData>();
   hardData_ = std::make_unique<Model::HardData>();
+  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
   undoStack_->clear();
   projectFilename_.clear();
   nonUndoableDirty_ = false;

@@ -254,8 +254,12 @@ private:
   int newCells_[3]{};
 };
 
-void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initial, const AxisMap axes[3]) {
+// `restore` is in the numbering `axes` maps to; `back` maps that numbering to the one being left. Its entries
+// whose node has no counterpart there are exactly what the remap above dropped, and are given back.
+void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initial, const AxisMap axes[3],
+                const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr) {
   const NodeMap newId(axes);
+  const auto lost = [&](const long nodeId) { return restore && NodeMap(back)(nodeId) < 0; };
   for (auto& stress : stresses.getAllStresses()) {
     auto* editable = stresses.getStress(stress.id);
     std::map<long, int> remapped;
@@ -264,9 +268,18 @@ void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initia
         remapped[id] = bcId;
       }
     }
+    if (restore) {
+      if (const auto it = restore->bc.find(stress.id); it != restore->bc.end()) {
+        for (const auto& [nodeId, bcId] : it->second) {
+          if (lost(nodeId)) {
+            remapped[nodeId] = bcId;
+          }
+        }
+      }
+    }
     editable->nodeBCAssignments = std::move(remapped);
   }
-  if (initial.overrideCount() == 0) {
+  if (initial.overrideCount() == 0 && !(restore && !restore->overrides.empty())) {
     return;
   }
   auto data = initial.serialize();
@@ -274,6 +287,13 @@ void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initia
   for (const auto& [nodeId, state] : data.nodeOverrides) {
     if (const long id = newId(nodeId); id >= 0) {
       overrides[id] = state;
+    }
+  }
+  if (restore) {
+    for (const auto& [nodeId, state] : restore->overrides) {
+      if (lost(nodeId)) {
+        overrides[nodeId] = state;
+      }
     }
   }
   data.nodeOverrides = std::move(overrides);
@@ -318,11 +338,24 @@ bool ProjectManager::applyGridRefinement(const char direction, const int start, 
   return rebuildGrid(); // the caller signals: gridChanged first, then the assignments on the new grid
 }
 
-void ProjectManager::remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3]) {
+void ProjectManager::remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3],
+                                   const NodeSnapshot* restore) {
   const AxisMap axes[3] = {makeAxisMap(layerCounts(from[0]), layerCounts(to[0])),
                            makeAxisMap(layerCounts(from[1]), layerCounts(to[1])),
                            makeAxisMap(layerCounts(from[2]), layerCounts(to[2]))};
-  remapNodes(*stressData_, initialConditionData_, axes);
+  const AxisMap back[3] = {makeAxisMap(layerCounts(to[0]), layerCounts(from[0])),
+                           makeAxisMap(layerCounts(to[1]), layerCounts(from[1])),
+                           makeAxisMap(layerCounts(to[2]), layerCounts(from[2]))};
+  remapNodes(*stressData_, initialConditionData_, axes, restore, back);
+}
+
+NodeSnapshot ProjectManager::nodeSnapshot() const {
+  NodeSnapshot snapshot;
+  for (const auto& stress : stressData_->getAllStresses()) {
+    snapshot.bc[stress.id] = stress.nodeBCAssignments;
+  }
+  snapshot.overrides = initialConditionData_.serialize().nodeOverrides;
+  return snapshot;
 }
 
 bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {

@@ -1,4 +1,4 @@
-#include <algorithm>
+﻿#include <algorithm>
 #include "UndoCommands.h"
 #include "ProjectManager.h"
 #include "MaterialDefinition.h"
@@ -286,6 +286,7 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.refinement[0] = grid.xRefinement();
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
+  state.nodes = manager.nodeSnapshot();
   if (!withCells) return state;
   state.materialAssignments = manager.materialData().getAllCellAssignments();
   const bool inverse = isInverse(manager);
@@ -313,8 +314,8 @@ void GridState::restoreTo(ProjectManager& manager) const {
   }
   manager.rebuildGrid();
   // BC assignments and initial-condition overrides follow their nodes to the target numbering, by the same
-  // map refine uses; edits made on top of this state are already undone, so nothing else needs a snapshot.
-  manager.remapNodeData(current, refinement);
+  // map refine uses; the entries that remap drops (nodes the other state lacks) come back from the snapshot.
+  manager.remapNodeData(current, refinement, &nodes);
   if (!withCells) {
     // Spacing only: assignments and property values are untouched, so no materialAssignmentsChanged (it would
     // reset the custom colour scale). bcAssignmentsChanged stays: node markers sit at the moved positions.

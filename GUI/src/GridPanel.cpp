@@ -139,6 +139,13 @@ void GridPanel::setupUI() {
   // Spacing table - SUPER COMPACT
   spacingTable_ = new QTableWidget(0, 3, this);
   spacingTable_->setHorizontalHeaderLabels({"Layer", "Size", "Refine"});
+  // The narrow Size column elides long values: keep the tooltip on the full text after an edit too.
+  // setToolTip re-emits itemChanged, so only write when it differs.
+  connect(spacingTable_, &QTableWidget::itemChanged, this, [](QTableWidgetItem* item) {
+    if (item->column() == 1 && item->toolTip() != item->text()) {
+      item->setToolTip(item->text());
+    }
+  });
 
   // Make header smaller
   spacingTable_->horizontalHeader()->setDefaultSectionSize(60);
