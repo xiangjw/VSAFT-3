@@ -588,6 +588,103 @@ private slots:
         QVERIFY(pm.refineGridCells('X', 0, 0, static_cast<unsigned char>(maxLevel)));
         QCOMPARE(int(pm.gridData().xRefinement()[0]), maxLevel);
     }
+    void gridUndo_keepsMaterialEditsMadeAfterTheSnapshot() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int base = materialIdOf(pm, 0);
+        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+
+        auto edited = *pm.materialData().getMaterial(base);
+        edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
+        QVERIFY(pm.updateMaterial(base, edited));
+        QCOMPARE(kx(pm, 0), 3.0e-3);
+
+        pm.undoStack()->undo(); // spacing back, but the material definition keeps its new value
+        QCOMPARE(kx(pm, 0), 3.0e-3);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), 3.0e-3);
+        QCOMPARE(kx(pm, 3), 3.0e-3);
+    }
+
+    void assignMaterialUndo_keepsMaterialEditsMadeAfterTheAssignment() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int base = materialIdOf(pm, 0);
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0}, sand));
+
+        auto edited = *pm.materialData().getMaterial(base);
+        edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
+        QVERIFY(pm.updateMaterial(base, edited));
+
+        pm.undoStack()->undo(); // cell 0 returns to base, which now has the new Kx
+        QCOMPARE(materialIdOf(pm, 0), base);
+        QCOMPARE(kx(pm, 0), 3.0e-3);
+    }
+
+    void refineGrid_recomputesPropertiesOfEveryRefinedCell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        const int base = materialIdOf(pm, 0);
+        auto edited = *pm.materialData().getMaterial(base);
+        edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
+        QVERIFY(pm.updateMaterial(base, edited));
+
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // 12 cells
+        const auto allKx = [&](const double expected) {
+            for (long cell = 0; cell < 12; ++cell) {
+                QCOMPARE(kx(pm, cell), expected);
+            }
+        };
+        allKx(3.0e-3);
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 7), 3.0e-3);
+        pm.undoStack()->redo();
+        allKx(3.0e-3);
+    }
+
+    void freshProject_hasDefaultStressAndIsClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QCOMPARE(pm.stressData().getStressCount(), 1);
+        QVERIFY(!pm.isDirty());
+    }
+
+    void loadWithUnseekableDevice_failsBeforeTouchingOpenProject() {
+        struct SequentialDevice : QIODevice {
+            QByteArray data;
+            qint64 at = 0;
+            bool isSequential() const override { return true; }
+            qint64 readData(char* out, qint64 max) override {
+                const qint64 n = std::min<qint64>(max, data.size() - at);
+                if (n <= 0) return -1;
+                memcpy(out, data.constData() + at, static_cast<size_t>(n));
+                at += n;
+                return n;
+            }
+            qint64 writeData(const char*, qint64) override { return -1; }
+        };
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QCOMPARE(pm.undoStack()->count(), 1);
+
+        SequentialDevice device;
+        device.data = bytes;
+        QVERIFY(device.open(QIODevice::ReadOnly));
+        QDataStream in(&device);
+        QVERIFY(!pm.readFromStream(in));
+        QCOMPARE(pm.undoStack()->count(), 1); // history untouched
+    }
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

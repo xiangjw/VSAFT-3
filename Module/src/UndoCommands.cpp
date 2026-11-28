@@ -43,9 +43,15 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
 void AssignMaterialCommand::undo() {
   // Restore old assignments; the per-cell call does not signal, one signal is emitted below
   auto& materials = manager_->materialData();
+  const bool inverse = manager_->modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
-    manager_->gridData().setCellProperties(static_cast<int>(cellId), oldProperties_.at(cellId));
+    // A material's properties come from its current definition (edited since the assign, perhaps);
+    // the saved values only restore cells that had no material.
+    manager_->gridData().setCellProperties(
+        static_cast<int>(cellId),
+        oldMatId != 0 ? materials.getCellProperties(static_cast<int>(cellId), oldMatId, inverse)
+                      : oldProperties_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
 }
@@ -227,6 +233,9 @@ void GridState::restoreTo(ProjectManager& manager) const {
   for (int cellId = 0; cellId < static_cast<int>(cellProperties.size()); ++cellId) {
     grid.setCellProperties(cellId, cellProperties[cellId]);
   }
+  // Material-derived values follow the current definitions, not the snapshot (a material may have been
+  // edited since); the saved values only survive on cells with no material.
+  manager.updateCellPropertiesFromMaterials();
   for (const auto& [stressId, assignments] : nodeBCAssignments) {
     if (auto* stress = manager.stressData().getStress(stressId)) {
       stress->nodeBCAssignments = assignments;

@@ -481,6 +481,9 @@ void MainWindow::connectModelSignals() {
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this] {
     onProjectEdited();
+    if (gridPanel_) {
+      gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
+    }
     vtkView_->updateGrid(); // base layer count is unchanged, so the view's layer range stays as the user set it
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();

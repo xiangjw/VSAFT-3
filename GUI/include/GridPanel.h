@@ -47,6 +47,7 @@ private slots:
 private:
   void setupUI();
   void showSpacingEditor(char direction, const QString& title);
+  void fillSpacingTable();
 
   // Grid dimensions
   int nx_{0};

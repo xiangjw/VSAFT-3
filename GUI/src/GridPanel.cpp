@@ -218,27 +218,22 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 
-  std::vector<double>* spacing = nullptr;
-  int count = 0;
-
-  if (direction == 'X') {
-    spacing = &xSpacing_;
-    count = nx_;
-  } else if (direction == 'Y') {
-    spacing = &ySpacing_;
-    count = ny_;
-  } else {
-    spacing = &zSpacing_;
-    count = nz_;
-  }
-
-  if (spacing->empty()) {
+  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  if (spacing.empty()) {
     QMessageBox::information(this, "No Grid",
                              "Please create a grid first before editing spacing.");
     return;
   }
 
-  // Populate table
+  fillSpacingTable();
+  spacingTable_->setVisible(true);
+  btnApplySpacing_->setEnabled(true);
+}
+
+// Rows for the current direction from the cached spacing; refinement always starts at 1 (no new split).
+void GridPanel::fillSpacingTable() {
+  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  const int count = static_cast<int>(spacing.size());
   spacingTable_->setRowCount(count);
 
   for (int i = 0; i < count; ++i) {
@@ -252,7 +247,7 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
     spacingTable_->setItem(i, 0, itemLayer);
 
     // Size - use 2 decimals for consistency
-    auto* itemSize = new QTableWidgetItem(QString::number((*spacing)[i], 'f', 2));
+    auto* itemSize = new QTableWidgetItem(QString::number(spacing[i], 'f', 2));
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
@@ -261,9 +256,6 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
     itemRefine->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 2, itemRefine);
   }
-
-  spacingTable_->setVisible(true);
-  btnApplySpacing_->setEnabled(true);
 }
 
 void GridPanel::onApplySpacing() {
@@ -346,6 +338,10 @@ void GridPanel::updateGridInfo() {
   xSpacing_ = grid.xSpacing();
   ySpacing_ = grid.ySpacing();
   zSpacing_ = grid.zSpacing();
+
+  if (spacingTable_->rowCount() > 0) { // an open editor follows the project (undo, load), not its own cache
+    fillSpacingTable();
+  }
 
   if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
     lblGridDimensions_->setText(tr("No grid"));
