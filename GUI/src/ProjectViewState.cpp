@@ -22,9 +22,12 @@ ProjectViewState ProjectViewState::fromBytes(const QByteArray& bytes) {
   return state;
 }
 
-void ProjectViewState::writeTo(QDataStream& ds) const {
+QByteArray ProjectViewState::toBytes() const {
+  QByteArray bytes;
+  QDataStream ds(&bytes, QIODevice::WriteOnly);
   ds << kViewStateMagic;
   ds << viewDirection << minLayer << maxLayer << showEdges;
   ds << camPos << focalPt << viewUp << camDistance;
   ds << materialVisibility << bcVisibility << wellTypeVisibility;
+  return bytes;
 }

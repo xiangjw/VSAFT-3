@@ -26,6 +26,6 @@ struct ProjectViewState {
   /// Parses the view block Module::loadProjectFile returns. Keeps the defaults when it is empty or the magic is wrong.
   static ProjectViewState fromBytes(const QByteArray& bytes);
 
-  /// Writes the block at the current stream position.
-  void writeTo(QDataStream& ds) const;
+  /// Serializes the block; the inverse of fromBytes. Module::saveProjectFile stores it after the project data.
+  QByteArray toBytes() const;
 };

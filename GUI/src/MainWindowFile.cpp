@@ -23,15 +23,9 @@
 #include <QCoreApplication>
 #include <QApplication>
 #include <QStatusBar>
-#include <QDataStream>
 #include <QDir>
 #include <QComboBox>
 #include <QTimer>
-
-namespace {
-using Module::kProjectMagic;
-using Module::kProjectVersion;
-}
 
 bool MainWindow::checkDirty() {
   if (!isDirty_) {
@@ -315,43 +309,18 @@ bool MainWindow::saveFile(const QString& fileName) {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Saving project...");
 
-    QFile file(fileName);
-    if (!file.open(QFile::WriteOnly)) {
-      QApplication::restoreOverrideCursor();
+    const Module::ProjectSaveResult saved = Module::saveProjectFile(
+        fileName, ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_).toBytes());
+    QApplication::restoreOverrideCursor();
+    if (!saved.ok()) {
+      statusBar()->clearMessage();
       QMessageBox::warning(this, "VSAFT3",
-                           tr("Cannot write file %1:\n%2.")
-                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+                           tr("Cannot write file %1:\n%2")
+                           .arg(QDir::toNativeSeparators(fileName), saved.detail));
       return false;
     }
 
-    QDataStream ds(&file);
-
-    // Header: magic + version
-    quint32 magic = kProjectMagic;
-    quint16 version = kProjectVersion;
-    ds << magic << version;
-
-    // Write placeholder for view state byte offset (will be patched after project data)
-    qint64 offsetPlaceholderPos = file.pos();
-    quint64 viewStateOffset = 0;
-    ds << viewStateOffset;
-
-    // Write all project data
-    Module::ProjectManager::instance().writeToStream(ds);
     Module::ProjectManager::instance().setProjectFilename(fileName.toStdString());
-
-    // Patch the view state offset with the current position
-    viewStateOffset = static_cast<quint64>(file.pos());
-    file.seek(offsetPlaceholderPos);
-    ds << viewStateOffset;
-    file.seek(static_cast<qint64>(viewStateOffset));
-
-    // View state block, read back by loadFile
-    ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_).writeTo(ds);
-
-    file.close();
-
-    QApplication::restoreOverrideCursor();
     statusBar()->showMessage("Project saved", 2000);
     return true;
   } catch (const std::exception& e) {

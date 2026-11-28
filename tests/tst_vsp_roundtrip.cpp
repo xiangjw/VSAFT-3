@@ -1,22 +1,19 @@
 #include <QtTest/QtTest>
-#include <QBuffer>
 #include <QDataStream>
 #include <QFile>
+#include <QFileDevice>
 #include <QTemporaryDir>
 #include "ProjectFile.h"
 #include "ProjectManager.h"
 
-// .vsp round trip of the project section, loaded through the production
-// Module::loadProjectFile (magic, version, offsets, body read), no GUI.
-//
-// File layout: quint32 magic "VSFT" | quint16 version (2) | quint64 viewStateOffset |
-//   project body (ProjectManager::writeToStream) | view block at viewStateOffset
+// .vsp save/load through the production Module::saveProjectFile / loadProjectFile
+// (magic, version, offsets, body, atomic write), no GUI.
 class TstVspRoundTrip : public QObject {
     Q_OBJECT
 
 private:
     using Err = Module::ProjectLoadError;
-    static constexpr int kHeaderBytes = 4 + 2 + 8;
+    using SaveErr = Module::ProjectSaveError;
 
     static QByteArray readAll(const QString& path) {
         QFile f(path);
@@ -28,14 +25,7 @@ private:
         return QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/" + name;
     }
 
-    static QByteArray header(quint32 magic, quint16 version, quint64 offset) {
-        QByteArray h;
-        QDataStream ds(&h, QIODevice::WriteOnly);
-        ds << magic << version << offset;
-        return h;
-    }
-
-    // Writes bytes to a temp file and loads it.
+    // Writes raw bytes to a temp file and loads it. Only for corrupt-file cases, which a save cannot produce.
     Module::ProjectLoadResult loadBytes(const QByteArray& bytes) {
         const QString path = dir_.filePath("case.vsp");
         QFile f(path);
@@ -45,9 +35,30 @@ private:
         return Module::loadProjectFile(path);
     }
 
+    // A good file saved by the real writer, with a view block when withView.
+    QByteArray savedBytes(bool withView) {
+        const QString path = dir_.filePath("good.vsp");
+        const auto saved = Module::saveProjectFile(path, withView ? QByteArray("VIEWBLOCK") : QByteArray());
+        [&] { QVERIFY2(saved.ok(), "good save failed"); }();
+        return readAll(path);
+    }
+
+    // Replaces the header (magic, version, view offset) of a saved file: the corruption helper.
+    static QByteArray withHeader(const QByteArray& file, quint32 magic, quint16 version, quint64 offset) {
+        QByteArray h;
+        QDataStream ds(&h, QIODevice::WriteOnly);
+        ds << magic << version << offset;
+        return h + file.mid(Module::kProjectHeaderBytes);
+    }
+
     QTemporaryDir dir_;
 
 private slots:
+    void initTestCase() {
+        // Real project content for the saves below.
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+    }
+
     void roundTrip_data() {
         QTest::addColumn<QString>("example");
         QTest::newRow("test1") << "test1.vsp";
@@ -60,48 +71,67 @@ private slots:
         const QByteArray original = readAll(src);
         QVERIFY2(!original.isEmpty(), qPrintable("cannot read " + src));
 
-        auto& pm = Module::ProjectManager::instance();
         const auto loaded = Module::loadProjectFile(src);
         QCOMPARE(loaded.error, Err::None);
         QVERIFY2(!loaded.viewBlock.isEmpty(), "example has a view block");
-        const qsizetype bodySize = original.size() - kHeaderBytes - loaded.viewBlock.size();
 
-        // Write: body through writeToStream.
-        QByteArray written1;
-        {
-            QBuffer out(&written1);
-            out.open(QIODevice::WriteOnly);
-            QDataStream ds(&out);
-            pm.writeToStream(ds);
-        }
-        // Same size as the original, but bytes differ: the cell->material map is
-        // an unordered_map, so write order follows insertion order. Compare
-        // content via a cycle instead.
-        QCOMPARE(written1.size(), bodySize);
-
-        auto cycle = [&](const QByteArray& in) {
-            QByteArray src = in, out;
-            QBuffer rb(&src);
-            rb.open(QIODevice::ReadOnly);
-            QDataStream rd(&rb);
-            [&] { QVERIFY2(pm.readFromStream(rd), "readFromStream failed"); }();
-            QBuffer wb(&out);
-            wb.open(QIODevice::WriteOnly);
-            QDataStream wr(&wb);
-            pm.writeToStream(wr);
-            return out;
+        // save -> load -> save: the view block survives and the file has the original size.
+        // Bytes may differ from the original: the cell->material map is an unordered_map.
+        auto cycle = [&](const QString& name, const QByteArray& view) {
+            const QString path = dir_.filePath(name);
+            const auto saved = Module::saveProjectFile(path, view);
+            [&] { QVERIFY2(saved.ok(), qPrintable(saved.detail)); }();
+            const auto reloaded = Module::loadProjectFile(path);
+            [&] { QCOMPARE(reloaded.error, Err::None); }();
+            [&] { QCOMPARE(reloaded.viewBlock, view); }();
+            return readAll(path);
         };
-        const QByteArray written2 = cycle(written1);
-        const QByteArray written3 = cycle(written2);
-        QCOMPARE(written2.size(), written1.size());
+        const QByteArray saved1 = cycle("s1.vsp", loaded.viewBlock);
+        QCOMPARE(saved1.size(), original.size());
+        const QByteArray saved2 = cycle("s2.vsp", loaded.viewBlock);
+        const QByteArray saved3 = cycle("s3.vsp", loaded.viewBlock);
+        QCOMPARE(saved2.size(), saved1.size());
         // MSVC's unordered_map reverses order on each reload, so the stable
         // property is period 2: save N+2 == save N.
-        QVERIFY2(written3 == written1, "save/load/save/load/save drifts");
+        QVERIFY2(saved3 == saved1, "save/load/save/load/save drifts");
+    }
+
+    void saveWithoutViewBlockLoadsWithoutOne() {
+        const QString path = dir_.filePath("noview.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const auto r = Module::loadProjectFile(path);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY(r.viewBlock.isEmpty());
+    }
+
+    void failedSaveLeavesPreviousFileIntact() {
+        const QString path = dir_.filePath("keep.vsp");
+        QVERIFY(Module::saveProjectFile(path, "OLD").ok());
+        const QByteArray before = readAll(path);
+
+        // A read-only target cannot be replaced: the commit fails.
+        QFile f(path);
+        QVERIFY(f.setPermissions(QFileDevice::ReadOwner));
+        const auto r = Module::saveProjectFile(path, "NEWER VIEW BLOCK");
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+
+        QVERIFY(!r.ok());
+        QVERIFY(r.error == SaveErr::CommitFailed || r.error == SaveErr::CannotOpen);
+        QCOMPARE(readAll(path), before);
+        QCOMPARE(Module::loadProjectFile(path).viewBlock, QByteArray("OLD"));
+    }
+
+    void saveIntoMissingFolderFails() {
+        const auto r = Module::saveProjectFile(dir_.filePath("no/such/dir/x.vsp"), QByteArray());
+        QCOMPARE(r.error, SaveErr::CannotOpen);
+        QVERIFY(!r.detail.isEmpty());
     }
 
     void errors() {
-        const QByteArray good = readAll(example("test1.vsp"));
+        const QByteArray good = savedBytes(true);
         QVERIFY(!good.isEmpty());
+        constexpr quint32 magic = Module::kProjectMagic;
+        constexpr quint16 version = Module::kProjectVersion;
         quint64 off = 0;
         { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
 
@@ -112,28 +142,20 @@ private slots:
         badMagic[0] = 'X';
         QCOMPARE(loadBytes(badMagic).error, Err::BadMagic);
 
-        QCOMPARE(loadBytes(header(0x56534654, 1, off) + good.mid(kHeaderBytes)).error, Err::OldVersion);
-
-        QCOMPARE(loadBytes(header(0x56534654, 2, 5) + good.mid(kHeaderBytes)).error, Err::BadOffset);
+        QCOMPARE(loadBytes(withHeader(good, magic, version - 1, off)).error, Err::OldVersion);
+        QCOMPARE(loadBytes(withHeader(good, magic, version, 5)).error, Err::BadOffset);
         QCOMPARE(loadBytes(good.left(good.size() / 2)).error, Err::Truncated);
 
         // Body cut short but offset still inside the file: the body read must fail.
-        QCOMPARE(loadBytes(header(0x56534654, 2, kHeaderBytes + 3) + good.mid(kHeaderBytes, 3)).error,
-                 Err::BadBody);
+        const int hdr = Module::kProjectHeaderBytes;
+        QCOMPARE(loadBytes(withHeader(good.left(hdr + 3), magic, version, hdr + 3)).error, Err::BadBody);
     }
 
-    void missingViewBlockFallsBack() {
-        const QByteArray good = readAll(example("test1.vsp"));
-        quint64 off = 0;
-        { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
-        const QByteArray body = good.mid(kHeaderBytes, static_cast<int>(off) - kHeaderBytes);
-
-        // Offset 0 (no view saved) and offset at end of file both load, with an empty view block.
-        for (quint64 o : {quint64(0), off}) {
-            const auto r = loadBytes(header(0x56534654, 2, o) + body);
-            QCOMPARE(r.error, Err::None);
-            QVERIFY(r.viewBlock.isEmpty());
-        }
+    void offsetAtEndOfFileMeansNoViewBlock() {
+        const QByteArray noView = savedBytes(false);
+        const auto r = loadBytes(withHeader(noView, Module::kProjectMagic, Module::kProjectVersion, noView.size()));
+        QCOMPARE(r.error, Err::None);
+        QVERIFY(r.viewBlock.isEmpty());
     }
 };
 
