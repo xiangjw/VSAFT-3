@@ -31,7 +31,10 @@ public:
   };
   Clip clip;
 
-  /** Rebuilds the clip chain, the surface filter and both actors for `grid`, and adds the actors. */
+  /**
+   * Rebuilds the clip chain, the surface filter and both actors for `grid`, and adds the actors.
+   * Honours the grid's "CellVisibility" and "LayerVisibility" arrays, as `rebuildWithVisibility` does.
+   */
   void rebuild(vtkRenderer* renderer, vtkDataSet* grid);
 
   /** Shows only what `output` produces, e.g. a threshold over the layers. Replaces filter and actors. */
@@ -40,8 +43,10 @@ public:
   void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
 
   /**
-   * Rebuilds both actors from the clipped grid, keeping only cells whose "CellVisibility" array is 1
-   * (all of them when the array is missing). The camera is left where it was.
+   * Rebuilds both actors from the clipped grid, keeping only cells whose "CellVisibility" (material/legend)
+   * and "LayerVisibility" (layer range) arrays are both 1; a missing array keeps everything. A filter
+   * compacts ids, so the grid is tagged with "FullGridCellIds"/"FullGridPointIds" first and the surface
+   * output carries the full-grid ids of what is drawn. The camera is left where it was.
    * Returns false, with the actors removed, if a filter produced nothing.
    */
   bool rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid);

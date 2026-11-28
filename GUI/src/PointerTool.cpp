@@ -50,7 +50,7 @@ PointerTool::Result PointerTool::leftPress(const int x, const int y, const Scene
 
     case SelectionMode::Cell: {
       if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {
-        const auto volCellId = PickingService::volumeCellOf(scene.pickMap, hit->id);
+        const auto volCellId = PickingService::volumeCellOf(scene.surfaceOutput, hit->id);
         if (volCellId >= 0) {
           qDebug() << (picks_.toggleCell(volCellId) ? "Cell added:" : "Cell removed:") << volCellId;
           qDebug() << "Cell toggled:" << volCellId << "Total selected:" << picks_.cells().size();
@@ -149,7 +149,7 @@ PointerTool::HoverTarget PointerTool::hoverAt(const int x, const int y, const Sc
     return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(shown, hit->id), -1, hit->pos};
   }
   if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {
-    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(scene.pickMap, hit->id), -1, hit->pos};
+    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(scene.surfaceOutput, hit->id), -1, hit->pos};
   }
   return {};
 }
