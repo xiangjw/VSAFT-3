@@ -1,18 +1,14 @@
 #include "ProjectViewState.h"
 #include <QDataStream>
-#include <QFile>
 
 namespace {
 constexpr quint32 kViewStateMagic = 0x56534656; // "VSFV"
 }
 
-ProjectViewState ProjectViewState::readFrom(QDataStream& ds, QFile& file, const quint64 offset) {
+ProjectViewState ProjectViewState::fromBytes(const QByteArray& bytes) {
   ProjectViewState state;
-  if (offset == 0 || !file.seek(static_cast<qint64>(offset))) {
-    return state;
-  }
-
-  quint32 magic;
+  QDataStream ds(bytes);
+  quint32 magic = 0;
   ds >> magic;
   if (magic != kViewStateMagic) {
     return state;
