@@ -1,4 +1,5 @@
 ﻿#include "ProjectManager.h"
+#include "ProjectFile.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
@@ -398,7 +399,6 @@ bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
 
 // Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
 // without it (every file written before it existed) load with default initial conditions.
-constexpr quint32 kInitialConditionTag = 0x49434E44; // "ICND"
 constexpr int kStateFieldCount = 6;
 
 void writeState(QDataStream& ds, const Model::State& state) {
@@ -1111,6 +1111,7 @@ void ProjectManager::markClean() {
 }
 
 void ProjectManager::emitIfDirtyChanged() {
+  if (holdDirtySignal_) return;
   const bool dirty = isDirty();
   if (dirty != lastDirty_) {
     lastDirty_ = dirty;

@@ -7,6 +7,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <cmath>
 
 InitialConditionTableDialog::InitialConditionTableDialog(QWidget* parent)
   : QDialog(parent) {
@@ -80,20 +81,20 @@ void InitialConditionTableDialog::setupUI() {
 
             bool ok;
             double value = item->data(Qt::DisplayRole).toDouble(&ok);
+            const size_t cell = static_cast<size_t>(row) * 4 + (column - 1);
 
-            if (!ok) {
+            // A bad entry reverts only its own cell: every other pending edit (and the baseline) stays.
+            const bool negativeConcentration = ok && column == 3 && value < 0;
+            if (!ok || !std::isfinite(value) || negativeConcentration) {
               QMessageBox::warning(this, "Invalid Value",
-                                   "Please enter a valid numeric value.");
-              loadTable();
+                                   negativeConcentration ? "Concentration cannot be negative."
+                                                         : "Please enter a valid numeric value.");
+              isLoading_ = true;
+              item->setData(Qt::DisplayRole, shown_[cell]);
+              isLoading_ = false;
               return;
             }
-
-            // Validate concentration is non-negative
-            if (column == 3 && value < 0) {
-              QMessageBox::warning(this, "Invalid Value",
-                                   "Concentration cannot be negative.");
-              loadTable();
-            }
+            shown_[cell] = value;
           });
 }
 
@@ -111,6 +112,7 @@ void InitialConditionTableDialog::loadTable() {
   int totalNodes = gridData.totalRefinedNodes();
   tableNodes_->setRowCount(totalNodes);
   baseline_.assign(static_cast<size_t>(totalNodes) * 4, 0.0);
+  shown_ = baseline_;
 
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
     Model::State state = icData.getNodeState(nodeId);
@@ -141,7 +143,8 @@ void InitialConditionTableDialog::loadTable() {
     tableNodes_->setItem(nodeId, 4, itemSoluteFlux);
 
     for (int field = 0; field < 4; ++field)
-      baseline_[static_cast<size_t>(nodeId) * 4 + field] = tableNodes_->item(nodeId, field + 1)->data(Qt::DisplayRole).toDouble();
+      shown_[static_cast<size_t>(nodeId) * 4 + field] = baseline_[static_cast<size_t>(nodeId) * 4 + field] =
+          tableNodes_->item(nodeId, field + 1)->data(Qt::DisplayRole).toDouble();
   }
 
   isLoading_ = false;

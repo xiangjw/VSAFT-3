@@ -5,6 +5,7 @@
 #include "StressData.h"
 #include "UndoCommands.h"
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <QSignalBlocker>
 
@@ -12,6 +13,11 @@ using Model::GridData;
 using Model::GridBuilder;
 
 namespace Module {
+
+namespace {
+// A cell size must be finite and positive: inf or NaN would build infinite coordinates.
+bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
+} // namespace
 
 // ========== Grid Operations ==========
 
@@ -22,7 +28,7 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
     return false;
   }
 
-  if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
+  if (!validSize(dx) || !validSize(dy) || !validSize(dz)) {
     return false;
   }
 
@@ -40,6 +46,7 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
 
   // A replaced grid is not undoable: snapshots hold spacing, assignments and properties sized for the
   // old grid, and restoring them onto the new one throws or writes stale ids. Drop the history.
+  const DirtyBatch batch(*this);
   undoStack_->clear();
 
   // Update data layer
@@ -86,16 +93,8 @@ bool ProjectManager::createVariableGrid(
     return false;
   }
 
-  for (double dx : xSpacing) {
-    if (dx <= 0.0)
-      return false;
-  }
-  for (double dy : ySpacing) {
-    if (dy <= 0.0)
-      return false;
-  }
-  for (double dz : zSpacing) {
-    if (dz <= 0.0)
+  for (const auto* axis : {&xSpacing, &ySpacing, &zSpacing}) {
+    if (!std::all_of(axis->begin(), axis->end(), validSize))
       return false;
   }
 
@@ -107,7 +106,8 @@ bool ProjectManager::createVariableGrid(
     return false;
   }
 
-  undoStack_->clear(); // replaced grid: see createNewGrid
+  const DirtyBatch batch(*this); // replaced grid: see createNewGrid
+  undoStack_->clear();
 
   // Update GridData
   int nx = static_cast<int>(xSpacing.size());
@@ -415,7 +415,7 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   if (axis < 0 || spacing.size() != static_cast<size_t>(cells[axis])) {
     return false;
   }
-  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return size <= 0.0; })) {
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); })) {
     return false;
   }
 
@@ -446,7 +446,7 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
   if (axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) || levels.size() != spacing.size()) {
     return false;
   }
-  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return size <= 0.0; }) ||
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); }) ||
       std::any_of(levels.begin(), levels.end(),
                   [](const unsigned char level) { return level < 1 || level > kMaxRefinementLevel; })) {
     return false;
