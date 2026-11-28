@@ -568,7 +568,6 @@ void MainWindow::connectModelSignals() {
   // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
   connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    Module::ProjectManager::instance().markDirty(); // the panels edit InitialConditionData directly, not undoable
     onProjectEdited();
     statusBar()->showMessage("Initial conditions updated", 2000);
   });

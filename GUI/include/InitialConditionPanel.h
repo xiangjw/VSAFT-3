@@ -19,13 +19,15 @@ public:
   explicit InitialConditionPanel(QWidget* parent = nullptr);
 
   void loadInitialConditions();
+  void refreshNodeCount(); // node count and Edit button only: pending inputs stay (grid edits, undo/redo)
 
 public slots:
   void onGridChanged(); //  NEW: Public slot to refresh when grid changes
 
 
 private slots:
-  void onUniformValueChanged() const;
+  void onUniformHeadChanged(double head) const;
+  void onUniformConcentrationChanged(double conc) const;
   void onApplyUniform();
   void onEditTable();
   void onImport();
