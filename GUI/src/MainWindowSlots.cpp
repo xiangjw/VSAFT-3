@@ -71,7 +71,6 @@ void MainWindow::onSaveProject() {
   }
 
   if (saveFile(currentFile_)) {
-    setDirty(false);
     statusBar()->showMessage("Project saved", 2000);
   }
 }
@@ -90,7 +89,6 @@ void MainWindow::onSaveAsProject() {
     fileName = addExtension(fileName, selectedFilter);
     if (saveFile(fileName)) {
       setCurrentFile(fileName);
-      setDirty(false);
       statusBar()->showMessage("Project saved as: " + fileName, 2000);
     }
   }
@@ -141,10 +139,9 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
     if (gridPanel_) {
       gridPanel_->updateGridInfo();
     }
-    // 6. Update menu state, save state, dirty flag, status bar
+    // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();
     updateSaveState();
-    setDirty(true);
     statusBar()->showMessage("Grid created");
   } else {
     QMessageBox::warning(this, "Error", "Failed to create grid");

@@ -95,7 +95,9 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
   if (!file.commit()) {
     r.error = ProjectSaveError::CommitFailed;
     r.detail = file.errorString();
+    return r;
   }
+  ProjectManager::instance().markClean();
   return r;
 }
 

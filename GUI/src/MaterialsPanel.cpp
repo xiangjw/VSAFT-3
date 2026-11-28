@@ -229,6 +229,7 @@ void MaterialsPanel::onAddMaterial() {
 
     // ✅ Use Module API
     int assignedId = materialData.addMaterial(newMat);
+    Module::ProjectManager::instance().markDirty(); // not undoable
 
     // Select the newly added material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {

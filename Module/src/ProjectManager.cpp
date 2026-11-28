@@ -38,6 +38,8 @@ ProjectManager::ProjectManager()
     stressData_(std::make_unique<Model::StressData>()),
     hardData_(std::make_unique<Model::HardData>()),
     undoStack_(std::make_unique<QUndoStack>()) {
+  connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
+
   // Initialize with default materials immediately (before any grid exists)
   materialData_->initializeWithDefaultMaterial(0); // 0 cells initially
 
@@ -65,7 +67,6 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
 
   // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
   undoStack_->push(new AssignMaterialCommand(cellIds, materialId, this));
-  markDirty();
 
   return true;
 }
@@ -123,6 +124,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     std::vector<long> affectedCells = materialData_->getCellsWithMaterial(materialId);
     // GridData updates properties AND emits signal
     gridData_->updateMaterialProperties(affectedCells, materialId, *materialData_, isInverseProblem);
+  }
+  if (success) {
     markDirty();
   }
 
@@ -140,7 +143,6 @@ bool ProjectManager::removeMaterial(const int materialId) {
   }
 
   undoStack_->push(new RemoveMaterialCommand(materialId, *materialData_->getMaterial(materialId), this));
-  markDirty();
   return true;
 }
 
@@ -161,7 +163,6 @@ bool ProjectManager::removeBC(const int bcId) {
   }
 
   undoStack_->push(new RemoveBCCommand(bcId, this));
-  markDirty();
   return true;
 }
 
@@ -326,8 +327,8 @@ void ProjectManager::newProject() {
   hardData_ = std::make_unique<Model::HardData>();
   undoStack_->clear();
   projectFilename_.clear();
-  isDirty_ = false;
-
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
@@ -885,14 +886,31 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  isDirty_ = false;
+  undoStack_->clear(); // commands refer to the replaced data
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
   return true;
 }
 
-// ========== Private Helpers ==========
+// ========== Dirty State ==========
 
 void ProjectManager::markDirty() {
-  isDirty_ = true;
+  nonUndoableDirty_ = true;
+  emitIfDirtyChanged();
+}
+
+void ProjectManager::markClean() {
+  undoStack_->setClean();
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
+}
+
+void ProjectManager::emitIfDirtyChanged() {
+  const bool dirty = isDirty();
+  if (dirty != lastDirty_) {
+    lastDirty_ = dirty;
+    emit dirtyChanged(dirty);
+  }
 }
 
 // ========== Stress Operations ==========

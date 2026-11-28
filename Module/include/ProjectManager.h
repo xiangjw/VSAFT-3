@@ -130,7 +130,12 @@ public:
   void writeToStream(QDataStream& ds) const;
   bool readFromStream(QDataStream& ds);
 
-  bool isDirty() const { return isDirty_; }
+  // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
+  bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
+  // Records a change that has no undo command (settings, direct data edits).
+  void markDirty();
+  // The project was just saved: the current undo state becomes the clean one.
+  void markClean();
   const std::string& projectFilename() const { return projectFilename_; }
   void setProjectFilename(const std::string& fn) { projectFilename_ = fn; }
 
@@ -195,6 +200,8 @@ signals:
   void bcAssignmentsChanged();
   // Spacing or refinement changed (also on undo/redo): views rebuild from GridData.
   void gridChanged();
+  // isDirty() changed (edit, undo/redo, save, load, new project).
+  void dirtyChanged(bool dirty);
 
 private:
   ProjectManager();
@@ -213,8 +220,9 @@ private:
 
   // Project state
   std::string projectFilename_;
-  bool isDirty_{false};
-  void markDirty();
+  bool nonUndoableDirty_{false};
+  bool lastDirty_{false};
+  void emitIfDirtyChanged();
 
   // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
   bool applyGridRefinement(char direction, int start, int end, unsigned char level);

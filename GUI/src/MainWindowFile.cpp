@@ -28,7 +28,7 @@
 #include <QTimer>
 
 bool MainWindow::checkDirty() {
-  if (!isDirty_) {
+  if (!Module::ProjectManager::instance().isDirty()) {
     return true;
   }
 
@@ -42,7 +42,7 @@ bool MainWindow::checkDirty() {
   switch (reply) {
     case QMessageBox::Save:
       onSaveProject();
-      return !isDirty_; // Return true if save succeeded
+      return !Module::ProjectManager::instance().isDirty(); // Return true if save succeeded
     case QMessageBox::Cancel:
       return false;
     default:
@@ -291,7 +291,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
     workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
-    setDirty(false);
+    pm.markClean(); // the refresh above can emit model signals that mark non-undoable dirty
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
