@@ -28,6 +28,7 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
   const auto& allAssignments = materialData.getAllCellAssignments();
 
   for (long cellId : cellIds_) {
+    oldProperties_[cellId] = manager_->getCellProperties(cellId);
     auto it = allAssignments.find(cellId);
     if (it != allAssignments.end()) {
       oldMaterialIds_[cellId] = it->second;
@@ -43,12 +44,19 @@ void AssignMaterialCommand::undo() {
   // Restore old assignments
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     manager_->materialData().assignMaterialToCells({cellId}, oldMatId);
+    manager_->gridData().setCellProperties(static_cast<int>(cellId), oldProperties_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
 }
 
 void AssignMaterialCommand::redo() {
   manager_->materialData().assignMaterialToCells(cellIds_, newMaterialId_);
+  const bool inverse = manager_->modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  for (long cellId : cellIds_) {
+    manager_->gridData().setCellProperties(
+        static_cast<int>(cellId),
+        manager_->materialData().getCellProperties(static_cast<int>(cellId), newMaterialId_, inverse));
+  }
   emit manager_->materialAssignmentsChanged();
 }
 

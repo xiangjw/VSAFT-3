@@ -39,6 +39,7 @@ private:
   std::vector<long> cellIds_;
   int newMaterialId_;
   std::map<long, int> oldMaterialIds_; // Store previous assignments
+  std::map<long, Model::HydroPropertySet> oldProperties_; // Properties written by redo()
   ProjectManager* manager_;
 };
 
