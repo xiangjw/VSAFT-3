@@ -244,9 +244,9 @@ void MaterialsPanel::onRemoveMaterial() {
   if (selectedMaterialId_ < 0 || selectedMaterialId_ == 0)
     return;
 
-  // Check if material is being used
-  int row = tblMaterials_->currentRow();
-  int usageCount = tblMaterials_->item(row, 3)->text().toInt(); // ✅ CHANGED: Column 3 (Cells)
+  auto& pm = Module::ProjectManager::instance();
+  const int row = tblMaterials_->currentRow();
+  const int usageCount = pm.materialCellCount(selectedMaterialId_);
 
   if (usageCount > 0) {
     QMessageBox::warning(this, "Cannot Delete",
@@ -262,9 +262,7 @@ void MaterialsPanel::onRemoveMaterial() {
       QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    // ✅ NEW: Use Module API instead of direct vector manipulation
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    materialData.removeMaterial(selectedMaterialId_);
+    pm.removeMaterial(selectedMaterialId_); // undoable; Module enforces the in-use rule
   }
 }
 
