@@ -281,6 +281,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     if (vtkView_) {
       vtkView_->updateGrid();
+      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer); // updateGrid rebuilt the unfiltered display
       if (view.camDistance > 0.0 && view.camPos != view.focalPt) {
         vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
         if (viewPanel_ && !vtkView_->cameraMatchesNamedView()) viewPanel_->showCustomView();

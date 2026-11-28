@@ -485,7 +485,11 @@ void MainWindow::connectModelSignals() {
     if (gridPanel_) {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
     }
-    vtkView_->updateGrid(); // base layer count is unchanged, so the view's layer range stays as the user set it
+    vtkView_->updateGrid();
+    // The rebuilt renderer shows every layer; reapply the panel's filter (view state, not undoable; clamped by the view)
+    if (viewPanel_) {
+      vtkView_->setVisibleLayerRange(viewPanel_->getMinLayer(), viewPanel_->getMaxLayer());
+    }
     if (initialConditionPanel_) {
       initialConditionPanel_->onGridChanged();
     }

@@ -394,6 +394,8 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   materialData.initializeWithDefaultMaterial(nx * ny * nz);
 
   // Now build the VTK grid using GridBuilder
+  // Picks hold ids of the old grid; a replacement would otherwise let a BC land on a stale node id
+  picks_.clearNodes();
   picks_.clearCells();
   overlays_.forgetCells();
   grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
@@ -405,6 +407,8 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
 
   renderer_->RemoveAllViewProps();
   display_.rebuild(renderer_, grid_);
+  updateNodeSelectionOverlay(); // drops the old node marks (picks are already empty)
+  updateCellOverlay();
 
   pickMap_ = display_.surfaceFilter()->GetOutput();
 
