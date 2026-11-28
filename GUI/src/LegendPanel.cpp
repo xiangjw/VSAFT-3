@@ -39,8 +39,8 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
 }
 
-void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
-  materialLegend_->setMaterials(materials);
+void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials, const bool keepVisibility) {
+  materialLegend_->setMaterials(materials, keepVisibility);
   emit materialVisibilityReset(materialLegend_->getVisibilityStates());
   layout()->invalidate();
 }

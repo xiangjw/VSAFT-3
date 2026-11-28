@@ -71,6 +71,9 @@ public:
   bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
   bool rebuildGrid();
+  // Moves node-indexed data (BC assignments, initial-condition overrides) from the node numbering of
+  // refinement `from` to that of `to`, by physical position; nodes with no counterpart are dropped.
+  void remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3]);
 
   // ========== Material Operations ==========
   bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);

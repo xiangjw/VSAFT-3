@@ -13,7 +13,9 @@ class MaterialLegendPanel : public BaseLegendPanel {
 public:
   explicit MaterialLegendPanel(QWidget* parent = nullptr);
 
-  void setMaterials(const std::vector<Model::MaterialDefinition>& materials);
+  // keepVisibility: ids that survive keep their checked state (a material edit); false checks every row
+  // (a new or replaced project, whose saved states arrive through setVisibilityStates).
+  void setMaterials(const std::vector<Model::MaterialDefinition>& materials, bool keepVisibility);
   QMap<int, bool> getVisibilityStates() const;
   void setVisibilityStates(const QMap<int, bool>& states) const;
   /**

@@ -249,6 +249,7 @@ void GridPanel::fillSpacingTable() {
 
     // Shortest round-trip text: an unedited row parses back to the exact model value, so Apply sees no change.
     auto* itemSize = new QTableWidgetItem(QString::number(spacing[i], 'g', QLocale::FloatingPointShortest));
+    itemSize->setToolTip(itemSize->text()); // the narrow column elides long values
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 

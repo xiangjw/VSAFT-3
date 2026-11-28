@@ -296,14 +296,12 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
                                                 baseCellId(cellId),
                                                 manager.materialData().getCellMaterialId(cellId)));
   }
-  for (const auto& stress : manager.stressData().getAllStresses()) {
-    state.nodeBCAssignments[stress.id] = stress.nodeBCAssignments;
-  }
   return state;
 }
 
 void GridState::restoreTo(ProjectManager& manager) const {
   auto& grid = manager.gridData();
+  const std::vector<unsigned char> current[3] = {grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
   grid.setXSpacing(spacing[0]);
   grid.setYSpacing(spacing[1]);
   grid.setZSpacing(spacing[2]);
@@ -314,6 +312,9 @@ void GridState::restoreTo(ProjectManager& manager) const {
     }
   }
   manager.rebuildGrid();
+  // BC assignments and initial-condition overrides follow their nodes to the target numbering, by the same
+  // map refine uses; edits made on top of this state are already undone, so nothing else needs a snapshot.
+  manager.remapNodeData(current, refinement);
   if (!withCells) {
     // Spacing only: assignments and property values are untouched, so no materialAssignmentsChanged (it would
     // reset the custom colour scale). bcAssignmentsChanged stays: node markers sit at the moved positions.
@@ -334,11 +335,6 @@ void GridState::restoreTo(ProjectManager& manager) const {
     grid.setCellProperties(cellId, restoredProperties(cellProperties[cellId], manualProperties[cellId], materials,
                                                       inverse, baseCellId(cellId),
                                                       materials.getCellMaterialId(cellId)));
-  }
-  for (const auto& [stressId, assignments] : nodeBCAssignments) {
-    if (auto* stress = manager.stressData().getStress(stressId)) {
-      stress->nodeBCAssignments = assignments;
-    }
   }
   // The view rebuilds its grid on gridChanged; assignment signals follow so they refresh the new grid.
   emit manager.gridChanged();

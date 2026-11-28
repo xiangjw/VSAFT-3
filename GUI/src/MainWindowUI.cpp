@@ -460,7 +460,7 @@ void MainWindow::connectModelSignals() {
     auto& matData = Module::ProjectManager::instance().materialData();
     const auto& materials = matData.getAllMaterials();
     materialsPanel_->updateMaterialsList();
-    legendPanel_->setMaterials(materials);
+    legendPanel_->setMaterials(materials, true); // an edit must not reveal hidden materials
     vtkView_->onMaterialsModified();
     materialCombo_->clear();
     for (const auto& mat : materials) {

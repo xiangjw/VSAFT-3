@@ -277,7 +277,7 @@ void MainWindow::updateMaterialLegend() const {
     return;
 
   auto& materialData = Module::ProjectManager::instance().materialData();
-  legendPanel_->setMaterials(materialData.getAllMaterials());
+  legendPanel_->setMaterials(materialData.getAllMaterials(), false); // new/loaded project: start all visible
 }
 
 //Helper method to update BC legend
