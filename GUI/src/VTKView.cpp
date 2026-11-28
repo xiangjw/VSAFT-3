@@ -498,6 +498,18 @@ void VTKView::onMaterialsModified() {
   }
 }
 
+void VTKView::onMaterialAssignmentsModified() {
+  // A grid being replaced or restored signals before the view is rebuilt: colouring the old cells
+  // would be wrong, and gridChanged / buildGrid recolour the new ones.
+  const auto& gridData = Module::ProjectManager::instance().gridData();
+  if (!grid_ || grid_->GetNumberOfCells() != gridData.getTotalCellsWithRefinement()) {
+    return;
+  }
+  ensureMaterialArrays();
+  updateMaterialColors();
+  updatePropertyVisualization();
+}
+
 void VTKView::onAssignMaterialToSelection(const int materialId) {
   if (!grid_)
     return;

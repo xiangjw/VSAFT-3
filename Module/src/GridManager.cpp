@@ -36,6 +36,10 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
     return false;
   }
 
+  // A replaced grid is not undoable: snapshots hold spacing, assignments and properties sized for the
+  // old grid, and restoring them onto the new one throws or writes stale ids. Drop the history.
+  undoStack_->clear();
+
   // Update data layer
   gridData_->setDimensions(nx, ny, nz);
   gridData_->setUniformSpacing(dx, dy, dz);
@@ -98,6 +102,8 @@ bool ProjectManager::createVariableGrid(
   if (!grid) {
     return false;
   }
+
+  undoStack_->clear(); // replaced grid: see createNewGrid
 
   // Update GridData
   int nx = static_cast<int>(xSpacing.size());
@@ -244,14 +250,11 @@ bool ProjectManager::applyGridRefinement(const char direction, const int start, 
   remapMaterials(*materialData_, axes);
   remapNodes(*stressData_, axes);
   // Refinement doesn't change the base dimensions, so random fields stay; properties are recomputed.
+  // Storage follows the refined cell count so every assigned cell id has a slot.
+  gridData_->resizeCellProperties(gridData_->getTotalCellsWithRefinement());
   updateCellPropertiesFromMaterials();
 
-  if (!rebuildGrid()) {
-    return false;
-  }
-  emit materialAssignmentsChanged();
-  emit bcAssignmentsChanged();
-  return true;
+  return rebuildGrid(); // the caller signals: gridChanged first, then the assignments on the new grid
 }
 
 bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {
@@ -270,7 +273,7 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
     return false;
   }
 
-  if (level < 2 || level > 10) {
+  if (level < 2 || level > kMaxRefinementLevel) {
     return false;
   }
   if (start < 0 || end >= maxIndex || start > end) {
@@ -285,6 +288,8 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   undoStack_->push(new GridEditCommand(QString("Refine %1 layers").arg(direction), std::move(before),
                                        GridState::capture(*this), this));
   emit gridChanged();
+  emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
   return true;
 }
 

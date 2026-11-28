@@ -187,28 +187,28 @@ std::vector<int> GridData::getCellsWithMaterial(const int materialId) const {
 // ========== Property Assignment ==========
 
 void GridData::setCellProperty(const int cellIndex, const HydroProperty property, const double value) {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex].setValue(property, value);
 }
 
 double GridData::getCellProperty(const int cellIndex, const HydroProperty property) const {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex].getValue(property);
 }
 
 HydroPropertySet GridData::getCellProperties(const int cellIndex) const {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex];
 }
 
 void GridData::setCellProperties(const int cellIndex, const HydroPropertySet& properties) {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex] = properties;

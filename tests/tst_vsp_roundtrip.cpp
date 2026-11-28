@@ -169,7 +169,7 @@ private slots:
         QCOMPARE(loadBytes(magicOnly).error, Err::Truncated); // valid magic, no header
     }
 
-    void failedLoad_clearsHistoryAndLeavesProjectClean() {
+    void failedLoad_leavesOpenProjectUntouched() {
         auto& pm = Module::ProjectManager::instance();
         const QByteArray good = savedBytes(false);
         pm.newProject();
@@ -182,8 +182,9 @@ private slots:
         const int hdr = Module::kProjectHeaderBytes;
         const auto r = loadBytes(withHeader(good.left(hdr + 3), Module::kProjectMagic, Module::kProjectVersion, hdr + 3));
         QCOMPARE(r.error, Err::BadBody);
-        QCOMPARE(pm.undoStack()->count(), 0); // commands must not outlive the replaced data
-        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.gridData().nx(), 2); // nothing was replaced, so history and dirty state stay valid
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
     }
 };
 

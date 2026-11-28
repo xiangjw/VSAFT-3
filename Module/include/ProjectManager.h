@@ -60,6 +60,8 @@ public:
                           double originY = 0.0,
                           double originZ = 0.0);
 
+  // Largest subdivision count one layer accepts; refineGridCells rejects more.
+  static constexpr int kMaxRefinementLevel = 10;
   bool refineGridCells(char direction, int start, int end, unsigned char level);
   // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
   bool setGridSpacing(char direction, const std::vector<double>& spacing);
@@ -223,6 +225,9 @@ private:
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   void emitIfDirtyChanged();
+
+  // Parses a project body into this instance's data; false if the stream was bad or truncated.
+  bool readBody(QDataStream& ds);
 
   // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
   bool applyGridRefinement(char direction, int start, int end, unsigned char level);

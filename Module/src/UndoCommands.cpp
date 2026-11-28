@@ -116,7 +116,6 @@ void RemoveBCCommand::undo() {
   auto& data = manager_->bcData();
   data.directAddBC(bc_);
   std::ranges::sort(data.getAllBCs(), {}, &Model::BoundaryCondition::getId);
-  emit data.bcsChanged();
 
   for (const auto& [stressId, nodes] : nodeAssignments_) {
     if (auto* stress = manager_->stressData().getStress(stressId)) {
@@ -125,12 +124,14 @@ void RemoveBCCommand::undo() {
       }
     }
   }
+  // Signal only once the state is whole: a view refreshing on either signal sees the assignments.
+  emit data.bcsChanged();
   emit manager_->bcAssignmentsChanged();
 }
 
 void RemoveBCCommand::redo() {
+  manager_->stressData().removeBCFromAllStresses(bcId_); // before removeBC, which signals
   manager_->bcData().removeBC(bcId_);
-  manager_->stressData().removeBCFromAllStresses(bcId_);
   emit manager_->bcAssignmentsChanged();
 }
 
@@ -195,7 +196,7 @@ GridState GridState::capture(const ProjectManager& manager) {
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
   state.materialAssignments = manager.materialData().getAllCellAssignments();
-  for (int cellId = 0; cellId < grid.totalCells(); ++cellId) {
+  for (int cellId = 0; cellId < grid.cellPropertyCount(); ++cellId) {
     state.cellProperties.push_back(grid.getCellProperties(cellId));
   }
   for (const auto& stress : manager.stressData().getAllStresses()) {
@@ -222,6 +223,7 @@ void GridState::restoreTo(ProjectManager& manager) const {
   for (const auto& [cellId, materialId] : materialAssignments) {
     materials.assignMaterialToCell(cellId, materialId);
   }
+  grid.resizeCellProperties(static_cast<int>(cellProperties.size()));
   for (int cellId = 0; cellId < static_cast<int>(cellProperties.size()); ++cellId) {
     grid.setCellProperties(cellId, cellProperties[cellId]);
   }
@@ -230,9 +232,10 @@ void GridState::restoreTo(ProjectManager& manager) const {
       stress->nodeBCAssignments = assignments;
     }
   }
+  // The view rebuilds its grid on gridChanged; assignment signals follow so they refresh the new grid.
+  emit manager.gridChanged();
   emit manager.materialAssignmentsChanged();
   emit manager.bcAssignmentsChanged();
-  emit manager.gridChanged();
 }
 
 GridEditCommand::GridEditCommand(const QString& text,
