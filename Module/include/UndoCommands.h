@@ -80,6 +80,27 @@ private:
 };
 
 // ============================================================================
+// Node BC Command (assign a BC to nodes, or clear nodes when bcId < 0)
+// ============================================================================
+// Keeps node assignments inside the undo history, so grid and BC-delete snapshots never
+// overwrite a later assignment. Applied by redo() on push.
+class MODULE_API NodeBCEditCommand : public QUndoCommand {
+public:
+  NodeBCEditCommand(int stressId, const std::vector<long>& nodeIds, int bcId,
+                    ProjectManager* manager, QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  int stressId_;
+  int bcId_; // < 0: clear the nodes
+  std::vector<long> nodeIds_;
+  std::map<long, int> oldAssignments_; // nodes that had a BC before: node -> bc
+  ProjectManager* manager_;
+};
+
+// ============================================================================
 // Grid Edit Command (spacing, refinement)
 // ============================================================================
 // Everything a grid edit can change: spacing, refinement levels, material assignments,

@@ -103,20 +103,8 @@ void StressData::setCurrentStress(const int stressId) {
 }
 
 const Stress* StressData::getCurrentStress() const {
-  // Improved - O(1) with unordered map:
-  static const auto cache = [this] {
-    std::unordered_map<int, const Stress*> map;
-    for (const auto& stress : stresses_) {
-      map[stress.id] = &stress;
-    }
-    return map;
-  }();
-
-  if (currentStressId_ == -1)
-    return nullptr;
-
-  auto it = cache.find(currentStressId_);
-  return it != cache.end() ? it->second : nullptr;
+  // No cache: a function-local static would outlive this StressData and go stale on any add/remove.
+  return currentStressId_ == -1 ? nullptr : getStress(currentStressId_);
 }
 
 Stress* StressData::getCurrentStress() {

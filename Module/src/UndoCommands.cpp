@@ -41,9 +41,10 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
 }
 
 void AssignMaterialCommand::undo() {
-  // Restore old assignments
+  // Restore old assignments; the per-cell call does not signal, one signal is emitted below
+  auto& materials = manager_->materialData();
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
-    manager_->materialData().assignMaterialToCells({cellId}, oldMatId);
+    materials.assignMaterialToCell(cellId, oldMatId);
     manager_->gridData().setCellProperties(static_cast<int>(cellId), oldProperties_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
@@ -111,8 +112,11 @@ RemoveBCCommand::RemoveBCCommand(const int bcId,
 }
 
 void RemoveBCCommand::undo() {
-  manager_->bcData().directAddBC(bc_); // keeps the original id, so assignments stay valid
-  emit manager_->bcData().bcsChanged();
+  // Original id and original list position (ids ascend in insertion order, like materials)
+  auto& data = manager_->bcData();
+  data.directAddBC(bc_);
+  std::ranges::sort(data.getAllBCs(), {}, &Model::BoundaryCondition::getId);
+  emit data.bcsChanged();
 
   for (const auto& [stressId, nodes] : nodeAssignments_) {
     if (auto* stress = manager_->stressData().getStress(stressId)) {
@@ -127,6 +131,53 @@ void RemoveBCCommand::undo() {
 void RemoveBCCommand::redo() {
   manager_->bcData().removeBC(bcId_);
   manager_->stressData().removeBCFromAllStresses(bcId_);
+  emit manager_->bcAssignmentsChanged();
+}
+
+// ============================================================================
+// NodeBCEditCommand
+// ============================================================================
+
+NodeBCEditCommand::NodeBCEditCommand(const int stressId, const std::vector<long>& nodeIds, const int bcId,
+                                     ProjectManager* manager, QUndoCommand* parent)
+  : QUndoCommand(bcId < 0 ? QString("Clear BC from %1 nodes").arg(nodeIds.size())
+                          : QString("Assign BC to %1 nodes").arg(nodeIds.size()), parent)
+    , stressId_(stressId)
+    , bcId_(bcId)
+    , nodeIds_(nodeIds)
+    , manager_(manager) {
+  if (const auto* stress = manager_->stressData().getStress(stressId_)) {
+    for (const long nodeId : nodeIds_) {
+      if (const auto it = stress->nodeBCAssignments.find(nodeId); it != stress->nodeBCAssignments.end()) {
+        oldAssignments_[nodeId] = it->second;
+      }
+    }
+  }
+}
+
+void NodeBCEditCommand::undo() {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
+    for (const long nodeId : nodeIds_) {
+      if (const auto it = oldAssignments_.find(nodeId); it != oldAssignments_.end()) {
+        stress->nodeBCAssignments[nodeId] = it->second;
+      } else {
+        stress->nodeBCAssignments.erase(nodeId);
+      }
+    }
+  }
+  emit manager_->bcAssignmentsChanged();
+}
+
+void NodeBCEditCommand::redo() {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
+    for (const long nodeId : nodeIds_) {
+      if (bcId_ < 0) {
+        stress->removeBCFromNode(nodeId);
+      } else {
+        stress->assignBCToNode(nodeId, bcId_);
+      }
+    }
+  }
   emit manager_->bcAssignmentsChanged();
 }
 
