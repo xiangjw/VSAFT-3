@@ -47,3 +47,7 @@ Install/HeatWaveConvert.log
 /Examples
 
 *.aps
+
+# Build log and GUI capture output
+build.log
+/tools/out/

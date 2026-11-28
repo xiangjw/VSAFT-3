@@ -1,5 +1,10 @@
 # Agent notes
 
+## Verify
+
+Run `check.bat`: it builds every target, runs `ctest`, then `tools/lint-ui.ps1` (unit-free UI text, colours from QSS roles, never from code). Tests need `Qt6Test.dll` beside them; `tests/CMakeLists.txt` copies it after build.
+`tools/capture-dialogs.ps1 [-Themes default,dark,blue]` screenshots the main dialogs into the git-ignored `tools/out`.
+
 ## GUI testing with agent-desktop
 
 [agent-desktop](https://github.com/vercel-labs/agent-desktop) is installed. Run `agent-desktop skills get desktop` and `agent-desktop skills get platform` first.
@@ -23,3 +28,5 @@ Rules and gotchas:
 - Qt classic menu popups are not exposed to accessibility, and keyboard driving is unreliable (`v` is a mnemonic for both "Save View" and "Set View"). With `--headed` approval, drive menus by mouse: copy the window area from the screen (`Graphics.CopyFromScreen(289, 300, ...)` at the window's bounds, which includes popups that `agent-desktop screenshot` omits), read item positions off that image, and click with `mouse-click --xy (bounds.x + px, bounds.y + py) --headed`. Open one level at a time and re-capture. Otherwise use toolbar buttons.
 - `$h`, `H` and similar aliases collide in PowerShell (`H` is `Get-History`); give helpers Verb-Noun names.
 - Save and restore the user's clipboard around use. Close the app you launched. Keep screenshots out of commits.
+- `private file DACL grants an untrusted principal` means a Codex sandbox added an ACL entry under `$env:USERPROFILE\.agent-desktop`: run `icacls "$env:USERPROFILE\.agent-desktop" /remove:g 'MSI\CodexSandboxUsers' /T`.
+- A theme test changes `HKCU:\Software\Dr. Yeh\VSAFT3\Theme` (`current theme`): set it back to `default` afterwards.

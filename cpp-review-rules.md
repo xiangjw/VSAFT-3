@@ -17,3 +17,4 @@ Assume ReSharper C++ is being used for static analysis. Do not repeat basic synt
 - If a function is longer than 25 lines, suggest a logical split.
 - Ensure all "magic numbers" are replaced with `constexpr`.
 - Verify that `override` and `final` are used correctly on virtual methods.
+- Colours come from the QSS themes via `Theme::setRole`. Only a user-chosen data colour (a swatch) may be set in code.
