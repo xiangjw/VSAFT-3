@@ -142,31 +142,8 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
 }
 
 WellType WellVisualizer::determineWellType(const Model::WellStressAssignment* assignment) {
-  if (!assignment) {
-    return WellType::NotAssigned; // Well not in stress
-  }
-
-  // ✅ CRITICAL: Check if active BEFORE checking pumping/monitoring
-  if (!assignment->isActive()) {
-    return WellType::NotAssigned; // Inactive = gray (same as not assigned)
-  }
-
-  // ✅ Active assignment - determine type based on flags
-  bool hasPumping = assignment->hasPumping();
-  bool hasMonitoring = assignment->isMonitoring();
-
-  if (hasPumping && hasMonitoring) {
-    return WellType::Both;
-  }
-  if (hasPumping) {
-    return WellType::Pumping;
-  }
-  if (hasMonitoring) {
-    return WellType::Monitoring;
-  }
-
-  // ✅ Edge case: Active but no pumping/monitoring data
-  return WellType::NotAssigned; // Treat as unassigned
+  return WellClassifier::classify(assignment != nullptr, assignment && assignment->isActive(),
+                                  assignment && assignment->hasPumping(), assignment && assignment->isMonitoring());
 }
 
 QColor WellVisualizer::getWellColor(const WellType wellType) {
@@ -220,17 +197,8 @@ QString WellVisualizer::wellName(const int wellId) const {
 void WellVisualizer::setWellTypeVisible(const QString& wellType, const bool visible,
                                         const std::vector<Model::WellDefinition>& wells, const Model::Stress* stress) {
   for (const auto& well : wells) {
-    const auto* assignment = stress ? stress->getWellAssignment(well.id()) : nullptr;
-    const bool assigned = assignment && assignment->isActive();
-
-    bool matches = false;
-    if (wellType == "NotAssigned") {
-      matches = !assigned;
-    } else if (assigned) {
-      if (wellType == "Pumping") matches = assignment->hasPumping() && !assignment->isMonitoring();
-      else if (wellType == "Monitoring") matches = assignment->isMonitoring() && !assignment->hasPumping();
-      else if (wellType == "Both") matches = assignment->hasPumping() && assignment->isMonitoring();
-    }
+    const auto type = determineWellType(stress ? stress->getWellAssignment(well.id()) : nullptr);
+    const bool matches = WellClassifier::visibilityKey(type) == wellType;
     if (matches) setWellVisible(well.id(), visible);
   }
 }

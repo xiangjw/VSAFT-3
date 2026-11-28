@@ -10,6 +10,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
+    src/WellClassifier.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
     src/GridColoring.cpp
@@ -62,6 +63,7 @@ set(GUI_HEADERS
     include/WorkflowGuide.h
     include/VTKView.h
     include/GridLayers.h
+    include/WellClassifier.h
     include/SelectionController.h
     include/PickingService.h
     include/GridColoring.h

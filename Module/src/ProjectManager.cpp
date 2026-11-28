@@ -62,21 +62,8 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
-  // Push undo command instead of direct assignment
-  auto* cmd = new AssignMaterialCommand(cellIds, materialId, this);
-  undoStack_->push(cmd);
-
-  materialData_->assignMaterialToCells(cellIds, materialId);
-
-  // ✅ Update cell properties using MaterialData
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  for (long cellId : cellIds) {
-    Model::HydroPropertySet props = materialData_->getCellProperties(
-        static_cast<int>(cellId), materialId, isInverseProblem);
-    gridData_->setCellProperties(static_cast<int>(cellId), props);
-  }
-
-  emit materialAssignmentsChanged();
+  // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
+  undoStack_->push(new AssignMaterialCommand(cellIds, materialId, this));
   markDirty();
 
   return true;
