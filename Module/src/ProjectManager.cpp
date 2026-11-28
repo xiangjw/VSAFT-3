@@ -854,7 +854,9 @@ bool ProjectManager::readBody(QDataStream& ds) {
   stressData_->setCurrentStress(savedCurrentStressId);
 
   // ---- 7. Model Settings ----
-  if (!ds.atEnd()) {
+  // Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
+  // view offset, and must not load as "no settings" (it would keep the open project's settings).
+  {
     QString title;
     ds >> title;
     qint32 simType, modType;

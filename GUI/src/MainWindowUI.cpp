@@ -501,6 +501,7 @@ void MainWindow::connectModelSignals() {
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
     materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
     vtkView_->onMaterialAssignmentsModified();
+    onProjectEdited(); // an undo/redo of an assignment also invalidates the last run
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     if (!vtkView_->enablePolygonSelection()) {

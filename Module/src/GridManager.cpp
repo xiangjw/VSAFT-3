@@ -193,6 +193,26 @@ void remapMaterials(Model::MaterialData& materials, const AxisMap axes[3]) {
   }
 }
 
+// Each cell's properties (material-derived or set by hand) follow it to its children; storage follows the
+// refined cell count. Index preservation would hand a child the properties of an unrelated cell.
+void remapProperties(Model::GridData& grid, const AxisMap axes[3]) {
+  std::vector<Model::HydroPropertySet> old;
+  for (int id = 0; id < grid.cellPropertyCount(); ++id) {
+    old.push_back(grid.getCellProperties(id));
+  }
+  grid.resizeCellProperties(grid.getTotalCellsWithRefinement());
+  for (int k = 0; k < axes[2].newCells(); ++k) {
+    for (int j = 0; j < axes[1].newCells(); ++j) {
+      for (int i = 0; i < axes[0].newCells(); ++i) {
+        const long oldId = axes[0].cell[i] +
+            static_cast<long>(axes[0].oldCells) * (axes[1].cell[j] + static_cast<long>(axes[1].oldCells) * axes[2].cell[k]);
+        const int newId = i + axes[0].newCells() * (j + axes[1].newCells() * k);
+        grid.setCellProperties(newId, oldId < static_cast<long>(old.size()) ? old[oldId] : Model::HydroPropertySet());
+      }
+    }
+  }
+}
+
 // Node assignments follow their node to its new id; a node with no counterpart is dropped.
 void remapNodes(Model::StressData& stresses, const AxisMap axes[3]) {
   std::vector<int> moved[3]; // old node index -> new node index
@@ -247,12 +267,10 @@ bool ProjectManager::applyGridRefinement(const char direction, const int start, 
   const AxisMap axes[3] = {makeAxisMap(before[0], after[0]), makeAxisMap(before[1], after[1]),
                            makeAxisMap(before[2], after[2])};
 
+  remapProperties(*gridData_, axes);
   remapMaterials(*materialData_, axes);
   remapNodes(*stressData_, axes);
-  // Refinement doesn't change the base dimensions, so random fields stay; properties are recomputed.
-  // Storage follows the refined cell count so every assigned cell id has a slot.
-  gridData_->resizeCellProperties(gridData_->getTotalCellsWithRefinement());
-  updateCellPropertiesFromMaterials();
+  // Refinement doesn't change the base dimensions, so random fields stay.
 
   return rebuildGrid(); // the caller signals: gridChanged first, then the assignments on the new grid
 }

@@ -186,6 +186,37 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), 1);
         QVERIFY(pm.isDirty());
     }
+
+    void offsetAtTheSettingsBlock_failsAndLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        { auto s = pm.modelSettings(); s.setTitle("MARKER"); pm.updateModelSettings(s); }
+        const QByteArray good = savedBytes(true);
+
+        // The settings block ends the body and starts with the title: a QString is a quint32 byte count
+        // then UTF-16BE, so the block begins four bytes before the marker's characters.
+        const QString marker = "MARKER";
+        QByteArray utf16;
+        for (const QChar c : marker) { utf16.append(char(c.unicode() >> 8)); utf16.append(char(c.unicode() & 0xFF)); }
+        const qsizetype settingsStart = good.indexOf(utf16) - 4;
+        QVERIFY(settingsStart > Module::kProjectHeaderBytes);
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        { auto s = pm.modelSettings(); s.setTitle("open project"); pm.updateModelSettings(s); }
+        const auto r = loadBytes(withHeader(good, Module::kProjectMagic, Module::kProjectVersion, settingsStart));
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.modelSettings().title(), QString("open project"));
+    }
+
+    void offsetZeroAndValidOffsetsStillLoad() {
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+        QVERIFY(Module::loadProjectFile(example("test2.vsp")).ok());
+        const QByteArray noView = savedBytes(false);
+        QCOMPARE(loadBytes(noView).error, Err::None);
+    }
 };
 
 QTEST_APPLESS_MAIN(TstVspRoundTrip)
