@@ -294,6 +294,118 @@ private slots:
         }
     }
 
+    // An override set on a node that one side of a refinement lacks must come back whichever way history is walked.
+    void refineThenOverrideMidpoint_undoRedoKeepsTheOverride() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // nodes along X: 0 0.5 1; node 1 is the midpoint
+        ic.setNodeHead(1, 66.0);
+        pm.markClean(); // saved with the override
+        for (int round = 0; round < 3; ++round) {
+            pm.undoStack()->undo();
+            QVERIFY(!ic.hasNodeOverride(1)); // unrefined numbering: node 1 is X = 1, never overridden
+            QVERIFY(pm.isDirty());
+            pm.undoStack()->redo();
+            QVERIFY(ic.hasNodeOverride(1));
+            QCOMPARE(ic.getNodeHead(1), 66.0);
+            QCOMPARE(ic.overrideCount(), size_t(1));
+            QVERIFY(!pm.isDirty()); // back at the saved state, which really holds the override
+        }
+    }
+
+    void overrideOnANodeTheRedoRemoves_comesBackOnTheNextUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // 0.5 disappears; nodes 0 1/3 2/3 1
+        pm.undoStack()->undo();                    // two subdivisions again: node 1 is the midpoint
+        ic.setNodeHead(1, 42.0);
+        for (int round = 0; round < 2; ++round) {
+            pm.undoStack()->redo();
+            QCOMPARE(ic.overrideCount(), size_t(0)); // the midpoint does not exist with three subdivisions
+            pm.undoStack()->undo();
+            QCOMPARE(ic.overrideCount(), size_t(1));
+            QCOMPARE(ic.getNodeHead(1), 42.0);
+        }
+    }
+
+    void refineThenAssignBCOnMidpoint_undoRedoKeepsTheAssignment() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& assigned = [&]() -> const std::map<long, int>& { return pm.stressData().getStress(stressId)->nodeBCAssignments; };
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}}; // set outside the history, like a load
+        pm.markClean();
+        for (int round = 0; round < 3; ++round) {
+            pm.undoStack()->undo();
+            QVERIFY(assigned().empty());
+            pm.undoStack()->redo();
+            QCOMPARE(assigned(), (std::map<long, int>{{1, bc}}));
+            QVERIFY(!pm.isDirty());
+        }
+    }
+
+    // Spacing moves nodes but never renumbers them: node data is neither snapshotted nor remapped.
+    void spacingOnlyEdit_leavesNodeDataUntouchedAndUnsnapshotted() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        constexpr long count = 1500000; // ids far past the 12 nodes: a remap would drop them
+        auto data = ic.serialize();
+        Model::State state;
+        state.setHead(9.0);
+        for (long id = 0; id < count; ++id) data.nodeOverrides[id] = state;
+        ic.deserialize(data);
+        QCOMPARE(ic.overrideCount(), size_t(count));
+        QVERIFY(Module::GridState::capture(pm, false).nodes.overrides.empty());
+
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QVERIFY2(timer.elapsed() < 1000, qPrintable(QString("spacing edit/undo/redo took %1 ms").arg(timer.elapsed())));
+        QCOMPARE(ic.overrideCount(), size_t(count));
+        QCOMPARE(ic.getNodeHead(count - 1), 9.0);
+    }
+
+    void removeBCFromUnassignedNode_isNotAnEditAndKeepsRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        QVERIFY(pm.assignBCToNodes(bc, {0}));
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        pm.undoStack()->undo(); // back to the assignment; the spacing edit waits as a redo
+        QVERIFY(pm.undoStack()->canRedo());
+        const int count = pm.undoStack()->count();
+        const bool dirty = pm.isDirty();
+
+        pm.removeNodeAssignments({5}); // no BC on node 5
+        QVERIFY(pm.undoStack()->canRedo());
+        QCOMPARE(pm.undoStack()->count(), count);
+        QCOMPARE(pm.isDirty(), dirty);
+
+        QVERIFY(pm.assignBCToNodes(bc, {0})); // already has this BC
+        QVERIFY(pm.undoStack()->canRedo());
+        QCOMPARE(pm.undoStack()->count(), count);
+
+        pm.removeNodeAssignments({0}); // a real change still works and ends the redo branch
+        QVERIFY(!pm.undoStack()->canRedo());
+        QVERIFY(pm.stressData().getStress(stressId)->nodeBCAssignments.empty());
+    }
+
     void initialConditionOverrideMovedPastBaseNodeCount_isWithinRefinedNodeCount() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

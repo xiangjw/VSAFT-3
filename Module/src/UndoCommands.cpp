@@ -286,8 +286,8 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.refinement[0] = grid.xRefinement();
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
+  if (!withCells) return state; // spacing only: node ids do not move, so no node snapshot either
   state.nodes = manager.nodeSnapshot();
-  if (!withCells) return state;
   state.materialAssignments = manager.materialData().getAllCellAssignments();
   const bool inverse = isInverse(manager);
   const BaseCellMap baseCellId(state.refinement);
@@ -315,7 +315,10 @@ void GridState::restoreTo(ProjectManager& manager) const {
   manager.rebuildGrid();
   // BC assignments and initial-condition overrides follow their nodes to the target numbering, by the same
   // map refine uses; the entries that remap drops (nodes the other state lacks) come back from the snapshot.
-  manager.remapNodeData(current, refinement, &nodes);
+  // Same refinement = same numbering: nothing to remap.
+  if (!std::equal(std::begin(current), std::end(current), std::begin(refinement))) {
+    manager.remapNodeData(current, refinement, &nodes);
+  }
   if (!withCells) {
     // Spacing only: assignments and property values are untouched, so no materialAssignmentsChanged (it would
     // reset the custom colour scale). bcAssignmentsChanged stays: node markers sit at the moved positions.
@@ -354,7 +357,11 @@ GridEditCommand::GridEditCommand(const QString& text,
     , manager_(manager) {
 }
 
+// Node data is edited outside the history (overrides, direct assignments), and a restore drops the entries of nodes
+// the target state lacks. Taking the leaving side's node data from the live project now means the opposite
+// restore gives those entries back, whatever happened since the snapshot was taken.
 void GridEditCommand::undo() {
+  if (after_.withCells) after_.nodes = manager_->nodeSnapshot();
   before_.restoreTo(*manager_);
 }
 
@@ -363,6 +370,7 @@ void GridEditCommand::redo() {
     applied_ = false;
     return;
   }
+  if (before_.withCells) before_.nodes = manager_->nodeSnapshot();
   after_.restoreTo(*manager_);
 }
 

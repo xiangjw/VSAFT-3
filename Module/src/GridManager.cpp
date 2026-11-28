@@ -5,6 +5,7 @@
 #include "StressData.h"
 #include "UndoCommands.h"
 #include <algorithm>
+#include <optional>
 #include <QSignalBlocker>
 
 using Model::GridData;
@@ -259,7 +260,8 @@ private:
 void remapNodes(Model::StressData& stresses, Model::InitialConditionData& initial, const AxisMap axes[3],
                 const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr) {
   const NodeMap newId(axes);
-  const auto lost = [&](const long nodeId) { return restore && NodeMap(back)(nodeId) < 0; };
+  const std::optional<NodeMap> backId = restore ? std::optional<NodeMap>(NodeMap(back)) : std::nullopt; // built once
+  const auto lost = [&](const long nodeId) { return backId && (*backId)(nodeId) < 0; };
   for (auto& stress : stresses.getAllStresses()) {
     auto* editable = stresses.getStress(stress.id);
     std::map<long, int> remapped;

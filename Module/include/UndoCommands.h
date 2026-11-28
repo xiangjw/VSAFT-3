@@ -112,6 +112,8 @@ private:
 // Everything a grid edit can change: spacing, refinement levels, material assignments,
 // cell properties. Node-indexed data (BC, initial conditions) is remapped by position; the snapshot is used only
 // to give back the entries a remap discards (nodes that a refinement change removes).
+// GridEditCommand refreshes the leaving side's snapshot from the live project on every undo/redo, so edits made
+// outside the history (overrides, direct assignments) survive the round trip.
 // A spacing edit changes none of the per-cell data (cell count, assignments and properties stay), so its
 // snapshot keeps only spacing and refinement.
 struct MODULE_API GridState {
@@ -121,7 +123,7 @@ struct MODULE_API GridState {
   std::unordered_map<long, int> materialAssignments;
   std::vector<Model::HydroPropertySet> cellProperties;
   std::vector<PropertyMask> manualProperties; // per cell: properties set by hand (all set for cells with no material)
-  NodeSnapshot nodes; // node-indexed data in this state's numbering
+  NodeSnapshot nodes; // node-indexed data in this state's numbering; empty unless withCells (spacing keeps node ids)
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
   void restoreTo(ProjectManager& manager) const;

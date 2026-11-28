@@ -26,6 +26,7 @@ struct ProjectLoadResult {
 
 // .vsp layout: quint32 magic "VSFT" | quint16 version | quint64 viewBlockOffset |
 //              project body (ProjectManager::writeToStream) | view block at viewBlockOffset
+//              The body ends with an optional initial-conditions section (tag "ICND"), absent when they are defaults.
 // kProjectVersion is the oldest version loadProjectFile accepts and the one a save writes.
 constexpr quint32 kProjectMagic = 0x56534654;
 constexpr quint16 kProjectVersion = 2;

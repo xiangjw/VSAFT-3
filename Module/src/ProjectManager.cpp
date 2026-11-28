@@ -13,6 +13,8 @@
 #include <QUndoStack>
 #include <QScopeGuard>
 #include <algorithm>
+#include <map>
+#include <optional>
 #include <set>
 using Model::GridData;
 using Model::MaterialData;
@@ -228,8 +230,21 @@ bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& no
     }
   }
 
+  // Only nodes that change count: an assignment that is already in place is not an edit (no undo step, no dirty,
+  // no redo history dropped).
+  std::vector<long> changing;
+  for (const long nodeId : nodeIds) {
+    const auto it = currentStress->nodeBCAssignments.find(nodeId);
+    if (it == currentStress->nodeBCAssignments.end() || it->second != bcId) {
+      changing.push_back(nodeId);
+    }
+  }
+  if (changing.empty()) {
+    return true;
+  }
+
   // Undoable: grid-edit and BC-delete snapshots rely on every node assignment being in the history.
-  undoStack_->push(new NodeBCEditCommand(currentStress->id, nodeIds, bcId, this));
+  undoStack_->push(new NodeBCEditCommand(currentStress->id, changing, bcId, this));
   return true;
 }
 
@@ -240,7 +255,15 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
     return; // No active stress
   }
 
-  undoStack_->push(new NodeBCEditCommand(currentStress->id, nodeIds, -1, this));
+  std::vector<long> assigned; // clearing a node with no BC changes nothing: no undo step, no redo dropped
+  for (const long nodeId : nodeIds) {
+    if (currentStress->nodeBCAssignments.contains(nodeId)) {
+      assigned.push_back(nodeId);
+    }
+  }
+  if (!assigned.empty()) {
+    undoStack_->push(new NodeBCEditCommand(currentStress->id, assigned, -1, this));
+  }
 }
 
 // ========== Time Step Operations ==========
@@ -362,6 +385,49 @@ bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
     series.push_back({t, v});
   }
   return ds.status() == QDataStream::Ok;
+}
+
+// Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
+// without it (every file written before it existed) load with default initial conditions.
+constexpr quint32 kInitialConditionTag = 0x49434E44; // "ICND"
+constexpr int kStateFieldCount = 6;
+
+void writeState(QDataStream& ds, const Model::State& state) {
+  const std::optional<double> fields[kStateFieldCount] = {state.head(), state.flux(), state.pressureHead(),
+                                                          state.waterContent(), state.concentration(),
+                                                          state.soluteFlux()};
+  quint8 mask = 0;
+  for (int i = 0; i < kStateFieldCount; ++i) {
+    if (fields[i]) mask |= static_cast<quint8>(1 << i);
+  }
+  ds << mask;
+  for (const auto& field : fields) {
+    if (field) ds << *field;
+  }
+}
+
+bool readState(QDataStream& ds, Model::State& state) {
+  quint8 mask;
+  ds >> mask;
+  if (ds.status() != QDataStream::Ok || mask >> kStateFieldCount) return false;
+  double value = 0;
+  const auto next = [&](const int bit) { return mask & (1 << bit) ? (ds >> value, true) : false; };
+  if (next(0)) state.setHead(value);
+  if (next(1)) state.setFlux(value);
+  if (next(2)) state.setPressureHead(value);
+  if (next(3)) state.setWaterContent(value);
+  if (next(4)) state.setConcentration(value);
+  if (next(5)) state.setSoluteFlux(value);
+  return ds.status() == QDataStream::Ok;
+}
+
+// Cells along one axis after refinement (level 0 = unrefined), as the writer's refinement arrays record it.
+qint64 refinedCells(const qint32 layers, const std::vector<unsigned char>& refinement) {
+  qint64 cells = 0;
+  for (qint32 i = 0; i < layers; ++i) {
+    cells += i < static_cast<qint32>(refinement.size()) && refinement[i] > 1 ? refinement[i] : 1;
+  }
+  return cells;
 }
 
 } // namespace
@@ -537,6 +603,25 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   ds << static_cast<quint8>(s.saveVTK() ? 1 : 0);
   ds << static_cast<quint8>(s.saveTecplot() ? 1 : 0);
   ds << s.outputInterval();
+
+  // ---- 8. Initial conditions (optional; omitted when default) ----
+  // Override ids are in the refined node numbering; ids with no node in the grid are dropped, so the file always
+  // loads (the reader rejects ids outside the saved grid).
+  const auto ic = initialConditionData_.serialize();
+  const Model::InitialConditionData::SerializedData defaults = Model::InitialConditionData().serialize();
+  const long nodeCount = gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
+  std::map<long, Model::State> overrides; // sorted: the file does not depend on hash order
+  for (const auto& [nodeId, state] : ic.nodeOverrides) {
+    if (nodeId >= 0 && nodeId < nodeCount) overrides.emplace(nodeId, state);
+  }
+  if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
+      !overrides.empty()) {
+    ds << kInitialConditionTag << ic.uniformHead << ic.uniformConcentration << static_cast<qint32>(overrides.size());
+    for (const auto& [nodeId, state] : overrides) {
+      ds << static_cast<qint64>(nodeId);
+      writeState(ds, state);
+    }
+  }
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
@@ -570,6 +655,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
   // ---- 1. Grid ----
   quint8 hasGrid;
   ds >> hasGrid;
+  qint64 savedNodes = 0; // nodes of the grid as saved (refined numbering), for validating initial-condition ids
 
   if (hasGrid) {
     qint32 nx, ny, nz;
@@ -614,6 +700,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     if (ds.status() != QDataStream::Ok)
       return false;
+    savedNodes = (refinedCells(xsSize, xr) + 1) * (refinedCells(ysSize, yr) + 1) * (refinedCells(zsSize, zr) + 1);
 
     // Build grid
     gridData_ = std::make_unique<GridData>();
@@ -918,7 +1005,35 @@ bool ProjectManager::readBody(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  return ds.status() == QDataStream::Ok; // the settings block has no check of its own
+  if (ds.status() != QDataStream::Ok) {
+    return false; // the settings block has no check of its own
+  }
+
+  // ---- 8. Initial conditions ----
+  // A body that ends after the settings is an older file: default initial conditions. Anything else must be a
+  // whole, valid block; a cut or damaged one fails the load (the scratch parse keeps the open project intact).
+  Model::InitialConditionData::SerializedData ic = Model::InitialConditionData().serialize();
+  if (!ds.atEnd()) {
+    quint32 tag;
+    qint32 count;
+    ds >> tag >> ic.uniformHead >> ic.uniformConcentration >> count;
+    // Smallest entry: node id (8) + field mask (1).
+    if (ds.status() != QDataStream::Ok || tag != kInitialConditionTag || count < 0 ||
+        count > ds.device()->bytesAvailable() / 9) {
+      return false;
+    }
+    for (qint32 i = 0; i < count; ++i) {
+      qint64 nodeId;
+      ds >> nodeId;
+      Model::State state;
+      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes || !readState(ds, state)) {
+        return false;
+      }
+      ic.nodeOverrides[static_cast<long>(nodeId)] = state;
+    }
+  }
+  initialConditionData_.deserialize(ic);
+  return initialConditionData_.isValid();
 }
 
 // ========== Dirty State ==========
