@@ -4,6 +4,7 @@
 #include <QUndoCommand>
 #include <QString>
 #include <vector>
+#include <bitset>
 #include <map>
 #include <unordered_map>
 
@@ -18,6 +19,9 @@ class BoundaryCondition;
 namespace Module {
 
 class ProjectManager;
+
+// Which of a cell's properties were set by hand (differ from what its material gives).
+using PropertyMask = std::bitset<Model::HYDRO_PROPERTY_COUNT>;
 
 // ============================================================================
 // Material Assignment Command
@@ -36,7 +40,8 @@ private:
   std::vector<long> cellIds_;
   int newMaterialId_;
   std::map<long, int> oldMaterialIds_; // Store previous assignments
-  std::map<long, Model::HydroPropertySet> oldProperties_; // Properties written by redo()
+  std::map<long, Model::HydroPropertySet> oldProperties_; // Captured by each redo(), before it writes
+  std::map<long, PropertyMask> oldManual_;
   ProjectManager* manager_;
 };
 
@@ -110,6 +115,7 @@ struct MODULE_API GridState {
   std::vector<unsigned char> refinement[3];
   std::unordered_map<long, int> materialAssignments;
   std::vector<Model::HydroPropertySet> cellProperties;
+  std::vector<PropertyMask> manualProperties; // per cell: properties set by hand (all set for cells with no material)
   std::map<int, std::map<long, int>> nodeBCAssignments; // stress id -> node id -> BC id
 
   static GridState capture(const ProjectManager& manager);

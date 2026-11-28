@@ -685,6 +685,99 @@ private slots:
         QVERIFY(!pm.readFromStream(in));
         QCOMPARE(pm.undoStack()->count(), 1); // history untouched
     }
+
+    void removeMaterial_redoThenUndoRestoresTheDefinitionEditedInBetween() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.removeMaterial(sand));
+        pm.undoStack()->undo();
+
+        auto edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel"); // a definition edit is not on the undo stack
+        QVERIFY(pm.updateMaterial(sand, edited));
+
+        pm.undoStack()->redo();
+        QVERIFY(!pm.materialData().getMaterial(sand));
+        pm.undoStack()->undo();
+        QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
+    }
+
+    void removeBC_redoThenUndoRestoresTheDefinitionEditedInBetween() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.removeBC(bc));
+        pm.undoStack()->undo();
+
+        auto edited = *pm.bcData().getBC(bc);
+        edited.setName("h2");
+        QVERIFY(pm.updateBC(bc, edited));
+
+        pm.undoStack()->redo();
+        QVERIFY(!pm.bcData().getBC(bc));
+        pm.undoStack()->undo();
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h2"));
+    }
+
+    void gridUndo_keepsAManualCellPropertyOnAnAssignedCell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const double derived = kx(pm, 1);
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 9.9e-3);
+        QVERIFY(derived != 9.9e-3);
+
+        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), 9.9e-3); // the override came back
+        QCOMPARE(kx(pm, 1), derived); // the rest follows the material
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), 9.9e-3);
+    }
+
+    void assignMaterialUndo_keepsAManualCellPropertyOnTheOldMaterial() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int base = materialIdOf(pm, 0);
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 9.9e-3);
+
+        QVERIFY(pm.assignMaterialToCells({0}, sand));
+        pm.undoStack()->undo();
+        QCOMPARE(materialIdOf(pm, 0), base);
+        QCOMPARE(kx(pm, 0), 9.9e-3);
+    }
+
+    void refineGrid_childrenOfAnUnassignedCellDoNotTakeAnotherCellsProperties() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // one row: cells 0 and 1
+        Model::MaterialDefinition mat(0, "sand");
+        mat.setProperty(Model::HydroProperty::Kx, 7.5e-4);
+        const int sand = pm.addMaterial(mat);
+        QVERIFY(pm.assignMaterialToCells({0}, 0)); // Not Used
+        QVERIFY(pm.assignMaterialToCells({1}, sand));
+        const double notUsedKx = kx(pm, 0);
+        QVERIFY(notUsedKx != 7.5e-4);
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1; cell 1 -> cell 2
+        const auto check = [&] {
+            QCOMPARE(materialIdOf(pm, 1), 0);
+            QCOMPARE(kx(pm, 0), notUsedKx);
+            QCOMPARE(kx(pm, 1), notUsedKx);
+            QCOMPARE(kx(pm, 2), 7.5e-4);
+        };
+        check();
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), notUsedKx);
+        QCOMPARE(kx(pm, 1), 7.5e-4);
+        pm.undoStack()->redo();
+        check();
+    }
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)
