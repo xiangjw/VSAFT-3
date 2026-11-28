@@ -183,8 +183,7 @@ void showLoadError(QWidget* parent, const Module::ProjectLoadResult& r, const QS
   switch (r.error) {
   case E::CannotOpen:
     QMessageBox::warning(parent, "VSAFT3",
-                         QString("Failed to open file %1.
-%2")
+                         QString("Failed to open file %1.\n%2")
                          .arg(QDir::toNativeSeparators(fileName), r.detail));
     break;
   case E::BadMagic:
