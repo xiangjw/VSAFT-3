@@ -103,7 +103,10 @@ public:
   // BC management
   int addBC(const Model::BoundaryCondition& bc);
   bool updateBC(int bcId, const Model::BoundaryCondition& bc);
+  // Undoable: removes the BC and its assignments in every stress as one operation.
   bool removeBC(int bcId);
+  // Distinct nodes assigned to the BC across all stresses (what removeBC would unassign).
+  int bcAssignedNodeCount(int bcId) const;
   bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
   void removeNodeAssignments(const std::vector<long>& nodeIds);
 

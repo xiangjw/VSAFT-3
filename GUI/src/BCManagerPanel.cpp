@@ -202,16 +202,7 @@ void BCManagerPanel::onDeleteBCClicked() {
 
   QString bcName = QString::fromStdString(bc->getName());
 
-  // ✅ Count nodes across all stresses
-  int nodeCount = 0;
-  const auto& allStresses = pm.stressData().getAllStresses();
-  for (const auto& stress : allStresses) {
-    for (const auto& [nodeId, assignedBcId] : stress.nodeBCAssignments) {
-      if (assignedBcId == bcId) {
-        nodeCount++;
-      }
-    }
-  }
+  const int nodeCount = pm.bcAssignedNodeCount(bcId);
 
   QString message = QString("Delete BC '%1'?").arg(bcName);
   if (nodeCount > 0) {
@@ -221,15 +212,8 @@ void BCManagerPanel::onDeleteBCClicked() {
   auto reply = QMessageBox::question(this, "Delete BC", message, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    // ✅ CORRECT: Use BoundaryConditionData API
-    auto& bcData = pm.bcData();
-    if (bcData.removeBC(bcId)) {
-      // Module will emit bcsChanged() signal
-      // MainWindow will call refreshBCList() automatically
-
-      // ❌ REMOVE: refreshBCList();
-      // ❌ REMOVE: emit bcDataChanged();
-    } else {
+    // Undoable; Module also clears the assignments and emits bcsChanged/bcAssignmentsChanged.
+    if (!pm.removeBC(bcId)) {
       QMessageBox::warning(this, "Delete Failed", "Failed to delete boundary condition.");
     }
   }
