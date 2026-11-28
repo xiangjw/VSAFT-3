@@ -63,8 +63,10 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
-  // Clear BC node assignments when new grid is created
+  // Clear BC node assignments when new grid is created. Initial-condition overrides are keyed by node id too:
+  // they would land on unrelated nodes of the new mesh. The uniform values stay.
   stressData_->clearAllBCAssignments();
+  initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
   markDirty();
@@ -133,8 +135,9 @@ bool ProjectManager::createVariableGrid(
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
-  // Clear BC assignments
+  // Clear BC assignments and node overrides: see createNewGrid
   stressData_->clearAllBCAssignments();
+  initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
   markDirty();

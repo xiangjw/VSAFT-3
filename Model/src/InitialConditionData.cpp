@@ -1,5 +1,6 @@
 #include "InitialConditionData.h"
 #include <cmath>
+#include <limits>
 
 namespace Model {
 
@@ -21,24 +22,33 @@ void InitialConditionData::setUniformConcentration(const double conc) {
   }
 }
 
-void InitialConditionData::setNodeState(const long nodeId, const State& state) {
-  nodeStates_[nodeId] = state;
-  emit initialConditionsChanged();
-
+bool InitialConditionData::isValidUniform(const double head, const double concentration) {
+  return std::isfinite(head) && std::isfinite(concentration) && concentration >= 0;
 }
 
-void InitialConditionData::setNodeHead(const long nodeId, const double head) {
+bool InitialConditionData::isValidEntry(const long nodeId, const State& state, const long nodeCount) {
+  return nodeId >= 0 && nodeId < nodeCount && state.isValid();
+}
+
+bool InitialConditionData::setNodeState(const long nodeId, const State& state) {
+  if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) {
+    return false;
+  }
+  nodeStates_[nodeId] = state;
+  emit initialConditionsChanged();
+  return true;
+}
+
+bool InitialConditionData::setNodeHead(const long nodeId, const double head) {
   State state = getNodeState(nodeId);
   state.setHead(head);
-  nodeStates_[nodeId] = state;
-  emit initialConditionsChanged();
+  return setNodeState(nodeId, state);
 }
 
-void InitialConditionData::setNodeConcentration(const long nodeId, const double concentration) {
+bool InitialConditionData::setNodeConcentration(const long nodeId, const double concentration) {
   State state = getNodeState(nodeId);
   state.setConcentration(concentration);
-  nodeStates_[nodeId] = state;
-  emit initialConditionsChanged();
+  return setNodeState(nodeId, state);
 }
 
 State InitialConditionData::getNodeState(const long nodeId) const {
@@ -84,31 +94,44 @@ void InitialConditionData::clearAllOverrides() {
   emit initialConditionsChanged();
 }
 
-void InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, const double head) {
+bool InitialConditionData::setNodesHead(const std::vector<long>& nodeIds, const double head) {
+  State probe;
+  probe.setHead(head);
+  if (!probe.isValid()) return false;
   blockSignals(true);
+  bool ok = true;
   for (long nodeId : nodeIds) {
-    setNodeHead(nodeId, head);
+    ok = setNodeHead(nodeId, head) && ok; // only a negative id can still fail
   }
   blockSignals(false);
   emit initialConditionsChanged();
+  return ok;
 }
 
-void InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, const double concentration) {
+bool InitialConditionData::setNodesConcentration(const std::vector<long>& nodeIds, const double concentration) {
+  State probe;
+  probe.setConcentration(concentration);
+  if (!probe.isValid()) return false;
   blockSignals(true);
+  bool ok = true;
   for (long nodeId : nodeIds) {
-    setNodeConcentration(nodeId, concentration);
+    ok = setNodeConcentration(nodeId, concentration) && ok;
   }
   blockSignals(false);
   emit initialConditionsChanged();
+  return ok;
 }
 
-void InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const State& state) {
+bool InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const State& state) {
+  if (!state.isValid()) return false;
   blockSignals(true);
+  bool ok = true;
   for (long nodeId : nodeIds) {
-    nodeStates_[nodeId] = state;
+    ok = setNodeState(nodeId, state) && ok;
   }
   blockSignals(false);
   emit initialConditionsChanged();
+  return ok;
 }
 
 std::vector<long> InitialConditionData::nodesWithOverrides() const {
@@ -121,11 +144,7 @@ std::vector<long> InitialConditionData::nodesWithOverrides() const {
 }
 
 bool InitialConditionData::isValid() const {
-  if (std::isnan(uniformHead_) || std::isinf(uniformHead_))
-    return false;
-  if (std::isnan(uniformConcentration_) || std::isinf(uniformConcentration_))
-    return false;
-  if (uniformConcentration_ < 0)
+  if (!isValidUniform(uniformHead_, uniformConcentration_))
     return false;
 
   for (const auto& [_, state] : nodeStates_) {

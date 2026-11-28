@@ -236,10 +236,15 @@ void InitialConditionPanel::onImport() {
   }
 
   QTextStream in(&file);
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
+  auto& pm = Module::ProjectManager::instance();
 
   int importedCount = 0;
   int lineNum = 0;
+  int skippedCount = 0;
+  int firstSkippedLine = 0;
+  const auto skipRow = [&] {
+    if (skippedCount++ == 0) firstSkippedLine = lineNum;
+  };
 
   // Expected format: NodeID Head Flux Concentration SoluteFlux
   while (!in.atEnd()) {
@@ -252,9 +257,7 @@ void InitialConditionPanel::onImport() {
     QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
 
     if (parts.size() < 5) {
-      QMessageBox::warning(this, "Import Warning",
-                           QString("Invalid format at line %1. Expected: NodeID Head Flux Concentration SoluteFlux").
-                           arg(lineNum));
+      skipRow();
       continue;
     }
 
@@ -266,8 +269,7 @@ void InitialConditionPanel::onImport() {
     double sFlux = parts[4].toDouble(&okSFlux);
 
     if (!okId || !okHead || !okFlux || !okConc || !okSFlux) {
-      QMessageBox::warning(this, "Import Warning",
-                           QString("Invalid data at line %1").arg(lineNum));
+      skipRow();
       continue;
     }
 
@@ -277,17 +279,26 @@ void InitialConditionPanel::onImport() {
     state.setConcentration(conc);
     state.setSoluteFlux(sFlux);
 
-    icData.setNodeState(nodeId, state);
+    // The Module applies the rule the project file enforces: a row it refuses (negative concentration,
+    // non-finite value, node not in the grid) is skipped and reported, never stored.
+    if (!pm.setNodeInitialState(nodeId, state)) {
+      skipRow();
+      continue;
+    }
     importedCount++;
   }
 
   file.close();
 
-  QMessageBox::information(this, "Import Complete",
-                           QString("Successfully imported initial conditions for %1 nodes from:\n%2")
-                           .arg(importedCount)
-                           .arg(filename));
-
+  const QString summary = tr("Imported initial conditions for %1 nodes from:\n%2").arg(importedCount).arg(filename);
+  if (skippedCount > 0) {
+    QMessageBox::warning(this, tr("Import Complete"),
+                         summary + tr("\n\nSkipped %1 invalid rows (first at line %2). Expected per row: node id, "
+                                      "head, flux, concentration (not negative), solute flux; the node must exist "
+                                      "in the grid.").arg(skippedCount).arg(firstSkippedLine));
+  } else {
+    QMessageBox::information(this, tr("Import Complete"), summary);
+  }
 }
 
 void InitialConditionPanel::onExport() {

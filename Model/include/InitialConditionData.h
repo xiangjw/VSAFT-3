@@ -34,12 +34,18 @@ public:
 
   // ========== Node-Specific Initial Conditions ==========
 
-  // Set complete state for a node
-  void setNodeState(long nodeId, const State& state);
+  // The one rule for an override entry, shared by the setters, the .vsp writer and the .vsp reader so they cannot
+  // disagree: a node of the grid (id in [0, nodeCount)) and a valid state (finite, non-negative concentration, ...).
+  static bool isValidEntry(long nodeId, const State& state, long nodeCount);
+  static bool isValidUniform(double head, double concentration);
 
-  // Set individual properties
-  void setNodeHead(long nodeId, double head);
-  void setNodeConcentration(long nodeId, double concentration);
+  // Set complete state for a node. An invalid state (or negative id) is rejected: returns false, nothing changes.
+  // The node count is not known here; ProjectManager::setNodeInitialState also checks the id against the grid.
+  bool setNodeState(long nodeId, const State& state);
+
+  // Set individual properties (same rejection rule)
+  bool setNodeHead(long nodeId, double head);
+  bool setNodeConcentration(long nodeId, double concentration);
 
   // Get state for a node (returns uniform if not specifically set)
   State getNodeState(long nodeId) const;
@@ -56,9 +62,10 @@ public:
   // ========== Bulk Operations ==========
 
   // Apply to multiple nodes
-  void setNodesHead(const std::vector<long>& nodeIds, double head);
-  void setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
-  void setNodesState(const std::vector<long>& nodeIds, const State& state);
+  // Each returns false (and changes nothing) when the value is invalid.
+  bool setNodesHead(const std::vector<long>& nodeIds, double head);
+  bool setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
+  bool setNodesState(const std::vector<long>& nodeIds, const State& state);
 
   // ========== Query ==========
 
