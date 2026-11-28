@@ -35,7 +35,10 @@ void apply(VTKView* view, ViewPanel* viewPanel, LegendPanel* legend, const Proje
     legend->setWellTypeVisibilityStates(state.wellTypeVisibility);
   }
   if (viewPanel) {
-    viewPanel->setViewDirection(static_cast<ViewDirection>(state.viewDirection));
+    if (view && !view->cameraMatchesNamedView())
+      viewPanel->showCustomView();
+    else
+      viewPanel->setViewDirection(static_cast<ViewDirection>(state.viewDirection));
     viewPanel->setLayerRange(state.minLayer, state.maxLayer);
     viewPanel->setShowCellBoundaries(state.showEdges != 0);
   }

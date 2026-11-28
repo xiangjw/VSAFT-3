@@ -26,6 +26,7 @@ namespace Model {
 struct BoundaryConditionDefinition;
 }
 
+class QLabel;
 class QVTKOpenGLNativeWidget;
 class vtkRenderer;
 class vtkGenericOpenGLRenderWindow;
@@ -71,6 +72,7 @@ public:
   // NEW: Camera property access for save/load
   void getCameraProperties(QVector3D& position, QVector3D& focalPoint,
                            QVector3D& viewUp, double& distance) const;
+  [[nodiscard]] bool cameraMatchesNamedView() const;
   void setCameraProperties(const QVector3D& position, const QVector3D& focalPoint,
                            const QVector3D& viewUp, double distance) const;
 
@@ -97,6 +99,8 @@ public:
 
   // Add getters for current view state
   ViewMode getCurrentViewMode() const { return currentViewMode_; }
+  SelectionMode getPickingMode() const;
+  SelectionMode pickingTarget() const;
 
   Model::HydroProperty getCurrentProperty() const { return currentProperty_; }
 
@@ -109,10 +113,11 @@ private:
   GridColoring::Scene scene() const;
 
 signals:
+  void signalViewRotated(); // the camera no longer looks along the named view direction
   void signalCellPicked(long cellId, double x, double y, double z);
   void signalCellHovered(long cellId, double x, double y, double z);
   void signalNodePicked(vtkIdType nodeId, double x, double y, double z);
-  void signalPickingModeChanged(const QString& modeDescription); // ✅ NEW: Status bar message
+  void signalPickingModeChanged(SelectionMode mode, const QString& modeDescription);
   void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z);
   void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
                          double z);
@@ -171,6 +176,7 @@ private:
   std::unique_ptr<WellVisualizer> wellVisualizer_;
   std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
   WorldAxes axes_; // corner marker and model axes
+  QLabel* emptyHint_ = nullptr; // centered message until a grid exists
 
   Model::ModelSettings modelSettings_{};
 
@@ -191,6 +197,8 @@ private:
   std::map<int, QColor> bcColors_;
 
   void installInteractorStyle();
+  bool eventFilter(QObject* watched, QEvent* event) override;
+  double viewportFramingScale_{1.0};
   void ensureHeadArray() const;
   void ensureMaterialArrays() const;
   void ensurePropertyArrays() const;
@@ -210,6 +218,7 @@ private:
   void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
   void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData); // ✅ NEW
   void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
+  void onEndInteraction(vtkObject* caller, unsigned long eventId, void* callData); // emits signalViewRotated
   void onRightButtonPress(vtkObject* caller, unsigned long eventId, void* callData); // NEW
 
   // Polygon selection helpers

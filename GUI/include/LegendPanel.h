@@ -53,6 +53,7 @@ signals:
 
   // Forward material color change signal
   void materialColorChanged(int materialId, QColor color);
+  void boundaryColorChanged(int bcId, QColor color);
 
 private:
   MaterialLegendPanel* materialLegend_{nullptr};

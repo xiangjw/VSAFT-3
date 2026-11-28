@@ -1,4 +1,5 @@
 #include "LegendItemWidget.h"
+#include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QCheckBox>
 #include <QPushButton>
@@ -9,11 +10,12 @@ LegendItemWidget::LegendItemWidget(const int id, const QString& name, const QCol
                                    const bool checked, QWidget* parent)
   : QWidget(parent), id_(id), name_(name), color_(color) {
   layout_ = new QHBoxLayout(this);
-  layout_->setContentsMargins(2, 2, 2, 2);
+  layout_->setContentsMargins(2, 0, 2, 0);
   layout_->setSpacing(4);
 
   // Checkbox
   checkBox_ = new QCheckBox(this);
+  checkBox_->setAccessibleName(tr("Show %1").arg(name));
   checkBox_->setChecked(checked);
   checkBox_->setFixedSize(20, 20);
   checkBox_->setCursor(Qt::PointingHandCursor);
@@ -22,6 +24,9 @@ LegendItemWidget::LegendItemWidget(const int id, const QString& name, const QCol
   // Color button
   colorButton_ = new QPushButton(this);
   colorButton_->setFixedSize(20, 20);
+  colorButton_->setIconSize(QSize(Theme::colorSwatchSize, Theme::colorSwatchSize));
+  colorButton_->setAccessibleName(tr("Change color for %1").arg(name));
+  Theme::setRole(colorButton_, "legendSwatch");
   updateColorButtonStyle();
   connect(colorButton_, &QPushButton::clicked, this, &LegendItemWidget::onColorButtonClicked);
 
@@ -47,6 +52,8 @@ void LegendItemWidget::setName(const QString& name) {
   if (nameLabel_) {
     nameLabel_->setText(name);
   }
+  checkBox_->setAccessibleName(tr("Show %1").arg(name));
+  colorButton_->setAccessibleName(tr("Change color for %1").arg(name));
 }
 
 void LegendItemWidget::setColor(const QColor& color) {
@@ -70,10 +77,7 @@ void LegendItemWidget::updateCount(const int count) {
 
 void LegendItemWidget::updateColorButtonStyle() const {
   if (colorButton_) {
-    colorButton_->setStyleSheet(
-        QString("QPushButton { background-color: %1; border: 1px solid #555; }")
-        .arg(color_.name())
-        );
+    colorButton_->setIcon(Theme::colorSwatch(color_));
   }
 }
 

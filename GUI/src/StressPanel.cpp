@@ -1,4 +1,6 @@
 ﻿#include "StressPanel.h"
+#include <QGroupBox>
+#include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "Stress.h"
 #include "StressData.h"
@@ -6,7 +8,6 @@
 #include <QVBoxLayout>
 #include <QTableWidget>
 #include <QPushButton>
-#include <QTextEdit>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QDialog>
@@ -20,71 +21,55 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void StressPanel::setupUI() {
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
-  layout->setSpacing(3); // Reduced spacing
+  auto* outerLayout = new QVBoxLayout(this);
+  outerLayout->setContentsMargins(0, 0, 0, 0);
+  auto* group = new QGroupBox(tr("Stress scenarios"), this);
+  group->setToolTip(tr("A stress is one set of well rates; each run applies the selected stress."));
+  outerLayout->addWidget(group);
+  auto* layout = new QVBoxLayout(group);
+  layout->setSpacing(Theme::sidebarRowSpacing);
 
-  auto* infoLabel = new QLabel(
-      "<b>Stress</b><br>"
-      "<i>with BC and well assignments.</i>",
-      this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
-
-  // Table - COMPACT HEIGHT to avoid scrollbar
-  tblStresses_ = new QTableWidget(this);
+  tblStresses_ = new Theme::SidebarTable(group);
   tblStresses_->setColumnCount(3);
   tblStresses_->setHorizontalHeaderLabels({"#", "Name", "Wells"});
+  tblStresses_->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  tblStresses_->horizontalHeaderItem(2)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
   tblStresses_->setSelectionBehavior(QAbstractItemView::SelectRows);
   tblStresses_->setSelectionMode(QAbstractItemView::SingleSelection);
   tblStresses_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   tblStresses_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+  tblStresses_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
   tblStresses_->setAlternatingRowColors(true);
-  tblStresses_->setColumnWidth(0, 20);
-  tblStresses_->setColumnWidth(2, 40);
-  tblStresses_->setMaximumHeight(120); // Limit height to ~4 rows to prevent scrollbar
-  tblStresses_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  tblStresses_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  tblStresses_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-  layout->addWidget(tblStresses_);
+  tblStresses_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+  auto* selectionLayout = new QVBoxLayout();
+  selectionLayout->setSpacing(0);
+  selectionLayout->addWidget(tblStresses_);
+  stressSummary_ = new QLabel(group);
+  stressSummary_->setTextFormat(Qt::PlainText);
+  stressSummary_->setWordWrap(true);
+  Theme::setRole(stressSummary_, "stressSummary");
+  selectionLayout->addWidget(stressSummary_);
+  layout->addLayout(selectionLayout);
 
   // Buttons - COMPACT
   auto* btnLayout = new QHBoxLayout();
-  btnLayout->setSpacing(3);
+  btnLayout->setSpacing(Theme::sidebarRowSpacing);
 
   btnAdd_ = new QPushButton("Add", this);
   btnEdit_ = new QPushButton("Edit", this);
   btnDuplicate_ = new QPushButton("Copy", this);
-  btnRemove_ = new QPushButton("Del", this); // Shortened
-
-  btnAdd_->setMaximumWidth(60); // Constrain width
-  btnEdit_->setMaximumWidth(60);
-  btnDuplicate_->setMaximumWidth(60);
-  btnRemove_->setMaximumWidth(60);
+  btnRemove_ = new QPushButton("Delete", this);
 
   btnEdit_->setEnabled(false);
   btnDuplicate_->setEnabled(false);
   btnRemove_->setEnabled(false);
 
-  btnLayout->addWidget(btnAdd_);
-  btnLayout->addWidget(btnEdit_);
-  btnLayout->addWidget(btnDuplicate_);
-  btnLayout->addWidget(btnRemove_);
-  btnLayout->addStretch();
+  btnLayout->addWidget(btnAdd_, 1);
+  btnLayout->addWidget(btnEdit_, 1);
+  btnLayout->addWidget(btnDuplicate_, 1);
+  btnLayout->addWidget(btnRemove_, 1);
 
   layout->addLayout(btnLayout);
-
-  // Info - COMPACT HEIGHT
-  txtInfo_ = new QTextEdit(this);
-  txtInfo_->setReadOnly(true);
-  txtInfo_->setMaximumHeight(60); // Reduced from 80
-  txtInfo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  txtInfo_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  txtInfo_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // No scrollbar in info
-  txtInfo_->setHtml("<i>Select a stress to view details</i>");
-  layout->addWidget(txtInfo_);
-
-  // NO addStretch() - we want compact layout
 
   // Connect signals
   connect(btnAdd_, &QPushButton::clicked, this, &StressPanel::onAddStress);
@@ -189,14 +174,14 @@ void StressPanel::onRemoveStress() {
 
   // Cannot remove last stress - ALWAYS enforce this rule
   if (!stressData.canRemoveStress(stressId)) {
-    QMessageBox::warning(this, "Cannot Remove Stress",
+    QMessageBox::warning(this, "Cannot Delete Stress",
                          "Cannot remove the only remaining stress period.\n\n"
                          "At least one stress period must exist for BC and well assignments.");
     return;
   }
 
   // Confirm deletion
-  auto reply = QMessageBox::question(this, "Remove Stress", "Are you sure you want to remove this stress period?",
+  auto reply = QMessageBox::question(this, "Delete Stress", "Are you sure you want to delete this stress period?",
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
@@ -258,7 +243,9 @@ void StressPanel::refreshTable() {
     tblStresses_->insertRow(row);
 
     // Column 0: Order number
-    tblStresses_->setItem(row, 0, new QTableWidgetItem(QString::number(i + 1)));
+    auto* numberItem = new QTableWidgetItem(QString::number(i + 1));
+    numberItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    tblStresses_->setItem(row, 0, numberItem);
 
     // Column 1: Name
     QString name = QString::fromStdString(stress.name);
@@ -269,7 +256,9 @@ void StressPanel::refreshTable() {
 
     // Column 2: Well count
     int wellCount = stress.assignedWellCount();
-    tblStresses_->setItem(row, 2, new QTableWidgetItem(QString::number(wellCount)));
+    auto* wellsItem = new QTableWidgetItem(QString::number(wellCount));
+    wellsItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    tblStresses_->setItem(row, 2, wellsItem);
 
     // Store stress ID
     tblStresses_->item(row, 0)->setData(Qt::UserRole, stress.id);
@@ -342,21 +331,12 @@ void StressPanel::updateInfoPanel(const int stressId) const {
   const auto* stress = stressData.getStress(stressId);
 
   if (!stress) {
-    txtInfo_->setHtml("<i>No stress selected</i>");
+    stressSummary_->setText(tr("No stress selected"));
     return;
   }
 
-  // Build COMPACT info HTML
-  QString html;
-  html += QString("<b>%1</b> | ").arg(QString::fromStdString(stress->name));
-  html += QString("<span style='color:%1'>%2</span><br>")
-          .arg(stress->active ? "green" : "red")
-          .arg(stress->active ? "Active" : "Inactive");
-
-  // Well and BC assignments on one line
-  int wellCount = static_cast<int>(stress->wellAssignments.size());
-  int nodeCount = static_cast<int>(stress->nodeBCAssignments.size());
-  html += QString("Wells: %1 | BC Nodes: %2").arg(wellCount).arg(nodeCount);
-
-  txtInfo_->setHtml(html);
+  stressSummary_->setText(tr("%1 · %2 · %3 boundary-condition nodes assigned")
+                              .arg(QString::fromStdString(stress->name),
+                                   stress->active ? tr("Active") : tr("Inactive"))
+                              .arg(stress->nodeBCAssignments.size()));
 }

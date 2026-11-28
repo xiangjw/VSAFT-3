@@ -14,6 +14,7 @@
 #include "MaterialsPanel.h"
 #include "BCManagerPanel.h"
 #include "SettingsPanel.h"
+#include "InitialConditionPanel.h"
 #include "ControlPanel.h"
 #include <QSettings>
 #include <QCloseEvent>
@@ -24,6 +25,7 @@
 #include <QDataStream>
 #include <QDir>
 #include <QComboBox>
+#include <QTimer>
 
 namespace {
 constexpr quint32 kProjectMagic = 0x56534654; // "VSFT"
@@ -249,9 +251,6 @@ bool MainWindow::loadFile(const QString& fileName) {
       vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
       vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
       vtkView_->onToggleCellBoundaries(view.showEdges != 0);
-      if (view.camDistance > 0.0) {
-        vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
-      }
     }
 
     // Restore current stress selection
@@ -300,12 +299,19 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     if (vtkView_) {
       vtkView_->updateGrid();
+      if (view.camDistance > 0.0 && view.camPos != view.focalPt) {
+        vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
+        if (viewPanel_ && !vtkView_->cameraMatchesNamedView()) viewPanel_->showCustomView();
+      }
     }
+    if (initialConditionPanel_) initialConditionPanel_->onGridChanged();
 
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
     workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
     setDirty(false);
+    // The legend rows change the sidebar's height after Qt relays its layout requests.
+    QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
     return true;
   } catch (const std::exception& e) {

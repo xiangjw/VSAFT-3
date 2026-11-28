@@ -1,4 +1,6 @@
 ﻿#include "HardDataPanel.h"
+#include <QGroupBox>
+#include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "ModelSettings.h"
 #include "HydroProperties.h"
@@ -24,18 +26,16 @@ HardDataPanel::HardDataPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void HardDataPanel::setupUI() {
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(5, 5, 5, 5);
-
-  auto* infoLabel = new QLabel(
-      "<b>Hard Data</b><br>"
-      "<i>Known hydraulic properties measurement.</i>",
-      this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
+  auto* outerLayout = new QVBoxLayout(this);
+  outerLayout->setContentsMargins(0, 0, 0, 0);
+  auto* group = new QGroupBox(tr("Hard Data"), this);
+  outerLayout->addWidget(group);
+  auto* layout = new QVBoxLayout(group);
+  layout->setSpacing(4);
 
   // ✅ FIXED: Table with only 2 columns (Loc, Props)
   tblHardData_ = new QTableWidget(this);
+  tblHardData_->setMaximumHeight(120);
   tblHardData_->setColumnCount(2); // ✅ CHANGED: 3 → 2
   tblHardData_->setHorizontalHeaderLabels({"Location", "Properties"}); // ✅ CHANGED
   tblHardData_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -51,30 +51,30 @@ void HardDataPanel::setupUI() {
 
   // Buttons - TWO LINES
   auto* btnLayout1 = new QHBoxLayout();
+  btnLayout1->setSpacing(Theme::sidebarFieldSpacing);
 
   btnAdd_ = new QPushButton("Add", this);
   btnEdit_ = new QPushButton("Edit", this);
-  btnRemove_ = new QPushButton("Remove", this);
+  btnRemove_ = new QPushButton("Delete", this);
 
   btnEdit_->setEnabled(false);
   btnRemove_->setEnabled(false);
 
-  btnLayout1->addWidget(btnAdd_);
-  btnLayout1->addWidget(btnEdit_);
-  btnLayout1->addWidget(btnRemove_);
-  btnLayout1->addStretch();
+  btnLayout1->addWidget(btnAdd_, 1);
+  btnLayout1->addWidget(btnEdit_, 1);
+  btnLayout1->addWidget(btnRemove_, 1);
 
   layout->addLayout(btnLayout1);
 
   // Line 2: Import, Export
   auto* btnLayout2 = new QHBoxLayout();
+  btnLayout2->setSpacing(Theme::sidebarFieldSpacing);
 
   btnImport_ = new QPushButton("Import", this);
   btnExport_ = new QPushButton("Export", this);
 
-  btnLayout2->addWidget(btnImport_);
-  btnLayout2->addWidget(btnExport_);
-  btnLayout2->addStretch();
+  btnLayout2->addWidget(btnImport_, 1);
+  btnLayout2->addWidget(btnExport_, 1);
 
   layout->addLayout(btnLayout2);
 
@@ -308,6 +308,7 @@ void HardDataPanel::showEditDialog(const int index) {
 
   // Buttons
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttonBox);
@@ -423,8 +424,8 @@ void HardDataPanel::onRemovePoint() {
 
   int index = tblHardData_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
 
-  auto reply = QMessageBox::question(this, "Remove Point",
-                                     "Remove this hard data point?",
+  auto reply = QMessageBox::question(this, "Delete Point",
+                                     "Delete this hard data point?",
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {

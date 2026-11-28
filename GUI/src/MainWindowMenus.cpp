@@ -13,6 +13,7 @@
 #include "ControlPanel.h"
 #include "ProjectManager.h"
 #include "AboutDialog.h"
+#include "ThemeLoader.h"
 #include "version.h"
 #include <QSplitter>
 #include <QTabWidget>
@@ -23,6 +24,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QIcon>
+#include <QPainter>
 #include <QComboBox>
 #include <QLabel>
 #include <QPushButton>
@@ -55,6 +57,18 @@ constexpr int kToolbarGapMedium = 15;
 constexpr int kToolbarGapLarge = 30;
 constexpr int kPropertyComboMinWidth = 200;
 constexpr int kPropertyComboMaxWidth = 350;
+
+QIcon viewModeIcon(const QString& path) {
+  QIcon icon(path);
+  QPixmap checked(path);
+  {
+    QPainter painter(&checked);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    painter.fillRect(checked.rect(), QColor("#163b7a")); // dark blue on the tinted selected tile
+  }
+  icon.addPixmap(checked, QIcon::Normal, QIcon::On);
+  return icon;
+}
 } // namespace
 
 void MainWindow::createMenus() {
@@ -385,11 +399,11 @@ void MainWindow::createToolbar() {
 
   // Add undo/redo actions from the ProjectManager's undo stack
   toolbar->addAction(actUndo_);
-  actUndo_->setIcon(QIcon::fromTheme("edit-undo", QIcon(":/icons/Undo.png")));
+  actUndo_->setIcon(QIcon(":/icons/Undo.png"));
   actUndo_->setToolTip("Undo last action");
 
   toolbar->addAction(actRedo_);
-  actRedo_->setIcon(QIcon::fromTheme("edit-redo", QIcon(":/icons/Redo.png")));
+  actRedo_->setIcon(QIcon(":/icons/Redo.png"));
   actRedo_->setToolTip("Redo last undone action");
 
   // Add another spacer after undo/redo
@@ -417,19 +431,21 @@ void MainWindow::createToolbar() {
   // View mode toggle button group
   auto* viewModeGroup = new QActionGroup(this);
 
-  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View"); // ✅ CHANGED: layers icon
+  auto* actMaterialView = toolbar->addAction(viewModeIcon(":/icons/layers.png"), "Material View");
   actMaterialView->setCheckable(true);
   actMaterialView->setChecked(true);
   actMaterialView->setToolTip("Color cells by material");
   actMaterialView->setData("material");
   viewModeGroup->addAction(actMaterialView);
 
-  auto* actPropertyView = toolbar->addAction(QIcon(":/icons/list.png"), "Property View"); // ✅ CHANGED: list icon
+  auto* actPropertyView = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
   actPropertyView->setCheckable(true);
   actPropertyView->setToolTip("Color cells by hydraulic property");
   actPropertyView->setData("property");
   viewModeGroup->addAction(actPropertyView);
 
+  Theme::setRole(toolbar->widgetForAction(actMaterialView), "viewMode");
+  Theme::setRole(toolbar->widgetForAction(actPropertyView), "viewMode");
   connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
 
   // ========== NEW: Property Selection ComboBox ==========
@@ -439,6 +455,7 @@ void MainWindow::createToolbar() {
   toolbar->addWidget(lblProperty);
 
   propertyCombo_ = new QComboBox(this);
+  Theme::setRole(propertyCombo_, "viewProperty");
 
   // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
   propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));

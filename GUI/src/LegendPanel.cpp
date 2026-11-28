@@ -3,6 +3,7 @@
 #include "BoundaryLegendPanel.h"
 #include "WellLegendPanel.h"
 #include <QVBoxLayout>
+#include "ThemeLoader.h"
 #include <QSplitter>
 #include "MaterialDefinition.h"
 #include "ProjectManager.h"
@@ -10,24 +11,17 @@
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   auto* mainLayout = new QVBoxLayout(this);
   mainLayout->setContentsMargins(0, 0, 0, 0);
-  mainLayout->setSpacing(0);
+  mainLayout->setSpacing(Theme::sidebarRowSpacing);
 
-  // Use splitter to allow resizing between legend sections
-  auto* splitter = new QSplitter(Qt::Vertical, this);
-
-  // Create legend panels
+  // Stacked top-aligned; each section is as tall as its content
   materialLegend_ = new MaterialLegendPanel(this);
   bcLegend_ = new BoundaryLegendPanel(this);
   wellLegend_ = new WellLegendPanel(this);
 
-  splitter->addWidget(materialLegend_);
-  splitter->addWidget(bcLegend_);
-  splitter->addWidget(wellLegend_);
-
-  // Set initial sizes (equal distribution)
-  splitter->setSizes({100, 100, 100});
-
-  mainLayout->addWidget(splitter);
+  mainLayout->addWidget(materialLegend_);
+  mainLayout->addWidget(bcLegend_);
+  mainLayout->addWidget(wellLegend_);
+  mainLayout->addStretch();
 
   connect(materialLegend_, &MaterialLegendPanel::materialVisibilityChanged, this,
           &LegendPanel::materialVisibilityChanged);
@@ -35,6 +29,7 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   connect(materialLegend_, &MaterialLegendPanel::materialColorChanged, this, &LegendPanel::materialColorChanged);
 
   connect(bcLegend_, &BoundaryLegendPanel::boundaryVisibilityChanged, this, &LegendPanel::boundaryVisibilityChanged);
+  connect(bcLegend_, &BoundaryLegendPanel::bcColorChanged, this, &LegendPanel::boundaryColorChanged);
 
   connect(wellLegend_, &WellLegendPanel::wellVisibilityChanged, this, &LegendPanel::wellVisibilityChanged);
 
@@ -45,10 +40,12 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
 void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) const {
   materialLegend_->setMaterials(materials);
+  layout()->invalidate();
 }
 
 void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const {
   bcLegend_->setBoundaryConditions(bcs);
+  layout()->invalidate();
 }
 
 void LegendPanel::updateWellCounts(const int notAssigned, const int pumping, const int monitoring,

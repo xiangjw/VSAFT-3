@@ -20,34 +20,35 @@ GridPanel::GridPanel(QWidget* parent) : QWidget(parent) {
 
 void GridPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(5);
-  mainLayout->setContentsMargins(5, 5, 5, 5);
+  mainLayout->setSpacing(Theme::sidebarSectionSpacing); // same as the Settings and Control tabs
+  mainLayout->setContentsMargins(0, 0, 0, 0);
 
   // ========== Grid Summary Section ==========
   summaryGroup_ = new QGroupBox("Grid Information", this);
-  auto* summaryLayout = new QVBoxLayout(summaryGroup_);
+  auto* summaryLayout = new QGridLayout(summaryGroup_);
+  summaryLayout->setHorizontalSpacing(Theme::sidebarFieldSpacing);
+  summaryLayout->setVerticalSpacing(Theme::sidebarRowSpacing);
+  summaryLayout->setColumnMinimumWidth(0, Theme::sidebarLabelWidth);
+  summaryLayout->setColumnStretch(1, 1);
 
-  lblGridDimensions_ = new QLabel("Dimensions: No grid", this);
-  lblTotalCells_ = new QLabel("Total Cells: 0", this);
-  lblDomainSize_ = new QLabel("Domain Size: 0.0 × 0.0 × 0.0", this);
-  lblMinCellSize_ = new QLabel("Min Cell: --", this);
-  lblMaxCellSize_ = new QLabel("Max Cell: --", this);
-
-  QFont font = lblGridDimensions_->font();
-  font.setPointSize(9);
-  lblGridDimensions_->setFont(font);
-  lblTotalCells_->setFont(font);
-  lblDomainSize_->setFont(font);
-  lblMinCellSize_->setFont(font);
-  lblMaxCellSize_->setFont(font);
-
-  summaryLayout->addWidget(lblGridDimensions_);
-  summaryLayout->addWidget(lblTotalCells_);
-  summaryLayout->addWidget(lblDomainSize_);
-  summaryLayout->addWidget(lblMinCellSize_);
-  summaryLayout->addWidget(lblMaxCellSize_);
+  const auto addSummaryRow = [summaryLayout, this](int row, const QString& label) {
+    summaryLayout->addWidget(new QLabel(label, this), row, 0);
+    auto* value = new QLabel(this);
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    summaryLayout->addWidget(value, row, 1);
+    return value;
+  };
+  lblGridDimensions_ = addSummaryRow(0, tr("Dimensions"));
+  lblTotalCells_ = addSummaryRow(1, tr("Total cells"));
+  lblDomainSize_ = addSummaryRow(2, tr("Domain size"));
+  auto* summarySpacer = new QWidget(this); // a widget, so it hides with the rest when collapsed
+  summarySpacer->setFixedHeight(Theme::sidebarSectionSpacing);
+  summaryLayout->addWidget(summarySpacer, 3, 0, 1, 2);
+  lblMinCellSize_ = addSummaryRow(4, tr("Min cell size"));
+  lblMaxCellSize_ = addSummaryRow(5, tr("Max cell size"));
 
   mainLayout->addWidget(summaryGroup_);
+  Theme::makeCollapsible(summaryGroup_, false); // reference info; expand on demand
 
   // ========== Quick Grid Creation Section ==========
   createGroup_ = new QGroupBox("Create Uniform Grid", this);
@@ -56,8 +57,10 @@ void GridPanel::setupUI() {
   // NX/NY/NZ + ΔX/ΔY/ΔZ — paired in a grid so each row holds only two inputs,
   // keeping the minimum width well within the 300 px left-panel constraint.
   auto* ndGrid = new QGridLayout();
-  ndGrid->setHorizontalSpacing(4);
-  ndGrid->setVerticalSpacing(4);
+  ndGrid->setHorizontalSpacing(Theme::sidebarFieldSpacing);
+  ndGrid->setVerticalSpacing(Theme::sidebarRowSpacing);
+  ndGrid->setColumnMinimumWidth(0, Theme::sidebarLabelWidth);
+  ndGrid->setColumnMinimumWidth(2, 24);
   ndGrid->setColumnStretch(1, 1); // spinbox column A expands
   ndGrid->setColumnStretch(3, 1); // spinbox column B expands
 
@@ -106,17 +109,19 @@ void GridPanel::setupUI() {
   createLayout->addLayout(ndGrid);
 
   btnCreateGrid_ = new QPushButton("Create Grid", this);
-  btnCreateGrid_->setMinimumHeight(32);
+  Theme::setRole(btnCreateGrid_, "action");
   connect(btnCreateGrid_, &QPushButton::clicked, this, &GridPanel::onCreateUniformGrid);
   createLayout->addWidget(btnCreateGrid_);
 
   mainLayout->addWidget(createGroup_);
 
   // ========== Cell Spacing Editor Section ==========
-  spacingGroup_ = new QGroupBox("Edit Cell Spacing & Refinement", this);
+  spacingGroup_ = new QGroupBox("Edit Cell Spacing && Refinement", this);
   auto* spacingLayout = new QVBoxLayout(spacingGroup_);
+  spacingLayout->setSpacing(Theme::sidebarRowSpacing + 2);
 
   auto* dirButtonLayout = new QHBoxLayout();
+  dirButtonLayout->setSpacing(Theme::sidebarFieldSpacing);
   btnEditX_ = new QPushButton("Edit X", this);
   btnEditY_ = new QPushButton("Edit Y", this);
   btnEditZ_ = new QPushButton("Edit Z", this);
@@ -125,9 +130,9 @@ void GridPanel::setupUI() {
   connect(btnEditY_, &QPushButton::clicked, this, &GridPanel::onEditYSpacing);
   connect(btnEditZ_, &QPushButton::clicked, this, &GridPanel::onEditZSpacing);
 
-  dirButtonLayout->addWidget(btnEditX_);
-  dirButtonLayout->addWidget(btnEditY_);
-  dirButtonLayout->addWidget(btnEditZ_);
+  dirButtonLayout->addWidget(btnEditX_, 1);
+  dirButtonLayout->addWidget(btnEditY_, 1);
+  dirButtonLayout->addWidget(btnEditZ_, 1);
   spacingLayout->addLayout(dirButtonLayout);
 
   // Spacing table - SUPER COMPACT
@@ -168,8 +173,8 @@ void GridPanel::setupUI() {
   spacingLayout->addWidget(btnApplySpacing_);
 
   mainLayout->addWidget(spacingGroup_);
+  Theme::makeCollapsible(spacingGroup_, false); // rarely used; expand on demand
 
-  mainLayout->addStretch();
 }
 
 void GridPanel::onCreateUniformGrid() {
@@ -340,11 +345,11 @@ void GridPanel::updateGridInfo() {
   zSpacing_ = grid.zSpacing();
 
   if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
-    lblGridDimensions_->setText("Dimensions: No grid");
-    lblTotalCells_->setText("Total Cells: 0");
-    lblDomainSize_->setText("Domain Size: 0.0 × 0.0 × 0.0");
-    lblMinCellSize_->setText("Min Cell: --");
-    lblMaxCellSize_->setText("Max Cell: --");
+    lblGridDimensions_->setText(tr("No grid"));
+    lblTotalCells_->setText("0");
+    lblDomainSize_->setText("—");
+    lblMinCellSize_->setText("—");
+    lblMaxCellSize_->setText("—");
     return;
   }
 
@@ -368,10 +373,10 @@ void GridPanel::updateGridInfo() {
                              *std::max_element(zSpacing_.begin(), zSpacing_.end())});
 
   // Update labels - No unit suffixes
-  lblGridDimensions_->setText(QString("Dimensions: %1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
-  lblTotalCells_->setText(QString("Total Cells: %1").arg(totalCells));
-  lblDomainSize_->setText(QString("Domain Size: %1 × %2 × %3")
+  lblGridDimensions_->setText(QString("%1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
+  lblTotalCells_->setText(QString::number(totalCells));
+  lblDomainSize_->setText(QString("%1 × %2 × %3")
                           .arg(domainX, 0, 'f', 2).arg(domainY, 0, 'f', 2).arg(domainZ, 0, 'f', 2));
-  lblMinCellSize_->setText(QString("Min Cell: %1").arg(minCell, 0, 'f', 2)); // Changed to 2 decimals
-  lblMaxCellSize_->setText(QString("Max Cell: %1").arg(maxCell, 0, 'f', 2)); // Changed to 2 decimals
+  lblMinCellSize_->setText(QString::number(minCell, 'f', 2));
+  lblMaxCellSize_->setText(QString::number(maxCell, 'f', 2));
 }

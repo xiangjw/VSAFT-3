@@ -1,5 +1,6 @@
 ﻿#include "MaterialLegendPanel.h"
 #include "LegendItemWidget.h"
+#include "Types.h"
 
 MaterialLegendPanel::MaterialLegendPanel(QWidget* parent)
   : BaseLegendPanel("Materials", parent) {
@@ -23,7 +24,8 @@ void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefiniti
     if (mat.id() == 0)
       continue; // Skip "Not_Used"
 
-    addLegendItem(mat.id(), QString::fromStdString(mat.name()), mat.color(), true);
+    addLegendItem(mat.id(), QString::fromStdString(mat.name()), ColorUtils::materialDisplayColor(mat.id(), mat.color()),
+                  true);
   }
 }
 

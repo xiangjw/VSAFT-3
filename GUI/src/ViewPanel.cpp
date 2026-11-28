@@ -1,5 +1,7 @@
 ﻿#include "ViewPanel.h"
+#include "ThemeLoader.h"
 #include "Types.h"
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
 #include <QPushButton>
@@ -13,75 +15,82 @@ ViewPanel::ViewPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
 }
 
+void ViewPanel::addAssignmentControls(QLayout* controls) {
+  auto* selectionLayout = static_cast<QVBoxLayout*>(selectionGroup_->layout());
+  selectionLayout->insertLayout(selectionLayout->count() - 1, controls);
+}
+
+void ViewPanel::addVisibilityControls(QVBoxLayout* layout) {
+  auto* group = new QGroupBox(tr("Visibility"), this);
+  group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  auto* groupLayout = new QVBoxLayout(group);
+  groupLayout->addWidget(chkShowGridLines_);
+  Theme::makeCollapsible(group);
+  layout->addWidget(group);
+}
+
 void ViewPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(10);
-  mainLayout->setContentsMargins(5, 5, 5, 5);
+  mainLayout->setSpacing(Theme::sidebarSectionSpacing);
+  mainLayout->setContentsMargins(0, 0, 0, 0);
 
   // ========== Camera Controls ==========
   cameraGroup_ = new QGroupBox("Camera", this);
-  auto* cameraLayout = new QVBoxLayout(cameraGroup_);
-  cameraLayout->setSpacing(5);
+  auto* cameraLayout = new QFormLayout(cameraGroup_);
 
   // Camera controls row: combobox on left, reset button on right
   auto* cameraRowLayout = new QHBoxLayout();
-  cameraRowLayout->setSpacing(5);
+  cameraRowLayout->setSpacing(Theme::sidebarFieldSpacing);
 
   // View direction combobox
   cmbViewDirection_ = new QComboBox(this);
+  cmbViewDirection_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   cmbViewDirection_->addItem("Top", static_cast<int>(ViewDirection::Top));
   cmbViewDirection_->addItem("Bottom", static_cast<int>(ViewDirection::Bottom));
   cmbViewDirection_->addItem("Front", static_cast<int>(ViewDirection::Front));
   cmbViewDirection_->addItem("Back", static_cast<int>(ViewDirection::Back));
   cmbViewDirection_->addItem("Left", static_cast<int>(ViewDirection::Left));
   cmbViewDirection_->addItem("Right", static_cast<int>(ViewDirection::Right));
+  cmbViewDirection_->addItem("Custom", -1); // shown after a rotation, not a view to pick
   cmbViewDirection_->setCurrentIndex(0); // Default to Top
   cmbViewDirection_->setToolTip("Select camera view direction");
   cameraRowLayout->addWidget(cmbViewDirection_, 1); // Stretch factor 1
 
   // Reset Camera button with expand icon
   btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);
+  Theme::setRole(btnDefaultView_, "cameraReset");  // dark/blue themes swap in a light icon
   btnDefaultView_->setToolTip("Reset camera to default view");
-  btnDefaultView_->setIconSize(QSize(20, 20));
+  btnDefaultView_->setIconSize(QSize(18, 18));
+  btnDefaultView_->setFixedWidth(32);
+  btnDefaultView_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Ignored);
 
-  // Calculate button width to match combobox item width
-  QFontMetrics fm(cmbViewDirection_->font());
-  int maxTextWidth = 0;
-  for (int i = 0; i < cmbViewDirection_->count(); ++i) {
-    int textWidth = fm.horizontalAdvance(cmbViewDirection_->itemText(i));
-    maxTextWidth = qMax(maxTextWidth, textWidth);
-  }
-  int comboboxWidth = maxTextWidth + 50;
-  btnDefaultView_->setFixedWidth(comboboxWidth);
-  btnDefaultView_->setFixedHeight(cmbViewDirection_->sizeHint().height());
-
+  btnDefaultView_->setAccessibleName("Reset camera to default view");
   cameraRowLayout->addWidget(btnDefaultView_);
-  cameraLayout->addLayout(cameraRowLayout);
+  cameraLayout->addRow("View:", cameraRowLayout);
 
-  // Layer visibility controls (Minimum and Maximum on one line)
-  auto* layerRowLayout = new QHBoxLayout();
-  layerRowLayout->setSpacing(5);
-
-  lblMinLayer_ = new QLabel("Min:", this);
   spinMinLayer_ = new QSpinBox(this);
+  spinMinLayer_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   spinMinLayer_->setMinimum(1);
   spinMinLayer_->setMaximum(1);
   spinMinLayer_->setValue(1);
   spinMinLayer_->setToolTip("First visible layer");
+  spinMinLayer_->setAccessibleName(tr("First visible layer"));
 
-  lblMaxLayer_ = new QLabel("Max:", this);
   spinMaxLayer_ = new QSpinBox(this);
+  spinMaxLayer_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   spinMaxLayer_->setMinimum(1);
   spinMaxLayer_->setMaximum(1);
   spinMaxLayer_->setValue(1);
   spinMaxLayer_->setToolTip("Last visible layer");
+  spinMaxLayer_->setAccessibleName(tr("Last visible layer"));
 
-  layerRowLayout->addWidget(lblMinLayer_);
-  layerRowLayout->addWidget(spinMinLayer_, 1);
-  layerRowLayout->addWidget(lblMaxLayer_);
-  layerRowLayout->addWidget(spinMaxLayer_, 1);
-
-  cameraLayout->addLayout(layerRowLayout);
+  auto* layerRange = new QHBoxLayout();
+  layerRange->setSpacing(Theme::sidebarFieldSpacing);
+  layerRange->addWidget(spinMinLayer_, 1);
+  layerRange->addWidget(new QLabel(tr("to"), this));
+  layerRange->addWidget(spinMaxLayer_, 1);
+  cameraLayout->addRow(tr("Layers:"), layerRange);
+  Theme::alignSidebarForm(cameraLayout);
   mainLayout->addWidget(cameraGroup_);
 
   connect(btnDefaultView_, &QPushButton::clicked, this, &ViewPanel::signalDefaultView);
@@ -92,36 +101,55 @@ void ViewPanel::setupUI() {
   connect(spinMaxLayer_, QOverload<int>::of(&QSpinBox::valueChanged),
           this, &ViewPanel::onMaxLayerChanged);
 
+  // ========== Display Options ==========
+  chkShowGridLines_ = new QCheckBox(tr("Cell edges"), this);
+  chkShowGridLines_->setAccessibleName(tr("Show Cell Boundaries"));
+  chkShowGridLines_->setChecked(true);
+  chkShowGridLines_->setToolTip("Toggle visibility of cell edges");
+  connect(chkShowGridLines_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
+
   // ========== Selection Controls ==========
-  selectionGroup_ = new QGroupBox("Selection", this);
+  selectionGroup_ = new QGroupBox(tr("Pick and Assign"), this);
   auto* selectionLayout = new QVBoxLayout(selectionGroup_);
-  selectionLayout->setSpacing(5);
+  selectionLayout->setSpacing(Theme::sidebarRowSpacing);
+  auto* pickingModes = new QHBoxLayout();
+  pickingModes->setSpacing(Theme::sidebarRowSpacing);
+  selectionLayout->addLayout(pickingModes);
 
-  btnPickNode_ = new QPushButton("Node Picking", this);
-  btnPickNode_->setToolTip("Click nodes to toggle selection");
+  btnPickNode_ = new QPushButton(tr("Nodes"), this);
+  btnPickNode_->setAccessibleName(tr("Node Picking"));
+  btnPickNode_->setToolTip(tr("Pick nodes to assign boundary conditions"));
   btnPickNode_->setCheckable(true);
-  selectionLayout->addWidget(btnPickNode_);
+  Theme::setRole(btnPickNode_, "pickMode");
+  pickingModes->addWidget(btnPickNode_, 1);
 
-  btnPickCell_ = new QPushButton("Cell Picking", this);
-  btnPickCell_->setToolTip("Click cells to toggle selection");
+  btnPickCell_ = new QPushButton(tr("Cells"), this);
+  btnPickCell_->setAccessibleName(tr("Cell Picking"));
+  btnPickCell_->setToolTip(tr("Pick cells to assign material"));
   btnPickCell_->setCheckable(true);
-  selectionLayout->addWidget(btnPickCell_);
+  Theme::setRole(btnPickCell_, "pickMode");
+  pickingModes->addWidget(btnPickCell_, 1);
 
-  // ✅ Single polygon button
-  btnPolygonSelect_ = new QPushButton("Polygon Selection", this);
-  btnPolygonSelect_->setToolTip("Must be in Node/Cell picking mode first");
+  btnPolygonSelect_ = new QPushButton(tr("Polygon"), this);
+  btnPolygonSelect_->setAccessibleName(tr("Polygon Selection"));
+  btnPolygonSelect_->setEnabled(false);
   btnPolygonSelect_->setCheckable(true);
-  selectionLayout->addWidget(btnPolygonSelect_);
+  Theme::setRole(btnPolygonSelect_, "pickMode");
+  pickingModes->addWidget(btnPolygonSelect_, 1);
 
-  btnClearSelection_ = new QPushButton("Clear Selection", this);
-  btnClearSelection_->setToolTip("Clear all (Esc)");
-  selectionLayout->addWidget(btnClearSelection_);
+  btnClearSelection_ = new QPushButton(tr("Clear"), this);
+  btnClearSelection_->setAccessibleName(tr("Clear Selection"));
+  Theme::setRole(btnClearSelection_, "quiet");
 
   // NEW: Apply to all layers checkbox
-  chkApplyAllLayers_ = new QCheckBox("Apply to All Layers", this);
-  chkApplyAllLayers_->setToolTip("Apply material/BC assignment to all layers (Min-Max range)");
+  chkApplyAllLayers_ = new QCheckBox(tr("Apply to all layers"), this);
+  chkApplyAllLayers_->setToolTip(tr("Extend the assignment from the selection through the visible layers"));
   chkApplyAllLayers_->setChecked(false);
-  selectionLayout->addWidget(chkApplyAllLayers_);
+  auto* scopeRow = new QHBoxLayout();
+  scopeRow->addWidget(chkApplyAllLayers_, 1);
+  scopeRow->addWidget(btnClearSelection_);
+  selectionLayout->addLayout(scopeRow);
+  showPickingMode(SelectionMode::None, SelectionMode::None);
 
   mainLayout->addWidget(selectionGroup_);
 
@@ -130,22 +158,6 @@ void ViewPanel::setupUI() {
   connect(btnPolygonSelect_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
   connect(btnClearSelection_, &QPushButton::clicked, this, &ViewPanel::signalClearSelection);
   connect(chkApplyAllLayers_, &QCheckBox::toggled, this, &ViewPanel::signalApplyToAllLayersChanged);
-
-  // ========== Display Options ==========
-  displayGroup_ = new QGroupBox("Display", this);
-  auto* displayLayout = new QVBoxLayout(displayGroup_);
-  displayLayout->setSpacing(5);
-
-  // Remove "Show Cell Boundaries" checkbox - keep only "Show Grid Lines"
-  chkShowGridLines_ = new QCheckBox("Show Cell Boundaries", this); // Renamed label
-  chkShowGridLines_->setChecked(true);
-  chkShowGridLines_->setToolTip("Toggle visibility of cell edges");
-  displayLayout->addWidget(chkShowGridLines_);
-
-  mainLayout->addWidget(displayGroup_);
-
-  // Connect to VTKView via MainWindow
-  connect(chkShowGridLines_, &QCheckBox::toggled, this, &ViewPanel::signalToggleCellBoundaries);
 
   // ========== Well Legend ==========
   wellLegendGroup_ = new QGroupBox("Well Status", this);
@@ -162,53 +174,30 @@ void ViewPanel::setupUI() {
   wellLegendLayout->addWidget(lblMonitoringWells_);
   wellLegendLayout->addWidget(lblBothWells_);
 
+  wellLegendGroup_->hide(); // duplicate of the counts in the Well Status legend below
   mainLayout->addWidget(wellLegendGroup_);
 
-  mainLayout->addStretch();
 }
 
 void ViewPanel::onSelectionModeChanged() {
-  auto sender = qobject_cast<QPushButton*>(QObject::sender());
-  if (!sender)
-    return;
-
-  if (sender == btnPickNode_) {
-    if (btnPickNode_->isChecked()) {
-      btnPickCell_->setChecked(false);
-      btnPolygonSelect_->setChecked(false);
-      currentPickingMode_ = SelectionMode::Node;
-      emit signalEnableNodePicking();
-    } else {
-      currentPickingMode_ = SelectionMode::None;
-      emit signalDisablePickingMode();
-    }
-  } else if (sender == btnPickCell_) {
-    if (btnPickCell_->isChecked()) {
-      btnPickNode_->setChecked(false);
-      btnPolygonSelect_->setChecked(false);
-      currentPickingMode_ = SelectionMode::Cell;
-      emit signalEnableCellPicking();
-    } else {
-      currentPickingMode_ = SelectionMode::None;
-      emit signalDisablePickingMode();
-    }
-  } else if (sender == btnPolygonSelect_) {
-    if (btnPolygonSelect_->isChecked()) {
-      // ✅ Polygon uses current node/cell mode
-      currentPickingMode_ = SelectionMode::Polygon;
-      emit signalEnablePolygonSelection();
-    } else {
-      currentPickingMode_ = SelectionMode::None;
-      emit signalDisablePickingMode();
-    }
+  const auto* button = qobject_cast<QPushButton*>(sender());
+  if (button == btnPolygonSelect_ && !button->isChecked()) {
+    setPickingMode(btnPickNode_->isChecked() ? SelectionMode::Node : SelectionMode::Cell);
+  } else if (!button || (!button->isChecked() && !btnPolygonSelect_->isChecked())) {
+    setPickingMode(SelectionMode::None);
+  } else if (button == btnPickNode_) {
+    setPickingMode(SelectionMode::Node);
+  } else if (button == btnPickCell_) {
+    setPickingMode(SelectionMode::Cell);
+  } else {
+    setPickingMode(SelectionMode::Polygon);
   }
-
-  emit signalPickingModeChanged(currentPickingMode_);
 }
 
 void ViewPanel::onViewDirectionChanged(int index) {
-  auto direction = static_cast<ViewDirection>(index);
-  emit signalSetView(direction);
+  const int data = cmbViewDirection_->itemData(index).toInt();
+  if (data < 0) return; // "Custom" is a label for the current rotation
+  emit signalSetView(static_cast<ViewDirection>(data));
 
   // Update max layer range based on view direction
   // This would require knowing the grid dimensions
@@ -280,6 +269,12 @@ void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const
   }
 }
 
+void ViewPanel::showCustomView() const {
+  cmbViewDirection_->blockSignals(true);
+  cmbViewDirection_->setCurrentIndex(cmbViewDirection_->findData(-1));
+  cmbViewDirection_->blockSignals(false);
+}
+
 void ViewPanel::setViewDirection(const ViewDirection direction) const {
   // Find the index that matches this direction
   for (int i = 0; i < cmbViewDirection_->count(); ++i) {
@@ -329,19 +324,16 @@ void ViewPanel::setShowCellBoundaries(const bool show) const {
   }
 }
 
+void ViewPanel::showPickingMode(const SelectionMode mode, const SelectionMode target) {
+  btnPickNode_->setChecked(target == SelectionMode::Node);
+  btnPickCell_->setChecked(target == SelectionMode::Cell);
+  btnPolygonSelect_->setChecked(mode == SelectionMode::Polygon);
+  btnPolygonSelect_->setEnabled(mode != SelectionMode::None);
+  btnPolygonSelect_->setToolTip(mode == SelectionMode::None ? tr("Pick Nodes or Cells first") : tr("Draw a polygon around the selection"));
+  chkApplyAllLayers_->setEnabled(mode != SelectionMode::None);
+}
+
 void ViewPanel::setPickingMode(const SelectionMode mode) {
-  // Update current mode
-  currentPickingMode_ = mode;
-
-  // Update button states
-  if (btnPickNode_)
-    btnPickNode_->setChecked(mode == SelectionMode::Node);
-  if (btnPickCell_)
-    btnPickCell_->setChecked(mode == SelectionMode::Cell);
-  if (btnPolygonSelect_)
-    btnPolygonSelect_->setChecked(mode == SelectionMode::Polygon);
-
-  // Emit appropriate signal based on mode
   switch (mode) {
     case SelectionMode::Node:
       emit signalEnableNodePicking();
@@ -353,24 +345,11 @@ void ViewPanel::setPickingMode(const SelectionMode mode) {
       emit signalEnablePolygonSelection();
       break;
     case SelectionMode::None:
-      // No picking mode active
+      emit signalDisablePickingMode();
       break;
   }
-
-  emit signalPickingModeChanged(mode);
 }
 
 void ViewPanel::clearSelection() {
-  // Uncheck all picking mode buttons
-  if (btnPickNode_)
-    btnPickNode_->setChecked(false);
-  if (btnPickCell_)
-    btnPickCell_->setChecked(false);
-  if (btnPolygonSelect_)
-    btnPolygonSelect_->setChecked(false);
-
-  currentPickingMode_ = SelectionMode::None;
-
-  // Emit clear selection signal
   emit signalClearSelection();
 }

@@ -1,8 +1,12 @@
 ﻿#include "BCManagerPanel.h"
+#include <QGroupBox>
 #include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
+#include "ThemeLoader.h"
+#include "Types.h"
 #include "BoundaryConditionData.h"
-#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QVBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QLabel>
@@ -14,28 +18,24 @@ BCManagerPanel::BCManagerPanel(QWidget* parent)
 }
 
 void BCManagerPanel::setupUI() {
-  auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setContentsMargins(5, 5, 5, 5);
-  mainLayout->setSpacing(5);
-
-  // Title
-  auto* titleLabel = new QLabel("Boundary Conditions", this);
-  QFont titleFont = titleLabel->font();
-  titleFont.setPointSize(10);
-  titleFont.setBold(true);
-  titleLabel->setFont(titleFont);
-  mainLayout->addWidget(titleLabel);
+  auto* outerLayout = new QVBoxLayout(this);
+  outerLayout->setContentsMargins(0, 0, 0, 0);
+  auto* group = new QGroupBox(tr("Boundary Conditions"), this);
+  outerLayout->addWidget(group);
+  auto* mainLayout = new QVBoxLayout(group);
+  mainLayout->setSpacing(4);
 
   // BC Table
-  bcTable_ = new QTableWidget(this);
-  bcTable_->setColumnCount(3);
-  bcTable_->setHorizontalHeaderLabels({"Name", "Type", "Nodes"});
+  bcTable_ = new Theme::SidebarTable(group, COL_COLOR);
+  bcTable_->setColumnCount(4);
+  bcTable_->setHorizontalHeaderLabels({"Name", "Color", "Type", "Nodes"});
+  bcTable_->horizontalHeaderItem(COL_COLOR)->setTextAlignment(Qt::AlignCenter);
+  bcTable_->horizontalHeaderItem(COL_NODES)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
   bcTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
   bcTable_->setSelectionMode(QAbstractItemView::SingleSelection);
   bcTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-  bcTable_->horizontalHeader()->setStretchLastSection(true);
-  bcTable_->horizontalHeader()->setSectionResizeMode(COL_NAME, QHeaderView::Interactive);
-  bcTable_->horizontalHeader()->setSectionResizeMode(COL_TYPE, QHeaderView::Interactive);
+  bcTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+  bcTable_->horizontalHeader()->setSectionResizeMode(COL_NAME, QHeaderView::Stretch);
   bcTable_->setAlternatingRowColors(true);
 
   connect(bcTable_, &QTableWidget::itemSelectionChanged,
@@ -46,8 +46,8 @@ void BCManagerPanel::setupUI() {
   mainLayout->addWidget(bcTable_);
 
   // Button Layout
-  auto* buttonLayout = new QHBoxLayout();
-  buttonLayout->setSpacing(5);
+  auto* buttonLayout = new QGridLayout();
+  buttonLayout->setSpacing(Theme::sidebarFieldSpacing);
 
   addButton_ = new QPushButton("Add", this);
   editButton_ = new QPushButton("Edit", this);
@@ -59,10 +59,12 @@ void BCManagerPanel::setupUI() {
   connect(deleteButton_, &QPushButton::clicked, this, &BCManagerPanel::onDeleteBCClicked);
   connect(assignButton_, &QPushButton::clicked, this, &BCManagerPanel::onAssignToNodesClicked);
 
-  buttonLayout->addWidget(addButton_);
-  buttonLayout->addWidget(editButton_);
-  buttonLayout->addWidget(deleteButton_);
-  buttonLayout->addWidget(assignButton_);
+  buttonLayout->addWidget(addButton_, 0, 0);
+  buttonLayout->addWidget(editButton_, 0, 1);
+  buttonLayout->addWidget(deleteButton_, 0, 2);
+  buttonLayout->addWidget(assignButton_, 0, 3);
+  for (int column = 0; column < 4; ++column)
+    buttonLayout->setColumnStretch(column, 1);
 
   mainLayout->addLayout(buttonLayout);
 
@@ -70,6 +72,8 @@ void BCManagerPanel::setupUI() {
   editButton_->setEnabled(false);
   deleteButton_->setEnabled(false);
   assignButton_->setEnabled(false);
+  for (auto* b : {editButton_, deleteButton_, assignButton_})
+    b->setToolTip(tr("Select a boundary condition in the table first"));
 }
 
 void BCManagerPanel::populateAssignCombo(QComboBox* combo) {
@@ -135,15 +139,15 @@ void BCManagerPanel::updateBCTable() const {
     const auto& bc = allBCs[i];
     int row = static_cast<int>(i);
 
-    // Name column with color indicator
     auto* nameItem = new QTableWidgetItem(QString::fromStdString(bc.getName()));
+    nameItem->setData(Qt::UserRole, bc.getId());
+    bcTable_->setItem(row, COL_NAME, nameItem);
+
     unsigned char r, g, b;
     bc.getColor(r, g, b);
-    QColor color(r, g, b);
-    nameItem->setBackground(color);
-    int brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    nameItem->setForeground(brightness > 128 ? Qt::black : Qt::white);
-    bcTable_->setItem(row, COL_NAME, nameItem);
+    auto* colorItem = new QTableWidgetItem();
+    colorItem->setIcon(Theme::colorSwatch(ColorUtils::boundaryDisplayColor(QColor(r, g, b))));
+    bcTable_->setItem(row, COL_COLOR, colorItem);
 
     // Type column
     auto* typeItem = new QTableWidgetItem(
@@ -156,17 +160,9 @@ void BCManagerPanel::updateBCTable() const {
       nodeCount = bcData.countNodesWithBC(bc.getId(), currentStress->nodeBCAssignments);
     }
     auto* nodesItem = new QTableWidgetItem(QString::number(nodeCount));
-    nodesItem->setTextAlignment(Qt::AlignCenter);
+    nodesItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     bcTable_->setItem(row, COL_NODES, nodesItem);
-
-    // Store BC ID in row data
-    bcTable_->item(row, COL_NAME)->setData(Qt::UserRole, bc.getId());
   }
-
-  // Adjust column widths
-  bcTable_->resizeColumnToContents(COL_NAME);
-  bcTable_->resizeColumnToContents(COL_TYPE);
-  bcTable_->setColumnWidth(COL_NODES, 60);
 }
 
 int BCManagerPanel::getSelectedBCId() const {
@@ -255,6 +251,8 @@ void BCManagerPanel::onBCTableSelectionChanged() {
   editButton_->setEnabled(hasSelection);
   deleteButton_->setEnabled(hasSelection);
   assignButton_->setEnabled(hasSelection);
+  const QString why = hasSelection ? QString() : tr("Select a boundary condition in the table first");
+  for (auto* b : {editButton_, deleteButton_, assignButton_}) b->setToolTip(why);
 
   if (hasSelection) {
     emit bcSelectionChanged(bcId);
@@ -290,12 +288,5 @@ void BCManagerPanel::updateBCUsage(const std::map<long, int>& nodeBCMap) const {
 
     // Update node count
     bcTable_->item(row, COL_NODES)->setText(QString::number(nodeCount));
-
-    // Optionally gray out unused BCs
-    for (int col = 0; col < bcTable_->columnCount(); ++col) {
-      if (auto* item = bcTable_->item(row, col)) {
-        item->setForeground(nodeCount == 0 ? QColor(150, 150, 150) : Qt::black);
-      }
-    }
   }
 }

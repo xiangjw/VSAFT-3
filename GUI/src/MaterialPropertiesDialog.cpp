@@ -1,4 +1,5 @@
-﻿#include "MaterialPropertiesDialog.h"
+﻿#include "ThemeLoader.h"
+#include "MaterialPropertiesDialog.h"
 #include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -366,6 +367,7 @@ void MaterialPropertiesDialog::setupUI() {
 
   // ========== DIALOG BUTTONS ==========
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, &MaterialPropertiesDialog::onAccept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   mainLayout->addWidget(buttonBox);

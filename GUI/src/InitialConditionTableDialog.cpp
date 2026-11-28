@@ -1,5 +1,6 @@
 #include "InitialConditionTableDialog.h"
 #include "ThemeLoader.h"
+#include <QPushButton>
 #include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QTableWidget>
@@ -35,10 +36,10 @@ void InitialConditionTableDialog::setupUI() {
   tableNodes_->setColumnCount(5);
   tableNodes_->setHorizontalHeaderLabels({
       "Node ID",
-      "Head (m)",
-      "Flux (m/s)",
-      "Concentration (mg/L)",
-      "Solute Flux (mg/L/s)"
+      "Head",
+      "Flux",
+      "Concentration",
+      "Solute Flux"
   });
 
   // Configure table
@@ -58,6 +59,7 @@ void InitialConditionTableDialog::setupUI() {
   // Dialog buttons
   auto* buttonBox = new QDialogButtonBox(
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
 
   connect(buttonBox, &QDialogButtonBox::accepted, this, &InitialConditionTableDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -115,7 +117,6 @@ void InitialConditionTableDialog::loadTable() {
     // Node ID (read-only)
     auto itemId = new QTableWidgetItem(QString::number(nodeId));
     itemId->setFlags(itemId->flags() & ~Qt::ItemIsEditable);
-    itemId->setBackground(QColor(240, 240, 240));
     tableNodes_->setItem(nodeId, 0, itemId);
 
     // Head

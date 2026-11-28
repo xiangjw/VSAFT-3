@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QHeaderView>
+#include <QDialogButtonBox>
 #include <QInputDialog>
 
 GridDialog::GridDialog(QWidget* parent) : QDialog(parent) {
@@ -40,7 +41,6 @@ void GridDialog::setupUI() {
   spinOriginX_->setRange(-1e9, 1e9);
   spinOriginX_->setDecimals(3);
   spinOriginX_->setValue(0.0);
-  spinOriginX_->setSuffix(" m");
   originLayout->addWidget(spinOriginX_);
 
   originLayout->addWidget(new QLabel("Y:", this));
@@ -48,7 +48,6 @@ void GridDialog::setupUI() {
   spinOriginY_->setRange(-1e9, 1e9);
   spinOriginY_->setDecimals(3);
   spinOriginY_->setValue(0.0);
-  spinOriginY_->setSuffix(" m");
   originLayout->addWidget(spinOriginY_);
 
   originLayout->addWidget(new QLabel("Z:", this));
@@ -56,7 +55,6 @@ void GridDialog::setupUI() {
   spinOriginZ_->setRange(-1e9, 1e9);
   spinOriginZ_->setDecimals(3);
   spinOriginZ_->setValue(0.0);
-  spinOriginZ_->setSuffix(" m");
   originLayout->addWidget(spinOriginZ_);
 
   mainLayout->addWidget(originGroup);
@@ -67,17 +65,13 @@ void GridDialog::setupUI() {
   mainLayout->addWidget(lblSummary_);
 
   // Buttons
-  auto* buttonLayout = new QHBoxLayout();
-  btnOK_ = new QPushButton("OK", this);
-  btnCancel_ = new QPushButton("Cancel", this);
-
-  connect(btnOK_, &QPushButton::clicked, this, &GridDialog::onValidateAndAccept);
-  connect(btnCancel_, &QPushButton::clicked, this, &QDialog::reject);
-
-  buttonLayout->addStretch();
-  buttonLayout->addWidget(btnOK_);
-  buttonLayout->addWidget(btnCancel_);
-  mainLayout->addLayout(buttonLayout);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  btnOK_ = buttons->button(QDialogButtonBox::Ok);
+  btnCancel_ = buttons->button(QDialogButtonBox::Cancel);
+  Theme::setRole(btnOK_, "primary");
+  connect(buttons, &QDialogButtonBox::accepted, this, &GridDialog::onValidateAndAccept);
+  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  mainLayout->addWidget(buttons);
 }
 
 void GridDialog::createUniformTab() {
@@ -122,7 +116,6 @@ void GridDialog::createUniformTab() {
   spinDX_->setRange(0.001, 1e6);
   spinDX_->setDecimals(3);
   spinDX_->setValue(1.0);
-  spinDX_->setSuffix(" m");
   sizeLayout->addWidget(spinDX_, 0, 1);
 
   sizeLayout->addWidget(new QLabel("Cell size in Y (ΔY):", this), 1, 0);
@@ -130,7 +123,6 @@ void GridDialog::createUniformTab() {
   spinDY_->setRange(0.001, 1e6);
   spinDY_->setDecimals(3);
   spinDY_->setValue(1.0);
-  spinDY_->setSuffix(" m");
   sizeLayout->addWidget(spinDY_, 1, 1);
 
   sizeLayout->addWidget(new QLabel("Cell size in Z (ΔZ):", this), 2, 0);
@@ -138,28 +130,27 @@ void GridDialog::createUniformTab() {
   spinDZ_->setRange(0.001, 1e6);
   spinDZ_->setDecimals(3);
   spinDZ_->setValue(1.0);
-  spinDZ_->setSuffix(" m");
   sizeLayout->addWidget(spinDZ_, 2, 1);
 
   layout->addWidget(sizeGroup);
 
   // Update summary when values change
   connect(spinNX_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
-    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
+    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
                          .arg(spinNY_->value() * spinDY_->value(), 0, 'f', 1)
                          .arg(spinNZ_->value() * spinDZ_->value(), 0, 'f', 1));
   });
   connect(spinNY_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
-    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
+    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
                          .arg(spinNY_->value() * spinDY_->value(), 0, 'f', 1)
                          .arg(spinNZ_->value() * spinDZ_->value(), 0, 'f', 1));
   });
   connect(spinNZ_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
-    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4 m")
+    lblSummary_->setText(QString("Total cells: %1 | Domain: %2 × %3 × %4")
                          .arg(spinNX_->value() * spinNY_->value() * spinNZ_->value())
                          .arg(spinNX_->value() * spinDX_->value(), 0, 'f', 1)
                          .arg(spinNY_->value() * spinDY_->value(), 0, 'f', 1)

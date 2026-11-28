@@ -1,4 +1,5 @@
-﻿#include "WellAssignDialog.h"
+﻿#include "ThemeLoader.h"
+#include "WellAssignDialog.h"
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -276,6 +277,7 @@ void WellAssignDialog::setupUI() {
 
   // Dialog buttons
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
     saveCurrentWell();
     accept();

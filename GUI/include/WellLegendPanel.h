@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "BaseLegendPanel.h"
-#include <QWidget>
+#include <QGroupBox>
 #include <QLabel>
 #include <QCheckBox>
 #include <QPushButton>
@@ -10,7 +10,7 @@
 class QVBoxLayout;
 
 
-class WellLegendPanel : public QWidget {
+class WellLegendPanel : public QGroupBox {
   Q_OBJECT
 
 public:
@@ -24,7 +24,7 @@ public:
    * @param monitoringOnly Number of wells used only for monitoring
    * @param both Number of wells used for both pumping and monitoring
    */
-  void updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both) const;
+  void updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both);
   QMap<QString, bool> getVisibilityStates() const;
   void setVisibilityStates(const QMap<QString, bool>& states) const;
 signals:
@@ -34,7 +34,7 @@ signals:
 
 private:
   QVBoxLayout* mainLayout_{nullptr};
-  QLabel* titleLabel_{nullptr};
+  bool hasWells_{false};
   QCheckBox* allCheckbox_{nullptr}; // ✅ ADD: "All Wells" checkbox
 
   // Legend items for each category
