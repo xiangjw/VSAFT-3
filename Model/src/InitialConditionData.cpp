@@ -133,6 +133,34 @@ bool InitialConditionData::setNodesState(const std::vector<long>& nodeIds, const
   return applyBatch(nodeIds, [&state](State& s) { s = state; });
 }
 
+bool InitialConditionData::replaceOverrides(const std::vector<long>& nodeIds, const State& state) {
+  std::unordered_map<long, State> next;
+  for (const long nodeId : nodeIds) {
+    if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) return false;
+    next[nodeId] = state;
+  }
+  if (next == nodeStates_) return true;
+  nodeStates_ = std::move(next);
+  emit initialConditionsChanged();
+  return true;
+}
+
+bool InitialConditionData::mergeNodeStates(const std::vector<std::pair<long, State>>& edits) {
+  std::unordered_map<long, State> next = nodeStates_;
+  for (const auto& [nodeId, edit] : edits) {
+    State& state = next[nodeId]; // empty for a node without an override
+    if (edit.hasHead()) state.setHead(*edit.head());
+    if (edit.hasFlux()) state.setFlux(*edit.flux());
+    if (edit.hasConcentration()) state.setConcentration(*edit.concentration());
+    if (edit.hasSoluteFlux()) state.setSoluteFlux(*edit.soluteFlux());
+    if (!isValidEntry(nodeId, state, std::numeric_limits<long>::max())) return false;
+  }
+  if (next == nodeStates_) return true;
+  nodeStates_ = std::move(next);
+  emit initialConditionsChanged();
+  return true;
+}
+
 std::vector<long> InitialConditionData::nodesWithOverrides() const {
   std::vector<long> result;
   result.reserve(nodeStates_.size());

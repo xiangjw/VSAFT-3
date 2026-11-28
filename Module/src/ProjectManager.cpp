@@ -12,6 +12,7 @@
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopeGuard>
+#include <numeric>
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -44,9 +45,11 @@ ProjectManager::ProjectManager()
     undoStack_(std::make_unique<QUndoStack>()) {
   connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
   // Initial-condition edits are not undoable. The data emits only for an actual change (a renumbering by a grid
-  // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves.
-  connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this,
-          &ProjectManager::markDirty);
+  // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
+  // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
+  connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
+    if (!replacingData_) markDirty();
+  });
   // Grid edits keep full snapshots, so the history must be bounded. Qt marks the stack never-clean when the
   // saved state is dropped, so isDirty() stays true then.
   undoStack_->setUndoLimit(kUndoLimit);
@@ -354,7 +357,9 @@ void ProjectManager::newProject() {
   wellData_ = std::make_unique<Model::WellData>();
   stressData_ = std::make_unique<Model::StressData>();
   hardData_ = std::make_unique<Model::HardData>();
+  replacingData_ = true;
   initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
+  replacingData_ = false;
   undoStack_->clear();
   projectFilename_.clear();
   nonUndoableDirty_ = false;
@@ -443,6 +448,29 @@ long ProjectManager::initialConditionNodeCount() const {
 bool ProjectManager::setNodeInitialState(const long nodeId, const Model::State& state) {
   return Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount()) &&
          initialConditionData_.setNodeState(nodeId, state);
+}
+
+bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
+  const long count = initialConditionNodeCount();
+  Model::State state;
+  state.setHead(initialConditionData_.uniformHead());
+  state.setFlux(flux);
+  state.setConcentration(initialConditionData_.uniformConcentration());
+  state.setSoluteFlux(soluteFlux);
+  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
+    return false;
+  }
+  std::vector<long> ids(static_cast<size_t>(count));
+  std::iota(ids.begin(), ids.end(), 0L);
+  return initialConditionData_.replaceOverrides(ids, state);
+}
+
+bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits) {
+  const long count = initialConditionNodeCount();
+  for (const auto& [nodeId, state] : edits) {
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, count)) return false;
+  }
+  return initialConditionData_.mergeNodeStates(edits);
 }
 
 void ProjectManager::writeToStream(QDataStream& ds) const {
@@ -666,7 +694,10 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   ds.resetStatus();
 
   // The data is replaced: commands must not outlive it and the result is a clean project.
+  // Replacing the data is not an edit: nothing reports dirty until the history is reset and the final state published.
+  replacingData_ = true;
   const QScopeGuard resetHistory([this] {
+    replacingData_ = false;
     undoStack_->clear();
     nonUndoableDirty_ = false;
     emitIfDirtyChanged();

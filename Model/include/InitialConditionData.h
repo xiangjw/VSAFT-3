@@ -6,6 +6,7 @@
 #include <vector>
 #include <string>
 #include <functional>
+#include <utility>
 #include <QObject>
 
 namespace Model {
@@ -70,6 +71,13 @@ public:
   bool setNodesHead(const std::vector<long>& nodeIds, double head);
   bool setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
   bool setNodesState(const std::vector<long>& nodeIds, const State& state);
+
+  // Replaces every override with `state` on exactly these nodes (same atomic, one-signal rule).
+  bool replaceOverrides(const std::vector<long>& nodeIds, const State& state);
+
+  // Writes only the fields each entry has set over that node's existing override (an empty one for a node without)
+  // so untouched fields keep inheriting. Same atomic, one-signal rule.
+  bool mergeNodeStates(const std::vector<std::pair<long, State>>& edits);
 
   // ========== Query ==========
 

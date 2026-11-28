@@ -794,6 +794,117 @@ private slots:
 
     // ---- node BC assignment is undoable and consistent with other history ----
 
+    // Replacing the project data (load, new project) rebuilds the initial conditions, but a clean project must never
+    // flash dirty on the way: only the final state is published.
+    void dirty_loadAndNewProjectOnCleanProject_neverReportDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setUniformHead(7.0);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+        pm.markClean();
+
+        QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
+        {
+            QDataStream in(bytes);
+            QVERIFY(pm.readFromStream(in));
+        }
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.isDirty());
+        for (const auto& args : spy) QVERIFY(!args.at(0).toBool());
+
+        // From a dirty project the load still ends clean, with the one false transition.
+        pm.markDirty();
+        spy.clear();
+        {
+            QDataStream in(bytes);
+            QVERIFY(pm.readFromStream(in));
+        }
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(!spy.last().at(0).toBool());
+
+        // Edits after the replacement are tracked again.
+        pm.initialConditionData().setUniformHead(8.0);
+        QVERIFY(pm.isDirty());
+    }
+
+    // Apply flux writes the stored uniform head and concentration, never a rounded spin box value.
+    void applyUniformToAllNodes_usesStoredUniformValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // 12 nodes
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(123.456789);
+        ic.setUniformConcentration(0.123456);
+        ic.setNodeHead(2, 5.0); // an old override is replaced
+        pm.markClean();
+
+        QSignalSpy spy(&ic, &Model::InitialConditionData::initialConditionsChanged);
+        QVERIFY(pm.applyUniformToAllNodes(1e-6, 2e-3));
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(ic.overrideCount(), size_t(12));
+        for (long n = 0; n < 12; ++n) {
+            const Model::State s = ic.getNodeState(n);
+            QCOMPARE(*s.head(), 123.456789);
+            QCOMPARE(*s.flux(), 1e-6);
+            QCOMPARE(*s.concentration(), 0.123456);
+            QCOMPARE(*s.soluteFlux(), 2e-3);
+        }
+        QCOMPARE(ic.uniformHead(), 123.456789);
+        QCOMPARE(ic.uniformConcentration(), 0.123456);
+
+        QVERIFY(!pm.applyUniformToAllNodes(std::numeric_limits<double>::quiet_NaN(), 0.0)); // refused, nothing changes
+        QCOMPARE(*ic.getNodeState(0).flux(), 1e-6);
+    }
+
+    // The node editor commits only what the user changed: untouched nodes gain no override, untouched fields of an
+    // edited node keep inheriting the uniform value.
+    void applyNodeInitialEdits_writesOnlyChangedFieldsAndIsAtomic() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // 12 nodes
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(10.0);
+        Model::State existing;
+        existing.setConcentration(3.0);
+        QVERIFY(pm.setNodeInitialState(4, existing));
+        pm.markClean();
+
+        Model::State headOnly;
+        headOnly.setHead(55.5);
+        Model::State fluxOnly;
+        fluxOnly.setFlux(0.25);
+        QVERIFY(pm.applyNodeInitialEdits({{1, headOnly}, {4, headOnly}, {6, fluxOnly}}));
+        QVERIFY(pm.isDirty());
+        QCOMPARE(ic.overrideCount(), size_t(3)); // nodes 1, 4, 6 only
+        QCOMPARE(*ic.getNodeState(1).head(), 55.5);
+        QVERIFY(!ic.getNodeState(1).concentration().has_value()); // not written: still inherits the uniform value
+        QVERIFY(!ic.hasNodeOverride(0));
+        QCOMPARE(*ic.getNodeState(4).head(), 55.5);
+        QCOMPARE(*ic.getNodeState(4).concentration(), 3.0); // existing override field kept
+        QCOMPARE(*ic.getNodeState(6).flux(), 0.25);
+        QCOMPARE(ic.getNodeHead(6), 10.0); // still inherits
+
+        // One bad entry refuses the whole batch.
+        Model::State bad;
+        bad.setConcentration(-1.0);
+        pm.markClean();
+        QVERIFY(!pm.applyNodeInitialEdits({{2, headOnly}, {3, bad}}));
+        QVERIFY(!pm.applyNodeInitialEdits({{2, headOnly}, {99, headOnly}}));
+        QVERIFY(!ic.hasNodeOverride(2));
+        QVERIFY(!pm.isDirty());
+
+        // Re-applying the same edit is not a change.
+        QVERIFY(pm.applyNodeInitialEdits({{1, headOnly}}));
+        QVERIFY(!pm.isDirty());
+    }
+
     void assignBC_isUndoable() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
