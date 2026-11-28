@@ -1,6 +1,10 @@
 ﻿#include "ProjectManager.h"
 #include "GridBuilder.h"
 #include "GridData.h"
+#include "MaterialData.h"
+#include "StressData.h"
+#include "UndoCommands.h"
+#include <algorithm>
 
 using Model::GridData;
 using Model::GridBuilder;
@@ -130,170 +134,185 @@ bool ProjectManager::createVariableGrid(
   return true;
 }
 
+namespace {
+
+// Subdivisions per base layer along one axis (refinement level 0 means unrefined).
+std::vector<int> layerCounts(const std::vector<unsigned char>& refinement) {
+  std::vector<int> counts;
+  for (const unsigned char level : refinement) {
+    counts.push_back(level == 0 ? 1 : level);
+  }
+  return counts;
+}
+
+// Index map along one axis between the grid before and after a refinement.
+struct AxisMap {
+  std::vector<int> cell; // new cell -> old cell containing it
+  std::vector<int> node; // new node -> old node at the same position, or -1 for a new node
+  int oldCells{0};
+  int newCells() const { return static_cast<int>(cell.size()); }
+};
+
+AxisMap makeAxisMap(const std::vector<int>& before, const std::vector<int>& after) {
+  AxisMap map;
+  for (size_t layer = 0; layer < before.size(); ++layer) {
+    const int oldCount = before[layer];
+    const int newCount = after[layer];
+    for (int sub = 0; sub < newCount; ++sub) {
+      map.cell.push_back(map.oldCells + sub * oldCount / newCount);
+      map.node.push_back(sub * oldCount % newCount == 0 ? map.oldCells + sub * oldCount / newCount : -1);
+    }
+    map.oldCells += oldCount;
+  }
+  map.node.push_back(map.oldCells);
+  return map;
+}
+
+// Cells keep the material of the old cell they came from; "Not Used" cells stay not used.
+void remapMaterials(Model::MaterialData& materials, const AxisMap axes[3]) {
+  const auto old = materials.getAllCellAssignments();
+  materials.clearCellAssignments();
+  for (int k = 0; k < axes[2].newCells(); ++k) {
+    for (int j = 0; j < axes[1].newCells(); ++j) {
+      for (int i = 0; i < axes[0].newCells(); ++i) {
+        const long oldId = axes[0].cell[i] +
+            static_cast<long>(axes[0].oldCells) * (axes[1].cell[j] + static_cast<long>(axes[1].oldCells) * axes[2].cell[k]);
+        const auto it = old.find(oldId);
+        if (it != old.end()) {
+          materials.assignMaterialToCell(i + static_cast<long>(axes[0].newCells()) * (j + static_cast<long>(axes[1].newCells()) * k),
+                                         it->second);
+        }
+      }
+    }
+  }
+}
+
+// Node assignments follow their node to its new id; a node with no counterpart is dropped.
+void remapNodes(Model::StressData& stresses, const AxisMap axes[3]) {
+  std::vector<int> moved[3]; // old node index -> new node index
+  for (int axis = 0; axis < 3; ++axis) {
+    moved[axis].assign(axes[axis].oldCells + 1, -1);
+    for (size_t node = 0; node < axes[axis].node.size(); ++node) {
+      if (axes[axis].node[node] >= 0) {
+        moved[axis][axes[axis].node[node]] = static_cast<int>(node);
+      }
+    }
+  }
+  const long oldNx = axes[0].oldCells + 1;
+  const long oldNy = axes[1].oldCells + 1;
+  const long newNx = axes[0].newCells() + 1;
+  const long newNy = axes[1].newCells() + 1;
+  for (auto& stress : stresses.getAllStresses()) {
+    auto* editable = stresses.getStress(stress.id);
+    std::map<long, int> remapped;
+    for (const auto& [nodeId, bcId] : editable->nodeBCAssignments) {
+      const long k = nodeId / (oldNx * oldNy);
+      const int i = moved[0][nodeId % oldNx];
+      const int j = moved[1][nodeId / oldNx % oldNy];
+      if (k <= axes[2].oldCells && i >= 0 && j >= 0 && moved[2][k] >= 0) {
+        remapped[i + newNx * (j + newNy * moved[2][k])] = bcId;
+      }
+    }
+    editable->nodeBCAssignments = std::move(remapped);
+  }
+}
+
+} // namespace
+
+bool ProjectManager::rebuildGrid() {
+  auto grid = GridBuilder::BuildRefinedGrid(
+      gridData_->xSpacing(), gridData_->ySpacing(), gridData_->zSpacing(),
+      gridData_->xRefinement(), gridData_->yRefinement(), gridData_->zRefinement(),
+      gridData_->originX(), gridData_->originY(), gridData_->originZ());
+  if (!grid) {
+    return false;
+  }
+  gridData_->setGrid(grid);
+  return true;
+}
+
+bool ProjectManager::applyGridRefinement(const char direction, const int start, const int end,
+                                         const unsigned char level) {
+  const std::vector<int> before[3] = {layerCounts(gridData_->xRefinement()), layerCounts(gridData_->yRefinement()),
+                                      layerCounts(gridData_->zRefinement())};
+  gridData_->refineCellsInDirection(direction, start, end, level);
+  const std::vector<int> after[3] = {layerCounts(gridData_->xRefinement()), layerCounts(gridData_->yRefinement()),
+                                     layerCounts(gridData_->zRefinement())};
+  const AxisMap axes[3] = {makeAxisMap(before[0], after[0]), makeAxisMap(before[1], after[1]),
+                           makeAxisMap(before[2], after[2])};
+
+  remapMaterials(*materialData_, axes);
+  remapNodes(*stressData_, axes);
+  // Refinement doesn't change the base dimensions, so random fields stay; properties are recomputed.
+  updateCellPropertiesFromMaterials();
+
+  if (!rebuildGrid()) {
+    return false;
+  }
+  emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
+  return true;
+}
+
 bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {
   if (!gridData_->isInitialized()) {
     return false;
   }
 
-  if (direction != 'X' && direction != 'Y' && direction != 'Z') {
+  int maxIndex = 0;
+  if (direction == 'X') {
+    maxIndex = gridData_->nx();
+  } else if (direction == 'Y') {
+    maxIndex = gridData_->ny();
+  } else if (direction == 'Z') {
+    maxIndex = gridData_->nz();
+  } else {
     return false;
   }
 
   if (level < 2 || level > 10) {
     return false;
   }
-
-  // Get current dimensions
-  int nx = gridData_->nx();
-  int ny = gridData_->ny();
-  int nz = gridData_->nz();
-
-  int maxIndex = 0;
-  if (direction == 'X')
-    maxIndex = nx;
-  else if (direction == 'Y')
-    maxIndex = ny;
-  else
-    maxIndex = nz;
-
   if (start < 0 || end >= maxIndex || start > end) {
     return false;
   }
 
-  // Calculate cell mapping BEFORE refinement
-  auto cellMapping = calculateCellMappingAfterRefinement(direction, start, end, level);
-
-  // Apply refinement to GridData
-  gridData_->refineCellsInDirection(direction, start, end, level);
-
-  // Map material assignments using the cell mapping
-  std::unordered_map<long, int> oldAssignments = materialData_->getAllCellAssignments();
-  materialData_->clearCellAssignments();
-
-  for (const auto& [oldCellId, newCellIds] : cellMapping) {
-    // Get material from old cell
-    int materialId = 1; // Default
-    auto it = oldAssignments.find(oldCellId);
-    if (it != oldAssignments.end()) {
-      materialId = it->second;
-    }
-
-    // Assign same material to all refined cells
-    for (long newCellId : newCellIds) {
-      materialData_->assignMaterialToCell(newCellId, materialId);
-    }
-  }
-
-  // ✅ NOTE: Refinement doesn't change base grid dimensions,
-  // so random fields don't need regeneration
-  // But we need to update cell properties after refinement
-  updateCellPropertiesFromMaterials();
-
-  // ✅ Rebuild VTK grid with refinement
-  auto grid = GridBuilder::BuildRefinedGrid(
-      gridData_->xSpacing(),
-      gridData_->ySpacing(),
-      gridData_->zSpacing(),
-      gridData_->xRefinement(),
-      gridData_->yRefinement(),
-      gridData_->zRefinement(),
-      gridData_->originX(),
-      gridData_->originY(),
-      gridData_->originZ());
-
-  if (!grid) {
+  auto before = GridState::capture(*this);
+  if (!applyGridRefinement(direction, start, end, level)) {
+    before.restoreTo(*this);
     return false;
   }
-
-  gridData_->setGrid(grid);
-
-  emit materialAssignmentsChanged();
+  undoStack_->push(new GridEditCommand(QString("Refine %1 layers").arg(direction), std::move(before),
+                                       GridState::capture(*this), this));
   markDirty();
-
+  emit gridChanged();
   return true;
 }
 
-// ========== Helper Methods ==========
-
-std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
-    const char direction, const int start, const int end, const unsigned char level) const {
-
-  std::unordered_map<long, std::vector<long>> mapping;
-
-  int nx = gridData_->nx();
-  int ny = gridData_->ny();
-  int nz = gridData_->nz();
-
-  int splitFactor = level;
-
-  // Iterate through all original cells
-  for (int k = 0; k < nz; ++k) {
-    for (int j = 0; j < ny; ++j) {
-      for (int i = 0; i < nx; ++i) {
-        long oldCellId = k * nx * ny + j * nx + i;
-
-        bool isRefined = false;
-
-        if (direction == 'X' && i >= start && i <= end) {
-          isRefined = true;
-        } else if (direction == 'Y' && j >= start && j <= end) {
-          isRefined = true;
-        } else if (direction == 'Z' && k >= start && k <= end) {
-          isRefined = true;
-        }
-
-        if (isRefined) {
-          // This cell is refined - map to multiple new cells
-          std::vector<long> newCellIds;
-          for (int sub = 0; sub < splitFactor; ++sub) {
-            long newId = calculateNewCellId(i, j, k, sub, direction, start, splitFactor, nx, ny, nz);
-            newCellIds.push_back(newId);
-          }
-          mapping[oldCellId] = newCellIds;
-        } else {
-          // This cell is not refined - maps to single new cell
-          long newId = calculateNewCellId(i, j, k, 0, direction, start, splitFactor, nx, ny, nz);
-          mapping[oldCellId] = {newId};
-        }
-      }
-    }
+bool ProjectManager::setGridSpacing(const char direction, const std::vector<double>& spacing) {
+  if (!gridData_->isInitialized()) {
+    return false;
+  }
+  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+  const int cells[3] = {gridData_->nx(), gridData_->ny(), gridData_->nz()};
+  if (axis < 0 || spacing.size() != static_cast<size_t>(cells[axis])) {
+    return false;
+  }
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return size <= 0.0; })) {
+    return false;
   }
 
-  return mapping;
-}
-
-long ProjectManager::calculateNewCellId(const int i, const int j, const int k, const int subIndex,
-                                        const char direction, const int refineStart, const int splitFactor,
-                                        const int nx, const int ny, [[maybe_unused]] int nz) {
-  // Calculate the new cell ID considering the refinement
-  int newI = i, newJ = j, newK = k;
-
-  switch (direction) {
-    case 'X':
-    case 'x':
-      if (i >= refineStart) {
-        newI = refineStart + (i - refineStart) * splitFactor + subIndex;
-      }
-      break;
-    case 'Y':
-    case 'y':
-      if (j >= refineStart) {
-        newJ = refineStart + (j - refineStart) * splitFactor + subIndex;
-      }
-      break;
-    case 'Z':
-    case 'z':
-      if (k >= refineStart) {
-        newK = refineStart + (k - refineStart) * splitFactor + subIndex;
-      }
-      break;
+  auto before = GridState::capture(*this);
+  gridData_->updateSpacing(direction, spacing);
+  if (!rebuildGrid()) {
+    before.restoreTo(*this);
+    return false;
   }
-
-  // Calculate new grid dimensions
-  int newNx = nx, newNy = ny;
-  // Adjust based on refinement...
-
-  return newI + newJ * newNx + newK * newNx * newNy;
+  undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
+                                       GridState::capture(*this), this));
+  markDirty();
+  emit gridChanged();
+  return true;
 }
 
 } // namespace Module

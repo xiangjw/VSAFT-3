@@ -61,6 +61,10 @@ public:
                           double originZ = 0.0);
 
   bool refineGridCells(char direction, int start, int end, unsigned char level);
+  // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
+  bool setGridSpacing(char direction, const std::vector<double>& spacing);
+  // Rebuilds the VTK grid from the spacing and refinement held in GridData.
+  bool rebuildGrid();
 
   // ========== Material Operations ==========
   bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
@@ -183,6 +187,8 @@ public:
 signals:
   void materialAssignmentsChanged();
   void bcAssignmentsChanged();
+  // Spacing or refinement changed (also on undo/redo): views rebuild from GridData.
+  void gridChanged();
 
 private:
   ProjectManager();
@@ -204,13 +210,8 @@ private:
   bool isDirty_{false};
   void markDirty();
 
-  // Helper methods for grid refinement
-  std::unordered_map<long, std::vector<long>> calculateCellMappingAfterRefinement(
-      char direction, int start, int end, unsigned char level) const;
-
-  static long calculateNewCellId(int i, int j, int k, int subIndex,
-                                 char direction, int refineStart, int splitFactor,
-                                 int nx, int ny, int nz);
+  // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
+  bool applyGridRefinement(char direction, int start, int end, unsigned char level);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;
