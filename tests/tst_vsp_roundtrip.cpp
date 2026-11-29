@@ -232,6 +232,31 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // The validated file can still fail while it is applied to the open project (allocation): the project
+    // comes back with its data, undo history and dirty state instead of an empty grid.
+    void failureWhileApplyingLoad_restoresOpenProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+
+        pm.failNextLiveLoadForTest(true);
+        const auto r = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 2);
+        QCOMPARE(pm.gridData().ny(), 2);
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.undoStack()->index(), 1);
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.undoStack()->undo());
+    }
+
     void offsetAtTheSettingsBlock_failsAndLeavesOpenProjectUntouched() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

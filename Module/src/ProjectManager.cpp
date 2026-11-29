@@ -733,16 +733,44 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   }
   ds.resetStatus();
 
-  // The data is replaced: commands must not outlive it and the result is a clean project.
+  // Keep the open project's serialized form: the live parse below can still fail (allocation) after it has
+  // cleared the data, and the open project must then come back with its undo history and dirty state.
+  QByteArray backup;
+  {
+    QDataStream out(&backup, QIODevice::WriteOnly);
+    writeToStream(out);
+    if (out.status() != QDataStream::Ok) backup.clear(); // not serializable: no rollback, history is reset on failure
+  }
+  const bool wasNonUndoableDirty = nonUndoableDirty_;
+
   // Replacing the data is not an edit: nothing reports dirty until the history is reset and the final state published.
   replacingData_ = true;
-  const QScopeGuard resetHistory([this] {
-    replacingData_ = false;
-    undoStack_->clear();
-    nonUndoableDirty_ = false;
-    emitIfDirtyChanged();
-  });
-  return readBody(ds);
+  bool loaded = false;
+  try {
+    loaded = !failLiveLoadForTest_ && readBody(ds);
+    if (failLiveLoadForTest_) gridData_->clear();
+  } catch (const std::exception&) {
+    loaded = false;
+  }
+  if (!loaded && !backup.isEmpty()) {
+    try {
+      QDataStream in(backup);
+      loaded = readBody(in);
+      if (loaded) {
+        replacingData_ = false;
+        nonUndoableDirty_ = wasNonUndoableDirty; // same data as before: undo history stays valid
+        emitIfDirtyChanged();
+        return false;
+      }
+    } catch (const std::exception&) {
+    }
+  }
+  // The data is replaced: commands must not outlive it and the result is a clean project.
+  replacingData_ = false;
+  undoStack_->clear();
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
+  return loaded;
 }
 
 bool ProjectManager::readBody(QDataStream& ds) {

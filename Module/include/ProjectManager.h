@@ -161,6 +161,7 @@ public:
   // Stream-based serialization (used by MainWindow for combined project+view files)
   void writeToStream(QDataStream& ds) const;
   bool readFromStream(QDataStream& ds);
+  void failNextLiveLoadForTest(bool fail) { failLiveLoadForTest_ = fail; }
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
   bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
@@ -267,6 +268,7 @@ private:
   std::string projectFilename_;
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
+  bool failLiveLoadForTest_{false}; // test hook: the live load pass fails after clearing the grid
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
