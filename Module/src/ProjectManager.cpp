@@ -873,6 +873,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     qint32 numCellMats;
     ds >> numCellMats;
+    if (!countFits(ds, numCellMats, 4)) return false;
     for (qint32 i = 0; i < numCellMats; ++i) {
       qint32 matId;
       ds >> matId;
@@ -888,6 +889,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
   qint32 numMaterials;
   ds >> numMaterials;
+  if (!countFits(ds, numMaterials, 37)) return false; // smallest record: fixed fields plus empty name
   for (qint32 i = 0; i < numMaterials; ++i) {
     qint32 id;
     ds >> id;
@@ -907,6 +909,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     qint32 numProps;
     ds >> numProps;
+    if (!countFits(ds, numProps, 13)) return false;
     for (qint32 j = 0; j < numProps; ++j) {
       qint32 propKey;
       ds >> propKey;
@@ -931,6 +934,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     qint32 numFlags;
     ds >> numFlags;
+    if (!countFits(ds, numFlags, 5)) return false;
     for (qint32 j = 0; j < numFlags; ++j) {
       qint32 propKey;
       quint8 flagVal;
@@ -957,6 +961,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
   qint32 numBCs;
   ds >> numBCs;
+  if (!countFits(ds, numBCs, 25)) return false;
   for (qint32 i = 0; i < numBCs; ++i) {
     qint32 id;
     ds >> id;
@@ -1013,6 +1018,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
     timeStepData_->clearOutputTimes();
     qint32 numOutputTimes;
     ds >> numOutputTimes;
+    if (!countFits(ds, numOutputTimes, 8)) return false;
     for (qint32 i = 0; i < numOutputTimes; ++i) {
       double t;
       ds >> t;
@@ -1029,6 +1035,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
   qint32 numWells;
   ds >> numWells;
+  if (!countFits(ds, numWells, 32)) return false;
   for (qint32 i = 0; i < numWells; ++i) {
     qint32 id;
     ds >> id;
@@ -1053,6 +1060,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
   ds >> savedCurrentStressId;
   qint32 numStresses;
   ds >> numStresses;
+  if (!countFits(ds, numStresses, 17)) return false;
   for (qint32 i = 0; i < numStresses; ++i) {
     qint32 id;
     ds >> id;
@@ -1068,6 +1076,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     qint32 numBCAssign;
     ds >> numBCAssign;
+    if (!countFits(ds, numBCAssign, 12)) return false;
     for (qint32 j = 0; j < numBCAssign; ++j) {
       qint64 nodeId;
       qint32 bcId;
@@ -1079,6 +1088,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     qint32 numWellAssign;
     ds >> numWellAssign;
+    if (!countFits(ds, numWellAssign, 30)) return false;
     for (qint32 j = 0; j < numWellAssign; ++j) {
       qint32 wellId;
       ds >> wellId;

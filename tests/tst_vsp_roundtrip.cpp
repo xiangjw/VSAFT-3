@@ -556,6 +556,48 @@ private slots:
         QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
     }
 
+    // A material or output-time count far beyond the data must fail fast too, and leave the open project alone.
+    void materialAndOutputTimeCountBeyondData_isRejectedQuickly_data() {
+        QTest::addColumn<bool>("material");
+        QTest::newRow("materials") << true;
+        QTest::newRow("output times") << false;
+    }
+
+    void materialAndOutputTimeCountBeyondData_isRejectedQuickly() {
+        QFETCH(bool, material);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.materialData().clearMaterials();
+        pm.materialData().clearCellAssignments();
+        pm.timeStepData().clearOutputTimes();
+        pm.timeStepData().addOutputTime(123456.5);
+        pm.addMaterial(Model::MaterialDefinition(0, "ZzMarkerMaterial"));
+        QByteArray bytes = savedBytes(false);
+
+        // Layout: material = qint32 count, qint32 id, QString name; output time = qint32 count, double t.
+        QByteArray marker;
+        qsizetype back;
+        if (material) {
+            QDataStream out(&marker, QIODevice::WriteOnly);
+            out << QString("ZzMarkerMaterial");
+            back = 8;
+        } else {
+            QDataStream(&marker, QIODevice::WriteOnly) << 123456.5;
+            back = 4;
+        }
+        const qsizetype at = bytes.indexOf(marker);
+        QVERIFY(at >= back);
+        QByteArray huge;
+        QDataStream(&huge, QIODevice::WriteOnly) << qint32(0x7fffffff);
+        bytes.replace(at - back, 4, huge);
+
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
+    }
+
     void initialConditions_olderFileLoadsWithDefaults() {
         auto& pm = Module::ProjectManager::instance();
         // Written without the block: what every file saved before initial conditions were persisted looks like.
