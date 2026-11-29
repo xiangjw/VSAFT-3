@@ -155,6 +155,10 @@ endforeach()
 if(TARGET RUNSLE3D)
     add_dependencies(RUNSLE3D test_runtime_base)
 endif()
-add_custom_target(test_runtime ALL DEPENDS ${TEST_TARGETS}
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+# VSaft3.exe needs the same runtime (TARGET_RUNTIME_DLLS misses VTK's private dependencies, so take the whole VTK bin).
+add_dependencies(VSaft3 test_runtime_base)
+file(GLOB VTK_RUNTIME_DLLS "${VTK_DIR}/../../../bin/*.dll")
+add_custom_target(test_runtime ALL DEPENDS ${TEST_TARGETS} VSaft3
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} $<TARGET_RUNTIME_DLLS:VSaft3> ${VTK_RUNTIME_DLLS}
+        ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
     COMMAND_EXPAND_LISTS)
