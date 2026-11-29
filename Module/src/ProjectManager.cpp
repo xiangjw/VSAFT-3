@@ -735,54 +735,68 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
 bool ProjectManager::readBody(QDataStream& ds) {
   // ---- 1. Grid ----
-  quint8 hasGrid;
+  quint8 hasGrid = 0;
   ds >> hasGrid;
+  if (ds.status() != QDataStream::Ok) return false;
   qint64 savedNodes = 0; // nodes of the grid as saved (refined numbering), for validating initial-condition ids
 
   if (hasGrid) {
     qint32 nx, ny, nz;
     double originX, originY, originZ;
     ds >> nx >> ny >> nz >> originX >> originY >> originZ;
+    if (ds.status() != QDataStream::Ok || !gridWithinSizeLimit(nx, ny, nz, false)) return false;
 
     qint32 xsSize;
     ds >> xsSize;
+    if (ds.status() != QDataStream::Ok || xsSize != nx) return false;
     std::vector<double> xs(xsSize);
     for (double& v : xs)
       ds >> v;
 
     qint32 ysSize;
     ds >> ysSize;
+    if (ds.status() != QDataStream::Ok || ysSize != ny) return false;
     std::vector<double> ys(ysSize);
     for (double& v : ys)
       ds >> v;
 
     qint32 zsSize;
     ds >> zsSize;
+    if (ds.status() != QDataStream::Ok || zsSize != nz) return false;
     std::vector<double> zs(zsSize);
     for (double& v : zs)
       ds >> v;
 
     qint32 xrSize;
     ds >> xrSize;
+    if (ds.status() != QDataStream::Ok || xrSize < 0 || xrSize > nx) return false;
     std::vector<unsigned char> xr(xrSize);
     for (auto& b : xr)
       ds >> b;
 
     qint32 yrSize;
     ds >> yrSize;
+    if (ds.status() != QDataStream::Ok || yrSize < 0 || yrSize > ny) return false;
     std::vector<unsigned char> yr(yrSize);
     for (auto& b : yr)
       ds >> b;
 
     qint32 zrSize;
     ds >> zrSize;
+    if (ds.status() != QDataStream::Ok || zrSize < 0 || zrSize > nz) return false;
     std::vector<unsigned char> zr(zrSize);
     for (auto& b : zr)
       ds >> b;
 
     if (ds.status() != QDataStream::Ok)
       return false;
-    savedNodes = (refinedCells(xsSize, xr) + 1) * (refinedCells(ysSize, yr) + 1) * (refinedCells(zsSize, zr) + 1);
+    const qint64 refinedNx = refinedCells(nx, xr);
+    const qint64 refinedNy = refinedCells(ny, yr);
+    const qint64 refinedNz = refinedCells(nz, zr);
+    // Unrefined files share the base-grid limit used when creating a grid.
+    const bool refined = refinedNx != nx || refinedNy != ny || refinedNz != nz;
+    if (!gridWithinSizeLimit(refinedNx, refinedNy, refinedNz, refined)) return false;
+    savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
 
     // Build grid
     gridData_ = std::make_unique<GridData>();

@@ -850,6 +850,8 @@ void VTKView::onRemoveBCFromSelection() {
 
 
 void VTKView::setViewMode(const ViewMode mode, Model::HydroProperty property) {
+  if (!grid_ && mode == ViewMode::Property) return;
+
   currentViewMode_ = mode;
   currentProperty_ = property;
 
@@ -1240,7 +1242,7 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
   int* pos = vtkWidget_->interactor()->GetEventPosition();
 
   // ✅ Check if double-clicking on property legend
-  if (currentViewMode_ == ViewMode::Property && coloring_.legend() && coloring_.legend()->GetVisibility()) {
+  if (grid_ && currentViewMode_ == ViewMode::Property && coloring_.legend() && coloring_.legend()->GetVisibility()) {
 
     double* legendPos = coloring_.legend()->GetPosition();
     double legendWidth = coloring_.legend()->GetWidth();

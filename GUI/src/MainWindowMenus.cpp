@@ -451,14 +451,14 @@ void MainWindow::createToolbar() {
   actMaterialView->setData("material");
   viewModeGroup->addAction(actMaterialView);
 
-  auto* actPropertyView = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
-  actPropertyView->setCheckable(true);
-  actPropertyView->setToolTip("Color cells by hydraulic property");
-  actPropertyView->setData("property");
-  viewModeGroup->addAction(actPropertyView);
+  actPropertyView_ = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
+  actPropertyView_->setCheckable(true);
+  actPropertyView_->setToolTip("Color cells by hydraulic property");
+  actPropertyView_->setData("property");
+  viewModeGroup->addAction(actPropertyView_);
 
   Theme::setRole(toolbar->widgetForAction(actMaterialView), "viewMode");
-  Theme::setRole(toolbar->widgetForAction(actPropertyView), "viewMode");
+  Theme::setRole(toolbar->widgetForAction(actPropertyView_), "viewMode");
   connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
 
   // ========== NEW: Property Selection ComboBox ==========
