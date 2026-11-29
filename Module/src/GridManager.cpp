@@ -88,6 +88,7 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
   markDirty();
   return true;
 }
@@ -156,6 +157,7 @@ bool ProjectManager::createVariableGrid(
   initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
   markDirty();
 
   return true;
