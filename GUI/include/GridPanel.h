@@ -33,8 +33,8 @@ public:
 
 signals:
   void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-  /// One Apply: the axis spacing plus a refinement level per layer (1 = none), applied as a single undo step.
-  void signalApplyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
+  /// An Apply the project accepted (one undo step); the panel has applied it and reports the result itself.
+  void signalAxisEditApplied();
   void signalGridDimensionsChanged(int nx, int ny, int nz);
 
 private slots:

@@ -81,17 +81,11 @@ QTabWidget* MainWindow::createLeftTabs() {
   generalContentLayout->addWidget(gridPanel_);
 
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
-  connect(gridPanel_, &GridPanel::signalApplyAxisEdit, this,
-          [this](const char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
-            auto& pm = Module::ProjectManager::instance();
-            if (!pm.applyAxisEdit(direction, spacing, levels)) {
-              QMessageBox::warning(this, "Invalid Input", "Invalid size value: layer sizes must give distinct coordinates");
-              return;
-            }
-            const auto& gridData = pm.gridData();
-            statusBar()->showMessage(
-                QString("Grid updated: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
-          });
+  connect(gridPanel_, &GridPanel::signalAxisEditApplied, this, [this] {
+    const auto& gridData = Module::ProjectManager::instance().gridData();
+    statusBar()->showMessage(
+        QString("Grid updated: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
+  });
 
   // Settings panel
   settingsPanel_ = new SettingsPanel(generalContent);

@@ -70,17 +70,5 @@ public:
 
 private:
   GridBuilder() = delete; // Static class, no instantiation
-
-  // Helper: Compute node coordinates from spacing
-  static void ComputeCoordinates(const std::vector<double>& spacing,
-                                 double origin,
-                                 std::vector<double>& coords);
-
-  // Helper: Compute refined coordinates from spacing and refinement
-  static void ComputeRefinedCoordinates(
-      const std::vector<double>& spacing,
-      const std::vector<unsigned char>& refinement,
-      double origin,
-      std::vector<double>& coords);
 };
 } // namespace Model
