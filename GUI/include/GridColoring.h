@@ -2,7 +2,6 @@
 
 #include <vector>
 #include <vtkActor.h>
-#include <vtkClipDataSet.h>
 #include <vtkDataSet.h>
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkRenderer.h>
@@ -32,9 +31,6 @@ public:
     vtkActor* surfaceActor = nullptr;
     vtkActor* volumeActor = nullptr;
     vtkDataSetSurfaceFilter* surfaceFilter = nullptr;
-    vtkClipDataSet* clipX = nullptr;
-    vtkClipDataSet* clipY = nullptr;
-    vtkClipDataSet* clipZ = nullptr;
   };
 
   // ----- material colouring -----

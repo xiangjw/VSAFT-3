@@ -139,7 +139,7 @@ This project follows a **three-layer architecture** for maintainability and test
 
 **VTKView** (QWidget)
 - 3D visualization using VTK render window with OpenGL2 backend
-- Manages grid, selection, clipping pipeline
+- Manages grid, selection, display pipeline
 - Uses `vtkOrientationMarkerWidget` for navigation aid
 - Emits picking signals for face/node/cell selection
 
@@ -160,7 +160,6 @@ This project follows a **three-layer architecture** for maintainability and test
 - **MaterialsPanel**: Material library and cellassignment
 - **PropertiesPanel**: Global hydraulic properties (Kx, Ky, Kz, Ss)
 - **ResultsPanel**: Solver settings and scalar field visualization
-- **ClippingPanel**: Section plane controls for model slicing
 - **LegendPanel**: Color legends for BCs and materials
 - **InfoPanel**: Real-time selection info display(entity ID, coordinates)
 
@@ -196,7 +195,7 @@ This project follows a **three-layer architecture** for maintainability and test
 
 ### 5. Visualize Results
 - Toggle **Materials** view in toolbar
-- Use **Section Planes** to clip model
+- Use the **Layers** range to show part of the model
 - View **Head** scalar field (Results → Forward → State Variable Process)
 - Access inverse modeling results (Results → Inverse → Estimated Fields)
 

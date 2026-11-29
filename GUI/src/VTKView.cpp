@@ -30,8 +30,6 @@
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkDataSetMapper.h>
-#include <vtkClipDataSet.h>
-#include <vtkPlane.h>
 #include <vtkCellPicker.h>
 #include <vtkPointPicker.h>
 #include <vtkLookupTable.h>
@@ -463,7 +461,7 @@ void VTKView::setMaterialColoring() const {
 }
 
 GridColoring::Scene VTKView::scene() const {
-  return {renderer_, grid_, display_.surfaceActor(), display_.volumeActor(), display_.surfaceFilter(), display_.clipX(), display_.clipY(), display_.clipZ()};
+  return {renderer_, grid_, display_.surfaceActor(), display_.volumeActor(), display_.surfaceFilter()};
 }
 
 void VTKView::onMaterialsModified() {
@@ -508,34 +506,6 @@ void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int 
   picks_.addCellLayers(axis, fromMin, layers, nx_, ny_, nz_);
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
-}
-
-void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.enabled[idx] = enabled;
-  display_.rebuild(renderer_, grid_);
-
-  // Reapply material coloring after rebuilding actors
-  if (grid_) {
-    ensureMaterialArrays();
-  }
-
-  // Restore cell boundaries state
-  if (cellBoundariesVisible_) display_.setEdges(true);
-
-  vtkWidget_->renderWindow()->Render();
-}
-
-void VTKView::onClipPosition(const Axis axis, const double normalized01) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.norm01[idx] = normalized01 < 0.0 ? 0.0 : normalized01 > 1.0 ? 1.0 : normalized01;
-  onClipEnabled(axis, display_.clip.enabled[idx]);
-}
-
-void VTKView::onClipFromMin(const Axis axis, const bool fromMin) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.fromMin[idx] = fromMin;
-  onClipEnabled(axis, display_.clip.enabled[idx]);
 }
 
 void VTKView::onBCColorChanged(const int bcId, const QColor& color) {
@@ -616,9 +586,7 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
     picks_.clearNodes();
     picks_.clearCells();
     renderer_->RemoveAllViewProps();
-    GridRenderer emptyDisplay;
-    emptyDisplay.clip = display_.clip;
-    display_ = std::move(emptyDisplay);
+    display_ = GridRenderer();
     overlays_ = {};
     emptyHint_->show();
     updateWellsVisualization();
@@ -646,7 +614,7 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
   // Save current selection state
   const auto savedMode = pointer_->mode();
 
-  // Rebuild the clip chain, surface filter and actors with the updated grid
+  // Rebuild the surface filter and actors with the updated grid
   modelSurfaceNodesValid_ = false;
   display_.rebuild(renderer_, grid_);
 
@@ -1174,7 +1142,7 @@ void VTKView::updateBCNodeOverlay() {
 }
 const std::unordered_set<vtkIdType>& VTKView::modelSurfaceNodes() const {
   if (!modelSurfaceNodesValid_) {
-    // The rendered surface depends on layers, legend and clip; BC eligibility must not
+    // The rendered surface depends on layers and legend; BC eligibility must not
     auto surface = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
     surface->SetInputData(grid_);
     surface->PassThroughPointIdsOn();

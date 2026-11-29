@@ -60,10 +60,10 @@ Covers everything the Partial rows for steps 3.2 to 3.5k left unverified. Open `
 
 1. Hover a well: name and type show. Hover a BC sphere: BC type. Hover a cell: cell info. Hover empty space: info clears.
 
-### View, clip and layers (3.4b, 3.5b, 3.5c, 3.5e)
+### View and layers (3.4b, 3.5b, 3.5c, 3.5e)
 
 1. Camera Top, Bottom, Front, Back, Left, Right each reorient. Reset Camera works.
-2. Clip toggles and sliders cut the grid; Show Cell Boundaries toggles edges.
+2. Show Cell Boundaries toggles edges.
 3. Layer range slider in each view direction, then back to all layers. Colours stay right in Material and Property view.
 4. Hide and show a material in the legend: hidden cells disappear and the camera stays put.
 5. Axes: the corner marker is visible at startup. The small, muted model axes appear after loading a grid and stay visible after a layer change.

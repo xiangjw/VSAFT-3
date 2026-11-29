@@ -36,8 +36,6 @@ class vtkActor;
 class vtkCellPicker;
 class vtkPointPicker;
 class vtkDataSetSurfaceFilter;
-class vtkClipDataSet;
-class vtkPlane;
 class vtkObject;
 class WellVisualizer;
 
@@ -136,11 +134,6 @@ public slots:
   void onSelectCellLayers(Axis axis, bool fromMin, int layers);
   void onToggleCellBoundaries(bool on);
 
-  // Clipping
-  void onClipEnabled(Axis axis, bool enabled);
-  void onClipPosition(Axis axis, double normalized01);
-  void onClipFromMin(Axis axis, bool fromMin);
-
   // Boundary Conditions
   void onBCColorChanged(int bcId, const QColor& color);
   void onBoundaryConditionsModified();
@@ -179,7 +172,7 @@ private:
 
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
-  GridRenderer display_;  // clip chain, surface filter and the two grid actors
+  GridRenderer display_;  // surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
   std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules

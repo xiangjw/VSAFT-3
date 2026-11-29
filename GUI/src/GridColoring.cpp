@@ -257,12 +257,6 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
   propertyArray->Modified();
   grid->GetCellData()->Modified();
   grid->Modified();
-  for (vtkClipDataSet* clip : {scene.clipX, scene.clipY, scene.clipZ}) {
-    if (clip) {
-      clip->Modified();
-      clip->Update();
-    }
-  }
   if (scene.surfaceFilter) {
     scene.surfaceFilter->Modified();
     scene.surfaceFilter->Update();
@@ -291,12 +285,9 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
   rangeMax_ = maxValue;
   buildLookupTable(scene, minValue, maxValue, logScale);
 
-  // The data sets the mappers actually read: the last clip in the chain, else the grid.
+  // The data sets the mappers actually read.
   vtkDataSet* surfaceData = scene.surfaceFilter ? scene.surfaceFilter->GetOutput() : nullptr;
-  vtkDataSet* volumeData = scene.clipZ   ? scene.clipZ->GetOutput()
-                           : scene.clipY ? scene.clipY->GetOutput()
-                           : scene.clipX ? scene.clipX->GetOutput()
-                                         : grid;
+  vtkDataSet* volumeData = grid;
 
   if (surfaceData && surfaceData->GetCellData()->GetArray(name)) {
     if (auto mapper = surfaceMapper(scene.surfaceActor)) {
