@@ -18,6 +18,10 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
   refreshTable();
   ensureStressSelected();
+  auto& pm = Module::ProjectManager::instance();
+  connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, [this, &pm] {
+    updateInfoPanel(pm.stressData().getCurrentStressId());
+  });
 }
 
 void StressPanel::setupUI() {

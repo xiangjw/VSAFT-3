@@ -93,7 +93,16 @@ add_executable(tst_materials_panel tst_materials_panel.cpp
 target_include_directories(tst_materials_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_materials_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
-foreach(tgt tst_legend_panel tst_materials_panel)
+add_executable(tst_stress_panel tst_stress_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/StressPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/WellAssignDialog.h)
+target_include_directories(tst_stress_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_stress_panel PRIVATE Qt6::Widgets Qt6::Charts Qt6::Test Module Model)
+
+foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel)
     if(TARGET Qt6::QOffscreenIntegrationPlugin)
         add_test(NAME ${tgt} COMMAND ${tgt} -platform offscreen)
     else()
@@ -102,7 +111,7 @@ foreach(tgt tst_legend_panel tst_materials_panel)
 endforeach()
 
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel)
+foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel tst_stress_panel)
     add_custom_command(TARGET ${tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
 endforeach()
@@ -110,7 +119,7 @@ endforeach()
 # The app deploys only qwindows into binaries/Release/platforms, and a local platforms folder hides
 # the Qt install's plugins. The widget test runs headless, so put the offscreen plugin beside it.
 if(TARGET Qt6::QOffscreenIntegrationPlugin)
-    foreach(tgt tst_material_legend tst_legend_panel tst_materials_panel)
+    foreach(tgt tst_material_legend tst_legend_panel tst_materials_panel tst_stress_panel)
         add_custom_command(TARGET ${tgt} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${tgt}>/platforms
             COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
