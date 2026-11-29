@@ -502,7 +502,14 @@ bool ProjectManager::applyUniformToAllNodes(const double flux, const double solu
   }
   std::vector<long> ids(static_cast<size_t>(count));
   std::iota(ids.begin(), ids.end(), 0L);
-  return initialConditionData_.replaceOverrides(ids, state);
+  if (!initialConditionData_.replaceOverrides(ids, state)) return false;
+  // Overrides that history kept for nodes absent now would come back stale on undo.
+  for (int i = 0; i < undoStack_->count(); ++i) {
+    if (auto* grid = dynamic_cast<GridEditCommand*>(const_cast<QUndoCommand*>(undoStack_->command(i)))) {
+      grid->forgetNodeOverrides();
+    }
+  }
+  return true;
 }
 
 bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits) {

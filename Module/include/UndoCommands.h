@@ -152,6 +152,12 @@ struct MODULE_API GridState {
 class MODULE_API GridEditCommand : public QUndoCommand {
 public:
   size_t retainedSnapshotBytes() const;
+  // Drops the stored initial-condition overrides of nodes the other side lacks. A bulk replacement of the
+  // overrides (Apply to All Nodes) makes them stale: undo would bring back values the user just replaced.
+  void forgetNodeOverrides() {
+    before_.nodes.overrides.clear();
+    after_.nodes.overrides.clear();
+  }
 
   GridEditCommand(const QString& text,
                   GridState before,

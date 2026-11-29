@@ -450,6 +450,25 @@ private slots:
         }
     }
 
+    // Apply to All Nodes replaces every override: a refinement undone afterwards must not bring back the value
+    // the node had before (77) for a node that did not exist when the uniform state was applied.
+    void applyUniformAfterRefine_undoDoesNotResurrectReplacedOverride() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // node 1 is the midpoint
+        ic.setNodeHead(1, 77.0);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // three splits drop the midpoint
+        QVERIFY(ic.setUniformHead(100.0));
+        QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!ic.hasNodeOverride(1) || ic.getNodeHead(1) != 77.0);
+        QCOMPARE(ic.getNodeHead(0), 100.0); // shared nodes keep the uniform value
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(ic.getNodeHead(0), 100.0);
+    }
+
     // An override set on a node that one side of a refinement lacks must come back whichever way history is walked.
     void refineThenOverrideMidpoint_undoRedoKeepsTheOverride() {
         auto& pm = Module::ProjectManager::instance();
