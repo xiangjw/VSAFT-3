@@ -71,6 +71,10 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   if (materialId != 0 && !materialData_->getMaterial(materialId)) {
     return false;
   }
+  // No target is not an edit: pushing would drop the redo history and mark the project dirty.
+  if (cellIds.empty()) {
+    return false;
+  }
 
   // Validate cell IDs are within grid bounds
   int totalCells = gridData_->totalCells();
@@ -343,8 +347,9 @@ bool ProjectManager::canRunSimulation() const {
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
-  // Reset all data
-  gridData_ = std::make_unique<GridData>();
+  // Reset all data in place: MainWindow holds signal connections to these objects, which a replacement would
+  // leave dead. (timeStepData_ has no listener.)
+  gridData_->clear();
 
   // Clear materials and reinitialize (this also clears random fields)
   materialData_->clearMaterials();
@@ -352,12 +357,18 @@ void ProjectManager::newProject() {
   materialData_->initializeWithDefaultMaterial(0);
 
   // Reset BCs (starts empty - no default BCs per requirements)
-  bcData_ = std::make_unique<BoundaryConditionData>();
-
+  // Silent: the reset is not an edit (the listeners' onProjectEdited would mark dirty); the GUI refreshes after.
+  {
+    const QSignalBlocker bcBlock(bcData_.get());
+    const QSignalBlocker wellBlock(wellData_.get());
+    const QSignalBlocker stressBlock(stressData_.get());
+    const QSignalBlocker hardBlock(hardData_.get());
+    bcData_->clearBCs();
+    wellData_->clear();
+    stressData_->resetToDefault();
+    hardData_->clear();
+  }
   timeStepData_ = std::make_unique<TimeStepData>();
-  wellData_ = std::make_unique<Model::WellData>();
-  stressData_ = std::make_unique<Model::StressData>();
-  hardData_ = std::make_unique<Model::HardData>();
   replacingData_ = true;
   initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
   replacingData_ = false;

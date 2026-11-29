@@ -15,6 +15,8 @@ class StressPanel : public QWidget {
 
 public:
   explicit StressPanel(QWidget* parent = nullptr);
+  // Rebuilds the table and summary from StressData (after File -> New or a load replaced its content).
+  void refreshTable();
 
 signals:
   void signalStressesChanged();
@@ -29,7 +31,6 @@ private slots:
 
 private:
   void setupUI();
-  void refreshTable();
   void showStressEditDialog(int stressId);
   void ensureStressSelected();
   void updateInfoPanel(int stressId) const;

@@ -26,7 +26,7 @@ public:
   int addWell(const WellDefinition& well);
   void updateWell(int wellId, const WellDefinition& well);
   void removeWell(int wellId);
-  // void clear();
+  void clear();
   bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
   // Access
   WellDefinition* getWell(int wellId);

@@ -64,6 +64,7 @@ private:
 
   // Current direction being edited
   char currentDirection_{'X'};
+  bool editorOpen_{false}; // the spacing editor is showing (the table's row count says nothing without a grid)
 
   // UI components
   QGroupBox* summaryGroup_{nullptr};
