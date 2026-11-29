@@ -123,7 +123,7 @@ endforeach()
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel)
-set(TEST_DLLS $<TARGET_FILE:Qt6::Test>)
+set(TEST_DLLS)
 foreach(tgt ${TEST_TARGETS})
     list(APPEND TEST_DLLS $<TARGET_RUNTIME_DLLS:${tgt}>)
 endforeach()
@@ -131,8 +131,30 @@ set(TEST_PLUGINS $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>)
 if(TARGET Qt6::QOffscreenIntegrationPlugin)
     list(APPEND TEST_PLUGINS $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>)
 endif()
+
+# These are not all represented by imported targets: MKL also loads CPU-specific DLLs at runtime.
+set(TEST_BASE_DLLS $<TARGET_FILE:Qt6::Test>)
+if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
+    get_filename_component(INTEL_COMPILER_DIR "${CMAKE_Fortran_COMPILER}" DIRECTORY)
+    list(APPEND TEST_BASE_DLLS "${INTEL_COMPILER_DIR}/libmmd.dll"
+         "${INTEL_COMPILER_DIR}/libifcoremd.dll" "${INTEL_COMPILER_DIR}/libifportMD.dll"
+         "${INTEL_COMPILER_DIR}/libiomp5md.dll" "${INTEL_COMPILER_DIR}/svml_dispmd.dll")
+    file(GLOB MKL_CPU_DLLS "${MKL_ROOT}/bin/mkl_avx*.dll" "${MKL_ROOT}/bin/mkl_def*.dll"
+         "${MKL_ROOT}/bin/mkl_vml_*.dll")
+    list(APPEND TEST_BASE_DLLS $<TARGET_FILE:MKL::mkl_intel_thread> $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
+endif()
+add_custom_target(test_runtime_base
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_PLUGINS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_BASE_DLLS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+    COMMAND_EXPAND_LISTS)
+foreach(tgt ${TEST_TARGETS})
+    add_dependencies(${tgt} test_runtime_base)
+endforeach()
+# RUNSLE3D also deploys libmmd; serialize its copy against test_runtime_base.
+if(TARGET RUNSLE3D)
+    add_dependencies(RUNSLE3D test_runtime_base)
+endif()
 add_custom_target(test_runtime ALL DEPENDS ${TEST_TARGETS}
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:tst_vsp_roundtrip>/platforms
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_PLUGINS} $<TARGET_FILE_DIR:tst_vsp_roundtrip>/platforms
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} $<TARGET_FILE_DIR:tst_vsp_roundtrip>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
     COMMAND_EXPAND_LISTS)

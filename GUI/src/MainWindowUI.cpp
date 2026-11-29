@@ -469,12 +469,12 @@ void MainWindow::connectModelSignals() {
 
   // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
-  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this] {
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this](const bool spacingOnly) {
     onProjectEdited();
     if (gridPanel_) {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
     }
-    vtkView_->updateGrid();
+    vtkView_->updateGrid(spacingOnly);
     // gridChanged is only an edit or its undo/redo (creation and load reset the range themselves): keep the user's
     // range on the replacement grid, clamped if refinement changed the layer count. View state, so no undo, no dirty.
     if (viewPanel_) {
