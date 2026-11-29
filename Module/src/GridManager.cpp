@@ -1,4 +1,5 @@
 ﻿#include "ProjectManager.h"
+#include "AxisCoordinates.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
@@ -18,23 +19,11 @@ namespace {
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
 
-// The builder stores the cumulative coordinates (origin + widths, each width split into its subdivisions) as doubles.
-// An axis is representable when they are all finite and strictly increasing: a width lost to rounding (1e16 then 1)
-// would make a zero-width cell. `subdivisions` is per layer (0 or 1 = unsplit), empty when no layer is refined.
+// Validates exactly the coordinates GridBuilder builds (Model::axisCoordinates): finite and strictly increasing,
+// so no width is lost to rounding (1e16 then 1) and no base boundary moves. `subdivisions` as in axisCoordinates.
 bool axisRepresentable(const double origin, const std::vector<double>& spacing,
                        const std::vector<unsigned char>& subdivisions = {}) {
-  double coordinate = origin;
-  if (!std::isfinite(coordinate)) return false;
-  for (size_t layer = 0; layer < spacing.size(); ++layer) {
-    const int parts = layer < subdivisions.size() && subdivisions[layer] > 1 ? subdivisions[layer] : 1;
-    const double step = spacing[layer] / parts;
-    for (int part = 0; part < parts; ++part) {
-      const double next = coordinate + step;
-      if (!std::isfinite(next) || !(next > coordinate)) return false;
-      coordinate = next;
-    }
-  }
-  return true;
+  return Model::axisRepresentable(Model::axisCoordinates(origin, spacing, subdivisions));
 }
 } // namespace
 
@@ -426,6 +415,15 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   if (std::all_of(levels.begin() + start, levels.begin() + end + 1,
                   [level](const unsigned char current) { return current == level; })) {
     return true;
+  }
+
+  // Validate the prospective axis before touching the live grid or the undo history.
+  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : 2;
+  std::vector<unsigned char> splits = currentRefinement(*gridData_, axis);
+  splits.resize(currentSpacing(*gridData_, axis).size(), 1);
+  std::fill(splits.begin() + start, splits.begin() + end + 1, level);
+  if (!axisRepresentable(currentOrigin(*gridData_, axis), currentSpacing(*gridData_, axis), splits)) {
+    return false;
   }
 
   auto before = GridState::capture(*this);

@@ -10,6 +10,7 @@
 #include "InitialConditionData.h"
 #include <vtkUnstructuredGrid.h>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -1568,6 +1569,49 @@ private slots:
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
         QCOMPARE(spy.count(), 1);
         QVERIFY(spy.last().at(0).toBool());
+    }
+
+    // One coordinate generator serves validation and construction: what createNewGrid accepts is what gets built.
+    void createNewGrid_lastCoordinateNeverOverflows() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        if (pm.createNewGrid(6, 1, 1, 2.9961552247705263e307, 1.0, 1.0)) { // 6*dx overflows, repeated addition does not
+            double b[6];
+            pm.gridData().grid()->GetBounds(b);
+            QVERIFY(std::isfinite(b[1]));
+        }
+    }
+
+    void refineGridCells_refusesCollapsedMidpointWithoutStateChange() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({1e16, 2.0}, {1.0}, {1.0}));
+        pm.markClean();
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
+
+        QVERIFY(!pm.refineGridCells('X', 1, 1, 2)); // 1e16 + 1 rounds onto a neighbour: a zero-width cell
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QCOMPARE(grid.count(), 0);
+        QCOMPARE(dirty.count(), 0);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2);
+    }
+
+    void refineGridCells_keepsBaseBoundaryExact() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({1e16, 6.0}, {1.0}, {1.0}));
+        QVERIFY(pm.refineGridCells('X', 1, 1, 2));
+        double b[6];
+        pm.gridData().grid()->GetBounds(b);
+        QVERIFY(b[1] == 1e16 + 6.0); // exact (QCOMPARE is fuzzy); 3 added twice would have rounded to 1e16 + 8
+        double previous = -1.0;
+        for (vtkIdType i = 0; i < 3; ++i) { // nodes along X: base boundaries and the interior point
+            const double x = pm.gridData().grid()->GetPoint(i)[0];
+            QVERIFY(x > previous);
+            previous = x;
+        }
     }
 
 };

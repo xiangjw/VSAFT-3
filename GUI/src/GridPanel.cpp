@@ -297,21 +297,18 @@ void GridPanel::onApplySpacing() {
     refinementLevels.push_back(refLevel);
   }
 
-  // Update internal spacing
-  if (currentDirection_ == 'X') {
-    xSpacing_ = newSpacing;
-  } else if (currentDirection_ == 'Y') {
-    ySpacing_ = newSpacing;
-  } else {
-    zSpacing_ = newSpacing;
+  const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
+  // The refinement level IS the number of divisions (2 = split in two, ...). The panel owns the result message:
+  // on refusal the rejected input stays in the table for correction.
+  if (!Module::ProjectManager::instance().applyAxisEdit(
+          currentDirection_, newSpacing,
+          std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()))) {
+    QMessageBox::warning(this, "Invalid Input", "Invalid size value: layer sizes must give distinct coordinates");
+    return;
   }
 
-  const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
-  // The refinement level IS the number of divisions (2 = split in two, ...)
-  emit signalApplyAxisEdit(currentDirection_, newSpacing,
-                           std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()));
-
   updateGridInfo();
+  emit signalAxisEditApplied();
 
   if (anyRefinement) {
     QMessageBox::information(this, "Success",

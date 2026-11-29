@@ -33,6 +33,7 @@ set(MODEL_HEADERS
     include/ModelExport.h
     include/GridData.h
     include/GridBuilder.h
+    include/AxisCoordinates.h
     include/MaterialDefinition.h
     include/MaterialData.h
     include/BoundaryConditionData.h

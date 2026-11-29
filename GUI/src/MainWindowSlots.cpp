@@ -6,6 +6,7 @@
 #include "ControlPanel.h"
 #include "ViewPanel.h"
 #include "MaterialsPanel.h"
+#include "BCManagerPanel.h"
 #include "ProjectViewState.h"
 #include "ViewSettingsFile.h"
 #include "ViewStateIO.h"
@@ -35,6 +36,32 @@ void MainWindow::onNewProject() {
   if (actRun_) {
     actRun_->setEnabled(false);
   }
+
+  // The panels follow the empty project now, not only after a grid is created: the grid dialog can be cancelled.
+  // Same refresh as loadFile for the panels that read the reset model data.
+  auto& pm = Module::ProjectManager::instance();
+  if (initialConditionPanel_) {
+    initialConditionPanel_->loadInitialConditions(); // uniform values and enabled controls of the reset project
+  }
+  if (gridPanel_) {
+    gridPanel_->updateGridInfo();
+  }
+  updateMaterialComboBox();
+  updateMaterialLegend();
+  updateBCLegend();
+  updateBCComboBox();
+  if (materialsPanel_) {
+    materialsPanel_->updateMaterialsList();
+    materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
+  }
+  if (bcPanel_) {
+    bcPanel_->refreshBCList();
+  }
+  if (controlPanel_) {
+    controlPanel_->refreshWells();
+  }
+  updateMenuState();
+  updateSaveState();
 
   // Show new grid dialog
   if (gridPanel_) {
