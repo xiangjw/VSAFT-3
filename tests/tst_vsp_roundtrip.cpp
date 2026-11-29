@@ -9,6 +9,7 @@
 #include "GridData.h"
 #include "StressData.h"
 #include "WellData.h"
+#include "BoundaryConditionData.h"
 #include <vtkUnstructuredGrid.h>
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
@@ -477,6 +478,40 @@ private slots:
         stress->nodeBCAssignments[11] = 1; // the last node still loads
         QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
         QCOMPARE(Module::loadProjectFile(path).error, Err::None);
+    }
+
+    // A series count far beyond the data must fail fast (it used to loop ~2^31 times), for flow and transport alike.
+    void bcSeriesCountBeyondData_isRejectedQuickly_data() {
+        QTest::addColumn<bool>("flow");
+        QTest::newRow("flow") << true;
+        QTest::newRow("transport") << false;
+    }
+
+    void bcSeriesCountBeyondData_isRejectedQuickly() {
+        QFETCH(bool, flow);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        Model::BoundaryCondition bc("h", Model::BCType::Head);
+        auto& series = (flow ? bc.getFlowBC() : bc.getTransportBC()).values;
+        series.clear(); // the marker must be the first entry, right after the count
+        series[123456.5] = 7.25;
+        pm.bcData().addBC(bc);
+        QByteArray bytes = savedBytes(false);
+
+        // Layout: ... qint32 count(1), double t, double v ... : patch the count that precedes the marker time.
+        QByteArray marker;
+        QDataStream(&marker, QIODevice::WriteOnly) << 123456.5;
+        const qsizetype at = bytes.indexOf(marker);
+        QVERIFY(at >= 4);
+        QByteArray huge;
+        QDataStream(&huge, QIODevice::WriteOnly) << qint32(0x7fffffff);
+        bytes.replace(at - 4, 4, huge);
+
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
     }
 
     void initialConditions_olderFileLoadsWithDefaults() {

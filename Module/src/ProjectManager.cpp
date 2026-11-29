@@ -410,6 +410,12 @@ void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& serie
   }
 }
 
+// A damaged count must not loop past the data that is there: false unless `count` records of `recordBytes` remain.
+bool countFits(const QDataStream& ds, const qint32 count, const qint64 recordBytes) {
+  return ds.status() == QDataStream::Ok && count >= 0 && ds.device() &&
+         static_cast<qint64>(count) * recordBytes <= ds.device()->bytesAvailable();
+}
+
 bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
   qint32 count;
   ds >> count;
@@ -889,10 +895,12 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
   qint32 numCellAssign;
   ds >> numCellAssign;
+  if (!countFits(ds, numCellAssign, 12)) return false;
   for (qint32 i = 0; i < numCellAssign; ++i) {
     qint64 cellId;
     qint32 matId;
     ds >> cellId >> matId;
+    if (ds.status() != QDataStream::Ok) return false;
     materialData_->assignMaterialToCell(static_cast<long>(cellId), matId);
   }
 
@@ -920,9 +928,11 @@ bool ProjectManager::readBody(QDataStream& ds) {
     ds >> flowActive >> flowCount;
     bc.getFlowBC().active = flowActive != 0;
     bc.getFlowBC().values.clear();
+    if (!countFits(ds, flowCount, 16)) return false;
     for (qint32 j = 0; j < flowCount; ++j) {
       double t, v;
       ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
       bc.getFlowBC().values[t] = v;
     }
 
@@ -931,9 +941,11 @@ bool ProjectManager::readBody(QDataStream& ds) {
     ds >> transActive >> transCount;
     bc.getTransportBC().active = transActive != 0;
     bc.getTransportBC().values.clear();
+    if (!countFits(ds, transCount, 16)) return false;
     for (qint32 j = 0; j < transCount; ++j) {
       double t, v;
       ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
       bc.getTransportBC().values[t] = v;
     }
 
