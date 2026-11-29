@@ -566,6 +566,15 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
   const bool wasClean = undoStack_->isClean();
   {
     const QSignalBlocker quiet(undoStack_.get());
+    size_t retained = command->retainedSnapshotBytes();
+    for (int i = 0; i < undoStack_->count(); ++i) {
+      if (const auto* grid = dynamic_cast<const GridEditCommand*>(undoStack_->command(i))) {
+        retained += grid->retainedSnapshotBytes();
+      }
+    }
+    if (retained > undoByteBudget_) {
+      undoStack_->clear(); // the edit below is dirty on its own, so clearing cannot hide unsaved changes
+    }
     undoStack_->push(command.get());
     command.release();
     // All allocations, including adding to the command list, precede this commit.

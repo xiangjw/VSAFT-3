@@ -88,6 +88,10 @@ public:
   // Largest subdivision count one layer accepts; refineGridCells rejects more.
   static constexpr int kMaxRefinementLevel = 10;
   static constexpr int kUndoLimit = 50;
+  // Grid commands keep the node data a refinement discards, which can reach tens of MB per step on a dense
+  // grid. When the history would pass this budget the older history is dropped (the new edit stays undoable).
+  static constexpr size_t kUndoByteBudget = size_t(512) << 20;
+  void setUndoByteBudget(size_t bytes) { undoByteBudget_ = bytes; }
   bool refineGridCells(char direction, int start, int end, unsigned char level);
   // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
   bool setGridSpacing(char direction, const std::vector<double>& spacing);
@@ -268,6 +272,7 @@ private:
   std::string projectFilename_;
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
+  size_t undoByteBudget_{kUndoByteBudget};
   bool failLiveLoadForTest_{false}; // test hook: the live load pass fails after clearing the grid
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state

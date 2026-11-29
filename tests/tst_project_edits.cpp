@@ -1678,6 +1678,40 @@ private slots:
         QVERIFY(ic.overrideCount() > 0);
     }
 
+    // Dense overrides rebuilt between edits: every refinement discards them all, so each command keeps a full
+    // map. The history must stay inside the byte budget (the newest edit is always kept).
+    void gridRefine_denseDiscardsStayInsideTheUndoByteBudget() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(20, 20, 20, 1.0, 1.0, 1.0));
+        constexpr size_t budget = 3 * 1024 * 1024;
+        pm.setUndoByteBudget(budget);
+        auto& ic = pm.initialConditionData();
+        Model::State state;
+        state.setHead(9.0);
+        const std::vector<double> spacing(20, 1.0);
+        for (int i = 0; i < 12; ++i) {
+            auto data = ic.serialize();
+            for (long id = 0; id < 21L * 21L * 21L; ++id) data.nodeOverrides[id] = state;
+            ic.deserialize(data);
+            // Every layer: 2 <-> 3 splits drop the old interior nodes.
+            std::vector<unsigned char> levels(20, static_cast<unsigned char>(i % 2 ? 3 : 2));
+            QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+            size_t retained = 0;
+            for (int c = 0; c < pm.undoStack()->count(); ++c) {
+                if (const auto* grid = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(c))) {
+                    retained += grid->retainedSnapshotBytes();
+                }
+            }
+            QVERIFY2(retained <= budget || pm.undoStack()->count() == 1, qPrintable(QString("retained %1").arg(retained)));
+            QVERIFY(pm.undoStack()->count() >= 1);
+            QVERIFY(pm.isDirty());
+        }
+        QVERIFY(pm.undoStack()->count() < 12); // history was trimmed at least once
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+    }
+
     void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
