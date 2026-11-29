@@ -784,6 +784,8 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
         materialData_->restoreRandomFields(std::move(savedFields));
         replacingData_ = false;
         nonUndoableDirty_ = wasNonUndoableDirty; // same data as before: undo history stays valid
+        emit materialData_->materialsChanged();
+        emit bcData_->bcsChanged();
         emitIfDirtyChanged();
         return false;
       }
@@ -858,9 +860,10 @@ bool ProjectManager::readBody(QDataStream& ds) {
     const qint64 refinedNx = refinedCells(nx, xr);
     const qint64 refinedNy = refinedCells(ny, yr);
     const qint64 refinedNz = refinedCells(nz, zr);
-    // Older projects could save up to a million refined cells regardless of the point count.
-    // The cell cap also bounds the point count: (n + 1) <= 2*n for each positive dimension.
-    if (!gridWithinSizeLimit(refinedNx, refinedNy, refinedNz, false)) return false;
+    // Legacy spacing edits could exceed the interactive grid limit; bound load allocations separately.
+    constexpr qint64 maxLoadedCells = 2000000;
+    if (refinedNx <= 0 || refinedNy <= 0 || refinedNz <= 0 ||
+        refinedNx > maxLoadedCells / refinedNy || refinedNx * refinedNy > maxLoadedCells / refinedNz) return false;
     savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
 
     // Build grid in place: views hold connections to this object (see newProject)

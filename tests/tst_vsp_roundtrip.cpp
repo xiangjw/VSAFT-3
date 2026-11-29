@@ -10,6 +10,7 @@
 #include "StressData.h"
 #include "WellData.h"
 #include "BoundaryConditionData.h"
+#include "MaterialData.h"
 #include <vtkUnstructuredGrid.h>
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
@@ -257,6 +258,31 @@ private slots:
         QVERIFY(pm.undoStack()->undo());
     }
 
+    void failureWhileApplyingLoad_notifiesRestoredLists() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.addMaterial(Model::MaterialDefinition(0, "Restored material"));
+        pm.addBC(Model::BoundaryCondition("Restored BC", Model::BCType::Head));
+        int visibleMaterials = -1;
+        int visibleBCs = -1;
+        const auto materialConnection = connect(&pm.materialData(), &Model::MaterialData::materialsChanged, this, [&] {
+            visibleMaterials = static_cast<int>(pm.materialData().getAllMaterials().size());
+        });
+        const auto bcConnection = connect(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged, this, [&] {
+            visibleBCs = static_cast<int>(pm.bcData().getAllBCs().size());
+        });
+        pm.failNextLiveLoadForTest(true);
+        const auto result = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        disconnect(materialConnection);
+        disconnect(bcConnection);
+        QCOMPARE(result.error, Err::BadBody);
+        QCOMPARE(visibleMaterials, static_cast<int>(pm.materialData().getAllMaterials().size()));
+        QCOMPARE(visibleBCs, static_cast<int>(pm.bcData().getAllBCs().size()));
+    }
+
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.
     void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
         auto& pm = Module::ProjectManager::instance();
@@ -390,7 +416,7 @@ private slots:
         QTest::addColumn<qint32>("layers");
         QTest::addColumn<bool>("accepted");
         QTest::newRow("legacy grid above point limit") << qint32(25000) << true;
-        QTest::newRow("grid above refined cell limit") << qint32(100001) << false;
+        QTest::newRow("grid above load cell limit") << qint32(200001) << false;
     }
 
     void refinedGridLoadUsesCellLimit() {
@@ -426,6 +452,28 @@ private slots:
         QCOMPARE(pm.gridData().grid(), mesh);
         QCOMPARE(pm.undoStack()->count(), 1);
         QVERIFY(pm.isDirty());
+    }
+
+    void legacyRefinedGridOverOneMillionCells() {
+        if (!qEnvironmentVariableIsSet("VSAFT_TEST_LARGE_GRID")) QSKIP("Set VSAFT_TEST_LARGE_GRID for the large load test");
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << qint32(100) << qint32(100) << qint32(51) << 0.0 << 0.0 << 0.0;
+        for (int count : {100, 100, 51}) {
+            stream << qint32(count);
+            for (int index = 0; index < count; ++index) stream << 1.0;
+        }
+        stream << qint32(0) << qint32(0) << qint32(51);
+        for (int index = 0; index < 51; ++index) stream << quint8(index < 50 ? 2 : 1);
+        stream << qint32(0);
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1);
+        QCOMPARE(loadBytes(bytes).error, Err::None);
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 1010000);
+        pm.newProject();
     }
 
     void inverseObservationUsesSolverLayoutAndRefinedNodeAfterReload() {

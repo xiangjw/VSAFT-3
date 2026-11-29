@@ -66,8 +66,7 @@ Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved,
 // make the inherited sample look hand-set, so redo would restore it even after the material changed.
 //
 // Known limitation (accepted): the manual-override mask is a snapshot-time heuristic. A grid redo can restore an
-// obsolete manual per-cell value if the material was edited after the snapshot, and AssignMaterialCommand::undo
-// compares against the cell's own id, not its base cell's, for an inherited random-field sample.
+// obsolete manual per-cell value if the material was edited after the snapshot.
 //
 // Built once per capture/restore: the per-axis refined-index -> base-layer tables make each lookup O(1).
 class BaseCellMap {
@@ -130,11 +129,14 @@ void AssignMaterialCommand::undo() {
   // Restore old assignments; the per-cell call does not signal, one signal is emitted below
   auto& materials = manager_->materialData();
   const bool inverse = isInverse(*manager_);
+  const auto& grid = manager_->gridData();
+  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
+  const BaseCellMap baseCellId(refinement);
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
     manager_->gridData().setCellProperties(
         static_cast<int>(cellId),
-        restoredProperties(oldProperties_.at(cellId), oldManual_.at(cellId), materials, inverse, cellId, oldMatId));
+        restoredProperties(oldProperties_.at(cellId), oldManual_.at(cellId), materials, inverse, baseCellId(cellId), oldMatId));
   }
   emit manager_->materialAssignmentsChanged();
 }
@@ -144,6 +146,9 @@ void AssignMaterialCommand::redo() {
   // and the next undo must restore what this redo actually overwrites.
   auto& materials = manager_->materialData();
   const bool inverse = isInverse(*manager_);
+  const auto& grid = manager_->gridData();
+  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
+  const BaseCellMap baseCellId(refinement);
   const auto& allAssignments = materials.getAllCellAssignments();
   oldMaterialIds_.clear();
   oldProperties_.clear();
@@ -153,7 +158,7 @@ void AssignMaterialCommand::redo() {
     const int oldMatId = it != allAssignments.end() ? it->second : 0; // 0 = Not_Used
     oldMaterialIds_[cellId] = oldMatId;
     oldProperties_[cellId] = manager_->getCellProperties(cellId);
-    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, cellId, oldMatId);
+    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, baseCellId(cellId), oldMatId);
   }
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);

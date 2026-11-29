@@ -1596,6 +1596,31 @@ private slots:
         pm.undoStack()->redo();
         check();
     }
+    void assignMaterialUndo_refinedChildFollowsEditedMaterial() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        const auto randomMaterial = [](double mean) {
+            Model::MaterialDefinition material(0, "random");
+            material.setHomogeneous(false);
+            material.setProperty(Model::HydroProperty::Kx,
+                Model::RandomValue(mean, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                   Model::HydroProperty::Kx));
+            return material;
+        };
+        const int original = pm.addMaterial(Model::MaterialDefinition(0, "random"));
+        QVERIFY(pm.updateMaterial(original, randomMaterial(1e-3)));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, original));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QCOMPARE(kx(pm, 1), kx(pm, 0));
+        const int replacement = pm.addMaterial(Model::MaterialDefinition(0, "replacement"));
+        QVERIFY(pm.assignMaterialToCells({1}, replacement));
+        QVERIFY(pm.updateMaterial(original, randomMaterial(5e-3)));
+        const double currentSample = kx(pm, 0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 1), currentSample);
+    }
+
     void refineGridRedo_inheritedRandomFieldSampleFollowsMaterialEdit() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
