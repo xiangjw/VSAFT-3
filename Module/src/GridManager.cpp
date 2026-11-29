@@ -3,6 +3,8 @@
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
+#include "CellPropertyRefresh.h"
+#include "ModelSettings.h"
 #include "StressData.h"
 #include "UndoCommands.h"
 #include <algorithm>
@@ -378,8 +380,59 @@ struct PreparedGridEdit {
     }
   }
 
+  void prepareRandomFields(ProjectManager& manager, const bool withCells) {
+    const auto& grid = manager.gridData();
+    if (spacing[0][0] == grid.xSpacing()[0] && spacing[1][0] == grid.ySpacing()[0] &&
+        spacing[2][0] == grid.zSpacing()[0]) return;
+
+    auto& materials = manager.materialData();
+    Model::MaterialData regenerated;
+    regenerated.clearMaterials();
+    bool hasFields = false;
+    for (const auto& material : materials.getAllMaterials()) {
+      regenerated.directAddMaterial(material);
+      if (material.isHomogeneous()) continue;
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        const auto property = static_cast<Model::HydroProperty>(index);
+        const auto& value = material.getProperty(property);
+        if (!value.isRandom || value.variance <= 0.0 || material.isPropertyEstimated(property)) continue;
+        if (!regenerated.generateRandomFieldForSingleProperty(
+                material.id(), property, static_cast<int>(spacing[0].size()), static_cast<int>(spacing[1].size()),
+                static_cast<int>(spacing[2].size()), spacing[0][0], spacing[1][0], spacing[2][0])) {
+          throw std::runtime_error("Could not regenerate random field");
+        }
+        hasFields = true;
+      }
+    }
+    if (!hasFields) return;
+
+    if (!withCells) properties = grid.cellProperties();
+    const auto& currentAssignments = withCells ? assignments : materials.getAllCellAssignments();
+    const BaseCellMap baseCellId(refinement);
+    const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+    for (size_t cellId = 0; cellId < properties.size(); ++cellId) {
+      const auto assignment = currentAssignments.find(static_cast<long>(cellId));
+      if (assignment == currentAssignments.end()) continue;
+      const int baseId = static_cast<int>(baseCellId(static_cast<long>(cellId)));
+      const auto previous = materials.getCellProperties(baseId, assignment->second, inverse);
+      const auto next = regenerated.getCellProperties(baseId, assignment->second, inverse);
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        auto& actual = properties[cellId].properties[index];
+        if (!actual.isRandom && actual.mean == previous.properties[index].mean &&
+            sameProperty(actual, previous.properties[index])) {
+          actual = next.properties[index];
+        }
+      }
+    }
+    randomFields = regenerated.saveRandomFields();
+  }
+
   void commit(ProjectManager& manager, const bool withCells) noexcept {
     manager.gridData().applyGridGeometry(spacing, refinement, mesh);
+    if (randomFields) {
+      manager.materialData().restoreRandomFields(std::move(*randomFields));
+      if (!withCells) manager.gridData().swapCellProperties(properties);
+    }
     if (!withCells) return;
     manager.gridData().swapCellProperties(properties);
     manager.materialData().swapCellAssignments(assignments);
@@ -401,6 +454,7 @@ struct PreparedGridEdit {
   std::vector<Model::HydroPropertySet> properties;
   std::unordered_map<long, int> assignments;
   NodeSnapshot nodes;
+  std::optional<Model::MaterialData::RandomFieldState> randomFields;
 };
 
 } // namespace
@@ -448,6 +502,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) c
     edit.properties.resize(cellCount); // default values for cells without a material
     restoreProperties(manager, edit.assignments, edit.properties);
   }
+  edit.prepareRandomFields(manager, withCells);
   if (manager.gridEditCommitProbe_) manager.gridEditCommitProbe_();
   edit.commit(manager, withCells);
 }
@@ -465,6 +520,7 @@ NodeSnapshot ProjectManager::nodeSnapshot() const {
 
 void ProjectManager::notifyGridEdit(const bool withCells) {
   emit gridChanged(!withCells);
+  emit gridData_->cellPropertiesChanged();
   if (withCells) {
     emit materialAssignmentsChanged();
   }
@@ -559,6 +615,7 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
     before.nodes = std::move(dropped);
     after.captureCells(*this, edit.properties, edit.assignments);
   }
+  edit.prepareRandomFields(*this, refines);
 
   const auto title = refinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
   auto command = std::make_unique<GridEditCommand>(title.arg(direction), std::move(before), std::move(after), this);

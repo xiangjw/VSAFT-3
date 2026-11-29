@@ -19,6 +19,10 @@ class MODEL_EXPORT WellData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(WellData& other) noexcept {
+    wells_.swap(other.wells_);
+    std::swap(nextId_, other.nextId_);
+  }
   WellData();
   ~WellData() override = default;
 

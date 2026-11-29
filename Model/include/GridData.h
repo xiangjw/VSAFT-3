@@ -302,6 +302,7 @@ public:
   // Commits geometry already built and validated by the caller.
   void applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
                          const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept;
+  void swapData(GridData& other) noexcept;
 
   // ========== Bounds ==========
   void getBounds(double bounds[6]) const;

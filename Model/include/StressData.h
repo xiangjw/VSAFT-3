@@ -20,6 +20,11 @@ class MODEL_EXPORT StressData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(StressData& other) noexcept {
+    stresses_.swap(other.stresses_);
+    std::swap(nextStressId_, other.nextStressId_);
+    std::swap(currentStressId_, other.currentStressId_);
+  }
   StressData();
   ~StressData() override = default;
 

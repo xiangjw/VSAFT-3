@@ -273,7 +273,7 @@ private:
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   size_t undoByteBudget_{kUndoByteBudget};
-  bool failLiveLoadForTest_{false}; // test hook: the live load pass fails after clearing the grid
+  bool failLiveLoadForTest_{false}; // test hook: reject a parsed project before committing it
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();

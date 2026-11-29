@@ -1,5 +1,3 @@
-#include <bit>
-#include <cstdint>
 #include <algorithm>
 #include "CellPropertyRefresh.h"
 #include "UndoCommands.h"
@@ -15,16 +13,6 @@
 namespace Module {
 
 namespace {
-
-// Compare the fields individually so padding and the representation of an empty optional are irrelevant.
-bool sameProperty(const Model::RandomValue& a, const Model::RandomValue& b) {
-  const auto bits = [](double value) { return std::bit_cast<std::uint64_t>(value); };
-  return a.isRandom == b.isRandom && bits(a.mean) == bits(b.mean) && bits(a.variance) == bits(b.variance) &&
-         a.seed == b.seed && a.covarianceType == b.covarianceType && a.property == b.property &&
-         bits(a.correlationScaleX) == bits(b.correlationScaleX) &&
-         bits(a.correlationScaleY) == bits(b.correlationScaleY) &&
-         bits(a.correlationScaleZ) == bits(b.correlationScaleZ);
-}
 
 // Undo restores what a command changed, not later material-definition edits. A cell's properties come back
 // as: the current material definition, except the properties set by hand on that cell (saved value differed
@@ -60,48 +48,8 @@ Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved,
   return props;
 }
 
-// A refined child inherits its parent's sample, and random fields are generated on the base grid, so the
-// material-derived value of a child is its base cell's. The manual-override mask and the restore must both use
-// the base cell id: comparing against the child's own numeric id reads another cell's field value and would
-// make the inherited sample look hand-set, so redo would restore it even after the material changed.
-//
 // Known limitation (accepted): the manual-override mask is a snapshot-time heuristic. A grid redo can restore an
 // obsolete manual per-cell value if the material was edited after the snapshot.
-//
-// Built once per capture/restore: the per-axis refined-index -> base-layer tables make each lookup O(1).
-class BaseCellMap {
-public:
-  explicit BaseCellMap(const std::vector<unsigned char> refinement[3]) {
-    for (int axis = 0; axis < 3; ++axis) {
-      if (refinement[axis].empty()) {
-        return; // identity
-      }
-    }
-    for (int axis = 0; axis < 3; ++axis) {
-      for (size_t layer = 0; layer < refinement[axis].size(); ++layer) {
-        const int level = std::max<int>(1, refinement[axis][layer]);
-        identity_ = identity_ && level == 1;
-        base_[axis].insert(base_[axis].end(), level, static_cast<long>(layer));
-      }
-      baseCount_[axis] = static_cast<long>(refinement[axis].size());
-    }
-  }
-
-  long operator()(const long cellId) const {
-    if (identity_) {
-      return cellId;
-    }
-    const long nx = static_cast<long>(base_[0].size());
-    const long ny = static_cast<long>(base_[1].size());
-    return base_[0][cellId % nx] +
-           baseCount_[0] * (base_[1][cellId / nx % ny] + baseCount_[1] * base_[2][cellId / nx / ny]);
-  }
-
-private:
-  bool identity_{true};
-  std::vector<long> base_[3]; // refined index along the axis -> base layer index
-  long baseCount_[3]{};
-};
 
 bool isInverse(const ProjectManager& manager) {
   return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
@@ -164,7 +112,7 @@ void AssignMaterialCommand::redo() {
   materials.assignMaterialToCells(cellIds_, newMaterialId_);
   for (const long cellId : cellIds_) {
     manager_->gridData().setCellProperties(
-        static_cast<int>(cellId), materials.getCellProperties(static_cast<int>(cellId), newMaterialId_, inverse));
+        static_cast<int>(cellId), materials.getCellProperties(static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse));
   }
   emit manager_->materialAssignmentsChanged();
 }

@@ -150,6 +150,46 @@ private slots:
         QVERIFY(r.viewBlock.isEmpty());
     }
 
+    void randomMaterialSamplesSurviveRefinedGridRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
+        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        const double beforeSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        const double afterSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
+        QVERIFY(beforeSpacing != afterSpacing);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), beforeSpacing);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), afterSpacing);
+        std::vector<double> samples;
+        for (int cell = 0; cell < 8; ++cell) {
+            samples.push_back(pm.getCellProperty(cell, Model::HydroProperty::Kx));
+        }
+        QCOMPARE(samples[0], samples[1]);
+        QVERIFY(samples[0] != samples[2]);
+        const QString path = dir_.filePath("random-refined.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        for (int cell = 0; cell < 8; ++cell) {
+            QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), samples[cell]);
+        }
+    }
+
     void failedSaveLeavesPreviousFileIntact() {
         const QString path = dir_.filePath("keep.vsp");
         QVERIFY(Module::saveProjectFile(path, "OLD").ok());
@@ -204,6 +244,23 @@ private slots:
         QVERIFY(r.viewBlock.isEmpty());
     }
 
+    void oversizedViewBlockIsRejectedBeforeReplacingProject() {
+        auto& pm = Module::ProjectManager::instance();
+        const QByteArray good = savedBytes(false);
+        const QString path = dir_.filePath("oversized-view.vsp");
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly | QFile::Truncate));
+        const QByteArray header = withHeader(good, Module::kProjectMagic, Module::kProjectVersion, good.size());
+        QCOMPARE(file.write(header), qint64(header.size()));
+        QVERIFY(file.resize(good.size() + 16 * 1024 * 1024 + 1));
+        file.close();
+        const int materialCount = pm.materialData().materialCount();
+        QCOMPARE(Module::loadProjectFile(path).error, Err::BadBody);
+        QCOMPARE(pm.materialData().materialCount(), materialCount);
+        QCOMPARE(Module::saveProjectFile(path, QByteArray(16 * 1024 * 1024 + 1, 'x')).error,
+                 SaveErr::BadViewBlock);
+    }
+
     void shortFiles_badMagicUnlessMagicIsValid() {
         QCOMPARE(loadBytes(QByteArray()).error, Err::BadMagic);
         QCOMPARE(loadBytes(QByteArray("VS")).error, Err::BadMagic);
@@ -233,8 +290,7 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    // The validated file can still fail while it is applied to the open project (allocation): the project
-    // comes back with its data, undo history and dirty state instead of an empty grid.
+    // An allocation failure after parsing leaves the open project and its undo history untouched.
     void failureWhileApplyingLoad_restoresOpenProject() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -260,7 +316,7 @@ private slots:
         QVERIFY(pm.undoStack()->undo());
     }
 
-    void failureWhileApplyingLoad_notifiesRestoredLists() {
+    void failureWhileApplyingLoad_leavesListsUntouched() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
@@ -281,8 +337,36 @@ private slots:
         disconnect(materialConnection);
         disconnect(bcConnection);
         QCOMPARE(result.error, Err::BadBody);
-        QCOMPARE(visibleMaterials, static_cast<int>(pm.materialData().getAllMaterials().size()));
-        QCOMPARE(visibleBCs, static_cast<int>(pm.bcData().getAllBCs().size()));
+        QCOMPARE(visibleMaterials, -1);
+        QCOMPARE(visibleBCs, -1);
+    }
+
+    void notificationException_keepsLoadCommittedAndTracksLaterEdits() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        const auto failing = connect(&pm.materialData(), &Model::MaterialData::materialsChanged,
+                                     this, [] { throw std::bad_alloc(); });
+        const auto failingUndo = connect(pm.undoStack(), &QUndoStack::indexChanged,
+                                         this, [] { throw std::bad_alloc(); });
+        QSignalSpy canUndoChanged(pm.undoStack(), &QUndoStack::canUndoChanged);
+        QSignalSpy bcChanged(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+
+        const auto result = loadBytes(other);
+        disconnect(failing);
+        disconnect(failingUndo);
+        QCOMPARE(result.error, Err::None);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QCOMPARE(canUndoChanged.count(), 1);
+        QCOMPARE(bcChanged.count(), 1);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.initialConditionData().setUniformHead(42.0));
+        QVERIFY(pm.isDirty());
     }
 
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.

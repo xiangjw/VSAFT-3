@@ -274,6 +274,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     }
     if (vtkView_) {
       vtkView_->updateGrid();
+      vtkView_->updateWellsVisualization();
       // Layer limits come from the final (refined) grid; then the saved range goes to sidebar and viewport alike
       if (viewPanel_) {
         viewPanel_->updateLayerRange(vtkView_->maxLayerCount());

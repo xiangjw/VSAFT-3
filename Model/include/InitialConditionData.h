@@ -23,6 +23,11 @@ class MODEL_EXPORT InitialConditionData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(InitialConditionData& other) noexcept {
+    std::swap(uniformHead_, other.uniformHead_);
+    std::swap(uniformConcentration_, other.uniformConcentration_);
+    nodeStates_.swap(other.nodeStates_);
+  }
   InitialConditionData();
   ~InitialConditionData() override = default;
 

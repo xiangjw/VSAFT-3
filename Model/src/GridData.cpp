@@ -479,6 +479,20 @@ void GridData::setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid) {
   grid_ = grid;
 }
 
+void GridData::swapData(GridData& other) noexcept {
+  using std::swap;
+  swap(initialized_, other.initialized_);
+  swap(nx_, other.nx_); swap(ny_, other.ny_); swap(nz_, other.nz_);
+  swap(originX_, other.originX_); swap(originY_, other.originY_); swap(originZ_, other.originZ_);
+  cellMaterials_.swap(other.cellMaterials_);
+  cellProperties_.swap(other.cellProperties_);
+  xSpacing_.swap(other.xSpacing_); ySpacing_.swap(other.ySpacing_); zSpacing_.swap(other.zSpacing_);
+  xRefinement_.swap(other.xRefinement_); yRefinement_.swap(other.yRefinement_); zRefinement_.swap(other.zRefinement_);
+  swap(grid_, other.grid_);
+  materialToCells_.swap(other.materialToCells_);
+  swap(cacheValid_, other.cacheValid_);
+}
+
 void GridData::applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
                                  const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept {
   xSpacing_.swap(spacing[0]);

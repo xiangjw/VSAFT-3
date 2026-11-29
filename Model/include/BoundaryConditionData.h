@@ -111,6 +111,10 @@ class MODEL_EXPORT BoundaryConditionData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(BoundaryConditionData& other) noexcept {
+    boundaryConditions_.swap(other.boundaryConditions_);
+    std::swap(nextBCId_, other.nextBCId_);
+  }
   BoundaryConditionData();
   ~BoundaryConditionData() override = default;
 

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <map>
 #include <limits>
+#include <new>
 #include <optional>
 #include <set>
 #include <vtkUnstructuredGrid.h>
@@ -95,10 +96,13 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   }
 
   const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                  gridData_->zRefinement()};
+  const BaseCellMap baseCellId(refinement);
   const bool changes = std::any_of(cellIds.begin(), cellIds.end(), [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
     const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
-    const auto assigned = materialData_->getCellProperties(static_cast<int>(cellId), materialId, inverse);
+    const auto assigned = materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, inverse);
     for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
       const auto& a = current.properties[i];
       const auto& b = assigned.properties[i];
@@ -177,9 +181,14 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                uniformDx, uniformDy, uniformDz);
 
   if (success && gridExists) {
-    // Update cell properties for all cells with this material
-    // GridData updates properties AND emits signal
-    gridData_->updateMaterialProperties(affectedCells, materialId, *materialData_, isInverseProblem);
+    const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                    gridData_->zRefinement()};
+    const BaseCellMap baseCellId(refinement);
+    for (const long cellId : affectedCells) {
+      gridData_->setCellProperties(static_cast<int>(cellId),
+          materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem));
+    }
+    emit gridData_->cellPropertiesChanged();
   }
   if (success) {
     markDirty();
@@ -751,79 +760,59 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
-  // Parse into a scratch project first: a bad file then leaves this project (data, undo, dirty) untouched.
-  // The members are long-lived objects that views connect to, so they cannot be swapped for new ones.
-  QIODevice* device = ds.device();
-  const qint64 start = device->pos();
+  if (!ds.device() || ds.device()->isSequential()) return false;
+  std::unique_ptr<ProjectManager> scratch;
   try {
-    ProjectManager scratch;
-    if (!scratch.readBody(ds)) {
+    scratch.reset(new ProjectManager);
+    if (!scratch->readBody(ds) || ds.status() != QDataStream::Ok) {
       return false;
     }
+    if (failLiveLoadForTest_) throw std::bad_alloc();
   } catch (const std::exception&) {
-    return false; // GridData rejected the body (bad dimensions, absurd sizes): a bad file, not a crash
+    return false;
   }
-  if (!device->seek(start)) {
-    return false; // cannot rewind (sequential device): fail before touching the open project
-  }
-  ds.resetStatus();
-
-  // Keep the open project's serialized form: the live parse below can still fail (allocation) after it has
-  // cleared the data, and the open project must then come back with its undo history and dirty state.
-  QByteArray backup;
-  {
-    QDataStream out(&backup, QIODevice::WriteOnly);
-    writeToStream(out);
-    if (out.status() != QDataStream::Ok) backup.clear(); // not serializable: no rollback, history is reset on failure
-  }
-  const bool wasNonUndoableDirty = nonUndoableDirty_;
-  // The file does not hold the per-cell property values or the generated random fields, so a rollback that only
-  // reloads the backup would rebuild them from the material means. Keep the live ones to put back.
-  auto savedProperties = gridData_->cellProperties();
-  auto savedFields = materialData_->saveRandomFields();
-  vtkSmartPointer<vtkUnstructuredGrid> savedMesh = gridData_->grid();
-  // Undo may still restore deleted definitions whose IDs the backup does not contain.
-  const int savedNextMaterialId = materialData_->nextMaterialId();
-  const int savedNextBCId = bcData_->nextBCId();
-
-  // Replacing the data is not an edit: nothing reports dirty until the history is reset and the final state published.
+  const bool wasClean = undoStack_->isClean();
+  const bool wasHoldingDirtySignal = holdDirtySignal_;
+  holdDirtySignal_ = true;
   replacingData_ = true;
-  bool loaded = false;
-  try {
-    loaded = !failLiveLoadForTest_ && readBody(ds);
-    if (failLiveLoadForTest_) gridData_->clear();
-  } catch (const std::exception&) {
-    loaded = false;
+  gridData_->swapData(*scratch->gridData_);
+  materialData_->swapData(*scratch->materialData_);
+  bcData_->swapData(*scratch->bcData_);
+  wellData_->swapData(*scratch->wellData_);
+  stressData_->swapData(*scratch->stressData_);
+  initialConditionData_.swapData(scratch->initialConditionData_);
+  std::swap(*timeStepData_, *scratch->timeStepData_);
+  std::swap(modelSettings_, scratch->modelSettings_);
+  {
+    const QSignalBlocker blocker(undoStack_.get());
+    undoStack_->clear();
   }
-  if (!loaded && !backup.isEmpty()) {
+  scratch.reset();
+  const auto notify = [](const auto& callback) {
     try {
-      QDataStream in(backup);
-      loaded = readBody(in);
-      if (loaded) {
-        gridData_->setGrid(savedMesh);
-        materialData_->restoreNextMaterialId(savedNextMaterialId);
-        bcData_->restoreNextBCId(savedNextBCId);
-        if (gridData_->cellPropertyCount() == static_cast<int>(savedProperties.size())) {
-          gridData_->swapCellProperties(savedProperties);
-          emit gridData_->cellPropertiesChanged();
-        }
-        materialData_->restoreRandomFields(std::move(savedFields));
-        replacingData_ = false;
-        nonUndoableDirty_ = wasNonUndoableDirty; // same data as before: undo history stays valid
-        emit materialData_->materialsChanged();
-        emit bcData_->bcsChanged();
-        emitIfDirtyChanged();
-        return false;
-      }
-    } catch (const std::exception&) {
+      callback();
+    } catch (...) {
+      qWarning("Project loaded, but a notification handler failed");
     }
+  };
+  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
+  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
+  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
+  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
+  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
+  if (wasClean != undoStack_->isClean()) {
+    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
   }
-  // The data is replaced: commands must not outlive it and the result is a clean project.
-  replacingData_ = false;
-  undoStack_->clear();
+  notify([&] { emit materialData_->materialsChanged(); });
+  notify([&] { emit bcData_->bcsChanged(); });
+  notify([&] { emit stressData_->stressesChanged(); });
+  notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
+  notify([&] { emit initialConditionData_.initialConditionsChanged(); });
   nonUndoableDirty_ = false;
-  emitIfDirtyChanged();
-  return loaded;
+  replacingData_ = false;
+  holdDirtySignal_ = wasHoldingDirtySignal;
+  notify([&] { emitIfDirtyChanged(); });
+  return true;
 }
 
 bool ProjectManager::readBody(QDataStream& ds) {
@@ -1268,6 +1257,22 @@ bool ProjectManager::readBody(QDataStream& ds) {
   }
   initialConditionData_.deserialize(ic);
   if (!initialConditionData_.isValid()) return false;
+  if (gridData_->isInitialized()) {
+    const auto& xSpacing = gridData_->xSpacing();
+    const auto& ySpacing = gridData_->ySpacing();
+    const auto& zSpacing = gridData_->zSpacing();
+    for (const auto& material : materialData_->getAllMaterials()) {
+      if (material.isHomogeneous()) continue;
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        const auto property = static_cast<Model::HydroProperty>(index);
+        const auto& value = material.getProperty(property);
+        if (value.isRandom && value.variance > 0.0 && !material.isPropertyEstimated(property) &&
+            !materialData_->generateRandomFieldForSingleProperty(
+                material.id(), property, gridData_->nx(), gridData_->ny(), gridData_->nz(),
+                xSpacing[0], ySpacing[0], zSpacing[0])) return false;
+      }
+    }
+  }
   // Cell property slots are not stored in the file; derive them after assignments and settings are loaded.
   updateCellPropertiesFromMaterials();
   return true;
@@ -1534,10 +1539,14 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
   // material keeps its stored value: it has no definition to derive one from.
   const int slotCount = gridData_->cellPropertyCount();
+  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                  gridData_->zRefinement()};
+  const BaseCellMap baseCellId(refinement);
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
       Model::HydroPropertySet properties;
-      refreshAssignedCellProperties(properties, *materialData_, cellId, materialId, isInverseProblem);
+      refreshAssignedCellProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)),
+                                    materialId, isInverseProblem);
       gridData_->setCellProperties(cellId, properties);
     }
   }

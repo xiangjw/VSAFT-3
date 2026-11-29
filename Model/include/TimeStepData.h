@@ -14,6 +14,10 @@ class MODEL_EXPORT TimeStepData {
   // CHANGED: MODEL_API → MODEL_EXPORT
 public:
   TimeStepData();
+  TimeStepData(const TimeStepData&) = default;
+  TimeStepData& operator=(const TimeStepData&) = default;
+  TimeStepData(TimeStepData&&) noexcept = default;
+  TimeStepData& operator=(TimeStepData&&) noexcept = default;
   ~TimeStepData() = default;
 
   // Time step parameters

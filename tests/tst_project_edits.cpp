@@ -1596,6 +1596,80 @@ private slots:
         pm.undoStack()->redo();
         check();
     }
+    void assignMaterial_refinedChildrenUseBaseSamples() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition random(0, "random");
+        const int material = pm.addMaterial(random);
+        random.setHomogeneous(false);
+        random.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(material, random));
+        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+
+        const double first = pm.materialData().getCellProperties(0, material, false).getValue(Model::HydroProperty::Kx);
+        const double last = pm.materialData().getCellProperties(3, material, false).getValue(Model::HydroProperty::Kx);
+        QVERIFY(first != last);
+        QVERIFY(pm.assignMaterialToCells({1, 7}, material));
+        QCOMPARE(kx(pm, 1), first);
+        QCOMPARE(kx(pm, 7), last);
+        const int history = pm.undoStack()->count();
+        QVERIFY(pm.assignMaterialToCells({1, 7}, material));
+        QCOMPARE(pm.undoStack()->count(), history);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(pm, 1), first);
+        QCOMPARE(kx(pm, 7), last);
+    }
+
+    void spacingEdit_regeneratesRandomFieldsAndKeepsManualValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
+        pm.setCellProperty(1, Model::HydroProperty::Kx, 42.0);
+        auto manual = pm.getCellProperties(2);
+        auto& manualKx = manual[Model::HydroProperty::Kx];
+        manualKx.variance = 0.25;
+        manualKx.seed = 77;
+        manualKx.covarianceType = Model::CovarianceType::Gaussian;
+        manualKx.correlationScaleX = 3.0;
+        manualKx.property = Model::HydroProperty::Kx;
+        pm.setCellProperties(2, manual);
+        const auto verifyManual = [&]() {
+            const auto actual = pm.getCellProperties(2)[Model::HydroProperty::Kx];
+            QCOMPARE(actual.mean, manualKx.mean);
+            QCOMPARE(actual.variance, manualKx.variance);
+            QCOMPARE(actual.seed, manualKx.seed);
+            QCOMPARE(actual.covarianceType, manualKx.covarianceType);
+            QCOMPARE(actual.correlationScaleX, manualKx.correlationScaleX);
+            QVERIFY(actual.property == manualKx.property);
+        };
+        const double original = kx(pm, 0);
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        const double changed = kx(pm, 0);
+        QVERIFY(original != changed);
+        QCOMPARE(kx(pm, 1), 42.0);
+        verifyManual();
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), original);
+        QCOMPARE(kx(pm, 1), 42.0);
+        verifyManual();
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(pm, 0), changed);
+        QCOMPARE(kx(pm, 1), 42.0);
+        verifyManual();
+    }
+
     void assignMaterialUndo_refinedChildFollowsEditedMaterial() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1656,6 +1730,7 @@ private slots:
         compareCellProperties(pm, after);
         QVERIFY(pm.updateMaterial(rf, randomKx(5e-3))); // new mean, same field parameters
         const double sample = kx(pm, 0); // cell 0's index is the same before and after refinement
+        QCOMPARE(kx(pm, 1), sample);
 
         pm.undoStack()->undo();
         pm.undoStack()->redo();
@@ -1663,8 +1738,8 @@ private slots:
         QCOMPARE(kx(pm, 1), sample);
         QCOMPARE(kx(pm, 0), sample);
 
-        pm.updateCellPropertiesFromMaterials(); // the loader refresh samples by refined cell id
-        QVERIFY(kx(pm, 1) != kx(pm, 0));
+        pm.updateCellPropertiesFromMaterials();
+        QCOMPARE(kx(pm, 1), kx(pm, 0));
         const auto refreshed = pm.gridData().cellProperties();
         QVERIFY(pm.refineGridCells('X', 0, 0, 3));
         const auto resplit = pm.gridData().cellProperties();

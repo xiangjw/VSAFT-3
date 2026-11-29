@@ -40,7 +40,7 @@ enum class ProjectSaveError {
   CannotOpen,  ///< temp file next to the target cannot be created; ProjectSaveResult::detail has the OS reason
   WriteFailed, ///< the project body did not serialize, or the temp file took fewer bytes than offered
   CommitFailed, ///< renaming the temp file over the target failed
-  BadViewBlock ///< the view block starts with the reserved initial-conditions tag: the reader would reject the file
+  BadViewBlock ///< the view block exceeds 16 MiB or starts with the reserved initial-conditions tag
 };
 
 struct ProjectSaveResult {
@@ -49,7 +49,7 @@ struct ProjectSaveResult {
   bool ok() const { return error == ProjectSaveError::None; }
 };
 
-/// Reads a project file into ProjectManager::instance(). Offset 0 means "no view block".
+/// Reads a project file into ProjectManager::instance(). Offset 0 means "no view block"; view blocks are limited to 16 MiB.
 MODULE_API ProjectLoadResult loadProjectFile(const QString& path);
 
 /// Writes ProjectManager::instance() plus viewBlock (empty = none, offset 0) to path
