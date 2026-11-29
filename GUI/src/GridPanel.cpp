@@ -234,6 +234,7 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
     return;
   }
 
+  editorOpen_ = true;
   fillSpacingTable();
   spacingTable_->setVisible(true);
   btnApplySpacing_->setEnabled(true);
@@ -331,11 +332,19 @@ void GridPanel::updateGridInfo() {
   ySpacing_ = grid.ySpacing();
   zSpacing_ = grid.zSpacing();
 
-  if (spacingTable_->rowCount() > 0) { // an open editor follows the project (undo, load), not its own cache
-    fillSpacingTable();
+  const bool hasGrid = !xSpacing_.empty() && !ySpacing_.empty() && !zSpacing_.empty();
+  if (editorOpen_) {
+    if (hasGrid) {
+      fillSpacingTable(); // an open editor follows the project (undo, load, new), not its own cache
+    } else { // File -> New: nothing to edit, and Apply on an empty table would do nothing useful
+      editorOpen_ = false;
+      spacingTable_->setRowCount(0);
+      spacingTable_->setVisible(false);
+      btnApplySpacing_->setEnabled(false);
+    }
   }
 
-  if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
+  if (!hasGrid) {
     lblGridDimensions_->setText(tr("No grid"));
     lblTotalCells_->setText("0");
     lblDomainSize_->setText("—");

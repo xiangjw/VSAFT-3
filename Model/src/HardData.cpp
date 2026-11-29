@@ -77,6 +77,11 @@ HardData::HardData() {
   // Empty constructor body for proper DLL export
 }
 
+void HardData::clear() {
+  dataPoints_.clear();
+  emit hardDataChanged();
+}
+
 int HardData::addDataPoint(const HardDataPoint& point) {
   dataPoints_.push_back(point);
   emit hardDataChanged();

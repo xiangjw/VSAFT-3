@@ -13,6 +13,7 @@
 #include "Stress.h"
 #include <QVBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QResizeEvent>
 #include <QVector3D>
 #include <QApplication>
@@ -506,6 +507,10 @@ void VTKView::onAssignMaterialToSelection(const int materialId) {
     return;
 
   const auto& pickedCells = picks_.cells();
+  if (pickedCells.empty()) {
+    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
+    return;
+  }
   auto& pm = Module::ProjectManager::instance();
   pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
 
@@ -768,6 +773,10 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
 
   // Propagate the picked cells away from the viewer
   const std::vector<long> allTargetCellIds = GridLayers::propagateCells(selectedCells, currentViewDirection_, dims);
+  if (allTargetCellIds.empty()) {
+    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
+    return;
+  }
 
   // Assign material to all collected cells using ProjectManager
   auto& pm = Module::ProjectManager::instance();

@@ -9,13 +9,19 @@
 namespace Model {
 
 StressData::StressData() {
-  // Create default stress scenario
+  resetToDefault();
+}
+
+void StressData::resetToDefault() {
   Stress defaultStress;
   defaultStress.id = 0;
   defaultStress.name = "Stress01";
   defaultStress.active = true;
-  stresses_.push_back(defaultStress);
+  stresses_.assign(1, defaultStress);
+  nextStressId_ = 1;
   currentStressId_ = 0;
+  emit stressesChanged();
+  emit currentStressChanged(0);
 }
 
 void StressData::updateStress(const int stressId, const Stress& stress) {

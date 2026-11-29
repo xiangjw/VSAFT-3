@@ -61,6 +61,8 @@ public:
   // ========== Clear ==========
 
   void clearAll();
+  // Back to the single default stress, in place (listeners stay connected).
+  void resetToDefault();
   // Clear BC assignments from all stresses
   void clearAllBCAssignments();
   // Current stress management

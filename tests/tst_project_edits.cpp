@@ -1614,6 +1614,86 @@ private slots:
         }
     }
 
+    // 1e16 + 2 exists in the 3-split and the 4-split, but not as a subdivision fraction of either: it must still follow.
+    void refineGrid_coincidentNodesKeepAssignments_undoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({8.0}, {1.0}, {1.0}, 1e16)); // X: 1e16 and 1e16 + 8
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // X: 1e16, 1e16 + 2, 1e16 + 6, 1e16 + 8 after rounding
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}};
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(1, 33.0);
+
+        const auto expectKept = [&] {
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{1, bc}}));
+            QVERIFY(ic.hasNodeOverride(1));
+            QCOMPARE(ic.getNodeHead(1), 33.0);
+        };
+        QVERIFY(pm.refineGridCells('X', 0, 0, 4)); // 1e16 + 2 is node 1 in both numberings
+        expectKept();
+        pm.undoStack()->undo(); // 3 splits again
+        expectKept();
+        pm.undoStack()->redo(); // 4 splits
+        expectKept();
+    }
+
+    // [0, 8e307] split in four: 3 * 8e307 overflows if the width is multiplied before the fraction is applied.
+    void refineGridCells_splitsWideLayerWithoutOverflow() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({8e307}, {1.0}, {1.0}));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 4));
+        double previous = -std::numeric_limits<double>::infinity();
+        for (vtkIdType i = 0; i < 5; ++i) { // base boundaries and three interior points
+            const double x = pm.gridData().grid()->GetPoint(i)[0];
+            QVERIFY(std::isfinite(x));
+            QVERIFY(x > previous);
+            previous = x;
+        }
+        QCOMPARE(previous, 8e307); // the base endpoint stays exact
+    }
+
+    void assignMaterialToNoCells_leavesRedoDirtyAndUndoCount() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        pm.undoStack()->undo(); // redo is now available
+        pm.markClean();
+        const int count = pm.undoStack()->count();
+
+        QVERIFY(!pm.assignMaterialToCells({}, 0));
+        QVERIFY(pm.undoStack()->canRedo());
+        QCOMPARE(pm.undoStack()->count(), count);
+        QVERIFY(!pm.isDirty());
+    }
+
+    // MainWindow connects to these objects by pointer: File -> New must reset them in place, or the listeners go dead.
+    void newProject_keepsDataObjectsAndTheirSignals() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QSignalSpy bcs(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+        QSignalSpy stresses(&pm.stressData(), &Model::StressData::stressesChanged);
+        QSignalSpy wells(&pm.wellData(), &Model::WellData::wellsChanged);
+        QSignalSpy hard(&pm.hardData(), &Model::HardData::hardDataChanged);
+
+        pm.newProject();
+        QCOMPARE(bcs.count() + stresses.count() + wells.count() + hard.count(), 0); // the reset is silent
+        pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QCOMPARE(bcs.count(), 1);
+        QCOMPARE(pm.bcData().getAllBCs().size(), size_t(1));
+        QCOMPARE(pm.bcData().getAllBCs().front().getId(), 1); // ids restart with the new project
+        pm.addStress(Model::Stress());
+        QCOMPARE(stresses.count(), 1);
+        pm.wellData().addWell(Model::WellDefinition());
+        QCOMPARE(wells.count(), 1);
+        pm.hardData().addDataPoint(Model::HardDataPoint());
+        QCOMPARE(hard.count(), 1);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)

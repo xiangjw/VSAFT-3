@@ -195,6 +195,27 @@ AxisMap makeAxisMap(const std::vector<int>& before, const std::vector<int>& afte
   return map;
 }
 
+// With the base spacing unchanged, nodes pair by exact generated coordinate, so a node that coincides with another
+// after rounding (1e16 + 2 in a 3- and a 4-split) still follows. Otherwise the subdivision fraction decides.
+AxisMap makeRefinementNodeMap(const double origin, const std::vector<double>& spacing,
+                              const std::vector<unsigned char>& from, const std::vector<unsigned char>& to,
+                              const bool sameBase) {
+  AxisMap map = makeAxisMap(layerCounts(from), layerCounts(to));
+  if (!sameBase) {
+    return map;
+  }
+  const auto oldCoords = Model::axisCoordinates(origin, spacing, from);
+  const auto newCoords = Model::axisCoordinates(origin, spacing, to);
+  if (oldCoords.size() != static_cast<size_t>(map.oldCells) + 1 || newCoords.size() != map.node.size()) {
+    return map;
+  }
+  for (size_t node = 0; node < newCoords.size(); ++node) {
+    const auto it = std::lower_bound(oldCoords.begin(), oldCoords.end(), newCoords[node]);
+    map.node[node] = it != oldCoords.end() && *it == newCoords[node] ? static_cast<int>(it - oldCoords.begin()) : -1;
+  }
+  return map;
+}
+
 // Cells keep the material of the old cell they came from; "Not Used" cells stay not used.
 void remapMaterials(Model::MaterialData& materials, const AxisMap axes[3]) {
   const auto old = materials.getAllCellAssignments();
@@ -349,15 +370,16 @@ bool ProjectManager::rebuildGrid() {
 }
 
 bool ProjectManager::applyGridRefinement(const char direction, const int start, const int end,
-                                         const unsigned char level) {
+                                         const unsigned char level, const bool sameBase) {
   const std::vector<unsigned char> before[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
                                                 gridData_->zRefinement()};
   gridData_->refineCellsInDirection(direction, start, end, level);
   const std::vector<unsigned char> after[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
                                                gridData_->zRefinement()};
-  const AxisMap axes[3] = {makeAxisMap(layerCounts(before[0]), layerCounts(after[0])),
-                           makeAxisMap(layerCounts(before[1]), layerCounts(after[1])),
-                           makeAxisMap(layerCounts(before[2]), layerCounts(after[2]))};
+  const AxisMap axes[3] = {
+      makeRefinementNodeMap(currentOrigin(*gridData_, 0), currentSpacing(*gridData_, 0), before[0], after[0], sameBase),
+      makeRefinementNodeMap(currentOrigin(*gridData_, 1), currentSpacing(*gridData_, 1), before[1], after[1], sameBase),
+      makeRefinementNodeMap(currentOrigin(*gridData_, 2), currentSpacing(*gridData_, 2), before[2], after[2], sameBase)};
 
   remapProperties(*gridData_, axes);
   remapMaterials(*materialData_, axes);
@@ -368,13 +390,15 @@ bool ProjectManager::applyGridRefinement(const char direction, const int start, 
 }
 
 void ProjectManager::remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3],
-                                   const NodeSnapshot* restore) {
-  const AxisMap axes[3] = {makeAxisMap(layerCounts(from[0]), layerCounts(to[0])),
-                           makeAxisMap(layerCounts(from[1]), layerCounts(to[1])),
-                           makeAxisMap(layerCounts(from[2]), layerCounts(to[2]))};
-  const AxisMap back[3] = {makeAxisMap(layerCounts(to[0]), layerCounts(from[0])),
-                           makeAxisMap(layerCounts(to[1]), layerCounts(from[1])),
-                           makeAxisMap(layerCounts(to[2]), layerCounts(from[2]))};
+                                   const bool sameBase[3], const NodeSnapshot* restore) {
+  AxisMap axes[3];
+  AxisMap back[3];
+  for (int axis = 0; axis < 3; ++axis) {
+    const double origin = currentOrigin(*gridData_, axis);
+    const auto& spacing = currentSpacing(*gridData_, axis);
+    axes[axis] = makeRefinementNodeMap(origin, spacing, from[axis], to[axis], sameBase[axis]);
+    back[axis] = makeRefinementNodeMap(origin, spacing, to[axis], from[axis], sameBase[axis]);
+  }
   remapNodes(*stressData_, initialConditionData_, axes, restore, back);
 }
 
@@ -427,7 +451,7 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   }
 
   auto before = GridState::capture(*this);
-  if (!applyGridRefinement(direction, start, end, level)) {
+  if (!applyGridRefinement(direction, start, end, level, true)) {
     before.restoreTo(*this);
     return false;
   }
@@ -507,11 +531,13 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
     return true; // nothing to apply: no undo step, no dirty, no redo dropped
   }
   auto before = GridState::capture(*this, refines); // spacing alone keeps every cell, so no per-cell snapshot
+  // A spacing change moves the nodes the refinement is numbered by, so only an unchanged base pairs by coordinate.
+  const bool sameBase = spacing == currentSpacing(*gridData_, axis);
   gridData_->updateSpacing(direction, spacing);
   bool ok = rebuildGrid();
   for (int layer = 0; ok && layer < static_cast<int>(levels.size()); ++layer) {
     if (refine[layer]) {
-      ok =applyGridRefinement(direction, layer, layer, levels[layer]);
+      ok = applyGridRefinement(direction, layer, layer, levels[layer], sameBase);
     }
   }
   if (!ok) {

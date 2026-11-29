@@ -90,6 +90,9 @@ void GridData::clear() {
   xRefinement_.clear();
   yRefinement_.clear();
   zRefinement_.clear();
+  originX_ = originY_ = originZ_ = 0.0;
+  grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
+  std::fill(std::begin(bounds_), std::end(bounds_), 0.0);
   invalidateCache();
 }
 

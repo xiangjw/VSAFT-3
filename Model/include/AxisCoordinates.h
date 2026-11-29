@@ -9,7 +9,7 @@ namespace Model {
 // validates with it, so validation checks exactly the coordinates that get built. VTK-free, double.
 //
 // Every base-layer endpoint is origin + the widths added in order, exactly as an unrefined axis. A layer split
-// into n parts keeps its endpoint and puts the interior points at start + k * (end - start) / n, so refining
+// into n parts keeps its endpoint and puts the interior points at start + (end - start) * (k / n), so refining
 // never moves a base boundary. `subdivisions` is per layer (0 or 1 = unsplit), may be shorter than `spacing`.
 inline std::vector<double> axisCoordinates(const double origin, const std::vector<double>& spacing,
                                            const std::vector<unsigned char>& subdivisions = {}) {
@@ -18,8 +18,15 @@ inline std::vector<double> axisCoordinates(const double origin, const std::vecto
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
     const double end = start + spacing[layer];
     const int parts = layer < subdivisions.size() && subdivisions[layer] > 1 ? subdivisions[layer] : 1;
+    // Half-values: halving is exact and end/2 - start/2 cannot overflow, even when end - start does. Steps are
+    // accumulated, not k * step: icx (fast FP model) rewrites k * (width / parts) as (k * width) / parts, which
+    // overflows for width 8e307 and k = 3.
+    const double half = start * 0.5;
+    const double step = (end * 0.5 - half) / parts;
+    double point = half;
     for (int k = 1; k < parts; ++k) {
-      coords.push_back(start + k * (end - start) / parts);
+      point += step;
+      coords.push_back(2.0 * point);
     }
     coords.push_back(end);
     start = end;
