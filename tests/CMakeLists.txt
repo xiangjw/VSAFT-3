@@ -67,6 +67,28 @@ target_include_directories(tst_picking_service PRIVATE ${PROJECT_SOURCE_DIR}/GUI
 target_link_libraries(tst_picking_service PRIVATE Qt6::Gui Qt6::Test Model VTK::RenderingCore VTK::FiltersCore VTK::FiltersGeometry)
 add_test(NAME picking_service COMMAND tst_picking_service)
 
+add_executable(tst_vtk_view tst_vtk_view.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/VTKView.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/PickingService.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridColoring.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridRenderer.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/Overlays.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/PointerTool.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/Hover.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WorldAxes.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellVisualizer.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/VTKView.h)
+target_include_directories(tst_vtk_view PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_vtk_view PRIVATE Qt6::Widgets Qt6::Test Module Model
+    VTK::CommonCore VTK::CommonDataModel VTK::FiltersCore VTK::FiltersGeometry
+    VTK::FiltersExtraction VTK::FiltersGeneral VTK::InteractionStyle VTK::InteractionWidgets
+    VTK::RenderingAnnotation VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingUI VTK::GUISupportQt)
+add_test(NAME vtk_view COMMAND tst_vtk_view)
+
 # The legend panels are widgets only; ThemeLoader supplies their styling helpers.
 add_executable(tst_material_legend tst_material_legend.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/MaterialLegendPanel.cpp
@@ -166,7 +188,7 @@ endforeach()
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel)
+    tst_bc_manager_panel tst_vtk_view)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)
