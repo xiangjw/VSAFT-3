@@ -31,6 +31,8 @@ public:
 
   // Add new material (returns assigned ID)
   int addMaterial(const MaterialDefinition& material);
+  int nextMaterialId() const { return nextMaterialId_; }
+  void restoreNextMaterialId(int id) { nextMaterialId_ = id; }
 
   // Remove material (cells assigned to it become "Not Used")
   bool removeMaterial(int materialId);

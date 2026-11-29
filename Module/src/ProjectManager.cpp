@@ -757,6 +757,9 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   // reloads the backup would rebuild them from the material means. Keep the live ones to put back.
   auto savedProperties = gridData_->cellProperties();
   auto savedFields = materialData_->saveRandomFields();
+  // Undo may still restore deleted definitions whose IDs the backup does not contain.
+  const int savedNextMaterialId = materialData_->nextMaterialId();
+  const int savedNextBCId = bcData_->nextBCId();
 
   // Replacing the data is not an edit: nothing reports dirty until the history is reset and the final state published.
   replacingData_ = true;
@@ -772,6 +775,8 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
       QDataStream in(backup);
       loaded = readBody(in);
       if (loaded) {
+        materialData_->restoreNextMaterialId(savedNextMaterialId);
+        bcData_->restoreNextBCId(savedNextBCId);
         if (gridData_->cellPropertyCount() == static_cast<int>(savedProperties.size())) {
           gridData_->swapCellProperties(savedProperties);
           emit gridData_->cellPropertiesChanged();
@@ -853,9 +858,9 @@ bool ProjectManager::readBody(QDataStream& ds) {
     const qint64 refinedNx = refinedCells(nx, xr);
     const qint64 refinedNy = refinedCells(ny, yr);
     const qint64 refinedNz = refinedCells(nz, zr);
-    // Unrefined files share the base-grid limit used when creating a grid.
-    const bool refined = refinedNx != nx || refinedNy != ny || refinedNz != nz;
-    if (!gridWithinSizeLimit(refinedNx, refinedNy, refinedNz, refined)) return false;
+    // Older projects could save up to a million refined cells regardless of the point count.
+    // The cell cap also bounds the point count: (n + 1) <= 2*n for each positive dimension.
+    if (!gridWithinSizeLimit(refinedNx, refinedNy, refinedNz, false)) return false;
     savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
 
     // Build grid in place: views hold connections to this object (see newProject)

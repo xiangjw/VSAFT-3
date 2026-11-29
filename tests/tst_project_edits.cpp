@@ -1833,6 +1833,27 @@ private slots:
         compareCellProperties(pm, before);
     }
 
+    void assignMaterial_undoKeepsRandomOverrideWithTheMaterialMean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const int original = materialIdOf(pm, 0);
+        QVERIFY(original != 0);
+        const int replacement = pm.addMaterial(Model::MaterialDefinition(0, "Replacement"));
+        auto props = pm.getCellProperties(0);
+        using Model::HydroProperty;
+        props.setRandom(HydroProperty::Kx, props.getValue(HydroProperty::Kx), 0.2, 4,
+                        Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
+        pm.setCellProperties(0, props);
+        const auto before = pm.gridData().cellProperties();
+
+        QVERIFY(pm.assignMaterialToCells({0}, replacement));
+        QCOMPARE(materialIdOf(pm, 0), replacement);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(materialIdOf(pm, 0), original);
+        compareCellProperties(pm, before);
+    }
+
     void gridRefine_failureAtCommitKeepsModelAndHistory() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

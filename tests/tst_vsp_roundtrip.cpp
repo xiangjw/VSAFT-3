@@ -258,6 +258,32 @@ private slots:
     }
 
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.
+    void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+
+        const int deletedMaterial = pm.addMaterial(Model::MaterialDefinition(0, "Deleted material"));
+        const int deletedBC = pm.addBC(Model::BoundaryCondition("Deleted BC", Model::BCType::Head));
+        QVERIFY(pm.removeMaterial(deletedMaterial));
+        QVERIFY(pm.removeBC(deletedBC));
+
+        pm.failNextLiveLoadForTest(true);
+        const auto result = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(result.error, Err::BadBody);
+
+        const int newMaterial = pm.addMaterial(Model::MaterialDefinition(0, "New material"));
+        const int newBC = pm.addBC(Model::BoundaryCondition("New BC", Model::BCType::Head));
+        QCOMPARE(newMaterial, deletedMaterial + 1);
+        QCOMPARE(newBC, deletedBC + 1);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.materialData().getMaterial(deletedMaterial));
+        QVERIFY(pm.bcData().getBC(deletedBC));
+    }
+
     void failureWhileApplyingLoad_keepsCellPropertyValues() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -360,14 +386,22 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    void oversizedRefinedGridLeavesOpenProjectUntouched() {
+    void refinedGridLoadUsesCellLimit_data() {
+        QTest::addColumn<qint32>("layers");
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("legacy grid above point limit") << qint32(25000) << true;
+        QTest::newRow("grid above refined cell limit") << qint32(100001) << false;
+    }
+
+    void refinedGridLoadUsesCellLimit() {
+        QFETCH(qint32, layers);
+        QFETCH(bool, accepted);
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         const auto empty = savedBytes(false);
         QByteArray bytes;
         QDataStream stream(&bytes, QIODevice::WriteOnly);
-        // 250,000 refined cells, but 1,000,004 nodes: only the point limit is exceeded.
-        constexpr qint32 layers = 25000;
+        // Each base layer splits into 10 cells. Both cases exceed one million points.
         stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
         stream << quint8(1) << layers << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
         stream << layers;
@@ -382,7 +416,13 @@ private slots:
         pm.markClean();
         QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
         const auto* mesh = pm.gridData().grid();
-        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        const auto result = loadBytes(bytes);
+        if (accepted) {
+            QCOMPARE(result.error, Err::None);
+            QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 250000);
+            return;
+        }
+        QCOMPARE(result.error, Err::BadBody);
         QCOMPARE(pm.gridData().grid(), mesh);
         QCOMPARE(pm.undoStack()->count(), 1);
         QVERIFY(pm.isDirty());

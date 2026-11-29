@@ -16,6 +16,16 @@ namespace Module {
 
 namespace {
 
+// Compare the fields individually so padding and the representation of an empty optional are irrelevant.
+bool sameProperty(const Model::RandomValue& a, const Model::RandomValue& b) {
+  const auto bits = [](double value) { return std::bit_cast<std::uint64_t>(value); };
+  return a.isRandom == b.isRandom && bits(a.mean) == bits(b.mean) && bits(a.variance) == bits(b.variance) &&
+         a.seed == b.seed && a.covarianceType == b.covarianceType && a.property == b.property &&
+         bits(a.correlationScaleX) == bits(b.correlationScaleX) &&
+         bits(a.correlationScaleY) == bits(b.correlationScaleY) &&
+         bits(a.correlationScaleZ) == bits(b.correlationScaleZ);
+}
+
 // Undo restores what a command changed, not later material-definition edits. A cell's properties come back
 // as: the current material definition, except the properties set by hand on that cell (saved value differed
 // from the material's value when the snapshot was taken), which come back as saved. A cell with no material
@@ -28,7 +38,9 @@ PropertyMask manualMask(const Model::HydroPropertySet& saved, const Model::Mater
   }
   const auto derived = materials.getCellProperties(static_cast<int>(cellId), materialId, inverse);
   for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-    mask[i] = saved.properties[i].getValue() != derived.properties[i].getValue();
+    const auto& actual = saved.properties[i];
+    const auto& expected = derived.properties[i];
+    mask[i] = actual.mean != expected.mean || !sameProperty(actual, expected);
   }
   return mask;
 }
@@ -279,20 +291,6 @@ void NodeBCEditCommand::redo() {
 // ============================================================================
 // GridEditCommand
 // ============================================================================
-
-namespace {
-
-// Compare the fields individually so padding and the representation of an empty optional are irrelevant.
-bool sameProperty(const Model::RandomValue& a, const Model::RandomValue& b) {
-  const auto bits = [](double value) { return std::bit_cast<std::uint64_t>(value); };
-  return a.isRandom == b.isRandom && bits(a.mean) == bits(b.mean) && bits(a.variance) == bits(b.variance) &&
-         a.seed == b.seed && a.covarianceType == b.covarianceType && a.property == b.property &&
-         bits(a.correlationScaleX) == bits(b.correlationScaleX) &&
-         bits(a.correlationScaleY) == bits(b.correlationScaleY) &&
-         bits(a.correlationScaleZ) == bits(b.correlationScaleZ);
-}
-
-} // namespace
 
 GridState GridState::capture(const ProjectManager& manager, const bool withCells) {
   GridState state;

@@ -118,6 +118,8 @@ public:
 
   // Add new BC (returns assigned ID)
   int addBC(const BoundaryCondition& bc);
+  int nextBCId() const { return nextBCId_; }
+  void restoreNextBCId(int id) { nextBCId_ = id; }
 
   // Remove BC (caller must handle removing assignments from stresses)
   bool removeBC(int bcId);
