@@ -194,6 +194,10 @@ void MainWindow::updateSaveState() const {
   if (actRun_) {
     actRun_->setEnabled(hasGrid);
   }
+  if (actPropertyView_) {
+    actPropertyView_->setEnabled(hasGrid);
+    propertyCombo_->setEnabled(hasGrid && actPropertyView_->isChecked());
+  }
 }
 
 
