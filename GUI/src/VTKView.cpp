@@ -1031,6 +1031,12 @@ void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) co
   wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), stress);
   vtkWidget_->renderWindow()->Render();
 }
+void VTKView::setBoundaryConditionVisibilityStates(const QMap<int, bool>& states) {
+  bcVisibility_.clear();
+  for (auto it = states.constBegin(); it != states.constEnd(); ++it) bcVisibility_[it.key()] = it.value();
+  updateBCNodeOverlay();
+}
+
 void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
   bcVisibility_[bcId] = visible;
 

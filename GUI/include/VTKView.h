@@ -167,6 +167,7 @@ public slots:
   /// Replace the whole visibility map from the legend (new project, load, material add/remove) and reapply the mask.
   void setMaterialVisibilityStates(const QMap<int, bool>& states);
   void setBoundaryConditionVisible(int bcId, bool visible);
+  void setBoundaryConditionVisibilityStates(const QMap<int, bool>& states); // replaces the cached map
   void setWellVisible(int wellId, bool visible) const;
   void setWellTypeVisible(const QString& wellType, bool visible) const; // "Pumping", "Monitoring", "Both"
   void updatePropertyVisualization();

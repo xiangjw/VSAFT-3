@@ -47,8 +47,10 @@ private slots:
 
 private:
   void setupUI();
+  void updateButtons() const; // Delete/Edit follow the table's live selection
 
-  int selectedMaterialId_{-1};
+  // ID of the selected row, or -1; read from the table so a rebuild can never leave it stale
+  int selectedMaterialId() const;
 
   QGroupBox* materialsGroup_{nullptr};
   QTableWidget* tblMaterials_{nullptr};

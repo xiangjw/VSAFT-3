@@ -45,8 +45,9 @@ void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& mat
   layout()->invalidate();
 }
 
-void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const {
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
   bcLegend_->setBoundaryConditions(bcs);
+  emit boundaryVisibilityReset(bcLegend_->getVisibilityStates());
   layout()->invalidate();
 }
 
@@ -92,9 +93,10 @@ QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
 }
 
 //  ADD: Set BC visibility states
-void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) const {
+void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) {
   if (bcLegend_) {
     bcLegend_->setVisibilityStates(states);
+    emit boundaryVisibilityReset(bcLegend_->getVisibilityStates());
   }
 }
 

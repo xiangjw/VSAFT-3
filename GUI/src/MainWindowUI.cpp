@@ -340,6 +340,8 @@ QScrollArea* MainWindow::createRightDock() {
   connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
   connect(legendPanel_, &LegendPanel::materialVisibilityReset, vtkView_, &VTKView::setMaterialVisibilityStates);
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
+  connect(legendPanel_, &LegendPanel::boundaryVisibilityReset, vtkView_,
+          &VTKView::setBoundaryConditionVisibilityStates);
   connect(legendPanel_, &LegendPanel::boundaryColorChanged, this, [](const int bcId, const QColor& color) {
     auto& project = Module::ProjectManager::instance();
     if (const auto* bc = project.bcData().getBC(bcId)) {
