@@ -31,6 +31,7 @@ void MainWindow::onNewProject() {
 
   // Reset project state
   Module::ProjectManager::instance().newProject();
+  if (vtkView_) vtkView_->disablePickingMode();
   setCurrentFile(QString());
   workflowGuide_->setRunSucceeded(false);
 

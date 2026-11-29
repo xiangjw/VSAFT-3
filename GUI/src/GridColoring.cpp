@@ -219,9 +219,6 @@ void GridColoring::refreshPropertyArrays(vtkDataSet* grid, const Model::GridData
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  // The data changed under the colour scale, so the range is recalculated.
-  hasCustom_ = false;
-
   for (int i = 0; i < kPropertyCount; ++i) {
     if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]))) {
       fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));

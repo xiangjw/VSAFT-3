@@ -296,6 +296,38 @@ private slots:
         QCOMPARE(pm.gridData().nx(), 3);
     }
 
+    void refinedMaterialPropertiesRoundTrip_data() {
+        QTest::addColumn<bool>("refined");
+        QTest::newRow("base") << false;
+        QTest::newRow("refined") << true;
+    }
+
+    void refinedMaterialPropertiesRoundTrip() {
+        QFETCH(bool, refined);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        if (refined) QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        const int cell = refined ? 1 : 0;
+        Model::MaterialDefinition material(0, "Custom");
+        material.setProperty(Model::HydroProperty::Kx, 0.001);
+        material.setProperty(Model::HydroProperty::Ky, 0.002);
+        material.setProperty(Model::HydroProperty::Ss, 0.003);
+        const int id = pm.addMaterial(material);
+        QVERIFY(id > 0);
+        QVERIFY(pm.assignMaterialToCells({cell}, id));
+        const auto expected = pm.getCellProperties(cell);
+        const QString path = dir_.filePath("refined-material.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), 0.001);
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Ky), 0.002);
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Ss), 0.003);
+        for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i)
+            QCOMPARE(pm.getCellProperty(cell, static_cast<Model::HydroProperty>(i)), expected.properties[i].mean);
+        QVERIFY(!pm.isDirty());
+    }
+
     void refinedInitialConditionKeepsCoordinate() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

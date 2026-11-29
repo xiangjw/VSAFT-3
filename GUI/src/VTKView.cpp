@@ -363,6 +363,8 @@ void VTKView::updateNodeSelectionOverlay() {
   vtkWidget_->renderWindow()->Render();
 }
 void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
+  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
+  coloring_.resetCustomScale();
   nx_ = nx;
   ny_ = ny;
   nz_ = nz;
@@ -598,6 +600,9 @@ void VTKView::onToggleCellBoundaries(const bool on) {
 }
 
 void VTKView::updateGrid() {
+  // Screen-space vertices no longer describe the mesh after a rebuild and camera reset.
+  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
+  coloring_.resetCustomScale();
   // This method is called after grid refinement or structure changes
   // Fetch the updated grid from ProjectManager
 
