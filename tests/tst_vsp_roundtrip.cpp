@@ -257,6 +257,23 @@ private slots:
         QVERIFY(pm.undoStack()->undo());
     }
 
+    // The file does not hold per-cell property values: the rollback must still give back the open project's own.
+    void failureWhileApplyingLoad_keepsCellPropertyValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        pm.setCellProperty(1, Model::HydroProperty::Kx, 12345.0);
+
+        pm.failNextLiveLoadForTest(true);
+        const auto r = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 12345.0);
+    }
+
     void offsetAtTheSettingsBlock_failsAndLeavesOpenProjectUntouched() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

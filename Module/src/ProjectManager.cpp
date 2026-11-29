@@ -753,6 +753,10 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     if (out.status() != QDataStream::Ok) backup.clear(); // not serializable: no rollback, history is reset on failure
   }
   const bool wasNonUndoableDirty = nonUndoableDirty_;
+  // The file does not hold the per-cell property values or the generated random fields, so a rollback that only
+  // reloads the backup would rebuild them from the material means. Keep the live ones to put back.
+  auto savedProperties = gridData_->cellProperties();
+  auto savedFields = materialData_->saveRandomFields();
 
   // Replacing the data is not an edit: nothing reports dirty until the history is reset and the final state published.
   replacingData_ = true;
@@ -768,6 +772,11 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
       QDataStream in(backup);
       loaded = readBody(in);
       if (loaded) {
+        if (gridData_->cellPropertyCount() == static_cast<int>(savedProperties.size())) {
+          gridData_->swapCellProperties(savedProperties);
+          emit gridData_->cellPropertiesChanged();
+        }
+        materialData_->restoreRandomFields(std::move(savedFields));
         replacingData_ = false;
         nonUndoableDirty_ = wasNonUndoableDirty; // same data as before: undo history stays valid
         emitIfDirtyChanged();

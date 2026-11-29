@@ -537,6 +537,18 @@ void MaterialData::clearAllRandomFields() {
   randomFieldCache_.clear();
 }
 
+MaterialData::RandomFieldState MaterialData::saveRandomFields() const {
+  RandomFieldState state;
+  state.cache_ = randomFieldCache_;
+  state.size_ = cachedDomainSize_;
+  return state;
+}
+
+void MaterialData::restoreRandomFields(RandomFieldState state) {
+  randomFieldCache_ = std::move(state.cache_);
+  cachedDomainSize_ = state.size_;
+}
+
 bool MaterialData::hasDomainSizeChanged(const int nx, const int ny, const int nz) const {
   return cachedDomainSize_.nx != nx ||
          cachedDomainSize_.ny != ny ||

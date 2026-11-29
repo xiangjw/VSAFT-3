@@ -80,6 +80,12 @@ public:
   // Remove assignment for specific cell
   void removeCellAssignment(long cellId);
 
+  // The generated random fields, copied out and put back whole. A reload rebuilds them from the file, which is not
+  // the same data when the open project's fields were generated or edited after loading.
+  class RandomFieldState;
+  RandomFieldState saveRandomFields() const;
+  void restoreRandomFields(RandomFieldState state);
+
   // ========== Random Field Generation ==========
 
   /**
@@ -226,6 +232,15 @@ private:
    * @brief Last domain size for which random fields were generated
    */
   DomainSize cachedDomainSize_;
+
+public:
+  class RandomFieldState {
+    friend class MaterialData;
+    std::unordered_map<RandomFieldKey, std::vector<double>, RandomFieldKeyHash> cache_;
+    DomainSize size_;
+  };
+
+private:
 
   /// @brief Generate random field for a single property
  /// @param property Property to generate field for
