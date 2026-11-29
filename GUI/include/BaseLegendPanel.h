@@ -42,6 +42,7 @@ protected:
   void addLegendItem(int id, const QString& name, const QColor& color, bool visible = true);
   void updateLegendItem(int id, const QString& name, const QColor& color) const;
   void removeLegendItem(int id);
+  void updateAllCheckBoxState(); // "Show all" follows the items; never toggles them
 
   const QMap<int, LegendItemWidget*>& getItems() const { return items_; }
   // Protected access to items for derived classes
@@ -54,7 +55,6 @@ private slots:
   void onAllCheckBoxToggled(bool checked); // ✅ NEW
 
 private:
-  void updateAllCheckBoxState(); // ✅ NEW: Update "All" checkbox based on items
   void fitItemList();
 
   QVBoxLayout* mainLayout_{nullptr};

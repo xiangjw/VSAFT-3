@@ -525,7 +525,7 @@ void MainWindow::connectModelSignals() {
       bcPanel_->refreshBCList();
     }
     if (legendPanel_) {
-      legendPanel_->setBoundaryConditions(bcData.getAllBCs());
+      legendPanel_->setBoundaryConditions(bcData.getAllBCs(), true); // an edit must not reveal hidden BCs
     }
     vtkView_->onBoundaryConditionsModified();
     updateBCComboBox();

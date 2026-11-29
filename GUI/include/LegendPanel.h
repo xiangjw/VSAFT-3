@@ -32,7 +32,7 @@ public:
    * @brief Update boundary condition legend items
    * @param bcs Boundary condition definitions from Model namespace
    */
-  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
+  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs, bool keepVisibility);
 
   void updateWellCounts(int notAssigned, int pumping, int monitoring, int both) const;
   /// Count wells by role in the current stress period and show the counts.

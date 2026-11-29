@@ -1,6 +1,8 @@
 #include <QtTest/QtTest>
 #include "LegendPanel.h"
 #include "BoundaryConditionData.h"
+#include "MaterialDefinition.h"
+#include <QCheckBox>
 
 // The viewport replaces its cached visibility with whatever the legend publishes, so the two
 // can never disagree. Widgets only, no VTK.
@@ -24,15 +26,60 @@ private slots:
         QMap<int, bool> published;
         connect(&panel, &LegendPanel::boundaryVisibilityReset, this, [&](const QMap<int, bool>& s) { published = s; });
 
-        panel.setBoundaryConditions(bcs({1, 2}));
+        panel.setBoundaryConditions(bcs({1, 2}), true);
         panel.setBCVisibilityStates({{1, false}, {2, true}});
         QCOMPARE(published, (QMap<int, bool>{{1, false}, {2, true}}));
 
-        panel.setBoundaryConditions(bcs({2})); // delete BC 1
+        panel.setBoundaryConditions(bcs({2}), true); // delete BC 1
         QCOMPARE(published, (QMap<int, bool>{{2, true}}));
 
-        panel.setBoundaryConditions(bcs({1, 2})); // undo: BC 1 returns checked, and the map says so
+        panel.setBoundaryConditions(bcs({1, 2}), true); // undo: BC 1 returns checked, and the map says so
         QCOMPARE(published, (QMap<int, bool>{{1, true}, {2, true}}));
+    }
+
+    void projectSwitchRebuild_doesNotInheritHiddenBc() {
+        LegendPanel panel;
+        QMap<int, bool> published;
+        connect(&panel, &LegendPanel::boundaryVisibilityReset, this, [&](const QMap<int, bool>& s) { published = s; });
+        panel.setBoundaryConditions(bcs({1}), false);
+        panel.setBCVisibilityStates({{1, false}});
+
+        panel.setBoundaryConditions(bcs({1}), true); // same project: stays hidden
+        QCOMPARE(published, (QMap<int, bool>{{1, false}}));
+
+        panel.setBoundaryConditions(bcs({1}), false); // another project: all visible
+        QCOMPARE(published, (QMap<int, bool>{{1, true}}));
+        QVERIFY(panel.getBCVisibilityStates().value(1));
+    }
+
+    void showAll_followsRestoredBcStates() {
+        LegendPanel panel;
+        panel.setBoundaryConditions(bcs({1, 2}), false);
+        QCheckBox* all = nullptr;
+        for (auto* box : panel.findChildren<QCheckBox*>())
+            if (box->accessibleName().contains("Boundary")) all = box;
+        QVERIFY(all);
+        panel.setBCVisibilityStates({{1, true}, {2, false}});
+        QVERIFY(!all->isChecked());
+        QCOMPARE(panel.getBCVisibilityStates(), (QMap<int, bool>{{1, true}, {2, false}}));
+        panel.setBCVisibilityStates({{1, true}, {2, true}});
+        QVERIFY(all->isChecked());
+    }
+
+    void showAll_followsRestoredMaterialStates() {
+        LegendPanel panel;
+        std::vector<Model::MaterialDefinition> mats;
+        mats.emplace_back(1, "m1");
+        mats.emplace_back(2, "m2");
+        panel.setMaterials(mats, false);
+        QCheckBox* all = nullptr;
+        for (auto* box : panel.findChildren<QCheckBox*>())
+            if (box->accessibleName().contains("Materials")) all = box;
+        QVERIFY(all);
+        panel.setMaterialVisibilityStates({{1, true}, {2, false}});
+        QVERIFY(!all->isChecked());
+        panel.setMaterialVisibilityStates({{1, true}, {2, true}});
+        QVERIFY(all->isChecked());
     }
 };
 

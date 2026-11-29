@@ -11,8 +11,8 @@ BoundaryLegendPanel::BoundaryLegendPanel(QWidget* parent)
   connect(this, &BaseLegendPanel::itemVisibilityChanged, this, &BoundaryLegendPanel::boundaryVisibilityChanged);
 }
 
-void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
-  const auto visibility = getVisibilityStates();
+void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs, const bool keepVisibility) {
+  const auto visibility = keepVisibility ? getVisibilityStates() : QMap<int, bool>();
   clear();
 
   for (const auto& bc : bcs) {
@@ -45,7 +45,7 @@ QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) const {
+void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
   const auto& items = getItems();
 
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
@@ -57,4 +57,5 @@ void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) con
       item->blockSignals(false);
     }
   }
+  updateAllCheckBoxState();
 }

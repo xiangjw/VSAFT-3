@@ -286,7 +286,7 @@ void MainWindow::updateBCLegend() const {
     return;
 
   auto& bcData = Module::ProjectManager::instance().bcData();
-  legendPanel_->setBoundaryConditions(bcData.getAllBCs());
+  legendPanel_->setBoundaryConditions(bcData.getAllBCs(), false); // new/loaded project: start all visible
 }
 
 void MainWindow::updateBCComboBox() const {

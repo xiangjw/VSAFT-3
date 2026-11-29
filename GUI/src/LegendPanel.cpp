@@ -45,8 +45,8 @@ void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& mat
   layout()->invalidate();
 }
 
-void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) {
-  bcLegend_->setBoundaryConditions(bcs);
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs, const bool keepVisibility) {
+  bcLegend_->setBoundaryConditions(bcs, keepVisibility);
   emit boundaryVisibilityReset(bcLegend_->getVisibilityStates());
   layout()->invalidate();
 }

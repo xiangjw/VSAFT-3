@@ -17,7 +17,7 @@ public:
   // (a new or replaced project, whose saved states arrive through setVisibilityStates).
   void setMaterials(const std::vector<Model::MaterialDefinition>& materials, bool keepVisibility);
   QMap<int, bool> getVisibilityStates() const;
-  void setVisibilityStates(const QMap<int, bool>& states) const;
+  void setVisibilityStates(const QMap<int, bool>& states);
   /**
    * @brief Update material usage counts from cell assignments
    * @param cellMaterialMap Map of cell ID -> material ID

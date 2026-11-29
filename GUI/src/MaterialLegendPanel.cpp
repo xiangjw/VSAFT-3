@@ -45,7 +45,7 @@ QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) const {
+void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
   const auto& items = getItems();
 
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
@@ -57,4 +57,5 @@ void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) con
       item->blockSignals(false);
     }
   }
+  updateAllCheckBoxState();
 }
