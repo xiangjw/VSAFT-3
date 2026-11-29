@@ -21,6 +21,8 @@
 #include <QUndoStack>
 #include <QDataStream>
 
+class TstProjectEdits;
+
 namespace Module {
 
 // Node-indexed data of a project: BC assignments of every stress (stress id -> node -> bc) and
@@ -28,6 +30,21 @@ namespace Module {
 struct NodeSnapshot {
   std::map<int, std::map<long, int>> bc;
   std::unordered_map<long, Model::State> overrides;
+};
+
+class MODULE_API ProjectUndoStack : public QUndoStack {
+  Q_OBJECT
+
+public slots:
+  bool undo();
+  bool redo();
+
+private:
+  friend class ProjectManager;
+  // Publish Qt's stack notifications after the model and history have both committed.
+  void publishGridStep(bool wasClean);
+  bool step(bool forward);
+  using QUndoStack::setIndex;
 };
 
 /**
@@ -70,7 +87,7 @@ public:
 
   // Largest subdivision count one layer accepts; refineGridCells rejects more.
   static constexpr int kMaxRefinementLevel = 10;
-  static constexpr int kUndoLimit = 50; // commands kept; a refine snapshot holds every cell, so history must be bounded
+  static constexpr int kUndoLimit = 50;
   bool refineGridCells(char direction, int start, int end, unsigned char level);
   // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
   bool setGridSpacing(char direction, const std::vector<double>& spacing);
@@ -79,13 +96,6 @@ public:
   bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
   bool rebuildGrid();
-  // Moves node-indexed data (BC assignments, initial-condition overrides) from the node numbering of
-  // refinement `from` to that of `to`, by physical position; nodes with no counterpart are dropped.
-  // `previousSpacing` is the base spacing before the grid was set to its current one. Per base layer, a layer whose
-  // endpoints did not move pairs nodes by exact coordinate; a moved layer by subdivision fraction. `restore` (in the
-  // numbering of `to`) gives back the entries that drop discards, for undoing a removal.
-  void remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3],
-                     const std::vector<double> previousSpacing[3], const NodeSnapshot* restore = nullptr);
   NodeSnapshot nodeSnapshot() const;
 
   // ========== Material Operations ==========
@@ -227,8 +237,8 @@ public:
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
 
   // ========== Undo/Redo Support ==========
-  QUndoStack* undoStack() { return undoStack_.get(); }
-  const QUndoStack* undoStack() const { return undoStack_.get(); }
+  ProjectUndoStack* undoStack() { return undoStack_.get(); }
+  const ProjectUndoStack* undoStack() const { return undoStack_.get(); }
 
 signals:
   void materialAssignmentsChanged();
@@ -251,7 +261,7 @@ private:
   std::unique_ptr<Model::HardData> hardData_;
 
   // Undo/Redo support
-  std::unique_ptr<QUndoStack> undoStack_;
+  std::unique_ptr<ProjectUndoStack> undoStack_;
 
   // Project state
   std::string projectFilename_;
@@ -282,11 +292,15 @@ private:
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;
 
-  // Refinement without undo bookkeeping: splits every layer with a level > 0 in one pass, then remaps material and
-  // node assignments once, from the refinement before the call to the live one. `priorSpacing` is the edited axis
-  // before the caller changed its spacing, so one map pairs the original axis with the final one.
-  bool applyGridRefinement(char direction, const std::vector<unsigned char>& levels,
-                           const std::vector<double>& priorSpacing);
+  bool editGridAxis(char direction, const std::vector<double>& spacing,
+                    const std::vector<unsigned char>& levels, bool refinementOnly);
+  void notifyGridEdit(bool withCells);
+  // Test seam at the commit boundary, after preparation and before publishing anything.
+  void (*gridEditCommitProbe_)() = nullptr;
+  friend class ::TstProjectEdits;
+  friend struct GridState;
+  friend class GridEditCommand;
+  friend class ProjectUndoStack;
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;

@@ -93,7 +93,6 @@ void GridData::clear() {
   zRefinement_.clear();
   originX_ = originY_ = originZ_ = 0.0;
   grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
-  std::fill(std::begin(bounds_), std::end(bounds_), 0.0);
   invalidateCache();
 }
 
@@ -478,9 +477,17 @@ int GridData::getNodeID(const double x, const double y, const double z) const {
 
 void GridData::setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid) {
   grid_ = grid;
-  if (grid_) {
-    grid_->GetBounds(bounds_);
-  }
+}
+
+void GridData::applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
+                                 const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept {
+  xSpacing_.swap(spacing[0]);
+  ySpacing_.swap(spacing[1]);
+  zSpacing_.swap(spacing[2]);
+  xRefinement_.swap(refinement[0]);
+  yRefinement_.swap(refinement[1]);
+  zRefinement_.swap(refinement[2]);
+  grid_ = grid;
 }
 
 // ========== Bounds ==========

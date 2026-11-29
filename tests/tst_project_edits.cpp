@@ -2,6 +2,7 @@
 #include <QUndoStack>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QScopedValueRollback>
 #include <QTextStream>
 #include "ProjectManager.h"
 #include "UndoCommands.h"
@@ -13,7 +14,9 @@
 #include "InitialConditionData.h"
 #include <vtkUnstructuredGrid.h>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 
@@ -29,6 +32,28 @@ private:
     }
     static double kx(Module::ProjectManager& pm, long cell) {
         return pm.getCellProperties(cell).getValue(Model::HydroProperty::Kx);
+    }
+
+    static void compareCellProperties(const Module::ProjectManager& pm,
+                                      const std::vector<Model::HydroPropertySet>& expected) {
+        QCOMPARE(pm.gridData().cellPropertyCount(), std::ssize(expected));
+        const auto bits = [](double value) { return std::bit_cast<std::uint64_t>(value); };
+        for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
+            const auto actual = pm.getCellProperties(cell);
+            for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+                const auto& a = actual.properties[i];
+                const auto& b = expected[cell].properties[i];
+                QCOMPARE(bits(a.mean), bits(b.mean));
+                QCOMPARE(bits(a.variance), bits(b.variance));
+                QCOMPARE(a.isRandom, b.isRandom);
+                QCOMPARE(a.seed, b.seed);
+                QCOMPARE(a.covarianceType, b.covarianceType);
+                QCOMPARE(bits(a.correlationScaleX), bits(b.correlationScaleX));
+                QCOMPARE(bits(a.correlationScaleY), bits(b.correlationScaleY));
+                QCOMPARE(bits(a.correlationScaleZ), bits(b.correlationScaleZ));
+                QVERIFY(a.property == b.property);
+            }
+        }
     }
 
 private slots:
@@ -1353,7 +1378,11 @@ private slots:
         edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
         QVERIFY(pm.updateMaterial(base, edited));
 
+        const auto before = pm.gridData().cellProperties();
+        QVERIFY(Module::GridState::capture(pm).cellOverrides.empty());
         QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // 12 cells
+        const auto after = pm.gridData().cellProperties();
+        QVERIFY(Module::GridState::capture(pm).cellOverrides.empty());
         const auto allKx = [&](const double expected) {
             for (long cell = 0; cell < 12; ++cell) {
                 QCOMPARE(kx(pm, cell), expected);
@@ -1362,8 +1391,10 @@ private slots:
         allKx(3.0e-3);
         pm.undoStack()->undo();
         QCOMPARE(kx(pm, 7), 3.0e-3);
+        compareCellProperties(pm, before);
         pm.undoStack()->redo();
         allKx(3.0e-3);
+        compareCellProperties(pm, after);
     }
 
     void freshProject_hasDefaultStressAndIsClean() {
@@ -1523,8 +1554,14 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), historyBefore);
         QCOMPARE(assignmentsChanged.count(), 0);
 
+        const auto before = pm.gridData().cellProperties();
         QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1: both inherit cell 0's sample
+        const auto after = pm.gridData().cellProperties();
         QCOMPARE(kx(pm, 1), kx(pm, 0));
+        QVERIFY(pm.undoStack()->undo());
+        compareCellProperties(pm, before);
+        QVERIFY(pm.undoStack()->redo());
+        compareCellProperties(pm, after);
         QVERIFY(pm.updateMaterial(rf, randomKx(5e-3))); // new mean, same field parameters
         const double sample = kx(pm, 0); // cell 0's index is the same before and after refinement
 
@@ -1533,6 +1570,16 @@ private slots:
         // A child's derived value is its parent's, so redo rebuilds it from the current material, not the stale sample
         QCOMPARE(kx(pm, 1), sample);
         QCOMPARE(kx(pm, 0), sample);
+
+        pm.updateCellPropertiesFromMaterials(); // the loader refresh samples by refined cell id
+        QVERIFY(kx(pm, 1) != kx(pm, 0));
+        const auto refreshed = pm.gridData().cellProperties();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        const auto resplit = pm.gridData().cellProperties();
+        QVERIFY(pm.undoStack()->undo());
+        compareCellProperties(pm, refreshed);
+        QVERIFY(pm.undoStack()->redo());
+        compareCellProperties(pm, resplit);
     }
 
     // Timing guard, not a benchmark: the bound is ~100x the expected cost, so only a per-cell axis rescan
@@ -1554,13 +1601,129 @@ private slots:
         QCOMPARE(kx(pm, 60L * 60L * 5 - 1), before); // last refined cell, same default properties
     }
 
+    void gridRefine_uniformMaterialRetainsLittleHistory() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(100, 100, 50, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.undoStack()->clear();
+        const std::vector<double> spacing(100, 1.0);
+        std::vector<unsigned char> levels(100, 1);
+        levels[0] = 3;
+        QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+        const auto* command = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(0));
+        QVERIFY(command);
+        const auto bytes = command->retainedSnapshotBytes();
+        qInfo() << "Retained refinement snapshot bytes:" << bytes;
+        QVERIFY(bytes < 4 * 1024 * 1024);
+    }
+
+    void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 2, 1, 1.0, 1.0, 1.0));
+        const int base = materialIdOf(pm, 0);
+        Model::MaterialDefinition sand(0, "sand");
+        sand.setProperty(Model::HydroProperty::Kx, 8.0e-3);
+        const int sandId = pm.addMaterial(sand);
+        using Model::HydroProperty;
+        QVERIFY(pm.assignMaterialToCells({7}, sandId));
+        QVERIFY(pm.assignMaterialToCells({1, 2}, 0));
+        // An override identical to sand still belongs to the assigned base material.
+        pm.setCellProperties(0, pm.getCellProperties(7));
+        auto custom = Model::HydroPropertySet();
+        custom.setRandom(HydroProperty::Kx, 0.013, 0.2, 4, Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
+        custom.setValue(HydroProperty::Diffusion, -0.0);
+        pm.setCellProperties(1, custom);
+        pm.setCellProperties(2, Model::HydroPropertySet());
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(7, 52.0);
+
+        const auto before = pm.gridData().cellProperties();
+        QVERIFY(pm.applyAxisEdit('X', {1.0, 1.0, 1.0, 1.0}, {2, 1, 1, 1}));
+        const auto after = pm.gridData().cellProperties();
+        QCOMPARE(after.size(), size_t(10));
+        QCOMPARE(materialIdOf(pm, 1), base);
+        QCOMPARE(materialIdOf(pm, 2), 0);
+        QCOMPARE(materialIdOf(pm, 9), sandId);
+        QCOMPARE(ic.getNodeHead(9), 52.0);
+
+        QVERIFY(pm.undoStack()->undo());
+        compareCellProperties(pm, before);
+        QCOMPARE(materialIdOf(pm, 0), base);
+        QCOMPARE(materialIdOf(pm, 1), 0);
+        QCOMPARE(materialIdOf(pm, 7), sandId);
+        QCOMPARE(ic.getNodeHead(7), 52.0);
+        pm.setCellProperty(0, HydroProperty::Kx, 0.7); // off-history cell edit of the state being left
+        QVERIFY(pm.undoStack()->redo());
+        compareCellProperties(pm, after);
+        QCOMPARE(ic.getNodeHead(9), 52.0);
+        QVERIFY(pm.undoStack()->undo());
+        compareCellProperties(pm, before);
+    }
+
+    void gridRefine_failureAtCommitKeepsModelAndHistory() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.assignBCToNodes(bc, {1}));
+        pm.initialConditionData().setNodeHead(1, 42.0);
+        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1}));
+        pm.markClean();
+        QSignalSpy gridChanged(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy materialChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        QSignalSpy bcChanged(&pm, &Module::ProjectManager::bcAssignmentsChanged);
+        QSignalSpy dirtyChanged(&pm, &Module::ProjectManager::dirtyChanged);
+        QSignalSpy indexChanged(pm.undoStack(), &QUndoStack::indexChanged);
+
+        const auto expectUnchanged = [&](auto action) {
+            const auto* mesh = pm.gridData().grid();
+            const auto spacing = pm.gridData().xSpacing();
+            const auto refinement = pm.gridData().xRefinement();
+            const auto properties = pm.gridData().cellProperties();
+            const auto materials = pm.materialData().getAllCellAssignments();
+            const auto nodes = pm.nodeSnapshot();
+            const int index = pm.undoStack()->index();
+            const int count = pm.undoStack()->count();
+            const bool dirty = pm.isDirty();
+            gridChanged.clear();
+            materialChanged.clear();
+            bcChanged.clear();
+            dirtyChanged.clear();
+            indexChanged.clear();
+            QScopedValueRollback probe(pm.gridEditCommitProbe_, +[] { throw std::bad_alloc(); });
+            QVERIFY(!action());
+            QCOMPARE(pm.gridData().grid(), mesh);
+            QCOMPARE(pm.gridData().xSpacing(), spacing);
+            QCOMPARE(pm.gridData().xRefinement(), refinement);
+            compareCellProperties(pm, properties);
+            QVERIFY(pm.materialData().getAllCellAssignments() == materials);
+            QVERIFY(pm.nodeSnapshot().bc == nodes.bc);
+            QCOMPARE(pm.initialConditionData().overrideCount(), nodes.overrides.size());
+            for (const auto& [id, state] : nodes.overrides) {
+                QCOMPARE(pm.initialConditionData().getNodeHead(id), *state.head());
+            }
+            QCOMPARE(pm.undoStack()->index(), index);
+            QCOMPARE(pm.undoStack()->count(), count);
+            QCOMPARE(pm.isDirty(), dirty);
+            QCOMPARE(gridChanged.count() + materialChanged.count() + bcChanged.count() + dirtyChanged.count(), 0);
+            QCOMPARE(indexChanged.count(), 0);
+        };
+        expectUnchanged([&] { return pm.undoStack()->undo(); });
+        QVERIFY(pm.undoStack()->undo());
+        expectUnchanged([&] { return pm.undoStack()->redo(); });
+        expectUnchanged([&] { return pm.applyAxisEdit('X', {3.0, 1.0}, {3, 1}); });
+        QVERIFY(pm.undoStack()->redo()); // the failed replacement left the redo branch intact
+        QVERIFY(!pm.isDirty());
+    }
+
     void gridSpacing_snapshotHoldsNoPerCellData() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(3, 2, 2, 1.0, 1.0, 1.0));
         const auto light = Module::GridState::capture(pm, false);
-        QVERIFY(light.cellProperties.empty());
-        QVERIFY(light.manualProperties.empty());
+        QVERIFY(light.cellOverrides.empty());
         QVERIFY(light.materialAssignments.empty());
         QCOMPARE(light.spacing[0].size(), size_t(3));
 

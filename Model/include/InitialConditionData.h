@@ -103,6 +103,10 @@ public:
 
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
+  // A grid renumbering changes node ids without editing the initial conditions.
+  void swapNodeOverrides(std::unordered_map<long, State>& overrides) noexcept {
+    nodeStates_.swap(overrides);
+  }
 
 signals:
   /**

@@ -269,7 +269,7 @@ void GridPanel::fillSpacingTable() {
   }
 }
 
-void GridPanel::onApplySpacing() {
+void GridPanel::onApplySpacing() try {
   std::vector<double> newSpacing;
   std::vector<int> refinementLevels;
   int rowCount = spacingTable_->rowCount();
@@ -304,7 +304,7 @@ void GridPanel::onApplySpacing() {
   if (!Module::ProjectManager::instance().applyAxisEdit(
           currentDirection_, newSpacing,
           std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()))) {
-    QMessageBox::warning(this, "Invalid Input", "Invalid size value: layer sizes must give distinct coordinates");
+    QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit. Layer sizes must give distinct coordinates.");
     return;
   }
 
@@ -320,6 +320,8 @@ void GridPanel::onApplySpacing() {
     QMessageBox::information(this, "Success",
                              QString("%1-direction spacing updated successfully.").arg(currentDirection_));
   }
+} catch (...) {
+  QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit.");
 }
 
 void GridPanel::updateGridInfo() {
