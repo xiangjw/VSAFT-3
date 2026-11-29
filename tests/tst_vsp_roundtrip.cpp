@@ -317,22 +317,53 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    void inverseObservationUsesRefinedElementAfterReload() {
+    void oversizedRefinedGridLeavesOpenProjectUntouched() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        // 250,000 refined cells, but 1,000,004 nodes: only the point limit is exceeded.
+        constexpr qint32 layers = 25000;
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << layers << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+        stream << layers;
+        for (qint32 i = 0; i < layers; ++i) stream << 1.0;
+        stream << qint32(1) << 1.0 << qint32(1) << 1.0;
+        stream << layers;
+        for (qint32 i = 0; i < layers; ++i) stream << quint8(10);
+        stream << qint32(0) << qint32(0) << qint32(0); // Y/Z refinements and cell materials
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1); // remaining project sections
+
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        const auto* mesh = pm.gridData().grid();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    void inverseObservationUsesSolverLayoutAndRefinedNodeAfterReload() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         QVERIFY(pm.refineGridCells('X', 0, 0, 2));
         Model::WellDefinition well;
         well.setName("Observation");
-        well.setX(1.5);
-        well.setY(0.5);
-        well.setZ(0.5);
+        well.setX(1.0);
+        well.setY(1.0);
+        well.setZ(1.0);
         const int wellId = pm.addWell(well);
         QVERIFY(wellId >= 0);
         Model::WellStressAssignment observation;
         observation.setActive(true);
         observation.setMonitoring(true);
-        observation.setMeasuredHeads({{0.0, 10.0}});
+        observation.setMeasuredHeads({{1.0, 10.0}});
+        observation.setMeasuredFluxX({{1.0, 2.0}});
+        observation.setMeasuredFluxY({{1.0, 3.0}});
+        observation.setMeasuredMoisture({{1.0, 0.5}});
         pm.assignWellToStress(pm.stressData().getCurrentStressId(), wellId, observation);
         auto settings = pm.modelSettings();
         settings.setModelType(Model::ModelSettings::ModelType::Inverse);
@@ -341,14 +372,13 @@ private slots:
         QVERIFY(loadBytes(savedBytes(false)).ok());
         std::string error;
         QVERIFY2(pm.exportSimulationFiles(dir_.path().toStdString(), error), error.c_str());
-        const auto elements = readAll(dir_.filePath("element.dat")).trimmed().split('\n');
-        QCOMPARE(elements.size(), 3);
-        // Node 3 is the left edge of the third element (X = 1).
-        QCOMPARE(elements[2].left(8).toInt(), 3);
+        const auto nodes = readAll(dir_.filePath("node.dat")).trimmed().split('\n');
+        QCOMPARE(nodes.size(), 36);
+        QCOMPARE(nodes[18].simplified(), QByteArray("1 1 1"));
         const auto observations = readAll(dir_.filePath("invobs.dat")).trimmed().split('\n');
-        QCOMPARE(observations.size(), 3);
-        QCOMPARE(observations[2].left(8).toInt(), 3);
-        QVERIFY(observations[2].contains("\"Observation\""));
+        QCOMPARE(observations.size(), 2);
+        QCOMPARE(observations[0].simplified(), QByteArray("0 1"));
+        QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {

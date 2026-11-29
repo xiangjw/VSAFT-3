@@ -35,10 +35,20 @@ bool axisRepresentable(const double origin, const std::vector<double>& spacing,
 
 // ========== Grid Operations ==========
 
+bool ProjectManager::gridWithinSizeLimit(const qint64 nx, const qint64 ny, const qint64 nz,
+                                         const bool checkPoints) {
+  if (nx <= 0 || ny <= 0 || nz <= 0 || nx > kMaxGridCells || ny > kMaxGridCells || nz > kMaxGridCells) {
+    return false;
+  }
+  // Bound each factor first so the products fit in 64 bits.
+  return nx * ny * nz <= kMaxGridCells &&
+         (!checkPoints || (nx + 1) * (ny + 1) * (nz + 1) <= kMaxGridCells);
+}
+
 bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
                                    const double dz) {
-  // Business rule validation
-  if (nx <= 0 || ny <= 0 || nz <= 0) {
+  // Check reasonable limits (prevent memory issues)
+  if (!gridWithinSizeLimit(nx, ny, nz, false)) {
     return false;
   }
 
@@ -46,10 +56,6 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
     return false;
   }
 
-  // Check reasonable limits (prevent memory issues)
-  if (static_cast<std::int64_t>(nx) * ny > kMaxGridCells / nz) {
-    return false;
-  }
   if (!axisRepresentable(0.0, std::vector<double>(nx, dx)) || !axisRepresentable(0.0, std::vector<double>(ny, dy)) ||
       !axisRepresentable(0.0, std::vector<double>(nz, dz))) {
     return false;
@@ -512,11 +518,9 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
       const auto& levels = after.refinement[i];
       refined[i] = std::accumulate(levels.begin(), levels.end(), std::int64_t{0},
           [](const std::int64_t sum, const unsigned char level) { return sum + std::max<int>(1, level); });
-      if (refined[i] >= kMaxGridCells) return false; // Bound each factor before multiplying.
     }
+    if (!gridWithinSizeLimit(refined[0], refined[1], refined[2], true)) return false;
     count = refined[0] * refined[1] * refined[2];
-    const auto points = (refined[0] + 1) * (refined[1] + 1) * (refined[2] + 1);
-    if (count > kMaxGridCells || points > kMaxGridCells) return false;
   }
   if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
     return false;
