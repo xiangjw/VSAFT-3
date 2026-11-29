@@ -191,6 +191,54 @@ add_subdirectory(GUI)
 # Tests (ctest). BUILD_TESTING defaults to ON; set it OFF to skip.
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+endif()
+
+# One deployment step for executables sharing an output directory. Only use imported DLLs here:
+# the project's DLLs are built directly into that directory by their own targets.
+if(WIN32)
+    set(RUNTIME_DLLS)
+    foreach(module Core Gui Widgets Charts OpenGL OpenGLWidgets)
+        list(APPEND RUNTIME_DLLS $<TARGET_FILE:Qt6::${module}>)
+    endforeach()
+    if(BUILD_TESTING)
+        list(APPEND RUNTIME_DLLS $<TARGET_FILE:Qt6::Test>)
+    endif()
+    set(RUNTIME_PLUGINS $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>)
+    if(TARGET Qt6::QOffscreenIntegrationPlugin)
+        list(APPEND RUNTIME_PLUGINS $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>)
+    endif()
+
+    if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
+        get_filename_component(INTEL_COMPILER_DIR "${CMAKE_Fortran_COMPILER}" DIRECTORY)
+        list(APPEND RUNTIME_DLLS "${INTEL_COMPILER_DIR}/libmmd.dll"
+            "${INTEL_COMPILER_DIR}/libifcoremd.dll" "${INTEL_COMPILER_DIR}/libifportMD.dll"
+            "${INTEL_COMPILER_DIR}/libiomp5md.dll" "${INTEL_COMPILER_DIR}/svml_dispmd.dll")
+        if(CMAKE_BUILD_TYPE MATCHES "Debug")
+            list(APPEND RUNTIME_DLLS "${INTEL_COMPILER_DIR}/libmmdd.dll"
+                "${INTEL_COMPILER_DIR}/libifcoremdd.dll")
+        endif()
+        # MKL loads CPU-specific DLLs at runtime.
+        file(GLOB MKL_CPU_DLLS "${MKL_ROOT}/bin/mkl_avx*.dll" "${MKL_ROOT}/bin/mkl_def*.dll"
+            "${MKL_ROOT}/bin/mkl_vml_*.dll")
+        list(APPEND RUNTIME_DLLS $<TARGET_FILE:MKL::mkl_intel_thread> $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
+    endif()
+    # VTK's private dependencies are also needed at runtime.
+    file(GLOB VTK_RUNTIME_DLLS "${VTK_DIR}/../../../bin/*.dll")
+    if(TARGET TBB::tbb)
+        list(APPEND RUNTIME_DLLS $<TARGET_FILE:TBB::tbb>)
+    endif()
+    add_custom_target(runtime_deploy
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_PLUGINS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} ${VTK_RUNTIME_DLLS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        COMMAND_EXPAND_LISTS
+        VERBATIM)
+    add_dependencies(VSaft3 runtime_deploy)
+    add_dependencies(RUNSLE3D runtime_deploy)
+endif()
+
+if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
