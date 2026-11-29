@@ -253,7 +253,8 @@ void VTKView::applyPointerResult(const PointerTool::Result& result) {
   switch (result.event) {
     case PointerTool::Event::NodeToggled:
       updateNodeSelectionOverlay();
-      emit signalNodePicked(static_cast<vtkIdType>(result.id), result.pos[0], result.pos[1], result.pos[2]);
+      emit signalNodePicked(static_cast<vtkIdType>(result.id), result.pos[0], result.pos[1], result.pos[2],
+                            picks_.nodes().contains(result.id));
       break;
     case PointerTool::Event::CellToggled:
       updateCellOverlay();
@@ -360,33 +361,17 @@ void VTKView::updateNodeSelectionOverlay() {
   overlays_.setNodes(renderer_, grid_, picks_.nodes());
   vtkWidget_->renderWindow()->Render();
 }
-void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
+void VTKView::buildGrid() {
   if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
   coloring_.resetCustomScale();
-  nx_ = nx;
-  ny_ = ny;
-  nz_ = nz;
-
-  // UPDATE THE MODEL FIRST - This is critical!
   auto& gridData = Module::ProjectManager::instance().gridData();
-  gridData.setDimensions(nx, ny, nz);
-  gridData.setUniformSpacing(dx, dy, dz);
-  gridData.setOrigin(0.0, 0.0, 0.0);
-
-  // Initialize materials with default Material1
-  auto& materialData = Module::ProjectManager::instance().materialData();
-  materialData.initializeWithDefaultMaterial(nx * ny * nz);
-
-  // Now build the VTK grid using GridBuilder
+  if (!gridData.grid()) return;
   // Picks hold ids of the old grid; a replacement would otherwise let a BC land on a stale node id
   picks_.clearNodes();
   picks_.clearCells();
   overlays_.forgetCells();
-  grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+  grid_ = gridData.grid();
   modelSurfaceNodesValid_ = false;
-
-  // Store the grid in GridData so it can be accessed by other components
-  gridData.setGrid(grid_);
 
   grid_->GetBounds(bounds_);
 
@@ -503,7 +488,8 @@ bool VTKView::onAssignMaterialToSelection(const int materialId) {
 }
 
 void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
-  picks_.addCellLayers(axis, fromMin, layers, nx_, ny_, nz_);
+  const auto dims = layerDims();
+  picks_.addCellLayers(axis, fromMin, layers, dims.nx, dims.ny, dims.nz);
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
 }
@@ -581,7 +567,6 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
   if (!gridData.isValid()) {
     if (!grid_) return;
     grid_ = nullptr;
-    nx_ = ny_ = nz_ = 0;
     modelSurfaceNodesValid_ = false;
     picks_.clearNodes();
     picks_.clearCells();
@@ -605,11 +590,6 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
 
   // Update bounds
   grid_->GetBounds(bounds_);
-
-  // Update dimensions (may have changed due to refinement)
-  nx_ = gridData.nx();
-  ny_ = gridData.ny();
-  nz_ = gridData.nz();
 
   // Save current selection state
   const auto savedMode = pointer_->mode();
@@ -761,10 +741,10 @@ void VTKView::finishBCEdit() {
   updateBCNodeOverlay();
 }
 
-void VTKView::onAssignBCToSelection(const int bcId) {
+bool VTKView::onAssignBCToSelection(const int bcId) {
   if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC assignment";
-    return;
+    return false;
   }
 
   // Filter to only boundary nodes
@@ -772,9 +752,7 @@ void VTKView::onAssignBCToSelection(const int bcId) {
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the selected nodes are on the boundary";
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return;
+    return false;
   }
 
   auto& pm = Module::ProjectManager::instance();
@@ -782,18 +760,21 @@ void VTKView::onAssignBCToSelection(const int bcId) {
   // Check if there's a current stress
   if (!pm.stressData().getCurrentStress()) {
     qDebug() << "Error: No active stress period. Please create a stress first.";
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return;
+    return false;
   }
 
   // Assign BC to boundary nodes - single call handles everything
   std::vector<long> boundaryNodesVTK(boundaryNodes.begin(), boundaryNodes.end());
-  pm.assignBCToNodes(bcId, boundaryNodesVTK);
+  if (!pm.assignBCToNodes(bcId, boundaryNodesVTK)) {
+    QMessageBox::warning(this, tr("Assign Boundary Condition"),
+                         tr("Could not assign the boundary condition to the selected nodes."));
+    return false;
+  }
 
   qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes";
 
   finishBCEdit();
+  return true;
 }
 
 void VTKView::onRemoveBCFromSelection() {
@@ -915,9 +896,9 @@ std::unordered_set<long long> VTKView::pickedNodesAllLayers(const char* noStress
 }
 
 // minLayer and maxLayer are unused on purpose (ADR 002): propagation always runs to the far side.
-void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, int /*maxLayer*/) {
+bool VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, int /*maxLayer*/) {
   const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period. Please create a stress first.");
-  if (allLayerNodes.empty()) return;
+  if (allLayerNodes.empty()) return false;
 
   // Filter to only boundary nodes
   const std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(allLayerNodes);
@@ -925,13 +906,17 @@ void VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, i
 
   if (boundaryNodes.empty()) {
     qDebug() << "Warning: None of the propagated nodes are on the boundary";
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return;
+    return false;
   }
 
-  Module::ProjectManager::instance().assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
+  if (!Module::ProjectManager::instance().assignBCToNodes(
+          bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()))) {
+    QMessageBox::warning(this, tr("Assign Boundary Condition"),
+                         tr("Could not assign the boundary condition to the selected nodes."));
+    return false;
+  }
   finishBCEdit();
+  return true;
 }
 
 void VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*/) {

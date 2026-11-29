@@ -76,8 +76,8 @@ void GridPanel::setupUI() {
 
   ndGrid->addWidget(new QLabel("ΔX:", this), 0, 2);
   spinDX_ = new QDoubleSpinBox(this);
+  spinDX_->setDecimals(3);
   spinDX_->setRange(0.001, 999.99);
-  spinDX_->setDecimals(2);
   spinDX_->setValue(1.0);
   ndGrid->addWidget(spinDX_, 0, 3);
 
@@ -90,8 +90,8 @@ void GridPanel::setupUI() {
 
   ndGrid->addWidget(new QLabel("ΔY:", this), 1, 2);
   spinDY_ = new QDoubleSpinBox(this);
+  spinDY_->setDecimals(3);
   spinDY_->setRange(0.001, 999.99);
-  spinDY_->setDecimals(2);
   spinDY_->setValue(1.0);
   ndGrid->addWidget(spinDY_, 1, 3);
 
@@ -104,8 +104,8 @@ void GridPanel::setupUI() {
 
   ndGrid->addWidget(new QLabel("ΔZ:", this), 2, 2);
   spinDZ_ = new QDoubleSpinBox(this);
+  spinDZ_->setDecimals(3);
   spinDZ_->setRange(0.001, 999.99);
-  spinDZ_->setDecimals(2);
   spinDZ_->setValue(1.0);
   ndGrid->addWidget(spinDZ_, 2, 3);
 

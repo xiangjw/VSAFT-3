@@ -27,13 +27,14 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
   if (allLayers) {
     const auto& gridData = pm.gridData();
     const int maxLayer =
-        GridLayers::forView(view->getCurrentViewDirection(), {gridData.nx(), gridData.ny(), gridData.nz()}).maxCellLayers;
+        GridLayers::forView(view->getCurrentViewDirection(),
+                            {gridData.refinedNx(), gridData.refinedNy(), gridData.refinedNz()}).maxCellLayers;
 
     if (bcId == -1) {
       view->onRemoveBCFromSelectionAllLayers(1, maxLayer);
       return {QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000};
     }
-    view->onAssignBCToSelectionAllLayers(bcId, 1, maxLayer);
+    if (!view->onAssignBCToSelectionAllLayers(bcId, 1, maxLayer)) return {};
     return {QString("BC assigned to all layers (1-%1)").arg(maxLayer), 3000};
   }
 
@@ -41,7 +42,7 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
     view->onRemoveBCFromSelection();
     return {"Removed BC from selected nodes", 2000};
   }
-  view->onAssignBCToSelection(bcId);
+  if (!view->onAssignBCToSelection(bcId)) return {};
   return {"BC assigned to boundary nodes", 3000};
 }
 

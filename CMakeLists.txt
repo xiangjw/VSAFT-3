@@ -226,15 +226,24 @@ if(WIN32)
         endif()
         list(APPEND RUNTIME_DLLS $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
     endif()
-    # VTK's private dependencies are also needed at runtime.
-    file(GLOB VTK_RUNTIME_DLLS "${VTK_DIR}/../../../bin/*.dll")
+    get_filename_component(VTK_RUNTIME_DIR "${VTK_DIR}/../../../bin" ABSOLUTE)
     if(TARGET TBB::tbb)
         list(APPEND RUNTIME_DLLS $<TARGET_FILE:TBB::tbb>)
+        set(TBB_RUNTIME_DIR $<TARGET_FILE_DIR:TBB::tbb>)
     endif()
     add_custom_target(runtime_deploy
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_PLUGINS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} ${VTK_RUNTIME_DLLS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+        COMMAND ${CMAKE_COMMAND}
+            "-DVTK_RUNTIME_LIST=${CMAKE_BINARY_DIR}/vtk-runtime-$<CONFIG>.txt"
+            "-DVTK_RUNTIME_DIR=${VTK_RUNTIME_DIR}"
+            "-DQT_RUNTIME_DIR=$<TARGET_FILE_DIR:Qt6::Core>"
+            "-DINTEL_RUNTIME_DIR=${INTEL_COMPILER_DIR}"
+            "-DMKL_RUNTIME_DIR=${MKL_ROOT}/bin"
+            "-DTBB_RUNTIME_DIR=${TBB_RUNTIME_DIR}"
+            "-DRUNTIME_OUTPUT_DIR=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+            -P "${CMAKE_SOURCE_DIR}/tools/deploy-vtk.cmake"
         COMMAND_EXPAND_LISTS
         VERBATIM)
     add_dependencies(VSaft3 runtime_deploy)
@@ -243,6 +252,24 @@ endif()
 
 if(BUILD_TESTING)
     add_subdirectory(tests)
+endif()
+
+if(WIN32)
+    set(runtime_targets VSaft3 RUNSLE3D)
+    if(BUILD_TESTING)
+        get_property(test_targets DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(target IN LISTS test_targets)
+            get_target_property(target_type ${target} TYPE)
+            if(target_type STREQUAL "EXECUTABLE")
+                list(APPEND runtime_targets ${target})
+            endif()
+        endforeach()
+    endif()
+    set(runtime_library_list "")
+    foreach(target IN LISTS runtime_targets)
+        string(APPEND runtime_library_list "$<JOIN:$<TARGET_RUNTIME_DLLS:${target}>,\n>\n")
+    endforeach()
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/vtk-runtime-$<CONFIG>.txt" CONTENT "${runtime_library_list}")
 endif()
 
 # Set startup project for Visual Studio

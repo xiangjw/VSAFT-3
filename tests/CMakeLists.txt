@@ -21,7 +21,8 @@ target_include_directories(tst_simulation_runner PRIVATE ${PROJECT_SOURCE_DIR}/G
 target_link_libraries(tst_simulation_runner PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME simulation_runner COMMAND tst_simulation_runner)
 
-add_executable(tst_grid_coloring tst_grid_coloring.cpp ${PROJECT_SOURCE_DIR}/GUI/src/GridColoring.cpp)
+add_executable(tst_grid_coloring tst_grid_coloring.cpp ${PROJECT_SOURCE_DIR}/GUI/src/GridColoring.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridRenderer.cpp)
 target_include_directories(tst_grid_coloring PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_grid_coloring PRIVATE Qt6::Test Model VTK::RenderingAnnotation VTK::RenderingCore VTK::FiltersCore VTK::FiltersGeometry)
 add_test(NAME grid_coloring COMMAND tst_grid_coloring)
@@ -33,6 +34,14 @@ add_executable(tst_grid_layers tst_grid_layers.cpp
 target_include_directories(tst_grid_layers PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_grid_layers PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME grid_layers COMMAND tst_grid_layers)
+
+add_executable(tst_view_panel tst_view_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ViewPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ViewPanel.h)
+target_include_directories(tst_view_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_view_panel PRIVATE Qt6::Widgets Qt6::Test)
 
 # WellClassifier has no VTK code; Model supplies the Stress it reads.
 add_executable(tst_well_classifier tst_well_classifier.cpp
@@ -48,6 +57,15 @@ add_executable(tst_selection_controller tst_selection_controller.cpp
 target_include_directories(tst_selection_controller PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_selection_controller PRIVATE Qt6::Gui Qt6::Test)
 add_test(NAME selection_controller COMMAND tst_selection_controller)
+
+add_executable(tst_picking_service tst_picking_service.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/PickingService.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridRenderer.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/SelectionController.h)
+target_include_directories(tst_picking_service PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_picking_service PRIVATE Qt6::Gui Qt6::Test Model VTK::RenderingCore VTK::FiltersCore VTK::FiltersGeometry)
+add_test(NAME picking_service COMMAND tst_picking_service)
 
 # The legend panels are widgets only; ThemeLoader supplies their styling helpers.
 add_executable(tst_material_legend tst_material_legend.cpp
@@ -96,6 +114,37 @@ add_executable(tst_materials_panel tst_materials_panel.cpp
 target_include_directories(tst_materials_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_materials_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
+add_executable(tst_initial_condition_table tst_initial_condition_table.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/InitialConditionTableDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/InitialConditionTableDialog.h)
+target_include_directories(tst_initial_condition_table PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_initial_condition_table PRIVATE Qt6::Widgets Qt6::Test Module Model)
+
+add_executable(tst_grid_panel tst_grid_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/GridPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/GridDialog.h)
+target_include_directories(tst_grid_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_grid_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
+
+add_executable(tst_bc_manager_panel tst_bc_manager_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BCManagerPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BCDefinitionDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/BCManagerPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BCDefinitionDialog.h)
+target_include_directories(tst_bc_manager_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_compile_definitions(tst_bc_manager_panel PRIVATE VSAFT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(tst_bc_manager_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
+
+add_executable(tst_project_status_bar tst_project_status_bar.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ProjectStatusBar.cpp)
+target_include_directories(tst_project_status_bar PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_project_status_bar PRIVATE Qt6::Widgets Qt6::Test)
+
 add_executable(tst_stress_panel tst_stress_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
@@ -105,7 +154,7 @@ add_executable(tst_stress_panel tst_stress_panel.cpp
 target_include_directories(tst_stress_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_stress_panel PRIVATE Qt6::Widgets Qt6::Charts Qt6::Test Module Model)
 
-foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel)
+foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel tst_bc_manager_panel)
     if(TARGET Qt6::QOffscreenIntegrationPlugin)
         add_test(NAME ${tgt} COMMAND ${tgt} -platform offscreen)
     else()
@@ -116,7 +165,8 @@ endforeach()
 # All standalone test builds deploy the same runtime as the app and solver.
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
-    tst_stress_panel)
+    tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
+    tst_bc_manager_panel)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

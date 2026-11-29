@@ -1,6 +1,7 @@
 ﻿#include "MaterialData.h"
 #include "HydroProperties.h"
 #include <algorithm>
+#include <cmath>
 #include <Qdebug>
 #include <QFile>
 #include <QTextStream>
@@ -552,6 +553,29 @@ MaterialData::RandomFieldState MaterialData::saveRandomFields() const {
   state.cache_ = randomFieldCache_;
   state.size_ = cachedDomainSize_;
   return state;
+}
+
+std::vector<MaterialData::CachedRandomField> MaterialData::cachedRandomFields() const {
+  std::vector<CachedRandomField> fields;
+  fields.reserve(randomFieldCache_.size());
+  for (const auto& [key, values] : randomFieldCache_)
+    fields.push_back({key.materialId, key.property, values});
+  std::sort(fields.begin(), fields.end(), [](const auto& left, const auto& right) {
+    return std::pair(left.materialId, left.property) < std::pair(right.materialId, right.property);
+  });
+  return fields;
+}
+
+bool MaterialData::setCachedRandomFields(const std::vector<CachedRandomField>& fields) {
+  decltype(randomFieldCache_) cache;
+  for (const auto& field : fields) {
+    if (!getMaterial(field.materialId) || static_cast<int>(field.property) < 0 ||
+        static_cast<int>(field.property) >= HYDRO_PROPERTY_COUNT ||
+        !std::all_of(field.values.begin(), field.values.end(), [](double value) { return std::isfinite(value); }) ||
+        !cache.emplace(RandomFieldKey{field.materialId, field.property}, field.values).second) return false;
+  }
+  randomFieldCache_ = std::move(cache);
+  return true;
 }
 
 void MaterialData::restoreRandomFields(RandomFieldState state) {

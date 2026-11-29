@@ -1,5 +1,6 @@
 #include "ProjectFile.h"
 #include "ProjectManager.h"
+#include "GridData.h"
 #include <QDataStream>
 #include <QFile>
 #include <QSaveFile>
@@ -87,12 +88,12 @@ ProjectLoadResult loadProjectFile(const QString& path) {
       r.viewBlock.clear();
       return r;
     }
-    // Only the initial-conditions section can follow the settings inside the body, and a view block never starts with
-    // its tag: an offset on it would end the body early (default initial conditions) and misread the section as a view.
+    // A view cannot start with a body-section tag: that would hide a section at the recorded offset.
     QDataStream atOffset(r.viewBlock.left(4));
     quint32 tag = 0;
     atOffset >> tag;
-    if (atOffset.status() == QDataStream::Ok && tag == kInitialConditionTag) {
+    if (atOffset.status() == QDataStream::Ok &&
+        (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag)) {
       r.error = ProjectLoadError::BadBody;
       r.viewBlock.clear();
       return r;
@@ -114,12 +115,13 @@ ProjectLoadResult loadProjectFile(const QString& path) {
 ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlock) {
   ProjectSaveResult r;
 
-  // The reader rejects a view block that starts with the ICND tag: refuse before touching the target.
-  if (viewBlock.size() > kMaxViewBlockBytes || viewBlock.startsWith(QByteArray("ICND"))) {
+  // Body-section tags cannot start a view block.
+  if (viewBlock.size() > kMaxViewBlockBytes || viewBlock.startsWith(QByteArray("ICND")) ||
+      viewBlock.startsWith(QByteArray("CELL")) || viewBlock.startsWith(QByteArray("RFLD"))) {
     r.error = ProjectSaveError::BadViewBlock;
     r.detail = viewBlock.size() > kMaxViewBlockBytes
                    ? QStringLiteral("view block exceeds the 16 MiB limit")
-                   : QStringLiteral("view block starts with the reserved initial-conditions tag");
+                   : QStringLiteral("view block starts with a reserved project-body tag");
     return r;
   }
 
@@ -138,6 +140,14 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
     const auto& ic = ProjectManager::instance().initialConditionData();
     r.detail = ic.isValid() ? QStringLiteral("project data could not be serialized")
                             : QString::fromStdString("invalid initial conditions: " + ic.validationMessage());
+    const auto& grid = ProjectManager::instance().gridData();
+    const long nodeCount = grid.isInitialized() ? grid.totalRefinedNodes() : 0;
+    for (const long nodeId : ic.nodesWithOverrides()) {
+      if (nodeId < 0 || nodeId >= nodeCount) {
+        r.detail = QStringLiteral("initial-condition override references node %1 outside the current grid").arg(nodeId);
+        break;
+      }
+    }
     file.cancelWriting();
     return r;
   }

@@ -10,6 +10,7 @@ namespace Model {
  * @brief Time-value pair for time series data
  */
 struct TimeValue {
+  bool operator==(const TimeValue&) const = default;
   double time{0.0}; // Time since start of stress period
   double value{0.0}; // Value at this time
 
@@ -37,6 +38,7 @@ struct TimeValue {
  */
 class MODEL_EXPORT WellStressAssignment {
 public:
+  bool operator==(const WellStressAssignment&) const = default;
   WellStressAssignment() = default;
   ~WellStressAssignment() = default;
 

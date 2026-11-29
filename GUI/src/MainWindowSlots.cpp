@@ -154,7 +154,7 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
   if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
     // 2. Build grid in VTKView
     if (vtkView_) {
-      vtkView_->buildGrid(nx, ny, nz, dx, dy, dz);
+      vtkView_->buildGrid();
     }
 
     // 3. Update materials panel

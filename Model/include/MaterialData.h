@@ -88,6 +88,13 @@ public:
   class RandomFieldState;
   RandomFieldState saveRandomFields() const;
   void restoreRandomFields(RandomFieldState state);
+  struct CachedRandomField {
+    int materialId;
+    HydroProperty property;
+    std::vector<double> values;
+  };
+  std::vector<CachedRandomField> cachedRandomFields() const;
+  bool setCachedRandomFields(const std::vector<CachedRandomField>& fields);
 
   // ========== Random Field Generation ==========
 

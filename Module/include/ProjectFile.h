@@ -26,13 +26,16 @@ struct ProjectLoadResult {
 
 // .vsp layout: quint32 magic "VSFT" | quint16 version | quint64 viewBlockOffset |
 //              project body (ProjectManager::writeToStream) | view block at viewBlockOffset
-//              The body ends with an optional initial-conditions section (tag "ICND"), absent when they are defaults.
-//              A view offset that lands on that tag is damaged (the section would be read as the view block): BadBody.
+//              The body may end with initial conditions ("ICND"), random fields ("RFLD"),
+//              and sparse cell properties ("CELL"). Older application versions may reject these sections.
+//              A view offset that lands on a body-section tag is damaged: BadBody.
 // kProjectVersion is the oldest version loadProjectFile accepts and the one a save writes.
 constexpr quint32 kProjectMagic = 0x56534654;
 constexpr quint16 kProjectVersion = 2;
 constexpr int kProjectHeaderBytes = 4 + 2 + 8;
 constexpr quint32 kInitialConditionTag = 0x49434E44; // "ICND", first thing of the initial-conditions section
+constexpr quint32 kCellPropertiesTag = 0x43454C4C;
+constexpr quint32 kRandomFieldsTag = 0x52464C44;
 
 /// Why saveProjectFile failed. The previous file at the path is left untouched in every case.
 enum class ProjectSaveError {

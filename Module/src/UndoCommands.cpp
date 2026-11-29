@@ -15,8 +15,8 @@ namespace Module {
 namespace {
 
 // Undo restores what a command changed, not later material-definition edits. A cell's properties come back
-// as: the current material definition, except the properties set by hand on that cell (saved value differed
-// from the material's value when the snapshot was taken), which come back as saved. A cell with no material
+// as: the current material definition, except the explicitly set or differing properties, which come back
+// as saved. A cell with no material
 // has no definition to follow, so it keeps everything saved.
 PropertyMask manualMask(const Model::HydroPropertySet& saved, const Model::MaterialData& materials,
                         const bool inverse, const long cellId, const int materialId) {
@@ -47,9 +47,6 @@ Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved,
   }
   return props;
 }
-
-// Known limitation (accepted): the manual-override mask is a snapshot-time heuristic. A grid redo can restore an
-// obsolete manual per-cell value if the material was edited after the snapshot.
 
 bool isInverse(const ProjectManager& manager) {
   return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
@@ -85,6 +82,7 @@ void AssignMaterialCommand::undo() {
     manager_->gridData().setCellProperties(
         static_cast<int>(cellId),
         restoredProperties(oldProperties_.at(cellId), oldManual_.at(cellId), materials, inverse, baseCellId(cellId), oldMatId));
+    manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
 }
@@ -101,18 +99,22 @@ void AssignMaterialCommand::redo() {
   oldMaterialIds_.clear();
   oldProperties_.clear();
   oldManual_.clear();
+  oldExplicit_.clear();
   for (const long cellId : cellIds_) {
     const auto it = allAssignments.find(cellId);
     const int oldMatId = it != allAssignments.end() ? it->second : 0; // 0 = Not_Used
     oldMaterialIds_[cellId] = oldMatId;
     oldProperties_[cellId] = manager_->getCellProperties(cellId);
-    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, baseCellId(cellId), oldMatId);
+    oldExplicit_[cellId] = grid.cellPropertyMask(cellId);
+    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, baseCellId(cellId), oldMatId)
+        | oldExplicit_[cellId];
   }
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);
   for (const long cellId : cellIds_) {
     manager_->gridData().setCellProperties(
         static_cast<int>(cellId), materials.getCellProperties(static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse));
+    manager_->gridData().setCellPropertyMask(cellId, {});
   }
   emit manager_->materialAssignmentsChanged();
 }
@@ -257,13 +259,14 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.refinement[2] = grid.zRefinement();
   if (withCells) {
     state.nodes = manager.nodeSnapshot();
-    state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments());
+    state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
+                       grid.cellPropertyMasks());
   }
   return state;
 }
 
 void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
-                             const std::unordered_map<long, int>& assignments) {
+                             const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
   cellCount = static_cast<int>(properties.size());
   const bool inverse = isInverse(manager);
   const BaseCellMap baseCellId(refinement);
@@ -285,18 +288,20 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
     refreshAssignedCellProperties(baseline, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
     const auto& actual = properties[cellId];
     PropertyMask manual;
+    const auto maskEntry = masks.find(cellId);
+    const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
     bool differs = false;
     for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
       const auto& saved = actual.properties[i];
       const auto& expected = baseline.properties[i];
       // Any difference from what the material gives is a hand setting, including a random override that keeps the
       // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
-      manual[i] = materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
+      manual[i] = explicitMask[i] || materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
       // The legacy mask treats even a bit-identical NaN as manual across later material edits.
-      differs |= !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
+      differs |= explicitMask[i] || !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
     }
     if (differs) {
-      cellOverrides.push_back({cellId, manual, actual});
+      cellOverrides.push_back({cellId, manual, explicitMask, actual});
     }
   }
   for (const auto& [cellId, materialId] : assignments) {
@@ -358,7 +363,7 @@ void GridEditCommand::restore(const bool forward) {
   const auto& target = forward ? after_ : before_;
   // Off-history node edits can add data that only exists on the side being left.
   auto nodes = leaving.withCells ? manager_->nodeSnapshot() : NodeSnapshot{};
-  target.restoreTo(*manager_, nodes);
+  target.restoreTo(*manager_, nodes, &leaving);
   leaving.nodes.bc.swap(nodes.bc);
   leaving.nodes.overrides.swap(nodes.overrides);
 }

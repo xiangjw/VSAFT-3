@@ -18,6 +18,13 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent) : QWidget(parent) 
 
   setupUI();
   loadInitialConditions();
+  auto& data = Module::ProjectManager::instance().initialConditionData();
+  connect(&data, &Model::InitialConditionData::initialConditionsChanged, this, [this, &data] {
+    isLoading_ = true;
+    spnConstantHead_->setValue(data.uniformHead());
+    spnConstantConc_->setValue(data.uniformConcentration());
+    isLoading_ = false;
+  });
 }
 
 void InitialConditionPanel::setupUI() {
@@ -137,12 +144,12 @@ void InitialConditionPanel::refreshNodeCount() {
 
 void InitialConditionPanel::onUniformHeadChanged(const double head) const {
   if (!isLoading_)
-    Module::ProjectManager::instance().initialConditionData().setUniformHead(head);
+    Module::ProjectManager::instance().setUniformInitialHead(head);
 }
 
 void InitialConditionPanel::onUniformConcentrationChanged(const double conc) const {
   if (!isLoading_)
-    Module::ProjectManager::instance().initialConditionData().setUniformConcentration(conc);
+    Module::ProjectManager::instance().setUniformInitialConcentration(conc);
 }
 
 void InitialConditionPanel::onApplyUniform() {
@@ -231,6 +238,7 @@ void InitialConditionPanel::onImport() {
   int lineNum = 0;
   int skippedCount = 0;
   int firstSkippedLine = 0;
+  std::vector<std::pair<long, Model::State>> importedStates;
   const auto skipRow = [&] {
     if (skippedCount++ == 0) firstSkippedLine = lineNum;
   };
@@ -270,14 +278,20 @@ void InitialConditionPanel::onImport() {
 
     // The Module applies the rule the project file enforces: a row it refuses (negative concentration,
     // non-finite value, node not in the grid) is skipped and reported, never stored.
-    if (!pm.setNodeInitialState(nodeId, state)) {
+    const long nodeCount = pm.gridData().isInitialized() ? pm.gridData().totalRefinedNodes() : 0;
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
       skipRow();
       continue;
     }
+    importedStates.emplace_back(nodeId, state);
     importedCount++;
   }
 
   file.close();
+  if (!pm.replaceNodeInitialStates(importedStates)) {
+    QMessageBox::warning(this, tr("Import Failed"), tr("The initial conditions could not be stored."));
+    return;
+  }
 
   const QString summary = tr("Imported initial conditions for %1 nodes from:\n%2").arg(importedCount).arg(filename);
   if (skippedCount > 0) {
