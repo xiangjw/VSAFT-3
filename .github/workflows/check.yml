@@ -1,0 +1,28 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows, X64, vsaft-build]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+          persist-credentials: false
+      - name: Configure
+        shell: cmd
+        run: |
+          call "D:\Programs\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --preset win-intel-release
+      - name: Build, test, and lint
+        shell: cmd
+        run: check.bat

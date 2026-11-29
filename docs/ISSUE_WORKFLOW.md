@@ -1,0 +1,9 @@
+# Multi-issue work
+
+Before implementation, list each issue and record its scope, planned fix, verification, and status. Keep explicit exclusions in the list until the user changes them. For a mixed checklist, track each outstanding item separately.
+
+Update the list as work proceeds. Distinguish reproduced, fixed locally, verified, merged, obsolete, and blocked; name the evidence or reason for each. Report unresolved items and verification gaps alongside completed work.
+
+Link fixes to their issues in the pull request. Treat a fix as merged only after the pull request merges; close a fixed issue after merge, unless the user explicitly directs otherwise. An obsolete feature may be closed as not planned when that decision is authorized.
+
+Run checks against the actual commit proposed for merging. If the working tree contains unrelated edits, use a clean checkout or clearly report that the check included them.
