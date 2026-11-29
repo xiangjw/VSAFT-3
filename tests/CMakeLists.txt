@@ -1,8 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
 # Qt Test targets, registered with ctest. Run: ctest --test-dir build/<preset> -C Release
-find_package(Qt6 REQUIRED COMPONENTS Core Test)
-
 add_executable(tst_vsp_roundtrip tst_vsp_roundtrip.cpp)
 target_compile_definitions(tst_vsp_roundtrip PRIVATE
     VSAFT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -115,50 +113,12 @@ foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel)
     endif()
 endforeach()
 
-# Every test must run from a clean build with no PATH setup and no missing-DLL dialog, so the build
-# copies the runtime DLLs of all tests (Qt, Qt Test, VTK, ...) and the Qt platform plugins beside them.
-# One shared target, not a step per test: parallel links copying the same DLL fail with "Permission denied".
-# The app deploys only qwindows into binaries/Release/platforms, and a local platforms folder hides
-# the Qt install's plugins, so put qwindows and (for headless widget tests) qoffscreen there too.
+# All standalone test builds deploy the same runtime as the app and solver.
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel)
-set(TEST_DLLS)
-foreach(tgt ${TEST_TARGETS})
-    list(APPEND TEST_DLLS $<TARGET_RUNTIME_DLLS:${tgt}>)
-endforeach()
-set(TEST_PLUGINS $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>)
-if(TARGET Qt6::QOffscreenIntegrationPlugin)
-    list(APPEND TEST_PLUGINS $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>)
+if(TARGET runtime_deploy)
+    foreach(tgt ${TEST_TARGETS})
+        add_dependencies(${tgt} runtime_deploy)
+    endforeach()
 endif()
-
-# These are not all represented by imported targets: MKL also loads CPU-specific DLLs at runtime.
-set(TEST_BASE_DLLS $<TARGET_FILE:Qt6::Test>)
-if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
-    get_filename_component(INTEL_COMPILER_DIR "${CMAKE_Fortran_COMPILER}" DIRECTORY)
-    list(APPEND TEST_BASE_DLLS "${INTEL_COMPILER_DIR}/libmmd.dll"
-         "${INTEL_COMPILER_DIR}/libifcoremd.dll" "${INTEL_COMPILER_DIR}/libifportMD.dll"
-         "${INTEL_COMPILER_DIR}/libiomp5md.dll" "${INTEL_COMPILER_DIR}/svml_dispmd.dll")
-    file(GLOB MKL_CPU_DLLS "${MKL_ROOT}/bin/mkl_avx*.dll" "${MKL_ROOT}/bin/mkl_def*.dll"
-         "${MKL_ROOT}/bin/mkl_vml_*.dll")
-    list(APPEND TEST_BASE_DLLS $<TARGET_FILE:MKL::mkl_intel_thread> $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
-endif()
-add_custom_target(test_runtime_base
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_PLUGINS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_BASE_DLLS} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
-    COMMAND_EXPAND_LISTS)
-foreach(tgt ${TEST_TARGETS})
-    add_dependencies(${tgt} test_runtime_base)
-endforeach()
-# RUNSLE3D also deploys libmmd; serialize its copy against test_runtime_base.
-if(TARGET RUNSLE3D)
-    add_dependencies(RUNSLE3D test_runtime_base)
-endif()
-# VSaft3.exe needs the same runtime (TARGET_RUNTIME_DLLS misses VTK's private dependencies, so take the whole VTK bin).
-add_dependencies(VSaft3 test_runtime_base)
-file(GLOB VTK_RUNTIME_DLLS "${VTK_DIR}/../../../bin/*.dll")
-add_custom_target(test_runtime ALL DEPENDS ${TEST_TARGETS} VSaft3
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} $<TARGET_RUNTIME_DLLS:VSaft3> ${VTK_RUNTIME_DLLS}
-        ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
-    COMMAND_EXPAND_LISTS)

@@ -608,8 +608,20 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
 
   auto& gridData = Module::ProjectManager::instance().gridData();
 
-  // Check if grid is valid
   if (!gridData.isValid()) {
+    if (!grid_) return;
+    grid_ = nullptr;
+    nx_ = ny_ = nz_ = 0;
+    modelSurfaceNodesValid_ = false;
+    picks_.clearNodes();
+    picks_.clearCells();
+    renderer_->RemoveAllViewProps();
+    GridRenderer emptyDisplay;
+    emptyDisplay.clip = display_.clip;
+    display_ = std::move(emptyDisplay);
+    overlays_ = {};
+    emptyHint_->show();
+    updateWellsVisualization();
     return;
   }
 
@@ -1060,6 +1072,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
     return;
 
   const auto dims = layerDims();
+  if (dims.nx <= 0 || dims.ny <= 0 || dims.nz <= 0) return;
 
   // The axis to filter follows the view direction
   const auto layers = GridLayers::forView(currentViewDirection_, dims);

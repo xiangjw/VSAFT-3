@@ -39,6 +39,7 @@ Look lookFor(const ViewDirection view) {
 }
 
 int cellLayer(const long cellId, const Axis axis, const Dims dims) {
+  if (dims.nx <= 0 || dims.ny <= 0 || dims.nz <= 0) return 0;
   switch (axis) {
     case Axis::X: return static_cast<int>(cellId % dims.nx) + 1;
     case Axis::Y: return static_cast<int>(cellId % (static_cast<long>(dims.nx) * dims.ny) / dims.nx) + 1;

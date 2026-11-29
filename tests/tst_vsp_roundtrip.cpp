@@ -7,6 +7,8 @@
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
 #include "GridData.h"
+#include "StressData.h"
+#include "WellData.h"
 #include <vtkUnstructuredGrid.h>
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
@@ -294,6 +296,59 @@ private slots:
         }
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 3);
+    }
+
+    void collapsedGridAxisLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QByteArray bytes = savedBytes(false);
+        QDataStream stream(&bytes, QIODevice::ReadWrite);
+        // Skip the header, grid flag, dimensions, origin and X spacing count.
+        QVERIFY(stream.device()->seek(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8 + 4));
+        stream << 1e16 << 1.0;
+
+        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        const auto* mesh = pm.gridData().grid();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{2.0, 3.0}));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    void inverseObservationUsesRefinedElementAfterReload() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        well.setX(1.5);
+        well.setY(0.5);
+        well.setZ(0.5);
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment observation;
+        observation.setActive(true);
+        observation.setMonitoring(true);
+        observation.setMeasuredHeads({{0.0, 10.0}});
+        pm.assignWellToStress(pm.stressData().getCurrentStressId(), wellId, observation);
+        auto settings = pm.modelSettings();
+        settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+        pm.updateModelSettings(settings);
+
+        QVERIFY(loadBytes(savedBytes(false)).ok());
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir_.path().toStdString(), error), error.c_str());
+        const auto elements = readAll(dir_.filePath("element.dat")).trimmed().split('\n');
+        QCOMPARE(elements.size(), 3);
+        // Node 3 is the left edge of the third element (X = 1).
+        QCOMPARE(elements[2].left(8).toInt(), 3);
+        const auto observations = readAll(dir_.filePath("invobs.dat")).trimmed().split('\n');
+        QCOMPARE(observations.size(), 3);
+        QCOMPARE(observations[2].left(8).toInt(), 3);
+        QVERIFY(observations[2].contains("\"Observation\""));
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {

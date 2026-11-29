@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.16)
 
 project(SLE3DRun LANGUAGES Fortran)
 
@@ -63,40 +63,3 @@ set_target_properties(RUNSLE3D PROPERTIES
 
 # Ensure SLE3D is built before RUNSLE3D
 add_dependencies(RUNSLE3D SLE3D)
-
-# Windows: Copy Intel Fortran runtime DLLs
-if(WIN32 AND CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
-    # Check if using oneAPI
-    get_filename_component(INTEL_COMPILER_DIR "${CMAKE_Fortran_COMPILER}" DIRECTORY)
-    if(EXISTS "${INTEL_COMPILER_DIR}/libifcoremd.dll")
-        
-        if(CMAKE_BUILD_TYPE MATCHES "Debug")
-            # Debug runtime DLLs
-            add_custom_command(
-                TARGET RUNSLE3D POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${INTEL_COMPILER_DIR}/libmmdd.dll"
-                    "${INTEL_COMPILER_DIR}/libmmd.dll"
-                    "${INTEL_COMPILER_DIR}/libifcoremdd.dll"
-                    $<TARGET_FILE_DIR:RUNSLE3D>
-                COMMENT "Copying Intel Fortran Debug runtime DLLs"
-                VERBATIM
-            )
-        else()
-            # Release runtime DLLs
-            add_custom_command(
-                TARGET RUNSLE3D POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${INTEL_COMPILER_DIR}/libmmd.dll"
-                    "${INTEL_COMPILER_DIR}/libifcoremd.dll"
-                    $<TARGET_FILE_DIR:RUNSLE3D>
-                COMMENT "Copying Intel Fortran Release runtime DLLs"
-                VERBATIM
-            )
-        endif()
-    else()
-        message(WARNING "ONEAPI_ROOT environment variable not set. Intel Fortran runtime DLLs will not be copied automatically.")
-    endif()
-endif()
-
-

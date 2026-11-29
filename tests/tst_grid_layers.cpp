@@ -84,6 +84,11 @@ private slots:
     QCOMPARE(cellLayer(7, Axis::Y, dims), 1);
     QCOMPARE(cellLayer(7, Axis::Z, dims), 2);
   }
+  void cellLayerHasNoLayerWithoutAGrid() {
+    for (const auto axis : {Axis::X, Axis::Y, Axis::Z}) {
+      QCOMPARE(cellLayer(0, axis, {0, 0, 0}), 0);
+    }
+  }
   void viewDirectionPicksAxisAndSense() {
     struct Row { ViewDirection view; Axis axis; int max; bool increasing; };
     const Row rows[] = {

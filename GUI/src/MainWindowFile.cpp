@@ -210,9 +210,8 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
-    // Rebuild VTK grid
-    auto& gridData = pm.gridData();
-    if (gridData.isInitialized() && vtkView_) {
+    // Refresh the mesh before restoring view state, including when the project has no grid.
+    if (vtkView_) {
       vtkView_->updateGrid();
     }
 
