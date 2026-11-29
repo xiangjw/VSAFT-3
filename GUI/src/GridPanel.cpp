@@ -277,6 +277,9 @@ void GridPanel::fillSpacingTable() {
 void GridPanel::onApplySpacing() try {
   std::vector<double> newSpacing;
   std::vector<int> refinementLevels;
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
+                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
   int rowCount = spacingTable_->rowCount();
 
   for (int i = 0; i < rowCount; ++i) {
@@ -294,13 +297,15 @@ void GridPanel::onApplySpacing() try {
     // before anything is applied: the spacing and refine signals cannot report a rejection.
     constexpr int maxLevel = Module::ProjectManager::kMaxRefinementLevel;
     int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
-    if (!ok || refLevel < 1 || refLevel > maxLevel) {
+    // A level left as shown is not an edit (a loaded file may hold one above the limit): send 1 = leave the layer.
+    const bool unchanged = ok && refLevel == (i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1);
+    if (!ok || refLevel < 1 || (refLevel > maxLevel && !unchanged)) {
       QMessageBox::warning(this, "Invalid Input",
                            QString("Invalid refinement level at layer %1. Must be between 1 and %2.")
                            .arg(i + 1).arg(maxLevel));
       return;
     }
-    refinementLevels.push_back(refLevel);
+    refinementLevels.push_back(unchanged ? 1 : refLevel);
   }
 
   const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
