@@ -21,6 +21,7 @@
 #include <QVector3D>
 #include "InitialConditionPanel.h"
 #include "GridPanel.h"
+#include "HardDataPanel.h"
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -58,7 +59,14 @@ void MainWindow::onNewProject() {
     bcPanel_->refreshBCList();
   }
   if (controlPanel_) {
-    controlPanel_->refreshWells();
+    controlPanel_->refreshWells(); // wells and stresses
+  }
+  // newProject() cleared hard data and wells with their signals blocked: their views are not told otherwise.
+  if (hardDataPanel_) {
+    hardDataPanel_->refreshTable();
+  }
+  if (legendPanel_) {
+    legendPanel_->refreshWellCounts();
   }
   updateMenuState();
   updateSaveState();

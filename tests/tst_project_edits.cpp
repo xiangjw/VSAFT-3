@@ -1656,6 +1656,91 @@ private slots:
         QCOMPARE(previous, 8e307); // the base endpoint stays exact
     }
 
+    // Equivalent fractions give bit-identical coordinates: 1/2 and 3/6 are the same point, so the assignment follows.
+    void refineGrid_equivalentFractionsKeepAssignments_undoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({1.0}, {1.0}, {1.0}, 1.0)); // X: 1 and 2
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));                // X: 1, 1.5, 2
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}};
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(1, 33.0);
+
+        const auto expectAt = [&](const long node) {
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{node, bc}}));
+            QVERIFY(ic.hasNodeOverride(node));
+            QCOMPARE(ic.getNodeHead(node), 33.0);
+        };
+        QVERIFY(pm.refineGridCells('X', 0, 0, 6)); // 1.5 is node 3 of 7
+        expectAt(3);
+        pm.undoStack()->undo();
+        expectAt(1);
+        pm.undoStack()->redo();
+        expectAt(3);
+    }
+
+    // Repeated addition would land on the endpoint (1e16 + 12) before the last part; k/n interpolation does not.
+    void refineGridCells_acceptsWideOffsetLayerInFour() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({12.0}, {1.0}, {1.0}, 1e16));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 4));
+        double previous = -1.0;
+        for (vtkIdType i = 0; i < 5; ++i) {
+            const double x = pm.gridData().grid()->GetPoint(i)[0];
+            QVERIFY(x > previous);
+            previous = x;
+        }
+        QVERIFY(previous == 1e16 + 12.0);
+    }
+
+    // The matching strategy is per base layer: layer 1 keeps its endpoints, so its node pairs by coordinate even
+    // though layer 2's width changes in the same Apply.
+    void applyAxisEdit_unchangedLayerKeepsAssignmentsWhileAnotherLayerChanges() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}, 1e16));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // X: 1e16, +2, +6, +8, +16; node 1 is 1e16 + 2
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}};
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(1, 33.0);
+
+        const auto expectKept = [&] {
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{1, bc}}));
+            QVERIFY(ic.hasNodeOverride(1));
+            QCOMPARE(ic.getNodeHead(1), 33.0);
+        };
+        QVERIFY(pm.applyAxisEdit('X', {8.0, 10.0}, {4, 1})); // 1e16 + 2 exists in the 4-split too
+        expectKept();
+        pm.undoStack()->undo();
+        expectKept();
+        pm.undoStack()->redo();
+        expectKept();
+    }
+
+    // A layer whose width changes has no coordinate to match: its nodes follow by subdivision fraction.
+    void applyAxisEdit_changedLayerFollowsFractionMap() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}));
+        QVERIFY(pm.refineGridCells('X', 1, 1, 2)); // X: 0, 8, 12, 16; node 2 is the midpoint of layer 2
+        pm.initialConditionData().setNodeHead(2, 44.0);
+
+        QVERIFY(pm.applyAxisEdit('X', {8.0, 10.0}, {1, 4})); // midpoint moves to 13 and is node 3 of 0, 8, 10.5, 13, ...
+        QVERIFY(pm.initialConditionData().hasNodeOverride(3));
+        QVERIFY(!pm.initialConditionData().hasNodeOverride(2));
+        pm.undoStack()->undo();
+        QVERIFY(pm.initialConditionData().hasNodeOverride(2));
+        pm.undoStack()->redo();
+        QVERIFY(pm.initialConditionData().hasNodeOverride(3));
+    }
+
     void assignMaterialToNoCells_leavesRedoDirtyAndUndoCount() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

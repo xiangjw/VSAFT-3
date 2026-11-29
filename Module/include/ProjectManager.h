@@ -81,10 +81,11 @@ public:
   bool rebuildGrid();
   // Moves node-indexed data (BC assignments, initial-condition overrides) from the node numbering of
   // refinement `from` to that of `to`, by physical position; nodes with no counterpart are dropped.
-  // `sameBase[axis]` (base spacing unchanged on that axis) pairs nodes by exact coordinate; otherwise by subdivision
-  // fraction. `restore` (in the numbering of `to`) gives back the entries that drop discards, for undoing a removal.
+  // `previousSpacing` is the base spacing before the grid was set to its current one. Per base layer, a layer whose
+  // endpoints did not move pairs nodes by exact coordinate; a moved layer by subdivision fraction. `restore` (in the
+  // numbering of `to`) gives back the entries that drop discards, for undoing a removal.
   void remapNodeData(const std::vector<unsigned char> from[3], const std::vector<unsigned char> to[3],
-                     const bool sameBase[3], const NodeSnapshot* restore = nullptr);
+                     const std::vector<double> previousSpacing[3], const NodeSnapshot* restore = nullptr);
   NodeSnapshot nodeSnapshot() const;
 
   // ========== Material Operations ==========
@@ -282,7 +283,8 @@ private:
   long initialConditionNodeCount() const;
 
   // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
-  bool applyGridRefinement(char direction, int start, int end, unsigned char level, bool sameBase);
+  bool applyGridRefinement(char direction, int start, int end, unsigned char level,
+                           const std::vector<double>& priorSpacing);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;
