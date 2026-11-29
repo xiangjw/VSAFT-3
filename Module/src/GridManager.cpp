@@ -567,7 +567,8 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
   {
     const QSignalBlocker quiet(undoStack_.get());
     size_t retained = command->retainedSnapshotBytes();
-    for (int i = 0; i < undoStack_->count(); ++i) {
+    // Only the applied commands: the push discards the redo ones, so they must not count against the budget.
+    for (int i = 0; i < undoStack_->index(); ++i) {
       if (const auto* grid = dynamic_cast<const GridEditCommand*>(undoStack_->command(i))) {
         retained += grid->retainedSnapshotBytes();
       }

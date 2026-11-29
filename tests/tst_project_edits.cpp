@@ -1715,6 +1715,28 @@ private slots:
         QVERIFY(ic.overrideCount() > 0);
     }
 
+    // Commands past the stack index are discarded by the next push, so they must not push the history over budget:
+    // the applied command and the new edit fit, and must both stay undoable.
+    void gridEdit_redoEntriesDoNotCountAgainstTheUndoByteBudget() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(pm.setGridSpacing('X', {1.0 + (i + 1) * 0.5, 1.0}));
+        }
+        size_t total = 0;
+        for (int c = 0; c < pm.undoStack()->count(); ++c) {
+            total += static_cast<const Module::GridEditCommand*>(pm.undoStack()->command(c))->retainedSnapshotBytes();
+        }
+        // Three commands plus the new one pass this budget; one applied command plus the new one stay inside it.
+        pm.setUndoByteBudget(total * 3 / 4 + total / 12);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.undoStack()->index(), 1);
+        QVERIFY(pm.setGridSpacing('X', {5.0, 1.0}));
+        QCOMPARE(pm.undoStack()->count(), 2); // the applied command was kept, the redo ones were discarded
+    }
+
     // Dense overrides rebuilt between edits: every refinement discards them all, so each command keeps a full
     // map. The history must stay inside the byte budget (the newest edit is always kept).
     void gridRefine_denseDiscardsStayInsideTheUndoByteBudget() {
