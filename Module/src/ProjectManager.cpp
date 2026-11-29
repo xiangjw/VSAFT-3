@@ -17,8 +17,18 @@
 #include <numeric>
 #include <algorithm>
 #include <map>
+#include <limits>
 #include <optional>
 #include <set>
+#include <vtkUnstructuredGrid.h>
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
 using Model::GridData;
 using Model::MaterialData;
 using Model::MaterialDefinition;
@@ -402,6 +412,20 @@ void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
 
 // ========== Helper lambdas for time series ==========
 namespace {
+quint64 availableLoadMemory() {
+#if defined(Q_OS_WIN)
+  MEMORYSTATUSEX status{};
+  status.dwLength = sizeof(status);
+  return GlobalMemoryStatusEx(&status) ? status.ullAvailPhys : 0;
+#elif defined(Q_OS_UNIX) && defined(_SC_AVPHYS_PAGES)
+  const long pages = sysconf(_SC_AVPHYS_PAGES);
+  const long pageSize = sysconf(_SC_PAGESIZE);
+  return pages > 0 && pageSize > 0 ? quint64(pages) * quint64(pageSize) : 0;
+#else
+  return 0;
+#endif
+}
+
 
 void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& series) {
   ds << static_cast<qint32>(series.size());
@@ -757,6 +781,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   // reloads the backup would rebuild them from the material means. Keep the live ones to put back.
   auto savedProperties = gridData_->cellProperties();
   auto savedFields = materialData_->saveRandomFields();
+  vtkSmartPointer<vtkUnstructuredGrid> savedMesh = gridData_->grid();
   // Undo may still restore deleted definitions whose IDs the backup does not contain.
   const int savedNextMaterialId = materialData_->nextMaterialId();
   const int savedNextBCId = bcData_->nextBCId();
@@ -775,6 +800,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
       QDataStream in(backup);
       loaded = readBody(in);
       if (loaded) {
+        gridData_->setGrid(savedMesh);
         materialData_->restoreNextMaterialId(savedNextMaterialId);
         bcData_->restoreNextBCId(savedNextBCId);
         if (gridData_->cellPropertyCount() == static_cast<int>(savedProperties.size())) {
@@ -860,11 +886,18 @@ bool ProjectManager::readBody(QDataStream& ds) {
     const qint64 refinedNx = refinedCells(nx, xr);
     const qint64 refinedNy = refinedCells(ny, yr);
     const qint64 refinedNz = refinedCells(nz, zr);
-    // Legacy spacing edits could exceed the interactive grid limit; bound load allocations separately.
-    constexpr qint64 maxLoadedCells = 2000000;
+    // Cell counts and point ids are stored as int, including in GridBuilder's index arithmetic.
+    constexpr qint64 maxLoadedCells = std::numeric_limits<int>::max();
     if (refinedNx <= 0 || refinedNy <= 0 || refinedNz <= 0 ||
         refinedNx > maxLoadedCells / refinedNy || refinedNx * refinedNy > maxLoadedCells / refinedNz) return false;
+    if (refinedNx + 1 > maxLoadedCells / (refinedNy + 1) ||
+        (refinedNx + 1) * (refinedNy + 1) > maxLoadedCells / (refinedNz + 1)) return false;
     savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
+    const quint64 availableMemory = availableLoadMemory();
+    const quint64 estimatedBytes =
+        quint64(refinedNx * refinedNy * refinedNz) * (sizeof(Model::HydroPropertySet) + 128) +
+        quint64(savedNodes) * 32 + quint64(nx) * quint64(ny) * quint64(nz) * sizeof(Model::HydroPropertySet);
+    if (availableMemory != 0 && estimatedBytes > availableMemory - availableMemory / 4) return false;
 
     // Build grid in place: views hold connections to this object (see newProject)
     gridData_->clear();

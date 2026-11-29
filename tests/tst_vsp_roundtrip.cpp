@@ -245,6 +245,7 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0}, 0));
         QCOMPARE(pm.undoStack()->count(), 1);
         QVERIFY(pm.isDirty());
+        vtkSmartPointer<vtkUnstructuredGrid> displayedMesh = pm.gridData().grid();
 
         pm.failNextLiveLoadForTest(true);
         const auto r = loadBytes(other);
@@ -252,6 +253,7 @@ private slots:
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 2);
         QCOMPARE(pm.gridData().ny(), 2);
+        QCOMPARE(pm.gridData().grid(), displayedMesh.GetPointer());
         QCOMPARE(pm.undoStack()->count(), 1);
         QCOMPARE(pm.undoStack()->index(), 1);
         QVERIFY(pm.isDirty());
@@ -416,7 +418,7 @@ private slots:
         QTest::addColumn<qint32>("layers");
         QTest::addColumn<bool>("accepted");
         QTest::newRow("legacy grid above point limit") << qint32(25000) << true;
-        QTest::newRow("grid above load cell limit") << qint32(200001) << false;
+        QTest::newRow("grid exceeds representable node count") << qint32(200001) << false;
     }
 
     void refinedGridLoadUsesCellLimit() {
@@ -435,7 +437,12 @@ private slots:
         stream << qint32(1) << 1.0 << qint32(1) << 1.0;
         stream << layers;
         for (qint32 i = 0; i < layers; ++i) stream << quint8(10);
-        stream << qint32(0) << qint32(0) << qint32(0); // Y/Z refinements and cell materials
+        if (accepted) {
+            stream << qint32(0) << qint32(0);
+        } else {
+            stream << qint32(1) << quint8(255) << qint32(1) << quint8(255);
+        }
+        stream << qint32(0); // cell materials
         bytes += empty.mid(Module::kProjectHeaderBytes + 1); // remaining project sections
 
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
@@ -473,6 +480,24 @@ private slots:
         bytes += empty.mid(Module::kProjectHeaderBytes + 1);
         QCOMPARE(loadBytes(bytes).error, Err::None);
         QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 1010000);
+        pm.newProject();
+    }
+
+    void legacyRefinedGridOverTwoMillionCells() {
+        if (!qEnvironmentVariableIsSet("VSAFT_TEST_LARGE_GRID")) QSKIP("Set VSAFT_TEST_LARGE_GRID for the large load test");
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << qint32(1) << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+        for (int axis = 0; axis < 3; ++axis) stream << qint32(1) << 1.0;
+        stream << qint32(1) << quint8(125) << qint32(1) << quint8(127) << qint32(1) << quint8(126);
+        stream << qint32(0);
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1);
+        QCOMPARE(loadBytes(bytes).error, Err::None);
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2000250);
         pm.newProject();
     }
 
