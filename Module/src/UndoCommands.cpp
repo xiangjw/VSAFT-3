@@ -338,7 +338,9 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
     for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
       const auto& saved = actual.properties[i];
       const auto& expected = baseline.properties[i];
-      manual[i] = materialId == 0 || saved.mean != expected.mean;
+      // Any difference from what the material gives is a hand setting, including a random override that keeps the
+      // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
+      manual[i] = materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
       // The legacy mask treats even a bit-identical NaN as manual across later material edits.
       differs |= !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
     }

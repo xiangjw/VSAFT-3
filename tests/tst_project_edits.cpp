@@ -1793,6 +1793,24 @@ private slots:
         compareCellProperties(pm, before);
     }
 
+    // A random override on an assigned cell that keeps the material's mean differs only in variance and seed: undo
+    // must still restore it rather than the material's deterministic value.
+    void gridRefine_undoKeepsRandomOverrideWithTheMaterialMean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        using Model::HydroProperty;
+        QVERIFY(materialIdOf(pm, 0) != 0);
+        auto props = pm.getCellProperties(0);
+        props.setRandom(HydroProperty::Kx, props.getValue(HydroProperty::Kx), 0.2, 4,
+                        Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
+        pm.setCellProperties(0, props);
+        const auto before = pm.gridData().cellProperties();
+        QVERIFY(pm.applyAxisEdit('X', {1.0, 1.0}, {2, 1}));
+        QVERIFY(pm.undoStack()->undo());
+        compareCellProperties(pm, before);
+    }
+
     void gridRefine_failureAtCommitKeepsModelAndHistory() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
