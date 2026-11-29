@@ -134,7 +134,7 @@ if(MKL_FOUND)
    # Fix: promote the noconfig values to explicit RELEASE config so the mapping resolves.
    foreach(_mkl_target IN ITEMS
        MKL::mkl_intel_ilp64
-       MKL::mkl_intel_thread
+       MKL::mkl_${MKL_THREADING}
        MKL::mkl_core
        IOMP5::iomp5_dll
    )
@@ -221,7 +221,10 @@ if(WIN32)
         # MKL loads CPU-specific DLLs at runtime.
         file(GLOB MKL_CPU_DLLS "${MKL_ROOT}/bin/mkl_avx*.dll" "${MKL_ROOT}/bin/mkl_def*.dll"
             "${MKL_ROOT}/bin/mkl_vml_*.dll")
-        list(APPEND RUNTIME_DLLS $<TARGET_FILE:MKL::mkl_intel_thread> $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
+        if(TARGET MKL::mkl_${MKL_THREADING})
+            list(APPEND RUNTIME_DLLS $<TARGET_FILE:MKL::mkl_${MKL_THREADING}>)
+        endif()
+        list(APPEND RUNTIME_DLLS $<TARGET_FILE:MKL::mkl_core> ${MKL_CPU_DLLS})
     endif()
     # VTK's private dependencies are also needed at runtime.
     file(GLOB VTK_RUNTIME_DLLS "${VTK_DIR}/../../../bin/*.dll")
