@@ -118,7 +118,9 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
-  if (!filtered(grid)) untagFullGridIds(grid);  // else the filter path below tags
+  // The clip chain must see the tags: it carries them to the surface, and picking maps through them.
+  if (filtered(grid) || clipOn()) tagFullGridIds(grid);
+  else untagFullGridIds(grid);
   rebuildClipChain(grid);
   removeActors(renderer);
 
@@ -194,8 +196,7 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
   // One live pipeline: clip (when on) -> material threshold -> layer threshold -> surface
   vtkAlgorithmOutput* out = lastClip() ? lastClip()->GetOutputPort() : nullptr;
   vtkSmartPointer<vtkThreshold> last;
-  const bool isFiltered = filtered(grid);
-  if (isFiltered) tagFullGridIds(grid);
+  if (filtered(grid) || clipOn()) tagFullGridIds(grid);
   else untagFullGridIds(grid);
   for (const char* name : {"CellVisibility", "LayerVisibility"}) {
     if (!usable(grid, name)) continue;

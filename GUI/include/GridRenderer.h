@@ -75,6 +75,7 @@ public:
   vtkClipDataSet* lastClip() const { return clipZ_ ? clipZ_ : clipY_ ? clipY_ : clipX_; }
 
 private:
+  bool clipOn() const { return clip.enabled[0] || clip.enabled[1] || clip.enabled[2]; }
   void rebuildClipChain(vtkDataSet* grid);
   void installActors(vtkRenderer* renderer, vtkPolyDataMapper* surface, vtkDataSetMapper* volume);
 

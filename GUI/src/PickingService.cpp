@@ -89,6 +89,13 @@ std::optional<PickingService::Hit> PickingService::pickSurfaceNode(const int x, 
     qDebug() << "ERROR: Invalid volume node ID" << volumeNodeId;
     return std::nullopt;
   }
+  // A clip interpolates ids on the points it cuts, so only a surface vertex that sits on its grid node is a node.
+  double surfacePoint[3], gridPoint[3];
+  surfaceOutput->GetPoint(closest, surfacePoint);
+  grid->GetPoint(volumeNodeId, gridPoint);
+  for (int axis = 0; axis < 3; ++axis) {
+    if (std::abs(surfacePoint[axis] - gridPoint[axis]) > 1e-9 * (1.0 + std::abs(gridPoint[axis]))) return std::nullopt;
+  }
 
   qDebug() << "Picked surface node" << closest << "→ Volume node" << volumeNodeId
            << "(closest to pick position, dist:" << std::sqrt(minDist) << ")";
