@@ -1,6 +1,7 @@
 ﻿#include "GridPanel.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
@@ -355,8 +356,8 @@ void GridPanel::updateGridInfo() {
     return;
   }
 
-  // Calculate statistics
-  int totalCells = nx_ * ny_ * nz_;
+  // Calculate statistics on the refined grid (what is rendered and solved), not the base spacing
+  const int totalCells = grid.totalRefinedCells();
 
   double domainX = 0.0, domainY = 0.0, domainZ = 0.0;
   for (double dx : xSpacing_)
@@ -366,16 +367,22 @@ void GridPanel::updateGridInfo() {
   for (double dz : zSpacing_)
     domainZ += dz;
 
-  double minCell = std::min({*std::min_element(xSpacing_.begin(), xSpacing_.end()),
-                             *std::min_element(ySpacing_.begin(), ySpacing_.end()),
-                             *std::min_element(zSpacing_.begin(), zSpacing_.end())});
-
-  double maxCell = std::max({*std::max_element(xSpacing_.begin(), xSpacing_.end()),
-                             *std::max_element(ySpacing_.begin(), ySpacing_.end()),
-                             *std::max_element(zSpacing_.begin(), zSpacing_.end())});
+  // A layer split into n parts has cells of size/n (0 counts as unrefined)
+  double minCell = std::numeric_limits<double>::max(), maxCell = 0.0;
+  const auto scan = [&](const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
+    for (size_t i = 0; i < spacing.size(); ++i) {
+      const double level = i < levels.size() && levels[i] > 1 ? levels[i] : 1;
+      minCell = std::min(minCell, spacing[i] / level);
+      maxCell = std::max(maxCell, spacing[i] / level);
+    }
+  };
+  scan(xSpacing_, grid.xRefinement());
+  scan(ySpacing_, grid.yRefinement());
+  scan(zSpacing_, grid.zRefinement());
 
   // Update labels - No unit suffixes
-  lblGridDimensions_->setText(QString("%1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
+  lblGridDimensions_->setText(QString("%1 × %2 × %3")
+                              .arg(grid.refinedNx()).arg(grid.refinedNy()).arg(grid.refinedNz()));
   lblTotalCells_->setText(QString::number(totalCells));
   lblDomainSize_->setText(QString("%1 × %2 × %3")
                           .arg(domainX, 0, 'f', 2).arg(domainY, 0, 'f', 2).arg(domainZ, 0, 'f', 2));
