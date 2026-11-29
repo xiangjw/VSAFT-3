@@ -269,6 +269,9 @@ bool MainWindow::loadFile(const QString& fileName) {
     if (controlPanel_) {
       controlPanel_->refreshWells(); // repopulate well table after project load
     }
+    if (legendPanel_) {
+      legendPanel_->refreshWellCounts(); // the load replaced the wells silently
+    }
     if (vtkView_) {
       vtkView_->updateGrid();
       // Layer limits come from the final (refined) grid; then the saved range goes to sidebar and viewport alike

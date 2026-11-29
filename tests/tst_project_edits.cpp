@@ -5,6 +5,8 @@
 #include <QScopedValueRollback>
 #include <QTextStream>
 #include "ProjectManager.h"
+#include "ProjectFile.h"
+#include "WellData.h"
 #include "UndoCommands.h"
 #include "MaterialData.h"
 #include "GridData.h"
@@ -2121,6 +2123,31 @@ private slots:
         QCOMPARE(wells.count(), 1);
         pm.hardData().addDataPoint(Model::HardDataPoint());
         QCOMPARE(hard.count(), 1);
+    }
+
+    // Load must keep the same objects too: MainWindow's Property View and well listeners are connected to them.
+    void load_keepsGridAndWellObjectsAndTheirSignals() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("W");
+        QVERIFY(pm.addWell(well) >= 0);
+        QTemporaryDir dir;
+        const QString path = dir.filePath("keep.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+
+        const Model::GridData* grid = &pm.gridData();
+        const Model::WellData* wells = &pm.wellData();
+        QSignalSpy wellSpy(wells, &Model::WellData::wellsChanged);
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(&pm.gridData(), grid);
+        QCOMPARE(&pm.wellData(), wells);
+        QCOMPARE(wellSpy.count(), 0); // the load is silent
+        QCOMPARE(pm.wellData().getAllWells().size(), size_t(1));
+
+        pm.wellData().addWell(Model::WellDefinition());
+        QCOMPARE(wellSpy.count(), 1);
     }
 
 };

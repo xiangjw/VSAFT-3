@@ -804,8 +804,8 @@ bool ProjectManager::readBody(QDataStream& ds) {
     if (!gridWithinSizeLimit(refinedNx, refinedNy, refinedNz, refined)) return false;
     savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
 
-    // Build grid
-    gridData_ = std::make_unique<GridData>();
+    // Build grid in place: views hold connections to this object (see newProject)
+    gridData_->clear();
     gridData_->initialize(nx, ny, nz, xs, ys, zs);
     gridData_->setOrigin(originX, originY, originZ);
     for (int i = 0; i < static_cast<int>(xr.size()); ++i)
@@ -825,7 +825,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
       gridData_->setCellMaterial(i, matId);
     }
   } else {
-    gridData_ = std::make_unique<GridData>();
+    gridData_->clear();
   }
 
   // ---- 2. Materials ----
@@ -961,7 +961,11 @@ bool ProjectManager::readBody(QDataStream& ds) {
   }
 
   // ---- 5. Wells ----
-  wellData_ = std::make_unique<Model::WellData>();
+  {
+    // In place and silent, as in newProject: the load is not an edit, and the GUI refreshes the wells after it
+    const QSignalBlocker wellBlock(wellData_.get());
+    wellData_->clear();
+  }
 
   qint32 numWells;
   ds >> numWells;
