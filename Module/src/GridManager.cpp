@@ -121,7 +121,9 @@ bool ProjectManager::createVariableGrid(
     if (!std::all_of(axis->begin(), axis->end(), validSize))
       return false;
   }
-  if (!axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
+  // The same base-grid limit as createNewGrid and load: a larger grid would save and then fail to reopen
+  if (!gridWithinSizeLimit(xSpacing.size(), ySpacing.size(), zSpacing.size(), false) ||
+      !axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
       !axisRepresentable(originZ, zSpacing)) {
     return false;
   }

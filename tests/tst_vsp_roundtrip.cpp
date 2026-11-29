@@ -453,6 +453,32 @@ private slots:
         QCOMPARE(readAll(again), readAll(path));
     }
 
+    // A BC assignment to a node the saved grid does not have (a damaged file) must not load: the overlay would
+    // hand the id to VTK GetPoint. Same rule as the initial-condition ids.
+    void bcAssignmentOutsideSavedGrid_isRejected_data() {
+        QTest::addColumn<qint64>("nodeId");
+        QTest::newRow("negative") << qint64(-1);
+        QTest::newRow("one past the last node") << qint64(12); // 2x1x1 cells = 12 nodes
+    }
+
+    void bcAssignmentOutsideSavedGrid_isRejected() {
+        QFETCH(qint64, nodeId);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto* stress = pm.stressData().getCurrentStress();
+        QVERIFY(stress);
+        stress->nodeBCAssignments[static_cast<long>(nodeId)] = 1;
+        const QString path = dir_.filePath("badbc.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QCOMPARE(Module::loadProjectFile(path).error, Err::BadBody);
+
+        stress->nodeBCAssignments.erase(static_cast<long>(nodeId));
+        stress->nodeBCAssignments[11] = 1; // the last node still loads
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QCOMPARE(Module::loadProjectFile(path).error, Err::None);
+    }
+
     void initialConditions_olderFileLoadsWithDefaults() {
         auto& pm = Module::ProjectManager::instance();
         // Written without the block: what every file saved before initial conditions were persisted looks like.

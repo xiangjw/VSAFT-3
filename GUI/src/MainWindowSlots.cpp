@@ -31,7 +31,10 @@ void MainWindow::onNewProject() {
 
   // Reset project state
   Module::ProjectManager::instance().newProject();
-  if (vtkView_) vtkView_->disablePickingMode();
+  if (vtkView_) {
+    vtkView_->disablePickingMode();
+    vtkView_->updateGrid(); // the empty project clears the old mesh even if the grid dialog is cancelled
+  }
   setCurrentFile(QString());
   workflowGuide_->setRunSucceeded(false);
 

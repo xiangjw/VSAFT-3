@@ -57,6 +57,17 @@ private:
     }
 
 private slots:
+    // The base-grid limit of createNewGrid and load also applies here, else the grid saves and cannot reopen.
+    void variableGridOverTheCellLimit_isRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(!pm.createVariableGrid(std::vector<double>(101, 1.0), std::vector<double>(100, 1.0),
+                                       std::vector<double>(100, 1.0)));
+        QVERIFY(!pm.gridData().isValid());
+        QVERIFY(pm.createVariableGrid(std::vector<double>(100, 1.0), std::vector<double>(100, 1.0),
+                                      std::vector<double>(100, 1.0)));
+    }
+
     void nodeExportPreservesDistinctCoordinates() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

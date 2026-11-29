@@ -1002,6 +1002,8 @@ bool ProjectManager::readBody(QDataStream& ds) {
       qint64 nodeId;
       qint32 bcId;
       ds >> nodeId >> bcId;
+      // Same id rule as the initial-condition overrides: a node of the grid as saved
+      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes) return false;
       stress.nodeBCAssignments[static_cast<long>(nodeId)] = bcId;
     }
 
