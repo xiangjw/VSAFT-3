@@ -65,8 +65,44 @@ else()
     add_test(NAME material_legend COMMAND tst_material_legend)
 endif()
 
+# LegendPanel stacks the three legends; the BC reset it publishes is what the viewport replaces its map with.
+add_executable(tst_legend_panel tst_legend_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/LegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/MaterialLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BoundaryLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BaseLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/LegendItemWidget.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/LegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/MaterialLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BoundaryLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/WellLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BaseLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/LegendItemWidget.h)
+target_include_directories(tst_legend_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_legend_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
+
+add_executable(tst_materials_panel tst_materials_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/MaterialsPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/MaterialPropertiesDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/MaterialsPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/MaterialPropertiesDialog.h)
+target_include_directories(tst_materials_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_materials_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
+
+foreach(tgt tst_legend_panel tst_materials_panel)
+    if(TARGET Qt6::QOffscreenIntegrationPlugin)
+        add_test(NAME ${tgt} COMMAND ${tgt} -platform offscreen)
+    else()
+        add_test(NAME ${tgt} COMMAND ${tgt})
+    endif()
+endforeach()
+
 # Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend)
+foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel)
     add_custom_command(TARGET ${tgt} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
 endforeach()
@@ -74,8 +110,10 @@ endforeach()
 # The app deploys only qwindows into binaries/Release/platforms, and a local platforms folder hides
 # the Qt install's plugins. The widget test runs headless, so put the offscreen plugin beside it.
 if(TARGET Qt6::QOffscreenIntegrationPlugin)
-    add_custom_command(TARGET tst_material_legend POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:tst_material_legend>/platforms
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
-                $<TARGET_FILE_DIR:tst_material_legend>/platforms)
+    foreach(tgt tst_material_legend tst_legend_panel tst_materials_panel)
+        add_custom_command(TARGET ${tgt} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${tgt}>/platforms
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
+                    $<TARGET_FILE_DIR:${tgt}>/platforms)
+    endforeach()
 endif()

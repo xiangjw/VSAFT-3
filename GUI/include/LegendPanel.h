@@ -32,7 +32,7 @@ public:
    * @brief Update boundary condition legend items
    * @param bcs Boundary condition definitions from Model namespace
    */
-  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const;
+  void setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs);
 
   void updateWellCounts(int notAssigned, int pumping, int monitoring, int both) const;
   /// Count wells by role in the current stress period and show the counts.
@@ -41,7 +41,7 @@ public:
   void setMaterialVisibilityStates(const QMap<int, bool>& states);
 
   QMap<int, bool> getBCVisibilityStates() const;
-  void setBCVisibilityStates(const QMap<int, bool>& states) const;
+  void setBCVisibilityStates(const QMap<int, bool>& states);
 
   QMap<QString, bool> getWellTypeVisibilityStates() const;
   void setWellTypeVisibilityStates(const QMap<QString, bool>& states) const;
@@ -52,6 +52,7 @@ signals:
   /// The legend was rebuilt or restored: the renderer must replace its whole visibility map with these checkbox states.
   void materialVisibilityReset(const QMap<int, bool>& states);
   void boundaryVisibilityChanged(int bcId, bool visible);
+  void boundaryVisibilityReset(const QMap<int, bool>& states); // complete map; the viewport replaces its own
   void wellVisibilityChanged(int wellId, bool visible);
   void wellTypeVisibilityChanged(const QString& wellType, bool visible); // ✅ ADD: Well type visibility
 
