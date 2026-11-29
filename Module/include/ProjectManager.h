@@ -282,8 +282,10 @@ private:
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;
 
-  // Refinement without undo bookkeeping: remaps material and node assignments, recomputes properties.
-  bool applyGridRefinement(char direction, int start, int end, unsigned char level,
+  // Refinement without undo bookkeeping: splits every layer with a level > 0 in one pass, then remaps material and
+  // node assignments once, from the refinement before the call to the live one. `priorSpacing` is the edited axis
+  // before the caller changed its spacing, so one map pairs the original axis with the final one.
+  bool applyGridRefinement(char direction, const std::vector<unsigned char>& levels,
                            const std::vector<double>& priorSpacing);
 
   Model::ModelSettings modelSettings_;

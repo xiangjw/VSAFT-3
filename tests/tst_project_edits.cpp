@@ -1741,6 +1741,36 @@ private slots:
         QVERIFY(pm.initialConditionData().hasNodeOverride(3));
     }
 
+    // Spacing and refinement in one Apply: the second layer goes 8 -> 10 wide and 4 -> 2 splits. Mid-Apply it would
+    // be 4 wide with 4 splits, where its quarter-point rounds onto the midpoint; the midpoint must follow by fraction.
+    void applyAxisEdit_spacingAndRefinementKeepMidpointAssignment() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}, 1e16));
+        QVERIFY(pm.refineGridCells('X', 1, 1, 4)); // X: 1e16, +8, +10, +12, +14, +16; node 3 is the midpoint
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{3, bc}};
+        auto& ic = pm.initialConditionData();
+        ic.setNodeHead(3, 44.0);
+        pm.markClean();
+
+        const auto expectAt = [&](const long node) {
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{node, bc}}));
+            QVERIFY(ic.hasNodeOverride(node));
+            QCOMPARE(ic.getNodeHead(node), 44.0);
+            QCOMPARE(ic.overrideCount(), 1);
+        };
+        QVERIFY(pm.applyAxisEdit('X', {10.0, 4.0}, {2, 2})); // final X: 1e16, +5, +10, +12, +14; midpoint is node 3
+        expectAt(3);
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+        expectAt(3); // the exact pre-edit assignment, back on the original 4-split midpoint
+        pm.undoStack()->redo();
+        expectAt(3);
+    }
+
     void assignMaterialToNoCells_leavesRedoDirtyAndUndoCount() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
