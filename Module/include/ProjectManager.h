@@ -234,7 +234,7 @@ signals:
   void materialAssignmentsChanged();
   void bcAssignmentsChanged();
   // Spacing or refinement changed (also on undo/redo): views rebuild from GridData.
-  void gridChanged();
+  void gridChanged(bool spacingOnly = false);
   // isDirty() changed (edit, undo/redo, save, load, new project).
   void dirtyChanged(bool dirty);
 

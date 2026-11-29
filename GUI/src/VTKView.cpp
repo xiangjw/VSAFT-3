@@ -599,10 +599,10 @@ void VTKView::onToggleCellBoundaries(const bool on) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::updateGrid() {
+void VTKView::updateGrid(const bool preservePropertyScale) {
   // Screen-space vertices no longer describe the mesh after a rebuild and camera reset.
   if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
-  coloring_.resetCustomScale();
+  if (!preservePropertyScale) coloring_.resetCustomScale();
   // This method is called after grid refinement or structure changes
   // Fetch the updated grid from ProjectManager
 

@@ -63,7 +63,7 @@ public:
    * @brief Update the grid visualization after grid structure changes (e.g., refinement).
    *        This should refresh the VTK pipeline and redraw the grid.
    */
-  void updateGrid();
+  void updateGrid(bool preservePropertyScale = false);
 
   /**
    * @brief Update wells visualization based on current stress assignments

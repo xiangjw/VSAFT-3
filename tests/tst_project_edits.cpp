@@ -212,6 +212,39 @@ private slots:
         QCOMPARE(pm.gridData().xSpacing(), wide);
     }
 
+    void gridChangeReportsSpacingOnlyAcrossUndoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QCOMPARE(changed.count(), 3);
+        for (const auto& arguments : changed) {
+            QCOMPARE(arguments.size(), 1);
+            QCOMPARE(arguments[0].toBool(), true);
+        }
+        changed.clear();
+        QVERIFY(pm.applyAxisEdit('X', {3.0, 1.0}, {1, 1}));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QCOMPARE(changed.count(), 3);
+        for (const auto& arguments : changed) {
+            QCOMPARE(arguments.size(), 1);
+            QCOMPARE(arguments[0].toBool(), true);
+        }
+        changed.clear();
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.undoStack()->undo();
+        pm.undoStack()->redo();
+        QCOMPARE(changed.count(), 3);
+        for (const auto& arguments : changed) {
+            QCOMPARE(arguments.size(), 1);
+            QCOMPARE(arguments[0].toBool(), false);
+        }
+    }
+
     void unchangedGridEdits_neverTouchUndoHistoryOrDirty() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

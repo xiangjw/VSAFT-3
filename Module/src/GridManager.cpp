@@ -513,7 +513,7 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
   }
   undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
                                        GridState::capture(*this, false), this));
-  emit gridChanged();
+  emit gridChanged(true);
   emit bcAssignmentsChanged(); // same set as undo/redo: node markers sit at the moved positions
   return true;
 }
@@ -571,7 +571,7 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
   }
   undoStack_->push(new GridEditCommand(QString("Change %1 spacing").arg(direction), std::move(before),
                                        GridState::capture(*this, refines), this));
-  emit gridChanged();
+  emit gridChanged(!refines);
   if (refines) {
     emit materialAssignmentsChanged(); // spacing alone must not: it would reset the custom colour scale
   }
