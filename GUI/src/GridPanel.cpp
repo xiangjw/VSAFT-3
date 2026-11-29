@@ -303,7 +303,8 @@ void GridPanel::onApplySpacing() try {
     if (ok && refLevel == 1 && stored > 1) { // the model cannot remove a split: say so instead of silently keeping it
       QMessageBox::warning(this, "Invalid Input",
                            QString("Layer %1 is already refined (%2). A refinement cannot be removed here; "
-                                   "use Undo, or enter a level of 2 or more.").arg(i + 1).arg(stored));
+                                   "keep %2, or enter a different level from 2 to %3.")
+                           .arg(i + 1).arg(stored).arg(maxLevel));
       return;
     }
     if (!ok || refLevel < 1 || (refLevel > maxLevel && !unchanged)) {
