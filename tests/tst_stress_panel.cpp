@@ -10,6 +10,26 @@
 class TstStressPanel : public QObject {
     Q_OBJECT
 private slots:
+    void summaryTracksGridReplacement() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        StressPanel panel;
+        auto summary = [&panel] {
+            for (auto* label : panel.findChildren<QLabel*>())
+                if (label->text().contains("boundary-condition nodes assigned")) return label->text();
+            return QString();
+        };
+        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QVERIFY(summary().contains("1 boundary-condition"));
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        QVERIFY(summary().contains("0 boundary-condition"));
+        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QVERIFY(summary().contains("1 boundary-condition"));
+        QVERIFY(pm.createVariableGrid({1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}));
+        QVERIFY(summary().contains("0 boundary-condition"));
+    }
     void summaryTracksAssignmentUndoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
