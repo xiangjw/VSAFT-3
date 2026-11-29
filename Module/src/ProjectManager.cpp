@@ -504,11 +504,15 @@ bool ProjectManager::applyUniformToAllNodes(const double flux, const double solu
   std::iota(ids.begin(), ids.end(), 0L);
   if (!initialConditionData_.replaceOverrides(ids, state)) return false;
   // Overrides that history kept for nodes absent now would come back stale on undo.
+  bool dropped = false;
   for (int i = 0; i < undoStack_->count(); ++i) {
     if (auto* grid = dynamic_cast<GridEditCommand*>(const_cast<QUndoCommand*>(undoStack_->command(i)))) {
-      grid->forgetNodeOverrides();
+      dropped |= grid->forgetNodeOverrides();
     }
   }
+  // Dropping history data changes what the clean (saved) index restores, even when the visible overrides
+  // did not change (and so raised no edit signal): the project must stay dirty after redo/undo to it.
+  if (dropped) markDirty();
   return true;
 }
 

@@ -469,6 +469,24 @@ private slots:
         QCOMPARE(ic.getNodeHead(0), 100.0);
     }
 
+    // Dropping a retained override changes what redo restores even when Apply to All Nodes leaves the visible
+    // overrides identical (no edit signal): redo to the saved index must not report a clean project.
+    void applyUniformAfterUndoneRefine_redoToSavedIndexStaysDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        QVERIFY(ic.setUniformHead(100.0));
+        QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // node 1 is the midpoint
+        ic.setNodeHead(1, 66.0);
+        pm.markClean(); // saved with the custom head
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0)); // same visible overrides as before: no change signal
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.isDirty()); // the saved index no longer restores the head 66
+    }
+
     // An override set on a node that one side of a refinement lacks must come back whichever way history is walked.
     void refineThenOverrideMidpoint_undoRedoKeepsTheOverride() {
         auto& pm = Module::ProjectManager::instance();

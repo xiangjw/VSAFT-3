@@ -154,9 +154,12 @@ public:
   size_t retainedSnapshotBytes() const;
   // Drops the stored initial-condition overrides of nodes the other side lacks. A bulk replacement of the
   // overrides (Apply to All Nodes) makes them stale: undo would bring back values the user just replaced.
-  void forgetNodeOverrides() {
+  // Returns true if it dropped any: redo/undo then restores different data than a save made at that index held.
+  bool forgetNodeOverrides() {
+    const bool had = !before_.nodes.overrides.empty() || !after_.nodes.overrides.empty();
     before_.nodes.overrides.clear();
     after_.nodes.overrides.clear();
+    return had;
   }
 
   GridEditCommand(const QString& text,
