@@ -382,11 +382,15 @@ bool ProjectManager::rebuildGrid() {
   return true;
 }
 
-bool ProjectManager::applyGridRefinement(const char direction, const int start, const int end,
-                                         const unsigned char level, const std::vector<double>& priorSpacing) {
+bool ProjectManager::applyGridRefinement(const char direction, const std::vector<unsigned char>& levels,
+                                         const std::vector<double>& priorSpacing) {
   const std::vector<unsigned char> before[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
                                                 gridData_->zRefinement()};
-  gridData_->refineCellsInDirection(direction, start, end, level);
+  for (size_t layer = 0; layer < levels.size(); ++layer) {
+    if (levels[layer] > 0) {
+      gridData_->refineCellsInDirection(direction, static_cast<int>(layer), static_cast<int>(layer), levels[layer]);
+    }
+  }
   const std::vector<unsigned char> after[3] = {gridData_->xRefinement(), gridData_->yRefinement(),
                                                gridData_->zRefinement()};
   const int edited = direction == 'X' ? 0 : direction == 'Y' ? 1 : 2;
@@ -467,7 +471,9 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   }
 
   auto before = GridState::capture(*this);
-  if (!applyGridRefinement(direction, start, end, level, currentSpacing(*gridData_, axis))) {
+  std::vector<unsigned char> layerLevels(currentSpacing(*gridData_, axis).size(), 0);
+  std::fill(layerLevels.begin() + start, layerLevels.begin() + end + 1, level);
+  if (!applyGridRefinement(direction, layerLevels, currentSpacing(*gridData_, axis))) {
     before.restoreTo(*this);
     return false;
   }
@@ -547,17 +553,16 @@ bool ProjectManager::applyAxisEdit(const char direction, const std::vector<doubl
     return true; // nothing to apply: no undo step, no dirty, no redo dropped
   }
   auto before = GridState::capture(*this, refines); // spacing alone keeps every cell, so no per-cell snapshot
-  // The first step pairs nodes between the old base and the new one; layers whose endpoints did not move match by
-  // coordinate, the others by fraction. Later steps run on the new base on both sides.
-  std::vector<double> prior = currentSpacing(*gridData_, axis);
+  // Spacing and refinement are applied together and remapped once, from the original axis to the validated final one.
+  // Splitting layers one at a time against an intermediate spacing lets a quarter-point round onto a midpoint.
+  // Spacing alone keeps every node id, so it skips the remap.
+  const std::vector<double> prior = currentSpacing(*gridData_, axis);
   gridData_->updateSpacing(direction, spacing);
-  bool ok = rebuildGrid();
-  for (int layer = 0; ok && layer < static_cast<int>(levels.size()); ++layer) {
-    if (refine[layer]) {
-      ok = applyGridRefinement(direction, layer, layer, levels[layer], prior);
-      prior = spacing;
-    }
+  std::vector<unsigned char> split(levels.size(), 0);
+  for (size_t layer = 0; layer < levels.size(); ++layer) {
+    if (refine[layer]) split[layer] = levels[layer];
   }
+  const bool ok = refines ? applyGridRefinement(direction, split, prior) : rebuildGrid();
   if (!ok) {
     before.restoreTo(*this);
     return false;
