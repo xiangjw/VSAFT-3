@@ -213,13 +213,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     // Rebuild VTK grid
     auto& gridData = pm.gridData();
     if (gridData.isInitialized() && vtkView_) {
-      const auto& xs = gridData.xSpacing();
-      const auto& ys = gridData.ySpacing();
-      const auto& zs = gridData.zSpacing();
-      double dx = xs.empty() ? 1.0 : xs[0];
-      double dy = ys.empty() ? 1.0 : ys[0];
-      double dz = zs.empty() ? 1.0 : zs[0];
-      vtkView_->buildGrid(gridData.nx(), gridData.ny(), gridData.nz(), dx, dy, dz);
+      vtkView_->updateGrid();
     }
 
     // Restore view state

@@ -97,6 +97,21 @@ private slots:
         QVERIFY(kx(pm, 0) != 123.0);
     }
 
+    void assignMaterialToRefinedLayers() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 2));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, id));
+        QCOMPARE(materialIdOf(pm, 0), id);
+        QCOMPARE(materialIdOf(pm, 1), id);
+        pm.undoStack()->undo();
+        QVERIFY(materialIdOf(pm, 1) != id);
+        pm.undoStack()->redo();
+        QCOMPARE(materialIdOf(pm, 1), id);
+    }
+
     void assignMaterial_undoRedoRestoreIdsAndProperties() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1467,6 +1482,13 @@ private slots:
         QVERIFY(pm.updateMaterial(rf, randomKx(1e-3))); // homogeneous -> random: generates the base-grid field
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, rf));
         QVERIFY(kx(pm, 0) != kx(pm, 1)); // the field varies cell to cell
+        const double sampleBefore = kx(pm, 0);
+        const int historyBefore = pm.undoStack()->count();
+        QSignalSpy assignmentsChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        QVERIFY(pm.assignMaterialToCells({0}, rf));
+        QCOMPARE(kx(pm, 0), sampleBefore);
+        QCOMPARE(pm.undoStack()->count(), historyBefore);
+        QCOMPARE(assignmentsChanged.count(), 0);
 
         QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1: both inherit cell 0's sample
         QCOMPARE(kx(pm, 1), kx(pm, 0));

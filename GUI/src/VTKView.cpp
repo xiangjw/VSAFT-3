@@ -65,24 +65,6 @@
 
 
 namespace {
-// Copies a material's hydraulic properties onto the given cells.
-void applyMaterialProperties(vtkUnstructuredGrid* grid, const std::unordered_set<long>& cells, const int materialId,
-                             const std::vector<Model::MaterialDefinition>& defs) {
-  auto it = std::find_if(defs.begin(), defs.end(),
-                         [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
-  if (it == defs.end()) return;
-  auto Kx = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kx"));
-  auto Ky = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ky"));
-  auto Kz = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kz"));
-  auto Ss = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ss"));
-  if (!(Kx && Ky && Kz && Ss)) return;
-  for (const long id : cells) {
-    Kx->SetValue(id, static_cast<float>(it->Kx()));
-    Ky->SetValue(id, static_cast<float>(it->Ky()));
-    Kz->SetValue(id, static_cast<float>(it->Kz()));
-    Ss->SetValue(id, static_cast<float>(it->specificStorage()));
-  }
-}
 // Builds the grid of `gd`: refined when any cell in any direction has a refinement level, uniform otherwise.
 vtkSmartPointer<vtkUnstructuredGrid> buildVariableGrid(const Model::GridData& gd) {
   const auto anyRefined = [](const auto& levels) {
@@ -502,29 +484,22 @@ void VTKView::onMaterialAssignmentsModified() {
   updatePropertyVisualization();
 }
 
-void VTKView::onAssignMaterialToSelection(const int materialId) {
-  if (!grid_)
-    return;
-
+bool VTKView::onAssignMaterialToSelection(const int materialId) {
+  if (!grid_) return false;
   const auto& pickedCells = picks_.cells();
   if (pickedCells.empty()) {
     QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
-    return;
+    return false;
   }
   auto& pm = Module::ProjectManager::instance();
-  pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
-
-  // ✅ CHANGED: Get materials when needed
-  const auto& materials = getMaterials();
-  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
-  ensureMaterialArrays();
-  updateMaterialColors();
-
-  // CLEAR SELECTION AFTER ASSIGNMENT
+  if (!pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId)) {
+    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
+    return false;
+  }
   picks_.clearCells();
   updateCellOverlay();
-
   vtkWidget_->renderWindow()->Render();
+  return true;
 }
 
 void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
@@ -758,9 +733,9 @@ void VTKView::restoreColoring() {
   }
 }
 
-void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
+bool VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
   if (!grid_)
-    return;
+    return false;
 
   auto selectedCells = picks_.cells();
   const auto dims = layerDims();
@@ -775,22 +750,18 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
   const std::vector<long> allTargetCellIds = GridLayers::propagateCells(selectedCells, currentViewDirection_, dims);
   if (allTargetCellIds.empty()) {
     QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
-    return;
+    return false;
   }
 
-  // Assign material to all collected cells using ProjectManager
   auto& pm = Module::ProjectManager::instance();
-  pm.assignMaterialToCells(allTargetCellIds, materialId);
-
-  // ✅ CHANGED: Get materials when needed
-  const auto& materials = getMaterials();
-  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
-  ensureMaterialArrays();
-  updateMaterialColors();
-  // CLEAR SELECTION AFTER ASSIGNMENT
+  if (!pm.assignMaterialToCells(allTargetCellIds, materialId)) {
+    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
+    return false;
+  }
   picks_.clearCells();
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
+  return true;
 }
 
 void VTKView::finishBCEdit() {
