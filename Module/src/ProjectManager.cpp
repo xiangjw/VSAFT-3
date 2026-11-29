@@ -77,7 +77,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   }
 
   // Validate cell IDs are within grid bounds
-  int totalCells = gridData_->totalCells();
+  int totalCells = gridData_->getTotalCellsWithRefinement();
   for (long cellId : cellIds) {
     if (cellId < 0 || cellId >= totalCells) {
       return false;
@@ -788,6 +788,14 @@ bool ProjectManager::readBody(QDataStream& ds) {
     gridData_ = std::make_unique<GridData>();
     gridData_->initialize(nx, ny, nz, xs, ys, zs);
     gridData_->setOrigin(originX, originY, originZ);
+    for (int i = 0; i < static_cast<int>(xr.size()); ++i)
+      gridData_->refineCellsInDirection('X', i, i, xr[i]);
+    for (int i = 0; i < static_cast<int>(yr.size()); ++i)
+      gridData_->refineCellsInDirection('Y', i, i, yr[i]);
+    for (int i = 0; i < static_cast<int>(zr.size()); ++i)
+      gridData_->refineCellsInDirection('Z', i, i, zr[i]);
+    if (!rebuildGrid()) return false;
+    gridData_->resizeCellProperties(gridData_->getTotalCellsWithRefinement());
 
     qint32 numCellMats;
     ds >> numCellMats;

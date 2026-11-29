@@ -8,10 +8,10 @@ namespace SelectionAssign {
 
 Result material(VTKView* view, const int materialId, const bool allLayers, const int layerMin, const int layerMax) {
   if (allLayers) {
-    view->onAssignMaterialToSelectionAllLayers(materialId, layerMin, layerMax);
+    if (!view->onAssignMaterialToSelectionAllLayers(materialId, layerMin, layerMax)) return {};
     return {QString("Assigned material to layers %1-%2").arg(layerMin).arg(layerMax), 3000};
   }
-  view->onAssignMaterialToSelection(materialId);
+  if (!view->onAssignMaterialToSelection(materialId)) return {};
   return {"Assigned material to selected cells", 2000};
 }
 

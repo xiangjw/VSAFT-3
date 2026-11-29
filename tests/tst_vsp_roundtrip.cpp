@@ -6,6 +6,8 @@
 #include "ProjectFile.h"
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
+#include "GridData.h"
+#include <vtkUnstructuredGrid.h>
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
 // (magic, version, offsets, body, atomic write), no GUI.
@@ -292,6 +294,22 @@ private slots:
         }
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 3);
+    }
+
+    void refinedInitialConditionKeepsCoordinate() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.initialConditionData().setNodeHead(1, 42.0);
+        const QString path = dir_.filePath("refined.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.initialConditionData().getNodeHead(1), 42.0);
+        QVERIFY(pm.gridData().grid()->GetNumberOfPoints() > 1);
+        double point[3];
+        pm.gridData().grid()->GetPoint(1, point);
+        QCOMPARE(point[0], 0.5);
     }
 
     void initialConditions_roundTripAndNewProjectReload() {
