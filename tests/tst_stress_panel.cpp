@@ -1,0 +1,34 @@
+#include <QtTest/QtTest>
+#include <QLabel>
+#include <QUndoStack>
+#include "StressPanel.h"
+#include "ProjectManager.h"
+#include "BoundaryConditionData.h"
+#include "StressData.h"
+#include "Stress.h"
+
+class TstStressPanel : public QObject {
+    Q_OBJECT
+private slots:
+    void summaryTracksAssignmentUndoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        StressPanel panel;
+        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        panel.refreshTable(); // selection refreshes the count before undo
+        auto summary = [&panel] {
+            for (auto* label : panel.findChildren<QLabel*>())
+                if (label->text().contains("boundary-condition nodes assigned")) return label->text();
+            return QString();
+        };
+        QVERIFY(summary().contains("1 boundary-condition"));
+        pm.undoStack()->undo();
+        QVERIFY(summary().contains("0 boundary-condition"));
+        pm.undoStack()->redo();
+        QVERIFY(summary().contains("1 boundary-condition"));
+    }
+};
+QTEST_MAIN(TstStressPanel)
+#include "tst_stress_panel.moc"

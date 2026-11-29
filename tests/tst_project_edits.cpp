@@ -1,5 +1,8 @@
 #include <QtTest/QtTest>
 #include <QUndoStack>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QTextStream>
 #include "ProjectManager.h"
 #include "UndoCommands.h"
 #include "MaterialData.h"
@@ -29,6 +32,33 @@ private:
     }
 
 private slots:
+    void refinedGridExportMatchesBoundaryNodes() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        std::string error;
+        QVERIFY(pm.gridData().exportGridFile((dir.path() + "/grid.dat").toStdString(), error));
+        QVERIFY(pm.stressData().exportBoundaryFile((dir.path() + "/boundary.dat").toStdString(), error));
+        QFile grid(dir.path() + "/grid.dat"), boundary(dir.path() + "/boundary.dat");
+        QVERIFY(grid.open(QIODevice::ReadOnly));
+        QVERIFY(boundary.open(QIODevice::ReadOnly));
+        QTextStream g(&grid), b(&boundary);
+        int cells, nodes, stresses, assignments, node, bcId;
+        g >> cells >> nodes;
+        b >> stresses >> assignments >> node >> bcId;
+        QCOMPARE(cells, 12);
+        QCOMPARE(nodes, 36);
+        QCOMPARE(stresses, 1);
+        QCOMPARE(assignments, 1);
+        QVERIFY(node > 0 && node <= nodes);
+        QCOMPARE(node, 36);
+    }
+
     void assignMaterial_undoRedoRestoreIdsAndProperties() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

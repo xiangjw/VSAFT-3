@@ -621,8 +621,8 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   }
 
   QTextStream out(&file);
-  out << totalCells() << "\n";
-  out << totalNodes() << "\n";
+  out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
+  out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
 
   return true;
 }
