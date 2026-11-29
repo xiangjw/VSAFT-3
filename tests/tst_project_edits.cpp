@@ -8,6 +8,7 @@
 #include "ProjectFile.h"
 #include "WellData.h"
 #include "UndoCommands.h"
+#include "../Module/src/GridEditLifecycle.h"
 #include "MaterialData.h"
 #include "GridData.h"
 #include "BoundaryConditionData.h"

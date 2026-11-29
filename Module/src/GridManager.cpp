@@ -6,7 +6,7 @@
 #include "CellPropertyRefresh.h"
 #include "ModelSettings.h"
 #include "StressData.h"
-#include "UndoCommands.h"
+#include "GridEditLifecycle.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
