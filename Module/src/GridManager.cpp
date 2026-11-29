@@ -308,8 +308,10 @@ private:
 
 // `restore` is in the numbering `axes` maps to; `back` maps that numbering to the one being left. Its entries
 // whose node has no counterpart there are exactly what the remap above dropped, and are given back.
+// `dropped` receives the entries of `current` with no counterpart: all an undo step needs to keep of that side.
 NodeSnapshot remappedNodes(const NodeSnapshot& current, const AxisMap axes[3],
-                           const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr) {
+                           const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr,
+                           NodeSnapshot* dropped = nullptr) {
   const NodeMap newId(axes);
   const std::optional<NodeMap> backId = restore ? std::optional<NodeMap>(NodeMap(back)) : std::nullopt;
   NodeSnapshot next;
@@ -317,12 +319,16 @@ NodeSnapshot remappedNodes(const NodeSnapshot& current, const AxisMap axes[3],
     for (const auto& [nodeId, bcId] : nodes) {
       if (const long id = newId(nodeId); id >= 0) {
         next.bc[stressId][id] = bcId;
+      } else if (dropped) {
+        dropped->bc[stressId][nodeId] = bcId;
       }
     }
   }
   for (const auto& [nodeId, state] : current.overrides) {
     if (const long id = newId(nodeId); id >= 0) {
       next.overrides[id] = state;
+    } else if (dropped) {
+      dropped->overrides[nodeId] = state;
     }
   }
   if (restore) {
@@ -416,19 +422,22 @@ bool ProjectManager::rebuildGrid() {
   return true;
 }
 
-void GridState::restoreTo(ProjectManager& manager, const NodeSnapshot& leavingNodes) const {
+void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const {
   const auto& grid = manager.gridData();
   PreparedGridEdit edit(grid, *this);
   if (withCells) {
     const auto current = GridState::capture(manager, false);
     if (std::equal(std::begin(current.refinement), std::end(current.refinement), std::begin(refinement))) {
-      edit.nodes = leavingNodes;
+      edit.nodes = std::move(leavingNodes);
+      leavingNodes = {}; // every entry carries over: nothing to keep
     } else {
       AxisMap axes[3];
       AxisMap back[3];
       makeEditMaps(grid, current, *this, axes);
       makeEditMaps(grid, *this, current, back);
-      edit.nodes = remappedNodes(leavingNodes, axes, &nodes, back);
+      NodeSnapshot dropped;
+      edit.nodes = remappedNodes(leavingNodes, axes, &nodes, back, &dropped);
+      leavingNodes = std::move(dropped);
     }
     for (const auto& run : materialAssignments) {
       for (long id = run.firstCell;; ++id) {
@@ -543,8 +552,11 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
     }
     edit.properties.resize(static_cast<size_t>(count));
     remapCells(*this, axes, edit.assignments, edit.properties);
-    edit.nodes = remappedNodes(before.nodes, axes);
-    after.nodes = edit.nodes;
+    // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
+    // entries that undo drops (redo can only follow an undo).
+    NodeSnapshot dropped;
+    edit.nodes = remappedNodes(before.nodes, axes, nullptr, nullptr, &dropped);
+    before.nodes = std::move(dropped);
     after.captureCells(*this, edit.properties, edit.assignments);
   }
 

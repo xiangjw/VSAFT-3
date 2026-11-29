@@ -1648,6 +1648,36 @@ private slots:
         QVERIFY(bytes < 4 * 1024 * 1024);
     }
 
+    // Alternating one layer between splits keeps every node (none are discarded), so history must not copy
+    // the node maps: 50 commands x 2 full maps of ~1M overrides would exhaust memory.
+    void gridRefine_alternatingSplitsDoNotRetainNodeOverrides() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(98, 98, 98, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        auto data = ic.serialize();
+        Model::State state;
+        state.setHead(9.0);
+        constexpr long count = 99L * 99L * 99L;
+        for (long id = 0; id < count; ++id) data.nodeOverrides[id] = state;
+        ic.deserialize(data);
+        const std::vector<double> spacing(98, 1.0);
+        std::vector<unsigned char> levels(98, 1);
+        size_t total = 0;
+        for (int i = 0; i < 6; ++i) {
+            levels[0] = static_cast<unsigned char>(i % 2 ? 3 : 2);
+            QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+            const auto* command = dynamic_cast<const Module::GridEditCommand*>(
+                pm.undoStack()->command(pm.undoStack()->count() - 1));
+            QVERIFY(command);
+            total += command->retainedSnapshotBytes();
+        }
+        QVERIFY2(total < 8 * 1024 * 1024, qPrintable(QString("retained %1 bytes").arg(total)));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(ic.overrideCount() > 0);
+    }
+
     void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

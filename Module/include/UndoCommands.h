@@ -135,14 +135,17 @@ struct MODULE_API GridState {
   int cellCount{0};
   std::vector<MaterialRun> materialAssignments;
   std::vector<CellOverride> cellOverrides;
-  NodeSnapshot nodes; // node-indexed data in this state's numbering; empty unless withCells (spacing keeps node ids)
+  // Node-indexed data in this state's numbering that has no node in the other state of its command (what a remap
+  // to the other side drops). Empty unless withCells (spacing keeps node ids).
+  NodeSnapshot nodes;
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
   void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
                     const std::unordered_map<long, int>& assignments);
   void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
                          std::span<Model::HydroPropertySet> properties) const;
-  void restoreTo(ProjectManager& manager, const NodeSnapshot& leavingNodes) const;
+  // leavingNodes: the live node data; on return, only its entries that have no node in this state.
+  void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const;
 };
 
 // ProjectUndoStack restores grid commands before asking Qt to advance its index.

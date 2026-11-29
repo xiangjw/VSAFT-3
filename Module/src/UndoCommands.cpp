@@ -382,9 +382,15 @@ GridEditCommand::GridEditCommand(const QString& text, GridState before, GridStat
 }
 
 size_t GridEditCommand::retainedSnapshotBytes() const {
-  // Fixed storage and vector payloads. Node-map allocations depend on project BC and IC overrides.
+  // Fixed storage and vector payloads, plus node-map entries (rough per-entry cost includes container overhead).
+  constexpr size_t kBcEntry = sizeof(std::pair<const long, int>) + 3 * sizeof(void*) + 8;
+  constexpr size_t kOverrideEntry = sizeof(std::pair<const long, Model::State>) + 2 * sizeof(void*);
   size_t bytes = sizeof(*this);
   for (const auto* state : {&before_, &after_}) {
+    for (const auto& [stressId, nodes] : state->nodes.bc) {
+      bytes += nodes.size() * kBcEntry;
+    }
+    bytes += state->nodes.overrides.size() * kOverrideEntry;
     bytes += state->cellOverrides.capacity() * sizeof(GridState::CellOverride) +
              state->materialAssignments.capacity() * sizeof(GridState::MaterialRun);
     for (int axis = 0; axis < 3; ++axis) {
