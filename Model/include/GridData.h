@@ -263,6 +263,10 @@ public:
   int cellPropertyCount() const { return static_cast<int>(cellProperties_.size()); }
   // Keeps the leading entries; new entries are default-valued.
   void resizeCellProperties(int count) { cellProperties_.resize(count); }
+  const std::vector<HydroPropertySet>& cellProperties() const { return cellProperties_; }
+  void swapCellProperties(std::vector<HydroPropertySet>& properties) noexcept {
+    cellProperties_.swap(properties);
+  }
 
   // ========== NEW: CellView Access ==========
   /**
@@ -295,6 +299,9 @@ public:
   // ========== VTK Grid ==========
   vtkUnstructuredGrid* grid() const { return grid_.Get(); }
   void setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid);
+  // Commits geometry already built and validated by the caller.
+  void applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
+                         const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept;
 
   // ========== Bounds ==========
   void getBounds(double bounds[6]) const;
@@ -350,7 +357,6 @@ private:
 
   // VTK grid representation
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
-  double bounds_[6]{0, 0, 0, 0, 0, 0};
 
   // Cache: material ID -> list of cell indices
   mutable std::map<int, std::vector<int>> materialToCells_;

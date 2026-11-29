@@ -1,5 +1,6 @@
 ﻿#include "ProjectManager.h"
 #include "ProjectFile.h"
+#include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
@@ -43,7 +44,7 @@ ProjectManager::ProjectManager()
     wellData_(std::make_unique<Model::WellData>()),
     stressData_(std::make_unique<Model::StressData>()),
     hardData_(std::make_unique<Model::HardData>()),
-    undoStack_(std::make_unique<QUndoStack>()) {
+    undoStack_(std::make_unique<ProjectUndoStack>()) {
   connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
   // Initial-condition edits are not undoable. The data emits only for an actual change (a renumbering by a grid
   // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
@@ -51,8 +52,7 @@ ProjectManager::ProjectManager()
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
     if (!replacingData_) markDirty();
   });
-  // Grid edits keep full snapshots, so the history must be bounded. Qt marks the stack never-clean when the
-  // saved state is dropped, so isDirty() stays true then.
+  // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.
   undoStack_->setUndoLimit(kUndoLimit);
 
   // Initialize with default materials immediately (before any grid exists)
@@ -1399,7 +1399,9 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   const int slotCount = gridData_->cellPropertyCount();
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
-      gridData_->setCellProperties(cellId, materialData_->getCellProperties(cellId, materialId, isInverseProblem));
+      Model::HydroPropertySet properties;
+      refreshAssignedCellProperties(properties, *materialData_, cellId, materialId, isInverseProblem);
+      gridData_->setCellProperties(cellId, properties);
     }
   }
 }

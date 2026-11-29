@@ -7,6 +7,7 @@
 #include <bitset>
 #include <map>
 #include <unordered_map>
+#include <span>
 
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
@@ -117,35 +118,50 @@ private:
 // A spacing edit changes none of the per-cell data (cell count, assignments and properties stay), so its
 // snapshot keeps only spacing and refinement.
 struct MODULE_API GridState {
+  struct MaterialRun {
+    long firstCell;
+    long lastCell;
+    int materialId;
+  };
+  struct CellOverride {
+    int cellId;
+    PropertyMask manual;
+    Model::HydroPropertySet values;
+  };
+
   bool withCells{true}; // false: the per-cell members below are empty and restoreTo leaves them alone
   std::vector<double> spacing[3];
   std::vector<unsigned char> refinement[3];
-  std::unordered_map<long, int> materialAssignments;
-  std::vector<Model::HydroPropertySet> cellProperties;
-  std::vector<PropertyMask> manualProperties; // per cell: properties set by hand (all set for cells with no material)
+  int cellCount{0};
+  std::vector<MaterialRun> materialAssignments;
+  std::vector<CellOverride> cellOverrides;
   NodeSnapshot nodes; // node-indexed data in this state's numbering; empty unless withCells (spacing keeps node ids)
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
-  void restoreTo(ProjectManager& manager) const;
+  void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
+                    const std::unordered_map<long, int>& assignments);
+  void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+                         std::span<Model::HydroPropertySet> properties) const;
+  void restoreTo(ProjectManager& manager, const NodeSnapshot& leavingNodes) const;
 };
 
-// The edit is already applied when the command is pushed; the first redo() is skipped.
+// ProjectUndoStack restores grid commands before asking Qt to advance its index.
 class MODULE_API GridEditCommand : public QUndoCommand {
 public:
+  size_t retainedSnapshotBytes() const;
+
   GridEditCommand(const QString& text,
                   GridState before,
                   GridState after,
                   ProjectManager* manager,
                   QUndoCommand* parent = nullptr);
 
-  void undo() override;
-  void redo() override;
-
 private:
+  friend class ProjectUndoStack;
+  void restore(bool forward);
   GridState before_;
   GridState after_;
   ProjectManager* manager_;
-  bool applied_{true};
 };
 
 } // namespace Module

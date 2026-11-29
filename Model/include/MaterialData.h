@@ -73,6 +73,9 @@ public:
 
   // Clear cell assignments
   void clearCellAssignments();
+  void swapCellAssignments(std::unordered_map<long, int>& assignments) noexcept {
+    cellMaterialAssignments_.swap(assignments);
+  }
 
   // Remove assignment for specific cell
   void removeCellAssignment(long cellId);
