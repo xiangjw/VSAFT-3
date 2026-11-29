@@ -45,7 +45,7 @@ class VTKView : public QWidget {
 public:
   explicit VTKView(std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent = nullptr);
   ~VTKView() override;
-  void buildGrid(int nx, int ny, int nz, double dx, double dy, double dz);
+  void buildGrid();
   void resetCamera() const;
   void setView(ViewDirection direction);
 
@@ -117,7 +117,7 @@ signals:
   void signalViewRotated(); // the camera no longer looks along the named view direction
   void signalCellPicked(long cellId, double x, double y, double z);
   void signalCellHovered(long cellId, double x, double y, double z);
-  void signalNodePicked(vtkIdType nodeId, double x, double y, double z);
+  void signalNodePicked(vtkIdType nodeId, double x, double y, double z, bool selected);
   void signalPickingModeChanged(SelectionMode mode, const QString& modeDescription);
   void signalNodeHovered(vtkIdType nodeId, int bcId, const QString& bcType, double x, double y, double z);
   void signalWellHovered(int wellId, const QString& wellName, const QString& wellType, double x, double y,
@@ -149,9 +149,9 @@ public slots:
   void onWellsModified();
 
   // NEW: BC assignment methods
-  void onAssignBCToSelection(int bcId);
+  bool onAssignBCToSelection(int bcId);
   void onRemoveBCFromSelection();
-  void onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer); // NEW
+  bool onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer); // NEW
   void onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer); // NEW
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
@@ -190,7 +190,6 @@ private:
 
   std::map<int, QColor> materialColors_;
 
-  int nx_{0}, ny_{0}, nz_{0};
   double bounds_[6]{0, 0, 0, 0, 0, 0};
 
 

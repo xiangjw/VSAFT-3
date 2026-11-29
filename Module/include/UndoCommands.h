@@ -22,7 +22,7 @@ namespace Module {
 
 class ProjectManager;
 
-// Which of a cell's properties were set by hand (differ from what its material gives).
+// Which cell properties are preserved independently of their material.
 using PropertyMask = std::bitset<Model::HYDRO_PROPERTY_COUNT>;
 
 // ============================================================================
@@ -44,6 +44,7 @@ private:
   std::map<long, int> oldMaterialIds_; // Store previous assignments
   std::map<long, Model::HydroPropertySet> oldProperties_; // Captured by each redo(), before it writes
   std::map<long, PropertyMask> oldManual_;
+  std::map<long, PropertyMask> oldExplicit_;
   ProjectManager* manager_;
 };
 
@@ -126,6 +127,7 @@ struct MODULE_API GridState {
   struct CellOverride {
     int cellId;
     PropertyMask manual;
+    PropertyMask explicitMask;
     Model::HydroPropertySet values;
   };
 
@@ -141,11 +143,11 @@ struct MODULE_API GridState {
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
   void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
-                    const std::unordered_map<long, int>& assignments);
+                    const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks);
   void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
                          std::span<Model::HydroPropertySet> properties) const;
   // leavingNodes: the live node data; on return, only its entries that have no node in this state.
-  void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const;
+  void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving = nullptr) const;
 };
 
 // ProjectUndoStack restores grid commands before asking Qt to advance its index.

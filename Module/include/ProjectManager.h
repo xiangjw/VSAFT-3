@@ -191,9 +191,13 @@ public:
     return initialConditionData_;
   }
 
+  bool setUniformInitialHead(double head);
+  bool setUniformInitialConcentration(double concentration);
+
   // Sets one node's initial-condition override. Returns false and changes nothing when the state is invalid or the
   // id is not a node of the current grid (the same rule the .vsp reader and writer apply).
   bool setNodeInitialState(long nodeId, const Model::State& state);
+  bool replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states);
 
   // Apply flux: every node of the grid gets the stored uniform head and concentration with these fluxes, replacing
   // all overrides (one signal). False, nothing changed, for a non-finite flux or no grid.

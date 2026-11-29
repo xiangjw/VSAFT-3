@@ -41,6 +41,7 @@ void GridData::initialize(const int nx, const int ny, const int nz, const double
   int totalCells = nx * ny * nz;
   cellMaterials_.assign(totalCells, -1); // -1 = unassigned
   cellProperties_.resize(totalCells);
+  cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
@@ -72,6 +73,7 @@ void GridData::initialize(const int nx, const int ny, const int nz,
   int totalCells = nx * ny * nz;
   cellMaterials_.assign(totalCells, -1);
   cellProperties_.resize(totalCells);
+  cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
@@ -88,6 +90,7 @@ void GridData::clear() {
   zSpacing_.clear();
   cellMaterials_.clear();
   cellProperties_.clear();
+  cellPropertyMasks_.clear();
   xRefinement_.clear();
   yRefinement_.clear();
   zRefinement_.clear();
@@ -111,6 +114,7 @@ void GridData::setDimensions(const int nx, const int ny, const int nz) {
   int totalCells = nx * ny * nz;
   cellMaterials_.assign(totalCells, -1);
   cellProperties_.resize(totalCells);
+  cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
@@ -486,6 +490,7 @@ void GridData::swapData(GridData& other) noexcept {
   swap(originX_, other.originX_); swap(originY_, other.originY_); swap(originZ_, other.originZ_);
   cellMaterials_.swap(other.cellMaterials_);
   cellProperties_.swap(other.cellProperties_);
+  cellPropertyMasks_.swap(other.cellPropertyMasks_);
   xSpacing_.swap(other.xSpacing_); ySpacing_.swap(other.ySpacing_); zSpacing_.swap(other.zSpacing_);
   xRefinement_.swap(other.xRefinement_); yRefinement_.swap(other.yRefinement_); zRefinement_.swap(other.zRefinement_);
   swap(grid_, other.grid_);
@@ -745,10 +750,24 @@ CellRange GridData::cellsWithMaterial(const int materialId) {
 
 void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
                                         const MaterialData& materialData, const bool isInverseProblem) {
-
+  const auto baseIndices = [](const std::vector<unsigned char>& refinement) {
+    std::vector<int> indices;
+    for (size_t layer = 0; layer < refinement.size(); ++layer)
+      indices.insert(indices.end(), std::max<int>(1, refinement[layer]), static_cast<int>(layer));
+    return indices;
+  };
+  const auto x = baseIndices(xRefinement_);
+  const auto y = baseIndices(yRefinement_);
+  const auto z = baseIndices(zRefinement_);
   for (long cellId : cellIds) {
-    HydroPropertySet props = materialData.getCellProperties(cellId, materialId, isInverseProblem);
-    setCellProperties(cellId, props);
+    if (cellId < 0 || cellId >= cellPropertyCount() || x.empty() || y.empty() || z.empty())
+      throw std::out_of_range("Cell index out of range");
+    const auto index = static_cast<size_t>(cellId);
+    const size_t plane = x.size() * y.size();
+    if (index / plane >= z.size()) throw std::out_of_range("Cell index out of range");
+    const int baseId = x[index % x.size()] + nx_ * (y[index / x.size() % y.size()] + ny_ * z[index / plane]);
+    HydroPropertySet props = materialData.getCellProperties(baseId, materialId, isInverseProblem);
+    setCellProperties(static_cast<int>(cellId), props);
   }
 
   // ✅ Emit signal from GridData - it owns the VTK data

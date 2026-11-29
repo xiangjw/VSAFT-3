@@ -212,6 +212,17 @@ AxisMap makeAxisMap(const std::vector<int>& before, const std::vector<int>& afte
   return map;
 }
 
+AxisMap reverseNodeMap(const AxisMap& forward) {
+  AxisMap reverse;
+  reverse.oldCells = forward.newCells();
+  reverse.cell.resize(forward.oldCells);
+  reverse.node.assign(static_cast<size_t>(forward.oldCells) + 1, -1);
+  for (size_t node = 0; node < forward.node.size(); ++node) {
+    if (forward.node[node] >= 0) reverse.node[forward.node[node]] = static_cast<int>(node);
+  }
+  return reverse;
+}
+
 // Decided per base layer: a layer whose two endpoints keep their exact coordinate pairs its nodes by generated
 // coordinate, so a node that coincides with another after rounding (1e16 + 2 in a 3- and a 4-split) still follows,
 // whatever happens to the other layers. A layer whose endpoints moved pairs by subdivision fraction instead.
@@ -248,7 +259,8 @@ AxisMap makeRefinementNodeMap(const double origin, const std::vector<double>& ol
 
 // Cells keep both the assignment and the properties of the old cell they came from.
 void remapCells(const ProjectManager& manager, const AxisMap axes[3],
-                std::unordered_map<long, int>& assignments, std::vector<Model::HydroPropertySet>& properties) {
+                std::unordered_map<long, int>& assignments, std::vector<Model::HydroPropertySet>& properties,
+                Model::CellPropertyMasks& masks) {
   const auto& oldAssignments = manager.materialData().getAllCellAssignments();
   const auto& oldProperties = manager.gridData().cellProperties();
   int newId = 0;
@@ -263,6 +275,8 @@ void remapCells(const ProjectManager& manager, const AxisMap axes[3],
         if (oldId < static_cast<long>(oldProperties.size())) {
           properties[newId] = oldProperties[oldId];
         }
+        const auto mask = manager.gridData().cellPropertyMask(oldId);
+        if (mask.any()) masks.emplace(newId, mask);
       }
     }
   }
@@ -416,9 +430,12 @@ struct PreparedGridEdit {
       const int baseId = static_cast<int>(baseCellId(static_cast<long>(cellId)));
       const auto previous = materials.getCellProperties(baseId, assignment->second, inverse);
       const auto next = regenerated.getCellProperties(baseId, assignment->second, inverse);
+      const auto manual = withCells
+          ? (masks.contains(static_cast<long>(cellId)) ? masks.at(static_cast<long>(cellId)) : PropertyMask{})
+          : grid.cellPropertyMask(static_cast<long>(cellId));
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         auto& actual = properties[cellId].properties[index];
-        if (!actual.isRandom && actual.mean == previous.properties[index].mean &&
+        if (!manual[index] && !actual.isRandom && actual.mean == previous.properties[index].mean &&
             sameProperty(actual, previous.properties[index])) {
           actual = next.properties[index];
         }
@@ -435,6 +452,7 @@ struct PreparedGridEdit {
     }
     if (!withCells) return;
     manager.gridData().swapCellProperties(properties);
+    manager.gridData().swapCellPropertyMasks(masks);
     manager.materialData().swapCellAssignments(assignments);
     auto& stresses = manager.stressData();
     for (const auto& stress : stresses.getAllStresses()) {
@@ -452,6 +470,7 @@ struct PreparedGridEdit {
   std::vector<unsigned char> refinement[3];
   vtkSmartPointer<vtkUnstructuredGrid> mesh;
   std::vector<Model::HydroPropertySet> properties;
+  Model::CellPropertyMasks masks;
   std::unordered_map<long, int> assignments;
   NodeSnapshot nodes;
   std::optional<Model::MaterialData::RandomFieldState> randomFields;
@@ -476,7 +495,7 @@ bool ProjectManager::rebuildGrid() {
   return true;
 }
 
-void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const {
+void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving) const {
   const auto& grid = manager.gridData();
   PreparedGridEdit edit(grid, *this);
   if (withCells) {
@@ -488,9 +507,12 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) c
       AxisMap axes[3];
       AxisMap back[3];
       makeEditMaps(grid, current, *this, axes);
-      makeEditMaps(grid, *this, current, back);
+      const bool hasRestoredNodes = !nodes.bc.empty() || !nodes.overrides.empty();
+      if (hasRestoredNodes) {
+        for (int axis = 0; axis < 3; ++axis) back[axis] = reverseNodeMap(axes[axis]);
+      }
       NodeSnapshot dropped;
-      edit.nodes = remappedNodes(leavingNodes, axes, &nodes, back, &dropped);
+      edit.nodes = remappedNodes(leavingNodes, axes, hasRestoredNodes ? &nodes : nullptr, back, &dropped);
       leavingNodes = std::move(dropped);
     }
     for (const auto& run : materialAssignments) {
@@ -501,6 +523,49 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) c
     }
     edit.properties.resize(cellCount); // default values for cells without a material
     restoreProperties(manager, edit.assignments, edit.properties);
+    for (const auto& cell : cellOverrides) {
+      if (cell.explicitMask.any()) edit.masks.emplace(cell.cellId, cell.explicitMask);
+    }
+    if (leaving && leaving->withCells) {
+      AxisMap axes[3];
+      makeEditMaps(grid, *leaving, *this, axes);
+      std::unordered_map<long, int> oldAssignments;
+      for (const auto& run : leaving->materialAssignments)
+        for (long id = run.firstCell; id <= run.lastCell; ++id) oldAssignments.emplace(id, run.materialId);
+      const auto& live = grid.cellProperties();
+      const BaseCellMap baseCellId(leaving->refinement);
+      const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+      int nextId = 0;
+      for (int z = 0; z < axes[2].newCells(); ++z)
+        for (int y = 0; y < axes[1].newCells(); ++y)
+          for (int x = 0; x < axes[0].newCells(); ++x, ++nextId) {
+            const long oldId = axes[0].cell[x] + static_cast<long>(axes[0].oldCells) *
+                (axes[1].cell[y] + static_cast<long>(axes[1].oldCells) * axes[2].cell[z]);
+            Model::HydroPropertySet previous;
+            if (const auto assigned = oldAssignments.find(oldId); assigned != oldAssignments.end())
+              refreshAssignedCellProperties(previous, manager.materialData(), static_cast<int>(baseCellId(oldId)),
+                                            assigned->second, inverse);
+            const auto override = std::lower_bound(leaving->cellOverrides.begin(), leaving->cellOverrides.end(), oldId,
+                [](const GridState::CellOverride& entry, long id) { return entry.cellId < id; });
+            PropertyMask previousMask;
+            if (override != leaving->cellOverrides.end() && override->cellId == oldId)
+              for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
+                if (override->manual[property]) previous.properties[property] = override->values.properties[property];
+                previousMask[property] = override->explicitMask[property];
+              }
+            const auto liveMask = grid.cellPropertyMask(oldId);
+            auto nextMask = edit.masks.contains(nextId) ? edit.masks.at(nextId) : PropertyMask{};
+            for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
+              if (!sameProperty(live[oldId].properties[property], previous.properties[property]) ||
+                  liveMask[property] != previousMask[property]) {
+                edit.properties[nextId].properties[property] = live[oldId].properties[property];
+                nextMask[property] = liveMask[property];
+              }
+            }
+            if (nextMask.any()) edit.masks[nextId] = nextMask;
+            else edit.masks.erase(nextId);
+          }
+    }
   }
   edit.prepareRandomFields(manager, withCells);
   if (manager.gridEditCommitProbe_) manager.gridEditCommitProbe_();
@@ -607,13 +672,13 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
       return false;
     }
     edit.properties.resize(static_cast<size_t>(count));
-    remapCells(*this, axes, edit.assignments, edit.properties);
+    remapCells(*this, axes, edit.assignments, edit.properties, edit.masks);
     // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
     // entries that undo drops (redo can only follow an undo).
     NodeSnapshot dropped;
     edit.nodes = remappedNodes(before.nodes, axes, nullptr, nullptr, &dropped);
     before.nodes = std::move(dropped);
-    after.captureCells(*this, edit.properties, edit.assignments);
+    after.captureCells(*this, edit.properties, edit.assignments, edit.masks);
   }
   edit.prepareRandomFields(*this, refines);
 

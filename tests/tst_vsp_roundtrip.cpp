@@ -100,6 +100,118 @@ private:
     QTemporaryDir dir_;
 
 private slots:
+    void clearedRandomFieldsStayClearedAfterReload() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        pm.materialData().clearAllRandomFields();
+        const QString path = dir_.filePath("cleared-random-field.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.materialData().getCellPropertyValue(0, id, Model::HydroProperty::Kx, false), 1e-3);
+        QVERIFY(pm.materialData().cachedRandomFields().empty());
+    }
+
+    void generatedRandomFieldSurvivesSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.materialData().generateRandomFieldForSingleProperty(id, Model::HydroProperty::Kx,
+                                                                        4, 1, 1, 3.0, 1.0, 1.0));
+        std::vector<double> values;
+        for (int cell = 0; cell < 4; ++cell)
+            values.push_back(pm.materialData().getCellPropertyValue(cell, id, Model::HydroProperty::Kx, false));
+        const QString path = dir_.filePath("random-field.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        for (int cell = 0; cell < 4; ++cell)
+            QCOMPARE(pm.materialData().getCellPropertyValue(cell, id, Model::HydroProperty::Kx, false), values[cell]);
+        QByteArray truncated = readAll(path);
+        truncated.chop(1);
+        QCOMPARE(loadBytes(truncated).error, Err::BadBody);
+        QCOMPARE(pm.materialData().getCellPropertyValue(0, id, Model::HydroProperty::Kx, false), values[0]);
+    }
+
+    void saveRejectsOutOfGridInitialOverrideWithoutReplacingFile() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const QString path = dir_.filePath("invalid-node.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        const QByteArray original = readAll(path);
+        QVERIFY(pm.initialConditionData().setNodeHead(8, 23.0));
+        const auto saved = Module::saveProjectFile(path, {});
+        QCOMPARE(saved.error, SaveErr::WriteFailed);
+        QVERIFY(saved.detail.contains("node", Qt::CaseInsensitive));
+        QCOMPARE(readAll(path), original);
+        QVERIFY(pm.isDirty());
+    }
+
+    void manualCellPropertiesSurviveSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.setCellProperty(1, Model::HydroProperty::Kx, 0.012345);
+        const QString path = dir_.filePath("cell-properties.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 0.012345);
+    }
+
+    void randomCellOverrideMetadataSurvivesSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        auto properties = pm.getCellProperties(0);
+        properties.setRandom(Model::HydroProperty::Kx, 0.2, 0.7, 421, Model::CovarianceType::Gaussian,
+                             2.0, 3.0, 4.0);
+        pm.setCellProperties(0, properties);
+        const QString path = dir_.filePath("random-cell.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        const auto restored = pm.getCellProperties(0)[Model::HydroProperty::Kx];
+        QVERIFY(restored.isRandom);
+        QCOMPARE(restored.mean, 0.2);
+        QCOMPARE(restored.variance, 0.7);
+        QCOMPARE(restored.seed, 421u);
+        QVERIFY(restored.covarianceType == Model::CovarianceType::Gaussian);
+        QCOMPARE(restored.correlationScaleX, 2.0);
+        QCOMPARE(restored.correlationScaleY, 3.0);
+        QCOMPARE(restored.correlationScaleZ, 4.0);
+        QVERIFY(restored.property == Model::HydroProperty::Kx);
+    }
+
+    void truncatedCellOverridesDoNotReplaceOpenProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.25);
+        auto bytes = savedBytes(false);
+        QVERIFY(!bytes.isEmpty());
+        bytes.chop(1);
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.75);
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.75);
+    }
+
     void initTestCase() {
         // Real project content for the saves below.
         QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());

@@ -59,6 +59,278 @@ private:
     }
 
 private slots:
+    void singleNodeInitialStateCanBeUndone() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        Model::State state;
+        state.setHead(37.0);
+        QVERIFY(pm.setNodeInitialState(0, state));
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!pm.initialConditionData().hasNodeOverride(0));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.initialConditionData().getNodeState(0), state);
+    }
+
+    void matchingValueEditedBetweenGridUndoRedoRemainsManual() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition original(0, "original");
+        original.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int originalId = pm.addMaterial(original);
+        Model::MaterialDefinition replacement(0, "replacement");
+        replacement.setProperty(Model::HydroProperty::Kx, 3.0);
+        const int replacementId = pm.addMaterial(replacement);
+        QVERIFY(pm.assignMaterialToCells({0}, originalId));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.undoStack()->undo());
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
+        original.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(originalId, original));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), 1.0);
+        QCOMPARE(kx(pm, 1), 1.0);
+    }
+
+    void explicitMatchingValueSurvivesRefinementUndoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition original(0, "original");
+        original.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int originalId = pm.addMaterial(original);
+        Model::MaterialDefinition replacement(0, "replacement");
+        replacement.setProperty(Model::HydroProperty::Kx, 3.0);
+        const int replacementId = pm.addMaterial(replacement);
+        QVERIFY(pm.assignMaterialToCells({0}, originalId));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
+        original.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(originalId, original));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), 1.0);
+        QCOMPARE(kx(pm, 1), 1.0);
+    }
+
+    void explicitMatchingValueSurvivesProjectReload() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition original(0, "original");
+        original.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int originalId = pm.addMaterial(original);
+        Model::MaterialDefinition replacement(0, "replacement");
+        replacement.setProperty(Model::HydroProperty::Kx, 3.0);
+        const int replacementId = pm.addMaterial(replacement);
+        QVERIFY(pm.assignMaterialToCells({0}, originalId));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        QTemporaryDir directory;
+        const auto path = directory.filePath("override.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QVERIFY(pm.assignMaterialToCells({0}, replacementId));
+        original.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(originalId, original));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), 1.0);
+    }
+
+    void explicitCellValueMatchingMaterialSurvivesAssignmentUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition original(0, "original");
+        original.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int originalId = pm.addMaterial(original);
+        Model::MaterialDefinition replacement(0, "replacement");
+        replacement.setProperty(Model::HydroProperty::Kx, 3.0);
+        const int replacementId = pm.addMaterial(replacement);
+        QVERIFY(pm.assignMaterialToCells({0}, originalId));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        QVERIFY(pm.assignMaterialToCells({0}, replacementId));
+        original.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(originalId, original));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), 1.0);
+    }
+
+    void gridPropertyUpdateUsesBaseRandomSamplesForRefinedCells() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.materialData().setCachedRandomFields({
+            {id, Model::HydroProperty::Kx, {0.0, std::log(2.0)}}}));
+        pm.gridData().updateMaterialProperties({0, 1, 2}, id, pm.materialData(), false);
+        QCOMPARE(kx(pm, 0), 1.0);
+        QCOMPARE(kx(pm, 1), 1.0);
+        QCOMPARE(kx(pm, 2), 2.0);
+    }
+
+    void manualCellEditsNotifyPropertyViews() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QSignalSpy changed(&pm.gridData(), &Model::GridData::cellPropertiesChanged);
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.5);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.5);
+        auto properties = pm.getCellProperties(0);
+        properties.setValue(Model::HydroProperty::Kx, 0.75);
+        pm.setCellProperties(0, properties);
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.75);
+    }
+
+    void manualCellEditAfterUndoSurvivesRefinementRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.undoStack()->undo());
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 42.0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 42.0);
+        QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 42.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 42.0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 42.0);
+    }
+
+    void applyUniformInitialConditionsCanBeUndone() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        auto& initial = pm.initialConditionData();
+        Model::State original;
+        original.setHead(37.0);
+        QVERIFY(pm.setNodeInitialState(0, original));
+        pm.markClean();
+        QVERIFY(pm.applyUniformToAllNodes(0.25, 0.5));
+        QCOMPARE(initial.overrideCount(), size_t(8));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(initial.overrideCount(), size_t(1));
+        QCOMPARE(initial.getNodeState(0), original);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(initial.getNodeState(1).flux().value_or(0.0), 0.25);
+    }
+
+    void importedInitialStatesAreOneUndoableEdit() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::State original;
+        original.setPressureHead(3.0);
+        QVERIFY(pm.setNodeInitialState(0, original));
+        pm.markClean();
+        Model::State imported;
+        imported.setHead(12.0);
+        imported.setConcentration(2.0);
+        QVERIFY(pm.replaceNodeInitialStates({{0, imported}, {1, imported}}));
+        QCOMPARE(pm.initialConditionData().getNodeState(0), imported);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.initialConditionData().getNodeState(0), original);
+        QVERIFY(!pm.initialConditionData().hasNodeOverride(1));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.initialConditionData().getNodeState(1), imported);
+    }
+
+    void uniformInitialValuesCanBeUndone() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        const double original = pm.initialConditionData().uniformHead();
+        QVERIFY(pm.setUniformInitialHead(42.5));
+        QCOMPARE(pm.initialConditionData().uniformHead(), 42.5);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.initialConditionData().uniformHead(), original);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.initialConditionData().uniformHead(), 42.5);
+    }
+
+    void initialConditionTableEditUndoRestoresOverrides() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        Model::State edit;
+        edit.setFlux(0.125);
+        QVERIFY(pm.applyNodeInitialEdits({{0, edit}}));
+        QCOMPARE(pm.initialConditionData().getNodeState(0).flux().value_or(0.0), 0.125);
+        QVERIFY(pm.undoStack()->canUndo());
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!pm.initialConditionData().hasNodeOverride(0));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.initialConditionData().getNodeState(0).flux().value_or(0.0), 0.125);
+    }
+
+    void wellAssignmentInStressEditorCanBeUndone() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        Model::WellStressAssignment assignment;
+        assignment.setMonitoring(true);
+        edited.assignWell(wellId, assignment);
+        pm.updateStress(stressId, edited);
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.undoStack()->canUndo());
+        pm.undoStack()->undo();
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(!pm.isDirty());
+        pm.undoStack()->redo();
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+    }
+
+    void directWellAssignmentAndRemovalCanBeUndone() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        Model::WellStressAssignment assignment;
+        assignment.setMonitoring(true);
+        pm.assignWellToStress(stressId, wellId, assignment);
+        pm.removeWellFromStress(stressId, wellId);
+        QVERIFY(!pm.getWellAssignment(stressId, wellId));
+        pm.undoStack()->undo();
+        QVERIFY(pm.getWellAssignment(stressId, wellId));
+        pm.undoStack()->undo();
+        QVERIFY(!pm.getWellAssignment(stressId, wellId));
+        pm.undoStack()->redo();
+        QVERIFY(pm.getWellAssignment(stressId, wellId));
+        pm.undoStack()->redo();
+        QVERIFY(!pm.getWellAssignment(stressId, wellId));
+    }
+
     // The base-grid limit of createNewGrid and load also applies here, else the grid saves and cannot reopen.
     void variableGridOverTheCellLimit_isRefused() {
         auto& pm = Module::ProjectManager::instance();
@@ -450,9 +722,7 @@ private slots:
         }
     }
 
-    // Apply to All Nodes replaces every override: a refinement undone afterwards must not bring back the value
-    // the node had before (77) for a node that did not exist when the uniform state was applied.
-    void applyUniformAfterRefine_undoDoesNotResurrectReplacedOverride() {
+    void applyUniformAfterRefineUndoRestoresEarlierGridOverrides() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
@@ -464,14 +734,14 @@ private slots:
         QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(!ic.hasNodeOverride(1) || ic.getNodeHead(1) != 77.0);
-        QCOMPARE(ic.getNodeHead(0), 100.0); // shared nodes keep the uniform value
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(ic.getNodeHead(1), 77.0);
+        QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.undoStack()->redo());
         QCOMPARE(ic.getNodeHead(0), 100.0);
     }
 
-    // Dropping a retained override changes what redo restores even when Apply to All Nodes leaves the visible
-    // overrides identical (no edit signal): redo to the saved index must not report a clean project.
-    void applyUniformAfterUndoneRefine_redoToSavedIndexStaysDirty() {
+    void unchangedUniformApplyKeepsRefinementRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
@@ -482,9 +752,10 @@ private slots:
         ic.setNodeHead(1, 66.0);
         pm.markClean(); // saved with the custom head
         QVERIFY(pm.undoStack()->undo());
-        QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0)); // same visible overrides as before: no change signal
+        QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
         QVERIFY(pm.undoStack()->redo());
-        QVERIFY(pm.isDirty()); // the saved index no longer restores the head 66
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(ic.getNodeHead(1), 66.0);
     }
 
     // An override set on a node that one side of a refinement lacks must come back whichever way history is walked.
@@ -1908,11 +2179,16 @@ private slots:
         QCOMPARE(materialIdOf(pm, 7), sandId);
         QCOMPARE(ic.getNodeHead(7), 52.0);
         pm.setCellProperty(0, HydroProperty::Kx, 0.7); // off-history cell edit of the state being left
+        auto editedAfter = after;
+        editedAfter[0].setValue(HydroProperty::Kx, 0.7);
+        editedAfter[1].setValue(HydroProperty::Kx, 0.7);
         QVERIFY(pm.undoStack()->redo());
-        compareCellProperties(pm, after);
+        compareCellProperties(pm, editedAfter);
         QCOMPARE(ic.getNodeHead(9), 52.0);
         QVERIFY(pm.undoStack()->undo());
-        compareCellProperties(pm, before);
+        auto editedBefore = before;
+        editedBefore[0].setValue(HydroProperty::Kx, 0.7);
+        compareCellProperties(pm, editedBefore);
     }
 
     // A random override on an assigned cell that keeps the material's mean differs only in variance and seed: undo

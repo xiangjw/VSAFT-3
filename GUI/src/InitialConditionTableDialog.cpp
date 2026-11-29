@@ -6,8 +6,29 @@
 #include <QTableWidget>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QStyledItemDelegate>
 #include <cmath>
+
+namespace {
+class NumericTextDelegate : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+
+  QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&, const QModelIndex&) const override {
+    return new QLineEdit(parent);
+  }
+
+  void setEditorData(QWidget* editor, const QModelIndex& index) const override {
+    static_cast<QLineEdit*>(editor)->setText(QString::number(index.data(Qt::EditRole).toDouble(), 'g', 17));
+  }
+
+  void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override {
+    model->setData(index, static_cast<QLineEdit*>(editor)->text(), Qt::EditRole);
+  }
+};
+}
 
 InitialConditionTableDialog::InitialConditionTableDialog(QWidget* parent)
   : QDialog(parent) {
@@ -34,6 +55,7 @@ void InitialConditionTableDialog::setupUI() {
 
   // Table
   tableNodes_ = new QTableWidget(this);
+  tableNodes_->setItemDelegate(new NumericTextDelegate(tableNodes_));
   tableNodes_->setColumnCount(5);
   tableNodes_->setHorizontalHeaderLabels({
       "Node ID",

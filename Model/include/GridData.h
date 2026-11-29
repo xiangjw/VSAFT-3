@@ -6,10 +6,14 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
+#include <bitset>
 #include "HydroProperties.h"
 #include "MaterialData.h"
 
 namespace Model {
+
+using CellPropertyMask = std::bitset<HYDRO_PROPERTY_COUNT>;
+using CellPropertyMasks = std::unordered_map<long, CellPropertyMask>;
 
 // Forward declaration
 class GridData;
@@ -259,6 +263,16 @@ public:
   double getCellProperty(int cellIndex, HydroProperty property) const;
   HydroPropertySet getCellProperties(int cellIndex) const;
   void setCellProperties(int cellIndex, const HydroPropertySet& properties);
+  CellPropertyMask cellPropertyMask(long cellIndex) const {
+    const auto found = cellPropertyMasks_.find(cellIndex);
+    return found == cellPropertyMasks_.end() ? CellPropertyMask{} : found->second;
+  }
+  void setCellPropertyMask(long cellIndex, CellPropertyMask mask) {
+    if (mask.any()) cellPropertyMasks_[cellIndex] = mask;
+    else cellPropertyMasks_.erase(cellIndex);
+  }
+  const CellPropertyMasks& cellPropertyMasks() const { return cellPropertyMasks_; }
+  void swapCellPropertyMasks(CellPropertyMasks& masks) noexcept { cellPropertyMasks_.swap(masks); }
   // Property storage holds one entry per cell of the built grid (refined count, not the base nx*ny*nz).
   int cellPropertyCount() const { return static_cast<int>(cellProperties_.size()); }
   // Keeps the leading entries; new entries are default-valued.
@@ -345,6 +359,7 @@ private:
 
   // Cell data: hydraulic properties for each cell
   std::vector<HydroPropertySet> cellProperties_;
+  CellPropertyMasks cellPropertyMasks_;
 
   // Variable spacing for each cell
   std::vector<double> xSpacing_;

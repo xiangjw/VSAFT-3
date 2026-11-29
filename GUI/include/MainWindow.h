@@ -75,7 +75,7 @@ private slots:
 private:
   void createMenus();
   void createToolbar();
-  void createStatusBar() const;
+  void createStatusBar();
   void createLayout();
   QTabWidget* createLeftTabs();
   QScrollArea* createRightDock();

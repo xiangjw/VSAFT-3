@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "ProjectStatusBar.h"
 #include "ThemeLoader.h"
 #include "TecplotLauncher.h"
 #include "WorkflowGuide.h"
@@ -45,7 +46,8 @@ constexpr QMargins sidebarMargins(Theme::sidebarInset, Theme::sidebarInset, Them
 // ============ Menu Creation ============
 // ============ Status Bar Creation ============
 
-void MainWindow::createStatusBar() const {
+void MainWindow::createStatusBar() {
+  setStatusBar(new ProjectStatusBar(this));
   statusBar()->showMessage("Ready");
 }
 
@@ -507,14 +509,19 @@ void MainWindow::connectModelSignals() {
   });
 
   connect(vtkView_, &VTKView::signalNodePicked, this,
-          [this](const vtkIdType nodeId, const double x, const double y, const double z) {
+          [this](const vtkIdType nodeId, const double x, const double y, const double z, const bool selected) {
+            if (!selected) {
+              infoPanel_->clearInfo();
+              static_cast<ProjectStatusBar*>(statusBar())->showNodeSelection(nodeId, false);
+              return;
+            }
             QString html = QString("<b>Selected Node ID:</b> %1<br><b>Position:</b> (%2, %3, %4)")
                            .arg(nodeId)
                            .arg(x, 0, 'f', 2)
                            .arg(y, 0, 'f', 2)
                            .arg(z, 0, 'f', 2);
             infoPanel_->setInfo(html);
-            statusBar()->showMessage(QString("Node %1 selected").arg(nodeId), 2000);
+            static_cast<ProjectStatusBar*>(statusBar())->showNodeSelection(nodeId, true);
           });
 
   // BoundaryConditionData signal connections
@@ -546,6 +553,9 @@ void MainWindow::connectModelSignals() {
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
+    if (controlPanel_) controlPanel_->refreshWells();
+    if (vtkView_) vtkView_->updateWellsVisualization();
+    if (legendPanel_) legendPanel_->refreshWellCounts();
     onProjectEdited();
     statusBar()->showMessage("Stress periods updated", 2000);
   });

@@ -134,7 +134,13 @@ std::vector<long> PickingService::cellsInPolygon(const SelectionController& poly
   if (!grid || polygon.polygon().empty()) return inside;
 
   const vtkIdType numCells = grid->GetNumberOfCells();
+  auto* cellVisibility = grid->GetCellData()->GetArray("CellVisibility");
+  auto* layerVisibility = grid->GetCellData()->GetArray("LayerVisibility");
+  if (cellVisibility && cellVisibility->GetNumberOfTuples() != numCells) cellVisibility = nullptr;
+  if (layerVisibility && layerVisibility->GetNumberOfTuples() != numCells) layerVisibility = nullptr;
   for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
+    if ((cellVisibility && cellVisibility->GetComponent(cellId, 0) != 1) ||
+        (layerVisibility && layerVisibility->GetComponent(cellId, 0) != 1)) continue;
     vtkCell* cell = grid->GetCell(cellId);
     if (!cell) continue;
 
