@@ -382,4 +382,7 @@ void ControlPanel::refreshWells() const {
   if (wellPanel_) {
     wellPanel_->refreshTable();
   }
+  if (stressPanel_) {
+    stressPanel_->refreshTable(); // stress table and summary follow the same replaced project data
+  }
 }

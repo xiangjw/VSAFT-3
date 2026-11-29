@@ -1,19 +1,20 @@
 #pragma once
 
+#include <limits>
 #include <QMap>
+#include <QByteArray>
 #include <QString>
 #include <QVector3D>
 #include "Types.h"
 
 class QDataStream;
-class QFile;
 
 /// The view block ("VSFV") that a .vsp project file stores after its project data.
 /// Holds the view settings only; MainWindow gathers them from and applies them to the widgets.
 struct ProjectViewState {
   qint32 viewDirection = static_cast<qint32>(ViewDirection::Top);
   qint32 minLayer = 1;
-  qint32 maxLayer = 1;
+  qint32 maxLayer = std::numeric_limits<qint32>::max();  // no view block: clamps to the full layer range
   quint8 showEdges = 0;
   QVector3D camPos;
   QVector3D focalPt;
@@ -23,9 +24,9 @@ struct ProjectViewState {
   QMap<int, bool> bcVisibility;
   QMap<QString, bool> wellTypeVisibility;
 
-  /// Reads the block at offset. Keeps the defaults when offset is 0, the seek fails or the magic is wrong.
-  static ProjectViewState readFrom(QDataStream& ds, QFile& file, quint64 offset);
+  /// Parses the view block Module::loadProjectFile returns. Keeps the defaults when it is empty or the magic is wrong.
+  static ProjectViewState fromBytes(const QByteArray& bytes);
 
-  /// Writes the block at the current stream position.
-  void writeTo(QDataStream& ds) const;
+  /// Serializes the block; the inverse of fromBytes. Module::saveProjectFile stores it after the project data.
+  QByteArray toBytes() const;
 };

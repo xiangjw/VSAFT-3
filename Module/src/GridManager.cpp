@@ -1,28 +1,65 @@
-﻿#include "ProjectManager.h"
+#include "ProjectManager.h"
+#include "AxisCoordinates.h"
 #include "GridBuilder.h"
 #include "GridData.h"
+#include "MaterialData.h"
+#include "CellPropertyRefresh.h"
+#include "ModelSettings.h"
+#include "StressData.h"
+#include "UndoCommands.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numeric>
+#include <optional>
+#include <stdexcept>
+#include <QSignalBlocker>
+#include <vtkUnstructuredGrid.h>
 
 using Model::GridData;
 using Model::GridBuilder;
 
 namespace Module {
 
+namespace {
+constexpr std::int64_t kMaxGridCells = 1000000;
+
+// A cell size must be finite and positive: inf or NaN would build infinite coordinates.
+bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
+
+// Validates exactly the coordinates GridBuilder builds (Model::axisCoordinates): finite and strictly increasing,
+// so no width is lost to rounding (1e16 then 1) and no base boundary moves. `subdivisions` as in axisCoordinates.
+bool axisRepresentable(const double origin, const std::vector<double>& spacing,
+                       const std::vector<unsigned char>& subdivisions = {}) {
+  return Model::axisRepresentable(Model::axisCoordinates(origin, spacing, subdivisions));
+}
+} // namespace
+
 // ========== Grid Operations ==========
+
+bool ProjectManager::gridWithinSizeLimit(const qint64 nx, const qint64 ny, const qint64 nz,
+                                         const bool checkPoints) {
+  if (nx <= 0 || ny <= 0 || nz <= 0 || nx > kMaxGridCells || ny > kMaxGridCells || nz > kMaxGridCells) {
+    return false;
+  }
+  // Bound each factor first so the products fit in 64 bits.
+  return nx * ny * nz <= kMaxGridCells &&
+         (!checkPoints || (nx + 1) * (ny + 1) * (nz + 1) <= kMaxGridCells);
+}
 
 bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
                                    const double dz) {
-  // Business rule validation
-  if (nx <= 0 || ny <= 0 || nz <= 0) {
-    return false;
-  }
-
-  if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) {
-    return false;
-  }
-
   // Check reasonable limits (prevent memory issues)
-  constexpr int MAX_CELLS = 1000000;
-  if (nx * ny * nz > MAX_CELLS) {
+  if (!gridWithinSizeLimit(nx, ny, nz, false)) {
+    return false;
+  }
+
+  if (!validSize(dx) || !validSize(dy) || !validSize(dz)) {
+    return false;
+  }
+
+  if (!axisRepresentable(0.0, std::vector<double>(nx, dx)) || !axisRepresentable(0.0, std::vector<double>(ny, dy)) ||
+      !axisRepresentable(0.0, std::vector<double>(nz, dz))) {
     return false;
   }
 
@@ -31,6 +68,11 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   if (!grid) {
     return false;
   }
+
+  // A replaced grid is not undoable: snapshots hold spacing, assignments and properties sized for the
+  // old grid, and restoring them onto the new one throws or writes stale ids. Drop the history.
+  const DirtyBatch batch(*this);
+  undoStack_->clear();
 
   // Update data layer
   gridData_->setDimensions(nx, ny, nz);
@@ -53,10 +95,13 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
-  // Clear BC node assignments when new grid is created
+  // Clear BC node assignments when new grid is created. Initial-condition overrides are keyed by node id too:
+  // they would land on unrelated nodes of the new mesh. The uniform values stay.
   stressData_->clearAllBCAssignments();
+  initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
   markDirty();
   return true;
 }
@@ -74,17 +119,15 @@ bool ProjectManager::createVariableGrid(
     return false;
   }
 
-  for (double dx : xSpacing) {
-    if (dx <= 0.0)
+  for (const auto* axis : {&xSpacing, &ySpacing, &zSpacing}) {
+    if (!std::all_of(axis->begin(), axis->end(), validSize))
       return false;
   }
-  for (double dy : ySpacing) {
-    if (dy <= 0.0)
-      return false;
-  }
-  for (double dz : zSpacing) {
-    if (dz <= 0.0)
-      return false;
+  // The same base-grid limit as createNewGrid and load: a larger grid would save and then fail to reopen
+  if (!gridWithinSizeLimit(xSpacing.size(), ySpacing.size(), zSpacing.size(), false) ||
+      !axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
+      !axisRepresentable(originZ, zSpacing)) {
+    return false;
   }
 
   // Generate grid
@@ -94,6 +137,9 @@ bool ProjectManager::createVariableGrid(
   if (!grid) {
     return false;
   }
+
+  const DirtyBatch batch(*this); // replaced grid: see createNewGrid
+  undoStack_->clear();
 
   // Update GridData
   int nx = static_cast<int>(xSpacing.size());
@@ -121,179 +167,480 @@ bool ProjectManager::createVariableGrid(
   // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
-  // Clear BC assignments
+  // Clear BC assignments and node overrides: see createNewGrid
   stressData_->clearAllBCAssignments();
+  initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
+  emit bcAssignmentsChanged();
   markDirty();
 
   return true;
 }
 
-bool ProjectManager::refineGridCells(const char direction, const int start, const int end, const unsigned char level) {
-  if (!gridData_->isInitialized()) {
-    return false;
+namespace {
+
+// Subdivisions per base layer along one axis (refinement level 0 means unrefined).
+std::vector<int> layerCounts(const std::vector<unsigned char>& refinement) {
+  std::vector<int> counts;
+  for (const unsigned char level : refinement) {
+    counts.push_back(level == 0 ? 1 : level);
   }
+  return counts;
+}
 
-  if (direction != 'X' && direction != 'Y' && direction != 'Z') {
-    return false;
-  }
+// Index map along one axis between the grid before and after a refinement.
+struct AxisMap {
+  std::vector<int> cell; // new cell -> old cell containing it
+  std::vector<int> node; // new node -> old node at the same position, or -1 for a new node
+  int oldCells{0};
+  int newCells() const { return static_cast<int>(cell.size()); }
+};
 
-  if (level < 2 || level > 10) {
-    return false;
-  }
-
-  // Get current dimensions
-  int nx = gridData_->nx();
-  int ny = gridData_->ny();
-  int nz = gridData_->nz();
-
-  int maxIndex = 0;
-  if (direction == 'X')
-    maxIndex = nx;
-  else if (direction == 'Y')
-    maxIndex = ny;
-  else
-    maxIndex = nz;
-
-  if (start < 0 || end >= maxIndex || start > end) {
-    return false;
-  }
-
-  // Calculate cell mapping BEFORE refinement
-  auto cellMapping = calculateCellMappingAfterRefinement(direction, start, end, level);
-
-  // Apply refinement to GridData
-  gridData_->refineCellsInDirection(direction, start, end, level);
-
-  // Map material assignments using the cell mapping
-  std::unordered_map<long, int> oldAssignments = materialData_->getAllCellAssignments();
-  materialData_->clearCellAssignments();
-
-  for (const auto& [oldCellId, newCellIds] : cellMapping) {
-    // Get material from old cell
-    int materialId = 1; // Default
-    auto it = oldAssignments.find(oldCellId);
-    if (it != oldAssignments.end()) {
-      materialId = it->second;
+AxisMap makeAxisMap(const std::vector<int>& before, const std::vector<int>& after) {
+  AxisMap map;
+  for (size_t layer = 0; layer < before.size(); ++layer) {
+    const int oldCount = before[layer];
+    const int newCount = after[layer];
+    for (int sub = 0; sub < newCount; ++sub) {
+      map.cell.push_back(map.oldCells + sub * oldCount / newCount);
+      map.node.push_back(sub * oldCount % newCount == 0 ? map.oldCells + sub * oldCount / newCount : -1);
     }
+    map.oldCells += oldCount;
+  }
+  map.node.push_back(map.oldCells);
+  return map;
+}
 
-    // Assign same material to all refined cells
-    for (long newCellId : newCellIds) {
-      materialData_->assignMaterialToCell(newCellId, materialId);
+// Decided per base layer: a layer whose two endpoints keep their exact coordinate pairs its nodes by generated
+// coordinate, so a node that coincides with another after rounding (1e16 + 2 in a 3- and a 4-split) still follows,
+// whatever happens to the other layers. A layer whose endpoints moved pairs by subdivision fraction instead.
+// `oldSpacing` is the base before the edit, `newSpacing` after; identical for a pure refinement.
+AxisMap makeRefinementNodeMap(const double origin, const std::vector<double>& oldSpacing,
+                              const std::vector<double>& newSpacing, const std::vector<unsigned char>& from,
+                              const std::vector<unsigned char>& to) {
+  const auto oldCounts = layerCounts(from);
+  const auto newCounts = layerCounts(to);
+  AxisMap map = makeAxisMap(oldCounts, newCounts);
+  const auto oldCoords = Model::axisCoordinates(origin, oldSpacing, from);
+  const auto newCoords = Model::axisCoordinates(origin, newSpacing, to);
+  if (oldCoords.size() != static_cast<size_t>(map.oldCells) + 1 || newCoords.size() != map.node.size()) {
+    return map;
+  }
+  size_t oldFirst = 0;
+  size_t newFirst = 0;
+  for (size_t layer = 0; layer < oldCounts.size(); ++layer) {
+    const size_t oldLast = oldFirst + oldCounts[layer];
+    const size_t newLast = newFirst + newCounts[layer];
+    if (oldCoords[oldFirst] == newCoords[newFirst] && oldCoords[oldLast] == newCoords[newLast]) {
+      for (size_t node = newFirst; node < newLast; ++node) { // the layer's last node is the next layer's first
+        const auto begin = oldCoords.begin() + oldFirst;
+        const auto end = oldCoords.begin() + oldLast + 1;
+        const auto it = std::lower_bound(begin, end, newCoords[node]);
+        map.node[node] = it != end && *it == newCoords[node] ? static_cast<int>(it - oldCoords.begin()) : -1;
+      }
+    }
+    oldFirst = oldLast;
+    newFirst = newLast;
+  }
+  return map;
+}
+
+// Cells keep both the assignment and the properties of the old cell they came from.
+void remapCells(const ProjectManager& manager, const AxisMap axes[3],
+                std::unordered_map<long, int>& assignments, std::vector<Model::HydroPropertySet>& properties) {
+  const auto& oldAssignments = manager.materialData().getAllCellAssignments();
+  const auto& oldProperties = manager.gridData().cellProperties();
+  int newId = 0;
+  for (int k = 0; k < axes[2].newCells(); ++k) {
+    for (int j = 0; j < axes[1].newCells(); ++j) {
+      for (int i = 0; i < axes[0].newCells(); ++i, ++newId) {
+        const long oldId = axes[0].cell[i] +
+            static_cast<long>(axes[0].oldCells) * (axes[1].cell[j] + static_cast<long>(axes[1].oldCells) * axes[2].cell[k]);
+        if (const auto it = oldAssignments.find(oldId); it != oldAssignments.end() && it->second != 0) {
+          assignments.emplace(newId, it->second);
+        }
+        if (oldId < static_cast<long>(oldProperties.size())) {
+          properties[newId] = oldProperties[oldId];
+        }
+      }
+    }
+  }
+}
+
+// Node-indexed data (BC assignments of every stress, initial-condition overrides) follows its node to the new
+// id; a node with no counterpart is dropped. One map serves them all, so they cannot diverge.
+class NodeMap {
+public:
+  explicit NodeMap(const AxisMap axes[3]) {
+    for (int axis = 0; axis < 3; ++axis) {
+      moved_[axis].assign(axes[axis].oldCells + 1, -1);
+      for (size_t node = 0; node < axes[axis].node.size(); ++node) {
+        if (axes[axis].node[node] >= 0) {
+          moved_[axis][axes[axis].node[node]] = static_cast<int>(node);
+        }
+      }
+      oldCells_[axis] = axes[axis].oldCells;
+      newCells_[axis] = axes[axis].newCells();
+    }
+  }
+  // New id of an old node, or -1 if it has no counterpart.
+  long operator()(const long nodeId) const {
+    const long oldNx = oldCells_[0] + 1;
+    const long oldNy = oldCells_[1] + 1;
+    const long k = nodeId / (oldNx * oldNy);
+    if (nodeId < 0 || k > oldCells_[2]) {
+      return -1;
+    }
+    const int i = moved_[0][nodeId % oldNx];
+    const int j = moved_[1][nodeId / oldNx % oldNy];
+    if (i < 0 || j < 0 || moved_[2][k] < 0) {
+      return -1;
+    }
+    const long newNx = newCells_[0] + 1;
+    const long newNy = newCells_[1] + 1;
+    return i + newNx * (j + newNy * moved_[2][k]);
+  }
+
+private:
+  std::vector<int> moved_[3]; // old node index -> new node index
+  int oldCells_[3]{};
+  int newCells_[3]{};
+};
+
+// `restore` is in the numbering `axes` maps to; `back` maps that numbering to the one being left. Its entries
+// whose node has no counterpart there are exactly what the remap above dropped, and are given back.
+// `dropped` receives the entries of `current` with no counterpart: all an undo step needs to keep of that side.
+NodeSnapshot remappedNodes(const NodeSnapshot& current, const AxisMap axes[3],
+                           const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr,
+                           NodeSnapshot* dropped = nullptr) {
+  const NodeMap newId(axes);
+  const std::optional<NodeMap> backId = restore ? std::optional<NodeMap>(NodeMap(back)) : std::nullopt;
+  NodeSnapshot next;
+  for (const auto& [stressId, nodes] : current.bc) {
+    for (const auto& [nodeId, bcId] : nodes) {
+      if (const long id = newId(nodeId); id >= 0) {
+        next.bc[stressId][id] = bcId;
+      } else if (dropped) {
+        dropped->bc[stressId][nodeId] = bcId;
+      }
+    }
+  }
+  for (const auto& [nodeId, state] : current.overrides) {
+    if (const long id = newId(nodeId); id >= 0) {
+      next.overrides[id] = state;
+    } else if (dropped) {
+      dropped->overrides[nodeId] = state;
+    }
+  }
+  if (restore) {
+    for (const auto& [stressId, nodes] : restore->bc) {
+      for (const auto& [nodeId, bcId] : nodes) {
+        if ((*backId)(nodeId) < 0) {
+          next.bc[stressId][nodeId] = bcId;
+        }
+      }
+    }
+    for (const auto& [nodeId, state] : restore->overrides) {
+      if ((*backId)(nodeId) < 0) {
+        next.overrides[nodeId] = state;
+      }
+    }
+  }
+  return next;
+}
+
+double currentOrigin(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.originX() : axis == 1 ? grid.originY() : grid.originZ();
+}
+
+const std::vector<unsigned char>& currentRefinement(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.xRefinement() : axis == 1 ? grid.yRefinement() : grid.zRefinement();
+}
+
+const std::vector<double>& currentSpacing(const Model::GridData& grid, const int axis) {
+  return axis == 0 ? grid.xSpacing() : axis == 1 ? grid.ySpacing() : grid.zSpacing();
+}
+
+void makeEditMaps(const Model::GridData& grid, const GridState& from, const GridState& to, AxisMap axes[3]) {
+  for (int axis = 0; axis < 3; ++axis) {
+    axes[axis] = makeRefinementNodeMap(currentOrigin(grid, axis), from.spacing[axis], to.spacing[axis],
+                                      from.refinement[axis], to.refinement[axis]);
+  }
+}
+
+struct PreparedGridEdit {
+  explicit PreparedGridEdit(const Model::GridData& grid, const GridState& target)
+    : spacing{target.spacing[0], target.spacing[1], target.spacing[2]},
+      refinement{target.refinement[0], target.refinement[1], target.refinement[2]},
+      mesh(GridBuilder::BuildRefinedGrid(spacing[0], spacing[1], spacing[2], refinement[0], refinement[1],
+                                        refinement[2], grid.originX(), grid.originY(), grid.originZ())) {
+    if (!mesh) {
+      throw std::runtime_error("Could not rebuild the grid");
     }
   }
 
-  // ✅ NOTE: Refinement doesn't change base grid dimensions,
-  // so random fields don't need regeneration
-  // But we need to update cell properties after refinement
-  updateCellPropertiesFromMaterials();
+  void prepareRandomFields(ProjectManager& manager, const bool withCells) {
+    const auto& grid = manager.gridData();
+    if (spacing[0][0] == grid.xSpacing()[0] && spacing[1][0] == grid.ySpacing()[0] &&
+        spacing[2][0] == grid.zSpacing()[0]) return;
 
-  // ✅ Rebuild VTK grid with refinement
+    auto& materials = manager.materialData();
+    Model::MaterialData regenerated;
+    regenerated.clearMaterials();
+    bool hasFields = false;
+    for (const auto& material : materials.getAllMaterials()) {
+      regenerated.directAddMaterial(material);
+      if (material.isHomogeneous()) continue;
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        const auto property = static_cast<Model::HydroProperty>(index);
+        const auto& value = material.getProperty(property);
+        if (!value.isRandom || value.variance <= 0.0 || material.isPropertyEstimated(property)) continue;
+        if (!regenerated.generateRandomFieldForSingleProperty(
+                material.id(), property, static_cast<int>(spacing[0].size()), static_cast<int>(spacing[1].size()),
+                static_cast<int>(spacing[2].size()), spacing[0][0], spacing[1][0], spacing[2][0])) {
+          throw std::runtime_error("Could not regenerate random field");
+        }
+        hasFields = true;
+      }
+    }
+    if (!hasFields) return;
+
+    if (!withCells) properties = grid.cellProperties();
+    const auto& currentAssignments = withCells ? assignments : materials.getAllCellAssignments();
+    const BaseCellMap baseCellId(refinement);
+    const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+    for (size_t cellId = 0; cellId < properties.size(); ++cellId) {
+      const auto assignment = currentAssignments.find(static_cast<long>(cellId));
+      if (assignment == currentAssignments.end()) continue;
+      const int baseId = static_cast<int>(baseCellId(static_cast<long>(cellId)));
+      const auto previous = materials.getCellProperties(baseId, assignment->second, inverse);
+      const auto next = regenerated.getCellProperties(baseId, assignment->second, inverse);
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        auto& actual = properties[cellId].properties[index];
+        if (!actual.isRandom && actual.mean == previous.properties[index].mean &&
+            sameProperty(actual, previous.properties[index])) {
+          actual = next.properties[index];
+        }
+      }
+    }
+    randomFields = regenerated.saveRandomFields();
+  }
+
+  void commit(ProjectManager& manager, const bool withCells) noexcept {
+    manager.gridData().applyGridGeometry(spacing, refinement, mesh);
+    if (randomFields) {
+      manager.materialData().restoreRandomFields(std::move(*randomFields));
+      if (!withCells) manager.gridData().swapCellProperties(properties);
+    }
+    if (!withCells) return;
+    manager.gridData().swapCellProperties(properties);
+    manager.materialData().swapCellAssignments(assignments);
+    auto& stresses = manager.stressData();
+    for (const auto& stress : stresses.getAllStresses()) {
+      auto& live = stresses.getStress(stress.id)->nodeBCAssignments;
+      if (const auto it = nodes.bc.find(stress.id); it != nodes.bc.end()) {
+        live.swap(it->second);
+      } else {
+        live.clear();
+      }
+    }
+    manager.initialConditionData().swapNodeOverrides(nodes.overrides);
+  }
+
+  std::vector<double> spacing[3];
+  std::vector<unsigned char> refinement[3];
+  vtkSmartPointer<vtkUnstructuredGrid> mesh;
+  std::vector<Model::HydroPropertySet> properties;
+  std::unordered_map<long, int> assignments;
+  NodeSnapshot nodes;
+  std::optional<Model::MaterialData::RandomFieldState> randomFields;
+};
+
+} // namespace
+
+bool ProjectManager::rebuildGrid() {
+  if (!axisRepresentable(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement()) ||
+      !axisRepresentable(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement()) ||
+      !axisRepresentable(gridData_->originZ(), gridData_->zSpacing(), gridData_->zRefinement())) {
+    return false;
+  }
   auto grid = GridBuilder::BuildRefinedGrid(
-      gridData_->xSpacing(),
-      gridData_->ySpacing(),
-      gridData_->zSpacing(),
-      gridData_->xRefinement(),
-      gridData_->yRefinement(),
-      gridData_->zRefinement(),
-      gridData_->originX(),
-      gridData_->originY(),
-      gridData_->originZ());
-
+      gridData_->xSpacing(), gridData_->ySpacing(), gridData_->zSpacing(),
+      gridData_->xRefinement(), gridData_->yRefinement(), gridData_->zRefinement(),
+      gridData_->originX(), gridData_->originY(), gridData_->originZ());
   if (!grid) {
     return false;
   }
-
   gridData_->setGrid(grid);
-
-  emit materialAssignmentsChanged();
-  markDirty();
-
   return true;
 }
 
-// ========== Helper Methods ==========
-
-std::unordered_map<long, std::vector<long>> ProjectManager::calculateCellMappingAfterRefinement(
-    const char direction, const int start, const int end, const unsigned char level) const {
-
-  std::unordered_map<long, std::vector<long>> mapping;
-
-  int nx = gridData_->nx();
-  int ny = gridData_->ny();
-  int nz = gridData_->nz();
-
-  int splitFactor = level;
-
-  // Iterate through all original cells
-  for (int k = 0; k < nz; ++k) {
-    for (int j = 0; j < ny; ++j) {
-      for (int i = 0; i < nx; ++i) {
-        long oldCellId = k * nx * ny + j * nx + i;
-
-        bool isRefined = false;
-
-        if (direction == 'X' && i >= start && i <= end) {
-          isRefined = true;
-        } else if (direction == 'Y' && j >= start && j <= end) {
-          isRefined = true;
-        } else if (direction == 'Z' && k >= start && k <= end) {
-          isRefined = true;
-        }
-
-        if (isRefined) {
-          // This cell is refined - map to multiple new cells
-          std::vector<long> newCellIds;
-          for (int sub = 0; sub < splitFactor; ++sub) {
-            long newId = calculateNewCellId(i, j, k, sub, direction, start, splitFactor, nx, ny, nz);
-            newCellIds.push_back(newId);
-          }
-          mapping[oldCellId] = newCellIds;
-        } else {
-          // This cell is not refined - maps to single new cell
-          long newId = calculateNewCellId(i, j, k, 0, direction, start, splitFactor, nx, ny, nz);
-          mapping[oldCellId] = {newId};
-        }
+void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const {
+  const auto& grid = manager.gridData();
+  PreparedGridEdit edit(grid, *this);
+  if (withCells) {
+    const auto current = GridState::capture(manager, false);
+    if (std::equal(std::begin(current.refinement), std::end(current.refinement), std::begin(refinement))) {
+      edit.nodes = std::move(leavingNodes);
+      leavingNodes = {}; // every entry carries over: nothing to keep
+    } else {
+      AxisMap axes[3];
+      AxisMap back[3];
+      makeEditMaps(grid, current, *this, axes);
+      makeEditMaps(grid, *this, current, back);
+      NodeSnapshot dropped;
+      edit.nodes = remappedNodes(leavingNodes, axes, &nodes, back, &dropped);
+      leavingNodes = std::move(dropped);
+    }
+    for (const auto& run : materialAssignments) {
+      for (long id = run.firstCell;; ++id) {
+        edit.assignments.emplace(id, run.materialId);
+        if (id == run.lastCell) break;
       }
     }
+    edit.properties.resize(cellCount); // default values for cells without a material
+    restoreProperties(manager, edit.assignments, edit.properties);
   }
-
-  return mapping;
+  edit.prepareRandomFields(manager, withCells);
+  if (manager.gridEditCommitProbe_) manager.gridEditCommitProbe_();
+  edit.commit(manager, withCells);
 }
 
-long ProjectManager::calculateNewCellId(const int i, const int j, const int k, const int subIndex,
-                                        const char direction, const int refineStart, const int splitFactor,
-                                        const int nx, const int ny, [[maybe_unused]] int nz) {
-  // Calculate the new cell ID considering the refinement
-  int newI = i, newJ = j, newK = k;
+NodeSnapshot ProjectManager::nodeSnapshot() const {
+  NodeSnapshot snapshot;
+  for (const auto& stress : stressData_->getAllStresses()) {
+    if (!stress.nodeBCAssignments.empty()) {
+      snapshot.bc[stress.id] = stress.nodeBCAssignments;
+    }
+  }
+  snapshot.overrides = initialConditionData_.serialize().nodeOverrides;
+  return snapshot;
+}
 
-  switch (direction) {
-    case 'X':
-    case 'x':
-      if (i >= refineStart) {
-        newI = refineStart + (i - refineStart) * splitFactor + subIndex;
-      }
-      break;
-    case 'Y':
-    case 'y':
-      if (j >= refineStart) {
-        newJ = refineStart + (j - refineStart) * splitFactor + subIndex;
-      }
-      break;
-    case 'Z':
-    case 'z':
-      if (k >= refineStart) {
-        newK = refineStart + (k - refineStart) * splitFactor + subIndex;
-      }
-      break;
+void ProjectManager::notifyGridEdit(const bool withCells) {
+  emit gridChanged(!withCells);
+  emit gridData_->cellPropertiesChanged();
+  if (withCells) {
+    emit materialAssignmentsChanged();
+  }
+  emit bcAssignmentsChanged();
+}
+
+bool ProjectManager::refineGridCells(const char direction, const int start, const int end,
+                                     const unsigned char level) try {
+  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+  if (!gridData_->isInitialized() || axis < 0 || level < 2 || level > kMaxRefinementLevel) {
+    return false;
+  }
+  const auto& spacing = currentSpacing(*gridData_, axis);
+  if (start < 0 || end >= static_cast<int>(spacing.size()) || start > end) {
+    return false;
+  }
+  std::vector<unsigned char> levels(spacing.size(), 1);
+  std::fill(levels.begin() + start, levels.begin() + end + 1, level);
+  return editGridAxis(direction, spacing, levels, true);
+} catch (...) {
+  return false;
+}
+
+bool ProjectManager::setGridSpacing(const char direction, const std::vector<double>& spacing) try {
+  return applyAxisEdit(direction, spacing, std::vector<unsigned char>(spacing.size(), 1));
+} catch (...) {
+  return false;
+}
+
+bool ProjectManager::applyAxisEdit(const char direction, const std::vector<double>& spacing,
+                                   const std::vector<unsigned char>& levels) try {
+  return editGridAxis(direction, spacing, levels, false);
+} catch (...) {
+  return false;
+}
+
+bool ProjectManager::editGridAxis(const char direction, const std::vector<double>& spacing,
+                                  const std::vector<unsigned char>& levels, const bool refinementOnly) {
+  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+  const auto& grid = *gridData_;
+  const int cells[3] = {grid.nx(), grid.ny(), grid.nz()};
+  if (!grid.isInitialized() || axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) ||
+      levels.size() != spacing.size()) {
+    return false;
+  }
+  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); }) ||
+      std::any_of(levels.begin(), levels.end(),
+                  [](const unsigned char level) { return level < 1 || level > kMaxRefinementLevel; })) {
+    return false;
   }
 
-  // Calculate new grid dimensions
-  int newNx = nx, newNy = ny;
-  // Adjust based on refinement...
+  auto after = GridState::capture(*this, false);
+  auto& splits = after.refinement[axis];
+  for (size_t layer = 0; layer < levels.size(); ++layer) {
+    if (levels[layer] > 1) splits[layer] = levels[layer];
+  }
+  const bool refines = splits != currentRefinement(grid, axis);
+  std::int64_t count = 0;
+  if (refines) {
+    std::int64_t refined[3]{};
+    for (int i = 0; i < 3; ++i) {
+      const auto& levels = after.refinement[i];
+      refined[i] = std::accumulate(levels.begin(), levels.end(), std::int64_t{0},
+          [](const std::int64_t sum, const unsigned char level) { return sum + std::max<int>(1, level); });
+    }
+    if (!gridWithinSizeLimit(refined[0], refined[1], refined[2], true)) return false;
+    count = refined[0] * refined[1] * refined[2];
+  }
+  if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
+    return false;
+  }
+  if (!refines && spacing == currentSpacing(grid, axis)) {
+    return true;
+  }
 
-  return newI + newJ * newNx + newK * newNx * newNy;
+  auto before = GridState::capture(*this, refines);
+  after.spacing[axis] = spacing;
+  after.withCells = refines;
+  PreparedGridEdit edit(grid, after);
+  if (refines) {
+    AxisMap axes[3];
+    makeEditMaps(grid, before, after, axes);
+    if (edit.mesh->GetNumberOfCells() != count) {
+      return false;
+    }
+    edit.properties.resize(static_cast<size_t>(count));
+    remapCells(*this, axes, edit.assignments, edit.properties);
+    // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
+    // entries that undo drops (redo can only follow an undo).
+    NodeSnapshot dropped;
+    edit.nodes = remappedNodes(before.nodes, axes, nullptr, nullptr, &dropped);
+    before.nodes = std::move(dropped);
+    after.captureCells(*this, edit.properties, edit.assignments);
+  }
+  edit.prepareRandomFields(*this, refines);
+
+  const auto title = refinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
+  auto command = std::make_unique<GridEditCommand>(title.arg(direction), std::move(before), std::move(after), this);
+  if (gridEditCommitProbe_) gridEditCommitProbe_();
+  const bool wasClean = undoStack_->isClean();
+  {
+    const QSignalBlocker quiet(undoStack_.get());
+    size_t retained = command->retainedSnapshotBytes();
+    // Only the applied commands: the push discards the redo ones, so they must not count against the budget.
+    for (int i = 0; i < undoStack_->index(); ++i) {
+      if (const auto* grid = dynamic_cast<const GridEditCommand*>(undoStack_->command(i))) {
+        retained += grid->retainedSnapshotBytes();
+      }
+    }
+    if (retained > undoByteBudget_) {
+      undoStack_->clear(); // the edit below is dirty on its own, so clearing cannot hide unsaved changes
+    }
+    undoStack_->push(command.get());
+    command.release();
+    // All allocations, including adding to the command list, precede this commit.
+    edit.commit(*this, refines);
+  }
+  undoStack_->publishGridStep(wasClean);
+  notifyGridEdit(refines);
+  return true;
 }
 
 } // namespace Module

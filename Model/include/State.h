@@ -71,6 +71,8 @@ public:
 
   bool hasSoluteFlux() const { return soluteFlux_.has_value(); }
 
+  bool operator==(const State&) const = default;
+
   bool isValid() const;
   std::string validationMessage() const;
 

@@ -2,6 +2,7 @@
 
 #include <QWidget>
 #include <QColor>
+#include <QMap>
 #include <map>
 #include <memory>
 #include <vtkSmartPointer.h>
@@ -35,8 +36,6 @@ class vtkActor;
 class vtkCellPicker;
 class vtkPointPicker;
 class vtkDataSetSurfaceFilter;
-class vtkClipDataSet;
-class vtkPlane;
 class vtkObject;
 class WellVisualizer;
 
@@ -52,6 +51,8 @@ public:
 
   // NEW: Layer-based visibility
   void setVisibleLayerRange(int minLayer, int maxLayer);
+  /// Cell layers of the built (refined) grid along the current view axis: the full layer range is 1..this.
+  int maxLayerCount() const;
 
   // Well visualizer access
   WellVisualizer& getWellVisualizer() const { return *wellVisualizer_; }
@@ -60,7 +61,7 @@ public:
    * @brief Update the grid visualization after grid structure changes (e.g., refinement).
    *        This should refresh the VTK pipeline and redraw the grid.
    */
-  void updateGrid();
+  void updateGrid(bool preservePropertyScale = false);
 
   /**
    * @brief Update wells visualization based on current stress assignments
@@ -133,19 +134,16 @@ public slots:
   void onSelectCellLayers(Axis axis, bool fromMin, int layers);
   void onToggleCellBoundaries(bool on);
 
-  // Clipping
-  void onClipEnabled(Axis axis, bool enabled);
-  void onClipPosition(Axis axis, double normalized01);
-  void onClipFromMin(Axis axis, bool fromMin);
-
   // Boundary Conditions
   void onBCColorChanged(int bcId, const QColor& color);
   void onBoundaryConditionsModified();
 
   // Materials
   void onMaterialsModified();
-  void onAssignMaterialToSelection(int materialId);
-  void onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer); // NEW
+  // Cell assignments changed outside the picking flow (undo/redo): recolour from the model.
+  void onMaterialAssignmentsModified();
+  bool onAssignMaterialToSelection(int materialId);
+  bool onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer);
 
   // Well
   void onWellsModified();
@@ -159,7 +157,10 @@ public slots:
   void onCurrentStressChanged();
   // NEW: Visibility control
   void setMaterialVisible(int materialId, bool visible);
+  /// Replace the whole visibility map from the legend (new project, load, material add/remove) and reapply the mask.
+  void setMaterialVisibilityStates(const QMap<int, bool>& states);
   void setBoundaryConditionVisible(int bcId, bool visible);
+  void setBoundaryConditionVisibilityStates(const QMap<int, bool>& states); // replaces the cached map
   void setWellVisible(int wellId, bool visible) const;
   void setWellTypeVisible(const QString& wellType, bool visible) const; // "Pumping", "Monitoring", "Both"
   void updatePropertyVisualization();
@@ -171,7 +172,7 @@ private:
 
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
   vtkSmartPointer<vtkActor> volumeOutlineActor_;
-  GridRenderer display_;  // clip chain, surface filter and the two grid actors
+  GridRenderer display_;  // surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
   std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
@@ -200,11 +201,16 @@ private:
   bool eventFilter(QObject* watched, QEvent* event) override;
   double viewportFramingScale_{1.0};
   void ensureHeadArray() const;
-  void ensureMaterialArrays() const;
+  /// Material ids, CellVisibility (from the legend's hidden set), actors and colours follow the project. The one
+  /// place that runs after assignments change and after the grid is rebuilt or replaced.
+  void ensureMaterialArrays();
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;
-  void updateMaterialColors() const;
+  void updateMaterialColors();
+  /// Re-applies whichever colouring is active (material or the current property). Material-array refreshes switch the
+  /// mappers to MaterialIndex, so each one ends here.
+  void restoreColoring();
   void applyMaterialLUTColors() const;
   void applyBCOverlayColors();
 
@@ -238,7 +244,6 @@ private:
   // Node selection visualization
   SelectionController picks_; // picked nodes, cells and the polygon being drawn
   Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
-  vtkSmartPointer<vtkDataSet> pickMap_;  // surface of the grid, set in buildGrid and updateGrid only (as before)
 
   void updateCellOverlay();
   GridLayers::Dims layerDims() const; // grid size from the project
@@ -260,6 +265,10 @@ private:
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
   std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
+  // Nodes on the surface of the whole model, whatever layers or materials are shown. Cached until the grid is rebuilt.
+  const std::unordered_set<vtkIdType>& modelSurfaceNodes() const;
+  mutable std::unordered_set<vtkIdType> modelSurfaceNodes_;
+  mutable bool modelSurfaceNodesValid_{false};
 
   // BC node visualization
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible

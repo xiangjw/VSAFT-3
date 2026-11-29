@@ -1,24 +1,26 @@
-﻿#include <QtTest/QtTest>
-#include <QBuffer>
+#include <QtTest/QtTest>
 #include <QDataStream>
 #include <QFile>
+#include <QFileDevice>
+#include <QTemporaryDir>
+#include "ProjectFile.h"
 #include "ProjectManager.h"
+#include "InitialConditionData.h"
+#include "GridData.h"
+#include "StressData.h"
+#include "WellData.h"
+#include "BoundaryConditionData.h"
+#include "MaterialData.h"
+#include <vtkUnstructuredGrid.h>
 
-// Phase 0.2: .vsp round trip of the project section.
-//
-// The file layout is the one MainWindow writes (GUI/src/MainWindow.cpp ~480):
-//   quint32 magic "VSFT" | quint16 version (2) | quint64 viewStateOffset |
-//   project body (ProjectManager::writeToStream) | view state at viewStateOffset
-//
-// The former ProjectManager::loadProject/saveProject (removed) did not use this
-// layout (they skipped the offset), so they could not read the example files.
-// This test goes through the
-// stream functions and the same header MainWindow uses.
+// .vsp save/load through the production Module::saveProjectFile / loadProjectFile
+// (magic, version, offsets, body, atomic write), no GUI.
 class TstVspRoundTrip : public QObject {
     Q_OBJECT
 
 private:
-    static constexpr int kHeaderBytes = 4 + 2 + 8;
+    using Err = Module::ProjectLoadError;
+    using SaveErr = Module::ProjectSaveError;
 
     static QByteArray readAll(const QString& path) {
         QFile f(path);
@@ -26,20 +28,83 @@ private:
         return f.readAll();
     }
 
-    // Project body bytes: from after the header up to the view-state offset.
-    static QByteArray projectBody(const QByteArray& file) {
-        QDataStream ds(file);
-        quint32 magic = 0;
-        quint16 version = 0;
-        quint64 viewStateOffset = 0;
-        ds >> magic >> version >> viewStateOffset;
-        if (magic != 0x56534654 || version < 2 || viewStateOffset < kHeaderBytes ||
-            viewStateOffset > static_cast<quint64>(file.size()))
-            return {};
-        return file.mid(kHeaderBytes, static_cast<int>(viewStateOffset) - kHeaderBytes);
+    static QString example(const QString& name) {
+        return QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/" + name;
     }
 
+    // Writes raw bytes to a temp file and loads it. Only for corrupt-file cases, which a save cannot produce.
+    Module::ProjectLoadResult loadBytes(const QByteArray& bytes) {
+        const QString path = dir_.filePath("case.vsp");
+        QFile f(path);
+        [&] { QVERIFY(f.open(QFile::WriteOnly | QFile::Truncate)); }();
+        f.write(bytes);
+        f.close();
+        return Module::loadProjectFile(path);
+    }
+
+    // A good file saved by the real writer, with a view block when withView.
+    QByteArray savedBytes(bool withView) {
+        const QString path = dir_.filePath("good.vsp");
+        const auto saved = Module::saveProjectFile(path, withView ? QByteArray("VIEWBLOCK") : QByteArray());
+        [&] { QVERIFY2(saved.ok(), "good save failed"); }();
+        return readAll(path);
+    }
+
+    // Replaces the header (magic, version, view offset) of a saved file: the corruption helper.
+    static QByteArray withHeader(const QByteArray& file, quint32 magic, quint16 version, quint64 offset) {
+        QByteArray h;
+        QDataStream ds(&h, QIODevice::WriteOnly);
+        ds << magic << version << offset;
+        return h + file.mid(Module::kProjectHeaderBytes);
+    }
+
+
+    // ---- initial conditions: optional trailing section of the body ----
+
+    // A 2x1x1 grid (12 nodes) with a non-default uniform state and two overrides, one with every field set.
+    static void setUpInitialConditions() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(37.5);
+        ic.setUniformConcentration(2.0);
+        Model::State full;
+        full.setHead(11.0);
+        full.setFlux(0.5);
+        full.setConcentration(3.0);
+        full.setSoluteFlux(4.0);
+        full.setPressureHead(-2.5);
+        full.setWaterContent(0.3);
+        ic.setNodeState(3, full);
+        Model::State headOnly;
+        headOnly.setHead(22.0);
+        ic.setNodeState(11, headOnly);
+    }
+
+    static void verifyInitialConditions() {
+        const auto& ic = Module::ProjectManager::instance().initialConditionData();
+        QCOMPARE(ic.uniformHead(), 37.5);
+        QCOMPARE(ic.uniformConcentration(), 2.0);
+        QCOMPARE(ic.overrideCount(), size_t(2));
+        const auto full = ic.getNodeState(3);
+        QCOMPARE(full.head().value_or(-1), 11.0);
+        QCOMPARE(full.flux().value_or(-1), 0.5);
+        QCOMPARE(full.concentration().value_or(-1), 3.0);
+        QCOMPARE(full.soluteFlux().value_or(-1), 4.0);
+        QCOMPARE(full.pressureHead().value_or(0), -2.5);
+        QCOMPARE(full.waterContent().value_or(-1), 0.3);
+        QCOMPARE(ic.getNodeHead(11), 22.0);
+    }
+
+    QTemporaryDir dir_;
+
 private slots:
+    void initTestCase() {
+        // Real project content for the saves below.
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+    }
+
     void roundTrip_data() {
         QTest::addColumn<QString>("example");
         QTest::newRow("test1") << "test1.vsp";
@@ -48,55 +113,850 @@ private slots:
 
     void roundTrip() {
         QFETCH(QString, example);
-        const QString src = QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/" + example;
+        const QString src = TstVspRoundTrip::example(example);
         const QByteArray original = readAll(src);
         QVERIFY2(!original.isEmpty(), qPrintable("cannot read " + src));
 
-        const QByteArray body = projectBody(original);
-        QVERIFY2(!body.isEmpty(), "example has no valid VSFT v2 header");
+        const auto loaded = Module::loadProjectFile(src);
+        QCOMPARE(loaded.error, Err::None);
+        QVERIFY2(!loaded.viewBlock.isEmpty(), "example has a view block");
 
-        auto& pm = Module::ProjectManager::instance();
-
-        // Read: body only, through readFromStream.
-        QByteArray bodyIn = body;
-        {
-            QBuffer in(&bodyIn);
-            in.open(QIODevice::ReadOnly);
-            QDataStream ds(&in);
-            QVERIFY2(pm.readFromStream(ds), "readFromStream failed on example body");
-        }
-
-        // Write: body through writeToStream.
-        QByteArray written1;
-        {
-            QBuffer out(&written1);
-            out.open(QIODevice::WriteOnly);
-            QDataStream ds(&out);
-            pm.writeToStream(ds);
-        }
-        // Same size as the original, but bytes differ: the cell->material map is
-        // an unordered_map, so write order follows insertion order. Compare
-        // content via a cycle instead.
-        QCOMPARE(written1.size(), body.size());
-
-        auto cycle = [&](const QByteArray& in) {
-            QByteArray src = in, out;
-            QBuffer rb(&src);
-            rb.open(QIODevice::ReadOnly);
-            QDataStream rd(&rb);
-            [&] { QVERIFY2(pm.readFromStream(rd), "readFromStream failed"); }();
-            QBuffer wb(&out);
-            wb.open(QIODevice::WriteOnly);
-            QDataStream wr(&wb);
-            pm.writeToStream(wr);
-            return out;
+        // save -> load -> save: the view block survives and the file has the original size.
+        // Bytes may differ from the original: the cell->material map is an unordered_map.
+        auto cycle = [&](const QString& name, const QByteArray& view) {
+            const QString path = dir_.filePath(name);
+            const auto saved = Module::saveProjectFile(path, view);
+            [&] { QVERIFY2(saved.ok(), qPrintable(saved.detail)); }();
+            const auto reloaded = Module::loadProjectFile(path);
+            [&] { QCOMPARE(reloaded.error, Err::None); }();
+            [&] { QCOMPARE(reloaded.viewBlock, view); }();
+            return readAll(path);
         };
-        const QByteArray written2 = cycle(written1);
-        const QByteArray written3 = cycle(written2);
-        QCOMPARE(written2.size(), written1.size());
+        const QByteArray saved1 = cycle("s1.vsp", loaded.viewBlock);
+        QCOMPARE(saved1.size(), original.size());
+        const QByteArray saved2 = cycle("s2.vsp", loaded.viewBlock);
+        const QByteArray saved3 = cycle("s3.vsp", loaded.viewBlock);
+        QCOMPARE(saved2.size(), saved1.size());
         // MSVC's unordered_map reverses order on each reload, so the stable
         // property is period 2: save N+2 == save N.
-        QVERIFY2(written3 == written1, "save/load/save/load/save drifts");
+        QVERIFY2(saved3 == saved1, "save/load/save/load/save drifts");
+    }
+
+    void saveWithoutViewBlockLoadsWithoutOne() {
+        const QString path = dir_.filePath("noview.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const auto r = Module::loadProjectFile(path);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY(r.viewBlock.isEmpty());
+    }
+
+    void randomMaterialSamplesSurviveRefinedGridRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
+        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        const double beforeSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        const double afterSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
+        QVERIFY(beforeSpacing != afterSpacing);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), beforeSpacing);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), afterSpacing);
+        std::vector<double> samples;
+        for (int cell = 0; cell < 8; ++cell) {
+            samples.push_back(pm.getCellProperty(cell, Model::HydroProperty::Kx));
+        }
+        QCOMPARE(samples[0], samples[1]);
+        QVERIFY(samples[0] != samples[2]);
+        const QString path = dir_.filePath("random-refined.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        for (int cell = 0; cell < 8; ++cell) {
+            QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), samples[cell]);
+        }
+    }
+
+    void failedSaveLeavesPreviousFileIntact() {
+        const QString path = dir_.filePath("keep.vsp");
+        QVERIFY(Module::saveProjectFile(path, "OLD").ok());
+        const QByteArray before = readAll(path);
+
+        // A read-only target cannot be replaced: the commit fails.
+        QFile f(path);
+        QVERIFY(f.setPermissions(QFileDevice::ReadOwner));
+        const auto r = Module::saveProjectFile(path, "NEWER VIEW BLOCK");
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+
+        QVERIFY(!r.ok());
+        QVERIFY(r.error == SaveErr::CommitFailed || r.error == SaveErr::CannotOpen);
+        QCOMPARE(readAll(path), before);
+        QCOMPARE(Module::loadProjectFile(path).viewBlock, QByteArray("OLD"));
+    }
+
+    void saveIntoMissingFolderFails() {
+        const auto r = Module::saveProjectFile(dir_.filePath("no/such/dir/x.vsp"), QByteArray());
+        QCOMPARE(r.error, SaveErr::CannotOpen);
+        QVERIFY(!r.detail.isEmpty());
+    }
+
+    void errors() {
+        const QByteArray good = savedBytes(true);
+        QVERIFY(!good.isEmpty());
+        constexpr quint32 magic = Module::kProjectMagic;
+        constexpr quint16 version = Module::kProjectVersion;
+        quint64 off = 0;
+        { QDataStream ds(good); quint32 m; quint16 v; ds >> m >> v >> off; }
+
+        QCOMPARE(Module::loadProjectFile(dir_.filePath("missing.vsp")).error, Err::CannotOpen);
+        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::BadMagic); // too short to hold the magic
+
+        QByteArray badMagic = good;
+        badMagic[0] = 'X';
+        QCOMPARE(loadBytes(badMagic).error, Err::BadMagic);
+
+        QCOMPARE(loadBytes(withHeader(good, magic, version - 1, off)).error, Err::OldVersion);
+        QCOMPARE(loadBytes(withHeader(good, magic, version, 5)).error, Err::BadOffset);
+        QCOMPARE(loadBytes(good.left(good.size() / 2)).error, Err::Truncated);
+
+        // Body cut short but offset still inside the file: the body read must fail.
+        const int hdr = Module::kProjectHeaderBytes;
+        QCOMPARE(loadBytes(withHeader(good.left(hdr + 3), magic, version, hdr + 3)).error, Err::BadBody);
+    }
+
+    void offsetAtEndOfFileMeansNoViewBlock() {
+        const QByteArray noView = savedBytes(false);
+        const auto r = loadBytes(withHeader(noView, Module::kProjectMagic, Module::kProjectVersion, noView.size()));
+        QCOMPARE(r.error, Err::None);
+        QVERIFY(r.viewBlock.isEmpty());
+    }
+
+    void oversizedViewBlockIsRejectedBeforeReplacingProject() {
+        auto& pm = Module::ProjectManager::instance();
+        const QByteArray good = savedBytes(false);
+        const QString path = dir_.filePath("oversized-view.vsp");
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly | QFile::Truncate));
+        const QByteArray header = withHeader(good, Module::kProjectMagic, Module::kProjectVersion, good.size());
+        QCOMPARE(file.write(header), qint64(header.size()));
+        QVERIFY(file.resize(good.size() + 16 * 1024 * 1024 + 1));
+        file.close();
+        const int materialCount = pm.materialData().materialCount();
+        QCOMPARE(Module::loadProjectFile(path).error, Err::BadBody);
+        QCOMPARE(pm.materialData().materialCount(), materialCount);
+        QCOMPARE(Module::saveProjectFile(path, QByteArray(16 * 1024 * 1024 + 1, 'x')).error,
+                 SaveErr::BadViewBlock);
+    }
+
+    void shortFiles_badMagicUnlessMagicIsValid() {
+        QCOMPARE(loadBytes(QByteArray()).error, Err::BadMagic);
+        QCOMPARE(loadBytes(QByteArray("VS")).error, Err::BadMagic);
+        QCOMPARE(loadBytes(QByteArray("VSAF")).error, Err::BadMagic); // 4 bytes, wrong magic
+
+        QByteArray magicOnly;
+        QDataStream ds(&magicOnly, QIODevice::WriteOnly);
+        ds << Module::kProjectMagic;
+        QCOMPARE(loadBytes(magicOnly).error, Err::Truncated); // valid magic, no header
+    }
+
+    void failedLoad_leavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        const QByteArray good = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        pm.markDirty();
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+
+        const int hdr = Module::kProjectHeaderBytes;
+        const auto r = loadBytes(withHeader(good.left(hdr + 3), Module::kProjectMagic, Module::kProjectVersion, hdr + 3));
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 2); // nothing was replaced, so history and dirty state stay valid
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    // An allocation failure after parsing leaves the open project and its undo history untouched.
+    void failureWhileApplyingLoad_restoresOpenProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+        vtkSmartPointer<vtkUnstructuredGrid> displayedMesh = pm.gridData().grid();
+
+        pm.failNextLiveLoadForTest(true);
+        const auto r = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 2);
+        QCOMPARE(pm.gridData().ny(), 2);
+        QCOMPARE(pm.gridData().grid(), displayedMesh.GetPointer());
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.undoStack()->index(), 1);
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.undoStack()->undo());
+    }
+
+    void failureWhileApplyingLoad_leavesListsUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.addMaterial(Model::MaterialDefinition(0, "Restored material"));
+        pm.addBC(Model::BoundaryCondition("Restored BC", Model::BCType::Head));
+        int visibleMaterials = -1;
+        int visibleBCs = -1;
+        const auto materialConnection = connect(&pm.materialData(), &Model::MaterialData::materialsChanged, this, [&] {
+            visibleMaterials = static_cast<int>(pm.materialData().getAllMaterials().size());
+        });
+        const auto bcConnection = connect(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged, this, [&] {
+            visibleBCs = static_cast<int>(pm.bcData().getAllBCs().size());
+        });
+        pm.failNextLiveLoadForTest(true);
+        const auto result = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        disconnect(materialConnection);
+        disconnect(bcConnection);
+        QCOMPARE(result.error, Err::BadBody);
+        QCOMPARE(visibleMaterials, -1);
+        QCOMPARE(visibleBCs, -1);
+    }
+
+    void notificationException_keepsLoadCommittedAndTracksLaterEdits() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        const auto failing = connect(&pm.materialData(), &Model::MaterialData::materialsChanged,
+                                     this, [] { throw std::bad_alloc(); });
+        const auto failingUndo = connect(pm.undoStack(), &QUndoStack::indexChanged,
+                                         this, [] { throw std::bad_alloc(); });
+        QSignalSpy canUndoChanged(pm.undoStack(), &QUndoStack::canUndoChanged);
+        QSignalSpy bcChanged(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+
+        const auto result = loadBytes(other);
+        disconnect(failing);
+        disconnect(failingUndo);
+        QCOMPARE(result.error, Err::None);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QCOMPARE(canUndoChanged.count(), 1);
+        QCOMPARE(bcChanged.count(), 1);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.initialConditionData().setUniformHead(42.0));
+        QVERIFY(pm.isDirty());
+    }
+
+    // The file does not hold per-cell property values: the rollback must still give back the open project's own.
+    void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+
+        const int deletedMaterial = pm.addMaterial(Model::MaterialDefinition(0, "Deleted material"));
+        const int deletedBC = pm.addBC(Model::BoundaryCondition("Deleted BC", Model::BCType::Head));
+        QVERIFY(pm.removeMaterial(deletedMaterial));
+        QVERIFY(pm.removeBC(deletedBC));
+
+        pm.failNextLiveLoadForTest(true);
+        const auto result = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(result.error, Err::BadBody);
+
+        const int newMaterial = pm.addMaterial(Model::MaterialDefinition(0, "New material"));
+        const int newBC = pm.addBC(Model::BoundaryCondition("New BC", Model::BCType::Head));
+        QCOMPARE(newMaterial, deletedMaterial + 1);
+        QCOMPARE(newBC, deletedBC + 1);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.materialData().getMaterial(deletedMaterial));
+        QVERIFY(pm.bcData().getBC(deletedBC));
+    }
+
+    void failureWhileApplyingLoad_keepsCellPropertyValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray other = savedBytes(false);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        pm.setCellProperty(1, Model::HydroProperty::Kx, 12345.0);
+
+        pm.failNextLiveLoadForTest(true);
+        const auto r = loadBytes(other);
+        pm.failNextLiveLoadForTest(false);
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 12345.0);
+    }
+
+    void offsetAtTheSettingsBlock_failsAndLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        { auto s = pm.modelSettings(); s.setTitle("MARKER"); pm.updateModelSettings(s); }
+        const QByteArray good = savedBytes(true);
+
+        // The settings block ends the body and starts with the title: a QString is a quint32 byte count
+        // then UTF-16BE, so the block begins four bytes before the marker's characters.
+        const QString marker = "MARKER";
+        QByteArray utf16;
+        for (const QChar c : marker) { utf16.append(char(c.unicode() >> 8)); utf16.append(char(c.unicode() & 0xFF)); }
+        const qsizetype settingsStart = good.indexOf(utf16) - 4;
+        QVERIFY(settingsStart > Module::kProjectHeaderBytes);
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        { auto s = pm.modelSettings(); s.setTitle("open project"); pm.updateModelSettings(s); }
+        const auto r = loadBytes(withHeader(good, Module::kProjectMagic, Module::kProjectVersion, settingsStart));
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.modelSettings().title(), QString("open project"));
+    }
+
+    // A valid header over a grid body that GridData rejects (zero dimension, negative spacing count) is a bad
+    // file, not an exception, and the open project stays as it was.
+    void invalidGridBody_isBadBodyNotAnException_data() {
+        QTest::addColumn<qint32>("nx");
+        QTest::addColumn<qint32>("xsSize");
+        QTest::newRow("zero dimension") << qint32(0) << qint32(0);
+        QTest::newRow("negative dimension") << qint32(-2) << qint32(0);
+        QTest::newRow("negative spacing count") << qint32(1) << qint32(-1);
+        QTest::newRow("spacing count != dimension") << qint32(2) << qint32(1);
+    }
+
+    void invalidGridBody_isBadBodyNotAnException() {
+        QFETCH(qint32, nx);
+        QFETCH(qint32, xsSize);
+        QByteArray body;
+        {
+            QDataStream b(&body, QIODevice::WriteOnly);
+            b << quint8(1) << nx << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+            b << xsSize;
+            for (qint32 i = 0; i < xsSize; ++i) b << 1.0;
+            b << qint32(1) << 1.0 << qint32(1) << 1.0;  // y, z spacings
+            b << qint32(0) << qint32(0) << qint32(0);   // refinement flags
+        }
+        QByteArray file;
+        {
+            QDataStream h(&file, QIODevice::WriteOnly);
+            h << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        }
+        file += body;
+
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        Module::ProjectLoadResult r;
+        try {
+            r = loadBytes(file);
+        } catch (const std::exception& e) {
+            QFAIL(e.what());
+        }
+        QCOMPARE(r.error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+    }
+
+    void collapsedGridAxisLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QByteArray bytes = savedBytes(false);
+        QDataStream stream(&bytes, QIODevice::ReadWrite);
+        // Skip the header, grid flag, dimensions, origin and X spacing count.
+        QVERIFY(stream.device()->seek(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8 + 4));
+        stream << 1e16 << 1.0;
+
+        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        const auto* mesh = pm.gridData().grid();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{2.0, 3.0}));
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    void refinedGridLoadUsesCellLimit_data() {
+        QTest::addColumn<qint32>("layers");
+        QTest::addColumn<bool>("accepted");
+        QTest::newRow("legacy grid above point limit") << qint32(25000) << true;
+        QTest::newRow("grid exceeds representable node count") << qint32(200001) << false;
+    }
+
+    void refinedGridLoadUsesCellLimit() {
+        QFETCH(qint32, layers);
+        QFETCH(bool, accepted);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        // Each base layer splits into 10 cells. Both cases exceed one million points.
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << layers << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+        stream << layers;
+        for (qint32 i = 0; i < layers; ++i) stream << 1.0;
+        stream << qint32(1) << 1.0 << qint32(1) << 1.0;
+        stream << layers;
+        for (qint32 i = 0; i < layers; ++i) stream << quint8(10);
+        if (accepted) {
+            stream << qint32(0) << qint32(0);
+        } else {
+            stream << qint32(1) << quint8(255) << qint32(1) << quint8(255);
+        }
+        stream << qint32(0); // cell materials
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1); // remaining project sections
+
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        const auto* mesh = pm.gridData().grid();
+        const auto result = loadBytes(bytes);
+        if (accepted) {
+            QCOMPARE(result.error, Err::None);
+            QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 250000);
+            return;
+        }
+        QCOMPARE(result.error, Err::BadBody);
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    void legacyRefinedGridOverOneMillionCells() {
+        if (!qEnvironmentVariableIsSet("VSAFT_TEST_LARGE_GRID")) QSKIP("Set VSAFT_TEST_LARGE_GRID for the large load test");
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << qint32(100) << qint32(100) << qint32(51) << 0.0 << 0.0 << 0.0;
+        for (int count : {100, 100, 51}) {
+            stream << qint32(count);
+            for (int index = 0; index < count; ++index) stream << 1.0;
+        }
+        stream << qint32(0) << qint32(0) << qint32(51);
+        for (int index = 0; index < 51; ++index) stream << quint8(index < 50 ? 2 : 1);
+        stream << qint32(0);
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1);
+        QCOMPARE(loadBytes(bytes).error, Err::None);
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 1010000);
+        pm.newProject();
+    }
+
+    void legacyRefinedGridOverTwoMillionCells() {
+        if (!qEnvironmentVariableIsSet("VSAFT_TEST_LARGE_GRID")) QSKIP("Set VSAFT_TEST_LARGE_GRID for the large load test");
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const auto empty = savedBytes(false);
+        QByteArray bytes;
+        QDataStream stream(&bytes, QIODevice::WriteOnly);
+        stream << Module::kProjectMagic << Module::kProjectVersion << quint64(0);
+        stream << quint8(1) << qint32(1) << qint32(1) << qint32(1) << 0.0 << 0.0 << 0.0;
+        for (int axis = 0; axis < 3; ++axis) stream << qint32(1) << 1.0;
+        stream << qint32(1) << quint8(125) << qint32(1) << quint8(127) << qint32(1) << quint8(126);
+        stream << qint32(0);
+        bytes += empty.mid(Module::kProjectHeaderBytes + 1);
+        QCOMPARE(loadBytes(bytes).error, Err::None);
+        QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2000250);
+        pm.newProject();
+    }
+
+    void inverseObservationUsesSolverLayoutAndRefinedNodeAfterReload() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        well.setX(1.0);
+        well.setY(1.0);
+        well.setZ(1.0);
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment observation;
+        observation.setActive(true);
+        observation.setMonitoring(true);
+        observation.setMeasuredHeads({{1.0, 10.0}});
+        observation.setMeasuredFluxX({{1.0, 2.0}});
+        observation.setMeasuredFluxY({{1.0, 3.0}});
+        observation.setMeasuredMoisture({{1.0, 0.5}});
+        pm.assignWellToStress(pm.stressData().getCurrentStressId(), wellId, observation);
+        auto settings = pm.modelSettings();
+        settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+        pm.updateModelSettings(settings);
+
+        QVERIFY(loadBytes(savedBytes(false)).ok());
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir_.path().toStdString(), error), error.c_str());
+        const auto nodes = readAll(dir_.filePath("node.dat")).trimmed().split('\n');
+        QCOMPARE(nodes.size(), 36);
+        QCOMPARE(nodes[18].simplified(), QByteArray("1 1 1"));
+        const auto observations = readAll(dir_.filePath("invobs.dat")).trimmed().split('\n');
+        QCOMPARE(observations.size(), 2);
+        QCOMPARE(observations[0].simplified(), QByteArray("0 1"));
+        QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
+    }
+
+    void refinedMaterialPropertiesRoundTrip_data() {
+        QTest::addColumn<bool>("refined");
+        QTest::newRow("base") << false;
+        QTest::newRow("refined") << true;
+    }
+
+    void refinedMaterialPropertiesRoundTrip() {
+        QFETCH(bool, refined);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        if (refined) QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        const int cell = refined ? 1 : 0;
+        Model::MaterialDefinition material(0, "Custom");
+        material.setProperty(Model::HydroProperty::Kx, 0.001);
+        material.setProperty(Model::HydroProperty::Ky, 0.002);
+        material.setProperty(Model::HydroProperty::Ss, 0.003);
+        const int id = pm.addMaterial(material);
+        QVERIFY(id > 0);
+        QVERIFY(pm.assignMaterialToCells({cell}, id));
+        const auto expected = pm.getCellProperties(cell);
+        const QString path = dir_.filePath("refined-material.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), 0.001);
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Ky), 0.002);
+        QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Ss), 0.003);
+        for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i)
+            QCOMPARE(pm.getCellProperty(cell, static_cast<Model::HydroProperty>(i)), expected.properties[i].mean);
+        QVERIFY(!pm.isDirty());
+    }
+
+    void refinedInitialConditionKeepsCoordinate() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.initialConditionData().setNodeHead(1, 42.0);
+        const QString path = dir_.filePath("refined.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.initialConditionData().getNodeHead(1), 42.0);
+        QVERIFY(pm.gridData().grid()->GetNumberOfPoints() > 1);
+        double point[3];
+        pm.gridData().grid()->GetPoint(1, point);
+        QCOMPARE(point[0], 0.5);
+    }
+
+    void initialConditions_roundTripAndNewProjectReload() {
+        auto& pm = Module::ProjectManager::instance();
+        // The GUI marks the project dirty on any IC change; a load must still end clean.
+        const auto dirtyOnChange = connect(&pm.initialConditionData(), &Model::InitialConditionData::initialConditionsChanged,
+                                           &pm, [&pm] { pm.markDirty(); });
+        setUpInitialConditions();
+        const QString path = dir_.filePath("ic.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QVERIFY(!pm.isDirty());
+
+        pm.newProject(); // resets them...
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+        QVERIFY(pm.initialConditionData().uniformHead() != 37.5);
+        QCOMPARE(Module::loadProjectFile(path).error, Err::None); // ...and the file gives them back
+        verifyInitialConditions();
+        QVERIFY(!pm.isDirty());
+        disconnect(dirtyOnChange);
+
+        // Stable across another save/load, and in a fixed byte order.
+        const QString again = dir_.filePath("ic2.vsp");
+        QVERIFY(Module::saveProjectFile(again, QByteArray()).ok());
+        QCOMPARE(readAll(again), readAll(path));
+    }
+
+    // A BC assignment to a node the saved grid does not have (a damaged file) must not load: the overlay would
+    // hand the id to VTK GetPoint. Same rule as the initial-condition ids.
+    void bcAssignmentOutsideSavedGrid_isRejected_data() {
+        QTest::addColumn<qint64>("nodeId");
+        QTest::newRow("negative") << qint64(-1);
+        QTest::newRow("one past the last node") << qint64(12); // 2x1x1 cells = 12 nodes
+    }
+
+    void bcAssignmentOutsideSavedGrid_isRejected() {
+        QFETCH(qint64, nodeId);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto* stress = pm.stressData().getCurrentStress();
+        QVERIFY(stress);
+        stress->nodeBCAssignments[static_cast<long>(nodeId)] = 1;
+        const QString path = dir_.filePath("badbc.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QCOMPARE(Module::loadProjectFile(path).error, Err::BadBody);
+
+        stress->nodeBCAssignments.erase(static_cast<long>(nodeId));
+        stress->nodeBCAssignments[11] = 1; // the last node still loads
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        QCOMPARE(Module::loadProjectFile(path).error, Err::None);
+    }
+
+    // A series count far beyond the data must fail fast (it used to loop ~2^31 times), for flow and transport alike.
+    void bcSeriesCountBeyondData_isRejectedQuickly_data() {
+        QTest::addColumn<bool>("flow");
+        QTest::newRow("flow") << true;
+        QTest::newRow("transport") << false;
+    }
+
+    void bcSeriesCountBeyondData_isRejectedQuickly() {
+        QFETCH(bool, flow);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        Model::BoundaryCondition bc("h", Model::BCType::Head);
+        auto& series = (flow ? bc.getFlowBC() : bc.getTransportBC()).values;
+        series.clear(); // the marker must be the first entry, right after the count
+        series[123456.5] = 7.25;
+        pm.bcData().addBC(bc);
+        QByteArray bytes = savedBytes(false);
+
+        // Layout: ... qint32 count(1), double t, double v ... : patch the count that precedes the marker time.
+        QByteArray marker;
+        QDataStream(&marker, QIODevice::WriteOnly) << 123456.5;
+        const qsizetype at = bytes.indexOf(marker);
+        QVERIFY(at >= 4);
+        QByteArray huge;
+        QDataStream(&huge, QIODevice::WriteOnly) << qint32(0x7fffffff);
+        bytes.replace(at - 4, 4, huge);
+
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
+    }
+
+    // A material or output-time count far beyond the data must fail fast too, and leave the open project alone.
+    void materialAndOutputTimeCountBeyondData_isRejectedQuickly_data() {
+        QTest::addColumn<bool>("material");
+        QTest::newRow("materials") << true;
+        QTest::newRow("output times") << false;
+    }
+
+    void materialAndOutputTimeCountBeyondData_isRejectedQuickly() {
+        QFETCH(bool, material);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.materialData().clearMaterials();
+        pm.materialData().clearCellAssignments();
+        pm.timeStepData().clearOutputTimes();
+        pm.timeStepData().addOutputTime(123456.5);
+        pm.addMaterial(Model::MaterialDefinition(0, "ZzMarkerMaterial"));
+        QByteArray bytes = savedBytes(false);
+
+        // Layout: material = qint32 count, qint32 id, QString name; output time = qint32 count, double t.
+        QByteArray marker;
+        qsizetype back;
+        if (material) {
+            QDataStream out(&marker, QIODevice::WriteOnly);
+            out << QString("ZzMarkerMaterial");
+            back = 8;
+        } else {
+            QDataStream(&marker, QIODevice::WriteOnly) << 123456.5;
+            back = 4;
+        }
+        const qsizetype at = bytes.indexOf(marker);
+        QVERIFY(at >= back);
+        QByteArray huge;
+        QDataStream(&huge, QIODevice::WriteOnly) << qint32(0x7fffffff);
+        bytes.replace(at - back, 4, huge);
+
+        QElapsedTimer timer;
+        timer.start();
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QVERIFY2(timer.elapsed() < 2000, qPrintable(QString("took %1 ms").arg(timer.elapsed())));
+    }
+
+    void initialConditions_olderFileLoadsWithDefaults() {
+        auto& pm = Module::ProjectManager::instance();
+        // Written without the block: what every file saved before initial conditions were persisted looks like.
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const QByteArray older = savedBytes(false);
+
+        setUpInitialConditions();
+        QCOMPARE(loadBytes(older).error, Err::None);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+        QCOMPARE(pm.initialConditionData().uniformHead(), Model::InitialConditionData().uniformHead());
+        QCOMPARE(pm.initialConditionData().uniformConcentration(), Model::InitialConditionData().uniformConcentration());
+
+        setUpInitialConditions();
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+    }
+
+    void initialConditions_damagedBlockIsBadBodyAndLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        const QByteArray good = savedBytes(false);
+
+        const auto openProject = [&pm] {
+            pm.newProject();
+            QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+            pm.initialConditionData().setUniformHead(5.0);
+            pm.initialConditionData().setNodeHead(2, 6.0);
+        };
+        const auto untouched = [&pm] {
+            QCOMPARE(pm.gridData().nx(), 3);
+            QCOMPARE(pm.initialConditionData().uniformHead(), 5.0);
+            QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+            QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+        };
+
+        // The block is 98 bytes: 24 of tag, uniform values and count, then 57 (node 3) and 17 (node 11).
+        for (const int cut : {1, 12, 30, 60, 70, 80}) {
+            openProject();
+            QCOMPARE(loadBytes(good.left(good.size() - cut)).error, Err::BadBody);
+            untouched();
+        }
+
+        // An id past the saved grid's last node (11) is not a valid file either.
+        QByteArray idEleven;
+        { QDataStream ds(&idEleven, QIODevice::WriteOnly); ds << qint64(11) << quint8(1); }
+        const qsizetype at = good.lastIndexOf(idEleven);
+        QVERIFY(at > 0);
+        QByteArray outOfRange = good;
+        outOfRange[at + 7] = 12;
+        openProject();
+        QCOMPARE(loadBytes(outOfRange).error, Err::BadBody);
+        untouched();
+
+        QByteArray badTag = good; // the block's tag, the first thing after the settings
+        const qsizetype tagAt = good.lastIndexOf("ICND");
+        QVERIFY(tagAt > 0);
+        badTag[tagAt] = 'X';
+        openProject();
+        QCOMPARE(loadBytes(badTag).error, Err::BadBody);
+        untouched();
+    }
+
+    // The reader must consume the whole bounded block: a count damaged to zero must not silently drop the entries.
+    void initialConditions_countZeroWithLeftoverBytesIsBadBody() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(3, 11.0); // one-entry block
+        QByteArray bytes = savedBytes(false);
+        const qsizetype tagAt = bytes.lastIndexOf("ICND");
+        QVERIFY(tagAt > 0);
+        const qsizetype countAt = tagAt + 4 + 8 + 8; // tag, uniform head, uniform concentration
+        for (int i = 0; i < 4; ++i) bytes[countAt + i] = 0;
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(2, 6.0);
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+        QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+    }
+
+    // A damaged view offset that lands on the ICND section would end the body after the settings (default initial
+    // conditions) and hand the section to the view parser: the load must fail instead.
+    void viewOffsetAtInitialConditions_isBadBodyAndLeavesOpenProjectUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        const QByteArray good = savedBytes(false);
+        const qsizetype tagAt = good.lastIndexOf("ICND");
+        QVERIFY(tagAt > 0);
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setUniformHead(5.0);
+        const auto r = loadBytes(withHeader(good, Module::kProjectMagic, Module::kProjectVersion, tagAt));
+        QCOMPARE(r.error, Err::BadBody);
+        QVERIFY(r.viewBlock.isEmpty());
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.initialConditionData().uniformHead(), 5.0);
+    }
+
+    void initialConditions_duplicateIdsAreBadBody() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions(); // overrides on nodes 3 and 11
+        QByteArray bytes = savedBytes(false);
+        QByteArray idEleven;
+        { QDataStream ds(&idEleven, QIODevice::WriteOnly); ds << qint64(11) << quint8(1); }
+        const qsizetype at = bytes.lastIndexOf(idEleven);
+        QVERIFY(at > 0);
+        bytes[at + 7] = 3; // both entries now claim node 3
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        pm.initialConditionData().setNodeHead(2, 6.0);
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+        QCOMPARE(pm.initialConditionData().getNodeHead(2), 6.0);
+    }
+
+    // Invalid initial conditions must never be committed: the file would not reopen.
+    void initialConditions_saveWithInvalidDataKeepsExistingFileAndStaysDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        const QString path = dir_.filePath("keep.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const QByteArray before = readAll(path);
+
+        auto data = pm.initialConditionData().serialize();
+        Model::State bad;
+        bad.setConcentration(-1.0);
+        data.nodeOverrides[1] = bad;
+        pm.initialConditionData().deserialize(data); // bypasses the setters, as only a damaged state can
+        pm.markDirty();
+
+        const auto saved = Module::saveProjectFile(path, QByteArray());
+        QCOMPARE(saved.error, SaveErr::WriteFailed);
+        QCOMPARE(readAll(path), before);
+        QVERIFY(pm.isDirty());
+    }
+
+    // The reader rejects a view block that starts with the ICND tag, so the writer must refuse it up front.
+    void viewBlockWithReservedTag_failsAndKeepsExistingFileAndDirtyState() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject(); // earlier cases leave deliberately invalid data behind
+        const QString path = dir_.filePath("keep_view.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
+        const QByteArray before = readAll(path);
+        pm.markDirty();
+
+        const auto saved = Module::saveProjectFile(path, QByteArray("ICND"));
+        QCOMPARE(saved.error, SaveErr::BadViewBlock);
+        QCOMPARE(readAll(path), before);
+        QVERIFY(pm.isDirty());
+    }
+
+    void offsetZeroAndValidOffsetsStillLoad() {
+        QVERIFY(Module::loadProjectFile(example("test1.vsp")).ok());
+        QVERIFY(Module::loadProjectFile(example("test2.vsp")).ok());
+        const QByteArray noView = savedBytes(false);
+        QCOMPARE(loadBytes(noView).error, Err::None);
     }
 };
 

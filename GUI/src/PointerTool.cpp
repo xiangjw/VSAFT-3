@@ -1,6 +1,8 @@
 #include "PointerTool.h"
 
 #include <QDebug>
+#include <vtkActor.h>
+#include <vtkMapper.h>
 
 #include "Hover.h"
 #include "Stress.h"
@@ -48,7 +50,7 @@ PointerTool::Result PointerTool::leftPress(const int x, const int y, const Scene
 
     case SelectionMode::Cell: {
       if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {
-        const auto volCellId = PickingService::volumeCellOf(scene.pickMap, hit->id);
+        const auto volCellId = PickingService::volumeCellOf(scene.surfaceOutput, hit->id);
         if (volCellId >= 0) {
           qDebug() << (picks_.toggleCell(volCellId) ? "Cell added:" : "Cell removed:") << volCellId;
           qDebug() << "Cell toggled:" << volCellId << "Total selected:" << picks_.cells().size();
@@ -111,7 +113,7 @@ void PointerTool::selectNodesInPolygon(const Scene& scene) {
     return;
   }
 
-  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput, scene.grid);
+  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput);
   for (const auto nodeId : nodeIds) picks_.addNode(nodeId);
 
   qDebug() << "Polygon selected" << nodeIds.size() << "nodes. Total:" << picks_.nodes().size();
@@ -142,10 +144,12 @@ PointerTool::HoverTarget PointerTool::hoverAt(const int x, const int y, const Sc
 
   // Volume cells, then surface cells mapped back to the volume
   if (const auto hit = picking_.pickCell(x, y, scene.volumeActor)) {
-    return {HoverTarget::Kind::Cell, hit->id, -1, hit->pos};
+    // Under a layer filter the volume actor draws a compacted copy: map its cell ids back to the full grid
+    auto* shown = scene.volumeActor->GetMapper() ? scene.volumeActor->GetMapper()->GetInputAsDataSet() : nullptr;
+    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(shown, hit->id), -1, hit->pos};
   }
   if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {
-    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(scene.pickMap, hit->id), -1, hit->pos};
+    return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(scene.surfaceOutput, hit->id), -1, hit->pos};
   }
   return {};
 }

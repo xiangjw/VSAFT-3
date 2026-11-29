@@ -6,6 +6,7 @@
 #include "ControlPanel.h"
 #include "ViewPanel.h"
 #include "MaterialsPanel.h"
+#include "BCManagerPanel.h"
 #include "ProjectViewState.h"
 #include "ViewSettingsFile.h"
 #include "ViewStateIO.h"
@@ -20,6 +21,7 @@
 #include <QVector3D>
 #include "InitialConditionPanel.h"
 #include "GridPanel.h"
+#include "HardDataPanel.h"
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -29,12 +31,49 @@ void MainWindow::onNewProject() {
 
   // Reset project state
   Module::ProjectManager::instance().newProject();
+  if (vtkView_) {
+    vtkView_->disablePickingMode();
+    vtkView_->updateGrid(); // the empty project clears the old mesh even if the grid dialog is cancelled
+  }
   setCurrentFile(QString());
   workflowGuide_->setRunSucceeded(false);
 
   if (actRun_) {
     actRun_->setEnabled(false);
   }
+
+  // The panels follow the empty project now, not only after a grid is created: the grid dialog can be cancelled.
+  // Same refresh as loadFile for the panels that read the reset model data.
+  auto& pm = Module::ProjectManager::instance();
+  if (initialConditionPanel_) {
+    initialConditionPanel_->loadInitialConditions(); // uniform values and enabled controls of the reset project
+  }
+  if (gridPanel_) {
+    gridPanel_->updateGridInfo();
+  }
+  updateMaterialComboBox();
+  updateMaterialLegend();
+  updateBCLegend();
+  updateBCComboBox();
+  if (materialsPanel_) {
+    materialsPanel_->updateMaterialsList();
+    materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
+  }
+  if (bcPanel_) {
+    bcPanel_->refreshBCList();
+  }
+  if (controlPanel_) {
+    controlPanel_->refreshWells(); // wells and stresses
+  }
+  // newProject() cleared hard data and wells with their signals blocked: their views are not told otherwise.
+  if (hardDataPanel_) {
+    hardDataPanel_->refreshTable();
+  }
+  if (legendPanel_) {
+    legendPanel_->refreshWellCounts();
+  }
+  updateMenuState();
+  updateSaveState();
 
   // Show new grid dialog
   if (gridPanel_) {
@@ -71,7 +110,6 @@ void MainWindow::onSaveProject() {
   }
 
   if (saveFile(currentFile_)) {
-    setDirty(false);
     statusBar()->showMessage("Project saved", 2000);
   }
 }
@@ -90,7 +128,6 @@ void MainWindow::onSaveAsProject() {
     fileName = addExtension(fileName, selectedFilter);
     if (saveFile(fileName)) {
       setCurrentFile(fileName);
-      setDirty(false);
       statusBar()->showMessage("Project saved as: " + fileName, 2000);
     }
   }
@@ -141,10 +178,9 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
     if (gridPanel_) {
       gridPanel_->updateGridInfo();
     }
-    // 6. Update menu state, save state, dirty flag, status bar
+    // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();
     updateSaveState();
-    setDirty(true);
     statusBar()->showMessage("Grid created");
   } else {
     QMessageBox::warning(this, "Error", "Failed to create grid");

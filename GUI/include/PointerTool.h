@@ -40,8 +40,7 @@ public:
   /** The things a press can pick from. A null member means that pick is not possible. */
   struct Scene {
     vtkDataSet* grid;
-    vtkDataSet* surfaceOutput;  ///< surface filter output, which keeps the volume node ids
-    vtkDataSet* pickMap;        ///< surface cell to volume cell map
+    vtkDataSet* surfaceOutput;  ///< surface filter output: the drawn surface, with the full-grid node and cell ids
     vtkActor* surfaceActor;
     vtkActor* volumeActor;
     vtkActor* bcNodeActor;  ///< the BC node spheres, or null

@@ -12,6 +12,10 @@ namespace Model {
 class MODEL_EXPORT ModelSettings {
 public:
   ModelSettings();
+  ModelSettings(const ModelSettings&) = default;
+  ModelSettings& operator=(const ModelSettings&) = default;
+  ModelSettings(ModelSettings&&) noexcept = default;
+  ModelSettings& operator=(ModelSettings&&) noexcept = default;
   ~ModelSettings() = default;
 
   // ✅ NEW: Model type enum

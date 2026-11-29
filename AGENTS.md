@@ -2,7 +2,7 @@
 
 ## Verify
 
-Run `check.bat`: it builds every target, runs `ctest`, then `tools/lint-ui.ps1` (unit-free UI text, colours from QSS roles, never from code). Tests need `Qt6Test.dll` beside them; `tests/CMakeLists.txt` copies it after build.
+Run `check.bat` to build every target, run `ctest`, and run `tools/lint-ui.ps1` (unit-free UI text and colours from QSS roles). The shared `runtime_deploy` target stages Qt, Qt Test, the Qt platform plugins, Intel/MKL and VTK for `VSaft3`, `RUNSLE3D` and the tests. They run from `binaries\Release` without PATH setup. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so a standalone build stages its runtime.
 `tools/capture-dialogs.ps1 [-Themes default,dark,blue]` screenshots the main dialogs into the git-ignored `tools/out`.
 
 ## GUI testing with agent-desktop

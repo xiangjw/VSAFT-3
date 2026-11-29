@@ -1,7 +1,11 @@
 ﻿#include "StressData.h"
+#include "AxisCoordinates.h"
 #include "GridData.h"
 #include <algorithm>
-#include <set>
+#include <array>
+#include <iterator>
+#include <limits>
+#include <map>
 #include <QFile>
 #include <QTextStream>
 #include <QString>
@@ -9,13 +13,19 @@
 namespace Model {
 
 StressData::StressData() {
-  // Create default stress scenario
+  resetToDefault();
+}
+
+void StressData::resetToDefault() {
   Stress defaultStress;
   defaultStress.id = 0;
   defaultStress.name = "Stress01";
   defaultStress.active = true;
-  stresses_.push_back(defaultStress);
+  stresses_.assign(1, defaultStress);
+  nextStressId_ = 1;
   currentStressId_ = 0;
+  emit stressesChanged();
+  emit currentStressChanged(0);
 }
 
 void StressData::updateStress(const int stressId, const Stress& stress) {
@@ -103,20 +113,8 @@ void StressData::setCurrentStress(const int stressId) {
 }
 
 const Stress* StressData::getCurrentStress() const {
-  // Improved - O(1) with unordered map:
-  static const auto cache = [this] {
-    std::unordered_map<int, const Stress*> map;
-    for (const auto& stress : stresses_) {
-      map[stress.id] = &stress;
-    }
-    return map;
-  }();
-
-  if (currentStressId_ == -1)
-    return nullptr;
-
-  auto it = cache.find(currentStressId_);
-  return it != cache.end() ? it->second : nullptr;
+  // No cache: a function-local static would outlive this StressData and go stale on any add/remove.
+  return currentStressId_ == -1 ? nullptr : getStress(currentStressId_);
 }
 
 Stress* StressData::getCurrentStress() {
@@ -363,157 +361,58 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
   }
 
   QTextStream out(&file);
-  out << stresses_.size() << "\n";
+
+  // node.dat uses the refined GridBuilder coordinates with X changing fastest.
+  const auto xs = axisCoordinates(gridData.originX(), gridData.xSpacing(), gridData.xRefinement());
+  const auto ys = axisCoordinates(gridData.originY(), gridData.ySpacing(), gridData.yRefinement());
+  const auto zs = axisCoordinates(gridData.originZ(), gridData.zSpacing(), gridData.zRefinement());
+  const auto nearestNode = [](const std::vector<double>& coords, const double value) -> qsizetype {
+    if (!(value >= coords.front() && value <= coords.back())) return -1;
+    const auto hi = std::lower_bound(coords.begin(), coords.end(), value);
+    if (hi != coords.begin() && value - *(hi - 1) <= *hi - value) return hi - coords.begin() - 1;
+    return hi - coords.begin();
+  };
 
   for (const auto& stress : stresses_) {
-    // Collect all observation records for this stress
-    std::vector<QString> records;
+    QString records;
+    QTextStream rows(&records);
+    rows.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
+    qsizetype count = 0;
 
-    const auto& wellAssignments = stress.wellAssignments;
-    for (const auto& [wellId, assignment] : wellAssignments) {
+    for (const auto& [wellId, assignment] : stress.wellAssignments) {
       const auto* well = wellData.getWell(wellId);
-      if (!well)
-        continue;
+      if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
 
-      if (!assignment.isMonitoring() || !assignment.isActive())
-        continue;
+      const auto i = nearestNode(xs, well->x());
+      const auto j = nearestNode(ys, well->y());
+      const auto k = nearestNode(zs, well->z());
+      if (i < 0 || j < 0 || k < 0) continue;
+      const auto nodeId = 1 + i + std::ssize(xs) * (j + std::ssize(ys) * k);
+      const QString name = QString::fromStdString(well->name()).replace('"', "\"\"");
 
-      // Get the element ID (cell) for this well location
-      int elementId = gridData.getCellID(well->x(), well->y(), well->z());
-      if (elementId < 0)
-        continue; // Well is outside grid bounds
+      // SLE3D reads one row per node and time, in this measurement order.
+      std::map<double, std::array<double, 5>> measurements;
+      const auto collect = [&](const std::vector<TimeValue>& series, const size_t column) {
+        for (const auto& tv : series) measurements[tv.time][column] = tv.value;
+      };
+      collect(assignment.measuredHeads(), 0);
+      collect(assignment.measuredFluxX(), 1);
+      collect(assignment.measuredFluxY(), 2);
+      collect(assignment.measuredMoisture(), 3);
+      if (hasTransport) collect(assignment.measuredConcentrations(), 4);
 
-      const QString wellName = QString::fromStdString(well->name());
-
-      // Process head measurements
-      if (assignment.hasMeasuredHead()) {
-        for (const auto& tv : assignment.measuredHeads()) {
-          QString record;
-          QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8) // Element ID (1-based)
-              << " \"" << wellName << "\""
-              << QString::number(tv.time, 'G', 5).rightJustified(15)
-              << QString::number(tv.value, 'G', 5).rightJustified(15) // head
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
-              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
-              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
-              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
-          records.push_back(record);
-        }
-      }
-
-      // Process flux measurements
-      if (assignment.hasMeasuredFluxX() || assignment.hasMeasuredFluxY() || assignment.hasMeasuredFluxZ()) {
-        // Find all unique time points across all flux measurements
-        std::set<double> uniqueTimes;
-        if (assignment.hasMeasuredFluxX()) {
-          for (const auto& tv : assignment.measuredFluxX())
-            uniqueTimes.insert(tv.time);
-        }
-        if (assignment.hasMeasuredFluxY()) {
-          for (const auto& tv : assignment.measuredFluxY())
-            uniqueTimes.insert(tv.time);
-        }
-        if (assignment.hasMeasuredFluxZ()) {
-          for (const auto& tv : assignment.measuredFluxZ())
-            uniqueTimes.insert(tv.time);
-        }
-
-        // Create records for each unique time
-        for (double time : uniqueTimes) {
-          auto findValue = [time](const std::vector<TimeValue>& series) -> double {
-            auto it = std::find_if(series.begin(), series.end(),
-                                   [time](const TimeValue& tv) { return std::abs(tv.time - time) < 1e-9; });
-            return it != series.end() ? it->value : 0.0;
-          };
-
-          double fluxX = assignment.hasMeasuredFluxX() ? findValue(assignment.measuredFluxX()) : 0.0;
-          double fluxY = assignment.hasMeasuredFluxY() ? findValue(assignment.measuredFluxY()) : 0.0;
-          double fluxZ = assignment.hasMeasuredFluxZ() ? findValue(assignment.measuredFluxZ()) : 0.0;
-
-          QString record;
-          QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8)
-              << " \"" << wellName << "\""
-              << QString::number(time, 'G', 5).rightJustified(15)
-              << QString::number(0.0, 'G', 5).rightJustified(15) // head
-              << QString::number(fluxX, 'G', 5).rightJustified(15)
-              << QString::number(fluxY, 'G', 5).rightJustified(15)
-              << QString::number(fluxZ, 'G', 5).rightJustified(15)
-              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
-              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
-              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
-          records.push_back(record);
-        }
-      }
-
-      // Process moisture measurements
-      if (assignment.hasMeasuredMoisture()) {
-        for (const auto& tv : assignment.measuredMoisture()) {
-          QString record;
-          QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8)
-              << " \"" << wellName << "\""
-              << QString::number(tv.time, 'G', 5).rightJustified(15)
-              << QString::number(0.0, 'G', 5).rightJustified(15) // head
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
-              << QString::number(tv.value, 'G', 5).rightJustified(15) // moisture
-              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
-              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
-          records.push_back(record);
-        }
-      }
-
-      // Process concentration measurements (if transport is enabled)
-      if (hasTransport && assignment.hasMeasuredConcentration()) {
-        for (const auto& tv : assignment.measuredConcentrations()) {
-          QString record;
-          QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8)
-              << " \"" << wellName << "\""
-              << QString::number(tv.time, 'G', 5).rightJustified(15)
-              << QString::number(0.0, 'G', 5).rightJustified(15) // head
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
-              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
-              << QString::number(tv.value, 'G', 5).rightJustified(15) // concentration
-              << QString::number(0.0, 'G', 5).rightJustified(15); // concentration flux
-          records.push_back(record);
-        }
-      }
-
-      // Process concentration flux measurements (if transport is enabled)
-      if (hasTransport && assignment.hasMeasuredConcentrationFlux()) {
-        for (const auto& tv : assignment.measuredConcentrationFlux()) {
-          QString record;
-          QTextStream rs(&record);
-          rs << QString::number(elementId + 1).rightJustified(8)
-              << " \"" << wellName << "\""
-              << QString::number(tv.time, 'G', 5).rightJustified(15)
-              << QString::number(0.0, 'G', 5).rightJustified(15) // head
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-x
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-y
-              << QString::number(0.0, 'G', 5).rightJustified(15) // flux-z
-              << QString::number(0.0, 'G', 5).rightJustified(15) // moisture
-              << QString::number(0.0, 'G', 5).rightJustified(15) // concentration
-              << QString::number(tv.value, 'G', 5).rightJustified(15); // concentration flux
-          records.push_back(record);
-        }
+      for (const auto& [time, values] : measurements) {
+        const auto& [head, fluxX, fluxY, moisture, concentration] = values;
+        rows << nodeId << " \"" << name << "\" " << time << ' '
+             << head << ' ' << fluxX << ' ' << fluxY << ' ' << moisture;
+        if (hasTransport) rows << ' ' << concentration;
+        rows << '\n';
+        ++count;
       }
     }
 
-    // Write stress ID and number of records
-    out << stress.id << " " << records.size() << "\n";
-
-    // Write all records
-    for (const auto& record : records) {
-      out << record << "\n";
-    }
+    // SLE3D gets the number of stresses from sources.dat.
+    out << stress.id << ' ' << count << '\n' << records;
   }
 
   return true;

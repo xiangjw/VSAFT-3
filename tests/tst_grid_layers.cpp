@@ -36,11 +36,58 @@ private slots:
     QCOMPARE(bottom.offset[2], -1.0);
     QCOMPARE(bottom.up[1], -1.0);
   }
+  void clampRangeKeepsBothEndsInsideTheLayers() {
+    const auto zeros = clampRange(0, 0, 5);  // a saved 0-0 must not blank the view
+    QCOMPARE(zeros.min, 1);
+    QCOMPARE(zeros.max, 1);
+    const auto wide = clampRange(-3, 99, 5);
+    QCOMPARE(wide.min, 1);
+    QCOMPARE(wide.max, 5);
+    const auto swapped = clampRange(4, 2, 5);
+    QCOMPARE(swapped.min, 2);
+    QCOMPARE(swapped.max, 2);
+    const auto none = clampRange(3, 3, 0);
+    QCOMPARE(none.min, 1);
+    QCOMPARE(none.max, 1);
+    const auto fine = clampRange(2, 4, 5);
+    QCOMPARE(fine.min, 2);
+    QCOMPARE(fine.max, 4);
+  }
+  void rangeAfterEditKeepsTheUsersRange() {
+    const auto same = rangeAfterEdit(2, 2, false, 4);  // spacing edit: layer 2 stays layer 2
+    QCOMPARE(same.min, 2);
+    QCOMPARE(same.max, 2);
+    const auto full = rangeAfterEdit(1, 4, true, 8);  // full range follows a refinement
+    QCOMPARE(full.min, 1);
+    QCOMPARE(full.max, 8);
+    const auto clamped = rangeAfterEdit(3, 4, false, 2); // partial range clamped when layers shrink
+    QCOMPARE(clamped.min, 2);
+    QCOMPARE(clamped.max, 2);
+  }
+  void undoRedoOfARefinementKeepsAPartialRange() {
+    // 2 layers refined to 5, user shows 1-3 (partial). Undo clamps to 1-2; redo must not read that as "all".
+    auto range = rangeAfterEdit(1, 3, false, 2);
+    QCOMPARE(range.max, 2);
+    range = rangeAfterEdit(range.min, range.max, false, 5);
+    QCOMPARE(range.min, 1);
+    QCOMPARE(range.max, 2);
+  }
+  void aFullRangeStaysFullThroughUndoAndRedo() {
+    auto range = rangeAfterEdit(1, 5, true, 2);
+    QCOMPARE(range.max, 2);
+    range = rangeAfterEdit(range.min, range.max, true, 5);
+    QCOMPARE(range.max, 5);
+  }
   void cellLayerIsOneBasedAlongTheAxis() {
     // Cell 7 is i=1, j=0, k=1.
     QCOMPARE(cellLayer(7, Axis::X, dims), 2);
     QCOMPARE(cellLayer(7, Axis::Y, dims), 1);
     QCOMPARE(cellLayer(7, Axis::Z, dims), 2);
+  }
+  void cellLayerHasNoLayerWithoutAGrid() {
+    for (const auto axis : {Axis::X, Axis::Y, Axis::Z}) {
+      QCOMPARE(cellLayer(0, axis, {0, 0, 0}), 0);
+    }
   }
   void viewDirectionPicksAxisAndSense() {
     struct Row { ViewDirection view; Axis axis; int max; bool increasing; };

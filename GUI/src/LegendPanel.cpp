@@ -7,6 +7,7 @@
 #include <QSplitter>
 #include "MaterialDefinition.h"
 #include "ProjectManager.h"
+#include "WellClassifier.h"
 
 LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
   auto* mainLayout = new QVBoxLayout(this);
@@ -38,13 +39,15 @@ LegendPanel::LegendPanel(QWidget* parent) : QWidget(parent) {
 
 }
 
-void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) const {
-  materialLegend_->setMaterials(materials);
+void LegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials, const bool keepVisibility) {
+  materialLegend_->setMaterials(materials, keepVisibility);
+  emit materialVisibilityReset(materialLegend_->getVisibilityStates());
   layout()->invalidate();
 }
 
-void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs) const {
-  bcLegend_->setBoundaryConditions(bcs);
+void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryCondition>& bcs, const bool keepVisibility) {
+  bcLegend_->setBoundaryConditions(bcs, keepVisibility);
+  emit boundaryVisibilityReset(bcLegend_->getVisibilityStates());
   layout()->invalidate();
 }
 
@@ -60,45 +63,9 @@ void LegendPanel::refreshWellCounts() const {
   const auto& allWells = wellData.getAllWells();
   const Model::Stress* currentStress = stressData.getCurrentStress();
 
-  int notAssigned = 0; // ✅ Wells NOT in stress OR inactive
-  int pumpingOnly = 0; // ✅ Active + pumping only
-  int monitoringOnly = 0; // ✅ Active + monitoring only
-  int both = 0; // ✅ Active + both pumping and monitoring
-
-  if (!currentStress) {
-    // NO STRESS SELECTED - all wells are "not assigned"
-    notAssigned = static_cast<int>(allWells.size());
-  } else {
-    // Has active stress - count based on assignments
-    for (const auto& well : allWells) {
-      const auto* assignment = currentStress->getWellAssignment(well.id());
-
-      // ✅ NOT ASSIGNED if:
-      // 1. Well not in stress's wellAssignments map, OR
-      // 2. Well is in map but NOT active (inactive = user keeping data for later)
-      if (!assignment || !assignment->isActive()) {
-        notAssigned++;
-        continue;
-      }
-
-      // ✅ ASSIGNED = Well is ACTIVE AND has pumping/monitoring data
-      bool hasPumping = assignment->hasPumping();
-      bool hasMonitoring = assignment->isMonitoring();
-
-      if (hasPumping && hasMonitoring) {
-        both++;
-      } else if (hasPumping) {
-        pumpingOnly++;
-      } else if (hasMonitoring) {
-        monitoringOnly++;
-      } else {
-        // ✅ Edge case: Active but no pumping/monitoring data
-        // Treat as "not assigned" (shouldn't happen in normal usage)
-        notAssigned++;
-      }
-    }
-  }
-  updateWellCounts(notAssigned, pumpingOnly, monitoringOnly, both);
+  WellClassifier::Counts counts;
+  for (const auto& well : allWells) counts.add(WellClassifier::classify(currentStress, well.id()));
+  updateWellCounts(counts.notAssigned, counts.pumping, counts.monitoring, counts.both);
 }
 
 // ADD: Get material visibility states
@@ -110,9 +77,10 @@ QMap<int, bool> LegendPanel::getMaterialVisibilityStates() const {
 }
 
 //  ADD: Set material visibility states
-void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) const {
+void LegendPanel::setMaterialVisibilityStates(const QMap<int, bool>& states) {
   if (materialLegend_) {
     materialLegend_->setVisibilityStates(states);
+    emit materialVisibilityReset(materialLegend_->getVisibilityStates());
   }
 }
 
@@ -125,9 +93,10 @@ QMap<int, bool> LegendPanel::getBCVisibilityStates() const {
 }
 
 //  ADD: Set BC visibility states
-void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) const {
+void LegendPanel::setBCVisibilityStates(const QMap<int, bool>& states) {
   if (bcLegend_) {
     bcLegend_->setVisibilityStates(states);
+    emit boundaryVisibilityReset(bcLegend_->getVisibilityStates());
   }
 }
 

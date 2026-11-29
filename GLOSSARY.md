@@ -32,6 +32,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **State** (`State`): the solution at a node: head, flux, pressure head, water content, concentration. Each is optional; empty means "not set / not computed".
 - **Well** (`WellDefinition`, `WellData`): a physical location (name, x, y, z). A well has no role by itself.
 - **Well assignment** (`WellStressAssignment`): how a well is used in one stress: **pumping/injection** (rate time series; positive extracts, negative injects; optional injected concentration), **monitoring** (observation point), or both. Can be switched off without deleting.
+- **Well category** (`WellClassifier::Category`): how a well is used in the current stress. **Not Assigned** (absent from the stress, inactive, or active with neither role), **Pumping**, **Monitoring**, or **Both** (shown as "Pumping & Monitoring"). Decides the well's 3D colour, legend count and hover text.
 - **Hard data** (`HardData`, `HardDataPoint`): field measurements at a point (x, y, z). Each property is optional; empty means "not measured". Used as conditioning and calibration data in inverse modeling.
 
 ## Stresses
@@ -46,4 +47,5 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **GUI**: the Qt application `VSaft3.exe`.
 - **SLE3D**: the Fortran solver, built as `SLE3D.dll`. **RUNSLE3D**: the console driver (`RUNSLE3D.exe <dir>`).
 - **Input files**: what `ProjectManager::exportSimulationFiles` writes for the solver (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`, `material.dat`, ...).
-- **Undo command**: a `QUndoCommand` for one user edit (`UndoCommands.h`). The undo stack lives in Module.
+- **Undo command**: a `QUndoCommand` for one user edit (`UndoCommands.h`). The undo stack lives in Module. Adding or removing a stress is not undoable and clears the stack.
+- **Dirty**: the project has unsaved changes. True when the undo stack is not at its saved (clean) state, or when `markDirty()` recorded a change that has no undo command. `markClean()` (after a save) resets both.

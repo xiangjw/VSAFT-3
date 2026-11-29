@@ -123,10 +123,23 @@ void MainWindow::createMenus() {
   auto editMenu = menuBar()->addMenu("&Edit");
   // Create undo/redo actions from ProjectManager's undo stack
   auto& pm = Module::ProjectManager::instance();
-  actUndo_ = pm.undoStack()->createUndoAction(this, tr("&Undo"));
+  auto* undoStack = pm.undoStack();
+  actUndo_ = undoStack->createUndoAction(this, tr("&Undo"));
+  disconnect(actUndo_, &QAction::triggered, undoStack, &QUndoStack::undo);
+  connect(actUndo_, &QAction::triggered, this, [this, undoStack] {
+    if (!undoStack->undo()) {
+      QMessageBox::warning(this, tr("Undo Failed"), tr("Could not undo the edit."));
+    }
+  });
   actUndo_->setShortcut(QKeySequence::Undo);
 
-  actRedo_ = pm.undoStack()->createRedoAction(this, tr("&Redo"));
+  actRedo_ = undoStack->createRedoAction(this, tr("&Redo"));
+  disconnect(actRedo_, &QAction::triggered, undoStack, &QUndoStack::redo);
+  connect(actRedo_, &QAction::triggered, this, [this, undoStack] {
+    if (!undoStack->redo()) {
+      QMessageBox::warning(this, tr("Redo Failed"), tr("Could not redo the edit."));
+    }
+  });
   actRedo_->setShortcut(QKeySequence::Redo);
   editMenu->addAction(actUndo_);
   editMenu->addAction(actRedo_);
@@ -438,14 +451,14 @@ void MainWindow::createToolbar() {
   actMaterialView->setData("material");
   viewModeGroup->addAction(actMaterialView);
 
-  auto* actPropertyView = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
-  actPropertyView->setCheckable(true);
-  actPropertyView->setToolTip("Color cells by hydraulic property");
-  actPropertyView->setData("property");
-  viewModeGroup->addAction(actPropertyView);
+  actPropertyView_ = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
+  actPropertyView_->setCheckable(true);
+  actPropertyView_->setToolTip("Color cells by hydraulic property");
+  actPropertyView_->setData("property");
+  viewModeGroup->addAction(actPropertyView_);
 
   Theme::setRole(toolbar->widgetForAction(actMaterialView), "viewMode");
-  Theme::setRole(toolbar->widgetForAction(actPropertyView), "viewMode");
+  Theme::setRole(toolbar->widgetForAction(actPropertyView_), "viewMode");
   connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
 
   // ========== NEW: Property Selection ComboBox ==========

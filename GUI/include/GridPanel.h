@@ -33,8 +33,8 @@ public:
 
 signals:
   void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
-  void signalUpdateSpacing(char direction, const std::vector<double>& spacing);
-  void signalRefineLayer(char direction, int layer, unsigned char level);
+  /// An Apply the project accepted (one undo step); the panel has applied it and reports the result itself.
+  void signalAxisEditApplied();
   void signalGridDimensionsChanged(int nx, int ny, int nz);
 
 private slots:
@@ -47,6 +47,7 @@ private slots:
 private:
   void setupUI();
   void showSpacingEditor(char direction, const QString& title);
+  void fillSpacingTable();
 
   // Grid dimensions
   int nx_{0};
@@ -63,6 +64,7 @@ private:
 
   // Current direction being edited
   char currentDirection_{'X'};
+  bool editorOpen_{false}; // the spacing editor is showing (the table's row count says nothing without a grid)
 
   // UI components
   QGroupBox* summaryGroup_{nullptr};

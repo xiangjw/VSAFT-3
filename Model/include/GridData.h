@@ -219,6 +219,10 @@ public:
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
   int getTotalCellsWithRefinement() const;
+  // Cell counts of the built (refined) grid along each axis; equal nx/ny/nz when nothing is refined.
+  int refinedNx() const;
+  int refinedNy() const;
+  int refinedNz() const;
   static std::unordered_map<long, std::vector<long>> calculateCellMapping();
   void refineCell(int i, int j, int k, unsigned char level);
 
@@ -255,6 +259,14 @@ public:
   double getCellProperty(int cellIndex, HydroProperty property) const;
   HydroPropertySet getCellProperties(int cellIndex) const;
   void setCellProperties(int cellIndex, const HydroPropertySet& properties);
+  // Property storage holds one entry per cell of the built grid (refined count, not the base nx*ny*nz).
+  int cellPropertyCount() const { return static_cast<int>(cellProperties_.size()); }
+  // Keeps the leading entries; new entries are default-valued.
+  void resizeCellProperties(int count) { cellProperties_.resize(count); }
+  const std::vector<HydroPropertySet>& cellProperties() const { return cellProperties_; }
+  void swapCellProperties(std::vector<HydroPropertySet>& properties) noexcept {
+    cellProperties_.swap(properties);
+  }
 
   // ========== NEW: CellView Access ==========
   /**
@@ -287,6 +299,10 @@ public:
   // ========== VTK Grid ==========
   vtkUnstructuredGrid* grid() const { return grid_.Get(); }
   void setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid);
+  // Commits geometry already built and validated by the caller.
+  void applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
+                         const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept;
+  void swapData(GridData& other) noexcept;
 
   // ========== Bounds ==========
   void getBounds(double bounds[6]) const;
@@ -296,9 +312,9 @@ public:
   std::string validationMessage() const;
 
   // ========== Statistics ==========
-  int totalNodes() const;
+  int totalNodes() const; // base grid, before refinement
   int totalRefinedCells() const;
-  int totalRefinedNodes() const;
+  int totalRefinedNodes() const; // nodes of the refined grid: the ids node-indexed data (BC, IC) can use
 
   // ========== Export ==========
   bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
@@ -342,7 +358,6 @@ private:
 
   // VTK grid representation
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
-  double bounds_[6]{0, 0, 0, 0, 0, 0};
 
   // Cache: material ID -> list of cell indices
   mutable std::map<int, std::vector<int>> materialToCells_;

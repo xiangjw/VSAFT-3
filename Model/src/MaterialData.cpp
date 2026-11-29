@@ -90,7 +90,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
         bool parametersChanged =
             oldRV.seed != newRV.seed || oldRV.covarianceType != newRV.covarianceType ||
             oldRV.correlationScaleX != newRV.correlationScaleX || oldRV.correlationScaleY != newRV.correlationScaleY ||
-            oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance;
+            oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance ||
+            oldRV.mean != newRV.mean;
 
         bool becameRandom = !oldNeedsField;
 
@@ -535,6 +536,27 @@ void MaterialData::clearRandomFieldsForMaterial(const int materialId) {
 
 void MaterialData::clearAllRandomFields() {
   randomFieldCache_.clear();
+}
+
+void MaterialData::swapData(MaterialData& other) noexcept {
+  using std::swap;
+  materials_.swap(other.materials_);
+  cellMaterialAssignments_.swap(other.cellMaterialAssignments_);
+  swap(nextMaterialId_, other.nextMaterialId_);
+  randomFieldCache_.swap(other.randomFieldCache_);
+  swap(cachedDomainSize_, other.cachedDomainSize_);
+}
+
+MaterialData::RandomFieldState MaterialData::saveRandomFields() const {
+  RandomFieldState state;
+  state.cache_ = randomFieldCache_;
+  state.size_ = cachedDomainSize_;
+  return state;
+}
+
+void MaterialData::restoreRandomFields(RandomFieldState state) {
+  randomFieldCache_ = std::move(state.cache_);
+  cachedDomainSize_ = state.size_;
 }
 
 bool MaterialData::hasDomainSizeChanged(const int nx, const int ny, const int nz) const {

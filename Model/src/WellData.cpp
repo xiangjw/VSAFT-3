@@ -44,11 +44,11 @@ void WellData::removeWell(int wellId) {
   }
 }
 
-/* void WellData::clear() {
+void WellData::clear() {
   wells_.clear();
   nextId_ = 1;
   emit wellsChanged();
-}*/
+}
 
 WellDefinition* WellData::getWell(const int wellId) {
   int index = findWellIndex(wellId);

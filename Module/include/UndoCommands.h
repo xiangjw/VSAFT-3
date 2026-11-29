@@ -4,23 +4,26 @@
 #include <QUndoCommand>
 #include <QString>
 #include <vector>
+#include <bitset>
 #include <map>
+#include <unordered_map>
+#include <span>
 
 #include "BoundaryConditionData.h"
 #include "MaterialDefinition.h"
-#include "WellDefinition.h"
-#include "WellStressAssignment.h"
+#include "ProjectManager.h" // NodeSnapshot
 
 namespace Model {
 class MaterialDefinition;
 class BoundaryCondition;
-class WellDefinition;
-class WellStressAssignment;
 }
 
 namespace Module {
 
 class ProjectManager;
+
+// Which of a cell's properties were set by hand (differ from what its material gives).
+using PropertyMask = std::bitset<Model::HYDRO_PROPERTY_COUNT>;
 
 // ============================================================================
 // Material Assignment Command
@@ -39,46 +42,8 @@ private:
   std::vector<long> cellIds_;
   int newMaterialId_;
   std::map<long, int> oldMaterialIds_; // Store previous assignments
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Add Material Command
-// ============================================================================
-class MODULE_API AddMaterialCommand : public QUndoCommand {
-public:
-  AddMaterialCommand(const Model::MaterialDefinition& material,
-                     ProjectManager* manager,
-                     QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-  int getMaterialId() const { return materialId_; }
-
-private:
-  Model::MaterialDefinition material_;
-  int materialId_; // ID assigned when added
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Update Material Command
-// ============================================================================
-class MODULE_API UpdateMaterialCommand : public QUndoCommand {
-public:
-  UpdateMaterialCommand(int materialId,
-                        const Model::MaterialDefinition& oldMaterial,
-                        const Model::MaterialDefinition& newMaterial,
-                        ProjectManager* manager,
-                        QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  int materialId_;
-  Model::MaterialDefinition oldMaterial_;
-  Model::MaterialDefinition newMaterial_;
+  std::map<long, Model::HydroPropertySet> oldProperties_; // Captured by each redo(), before it writes
+  std::map<long, PropertyMask> oldManual_;
   ProjectManager* manager_;
 };
 
@@ -97,86 +62,7 @@ public:
 
 private:
   int materialId_;
-  Model::MaterialDefinition material_;
-  std::map<long, int> cellAssignments_; // Store affected cells
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// BC Assignment Command
-// ============================================================================
-class MODULE_API AssignBCCommand : public QUndoCommand {
-public:
-  AssignBCCommand(int bcId,
-                  const std::vector<long>& nodeIds,
-                  ProjectManager* manager,
-                  QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  int bcId_;
-  std::vector<long> nodeIds_;
-  std::map<long, int> oldBCAssignments_; // Store previous BC assignments
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Remove BC Assignment Command
-// ============================================================================
-class MODULE_API RemoveBCAssignmentCommand : public QUndoCommand {
-public:
-  RemoveBCAssignmentCommand(const std::vector<long>& nodeIds,
-                            ProjectManager* manager,
-                            QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  std::vector<long> nodeIds_;
-  std::map<long, int> oldBCAssignments_; // Store removed BC assignments
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Add BC Command
-// ============================================================================
-class MODULE_API AddBCCommand : public QUndoCommand {
-public:
-  AddBCCommand(const Model::BoundaryCondition& bc,
-               ProjectManager* manager,
-               QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-  int getBCId() const { return bcId_; }
-
-private:
-  Model::BoundaryCondition bc_;
-  int bcId_; // ID assigned when added
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Update BC Command
-// ============================================================================
-class MODULE_API UpdateBCCommand : public QUndoCommand {
-public:
-  UpdateBCCommand(int bcId,
-                  const Model::BoundaryCondition& oldBC,
-                  const Model::BoundaryCondition& newBC,
-                  ProjectManager* manager,
-                  QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  int bcId_;
-  Model::BoundaryCondition oldBC_;
-  Model::BoundaryCondition newBC_;
+  Model::MaterialDefinition material_; // Only unused materials are removed, so no cell assignments to restore
   ProjectManager* manager_;
 };
 
@@ -185,8 +71,8 @@ private:
 // ============================================================================
 class MODULE_API RemoveBCCommand : public QUndoCommand {
 public:
+  // Snapshots the BC and its assignments in every stress; the BC must exist.
   RemoveBCCommand(int bcId,
-                  const Model::BoundaryCondition& bc,
                   ProjectManager* manager,
                   QUndoCommand* parent = nullptr);
 
@@ -196,110 +82,97 @@ public:
 private:
   int bcId_;
   Model::BoundaryCondition bc_;
-  std::map<long, int> nodeAssignments_; // Store affected nodes
+  std::map<int, std::map<long, int>> nodeAssignments_; // stressId -> nodeId -> bcId (all stresses)
   ProjectManager* manager_;
 };
 
 // ============================================================================
-// Add Well Command
+// Node BC Command (assign a BC to nodes, or clear nodes when bcId < 0)
 // ============================================================================
-class MODULE_API AddWellCommand : public QUndoCommand {
+// Keeps node assignments inside the undo history, so grid and BC-delete snapshots never
+// overwrite a later assignment. Applied by redo() on push.
+class MODULE_API NodeBCEditCommand : public QUndoCommand {
 public:
-  AddWellCommand(const Model::WellDefinition& well,
-                 ProjectManager* manager,
-                 QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-  int getWellId() const { return wellId_; }
-
-private:
-  Model::WellDefinition well_;
-  int wellId_; // ID assigned when added
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Update Well Command
-// ============================================================================
-class MODULE_API UpdateWellCommand : public QUndoCommand {
-public:
-  UpdateWellCommand(int wellId,
-                    const Model::WellDefinition& oldWell,
-                    const Model::WellDefinition& newWell,
-                    ProjectManager* manager,
-                    QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  int wellId_;
-  Model::WellDefinition oldWell_;
-  Model::WellDefinition newWell_;
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Remove Well Command
-// ============================================================================
-class MODULE_API RemoveWellCommand : public QUndoCommand {
-public:
-  RemoveWellCommand(int wellId,
-                    const Model::WellDefinition& well,
-                    ProjectManager* manager,
-                    QUndoCommand* parent = nullptr);
-
-  void undo() override;
-  void redo() override;
-
-private:
-  int wellId_;
-  Model::WellDefinition well_;
-  ProjectManager* manager_;
-};
-
-// ============================================================================
-// Assign Well to Stress Command
-// ============================================================================
-class MODULE_API AssignWellToStressCommand : public QUndoCommand {
-public:
-  AssignWellToStressCommand(int stressId,
-                            int wellId,
-                            const Model::WellStressAssignment& assignment,
-                            ProjectManager* manager,
-                            QUndoCommand* parent = nullptr);
+  NodeBCEditCommand(int stressId, const std::vector<long>& nodeIds, int bcId,
+                    ProjectManager* manager, QUndoCommand* parent = nullptr);
 
   void undo() override;
   void redo() override;
 
 private:
   int stressId_;
-  int wellId_;
-  Model::WellStressAssignment assignment_;
-  bool hadPreviousAssignment_;
-  Model::WellStressAssignment oldAssignment_;
+  int bcId_; // < 0: clear the nodes
+  std::vector<long> nodeIds_;
+  std::map<long, int> oldAssignments_; // nodes that had a BC before: node -> bc
   ProjectManager* manager_;
 };
 
 // ============================================================================
-// Remove Well from Stress Command
+// Grid Edit Command (spacing, refinement)
 // ============================================================================
-class MODULE_API RemoveWellFromStressCommand : public QUndoCommand {
-public:
-  RemoveWellFromStressCommand(int stressId,
-                              int wellId,
-                              const Model::WellStressAssignment& assignment,
-                              ProjectManager* manager,
-                              QUndoCommand* parent = nullptr);
+// Everything a grid edit can change: spacing, refinement levels, material assignments,
+// cell properties. Node-indexed data (BC, initial conditions) is remapped by position; the snapshot is used only
+// to give back the entries a remap discards (nodes that a refinement change removes).
+// GridEditCommand refreshes the leaving side's snapshot from the live project on every undo/redo, so edits made
+// outside the history (overrides, direct assignments) survive the round trip.
+// A spacing edit changes none of the per-cell data (cell count, assignments and properties stay), so its
+// snapshot keeps only spacing and refinement.
+struct MODULE_API GridState {
+  struct MaterialRun {
+    long firstCell;
+    long lastCell;
+    int materialId;
+  };
+  struct CellOverride {
+    int cellId;
+    PropertyMask manual;
+    Model::HydroPropertySet values;
+  };
 
-  void undo() override;
-  void redo() override;
+  bool withCells{true}; // false: the per-cell members below are empty and restoreTo leaves them alone
+  std::vector<double> spacing[3];
+  std::vector<unsigned char> refinement[3];
+  int cellCount{0};
+  std::vector<MaterialRun> materialAssignments;
+  std::vector<CellOverride> cellOverrides;
+  // Node-indexed data in this state's numbering that has no node in the other state of its command (what a remap
+  // to the other side drops). Empty unless withCells (spacing keeps node ids).
+  NodeSnapshot nodes;
+
+  static GridState capture(const ProjectManager& manager, bool withCells = true);
+  void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
+                    const std::unordered_map<long, int>& assignments);
+  void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+                         std::span<Model::HydroPropertySet> properties) const;
+  // leavingNodes: the live node data; on return, only its entries that have no node in this state.
+  void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes) const;
+};
+
+// ProjectUndoStack restores grid commands before asking Qt to advance its index.
+class MODULE_API GridEditCommand : public QUndoCommand {
+public:
+  size_t retainedSnapshotBytes() const;
+  // Drops the stored initial-condition overrides of nodes the other side lacks. A bulk replacement of the
+  // overrides (Apply to All Nodes) makes them stale: undo would bring back values the user just replaced.
+  // Returns true if it dropped any: redo/undo then restores different data than a save made at that index held.
+  bool forgetNodeOverrides() {
+    const bool had = !before_.nodes.overrides.empty() || !after_.nodes.overrides.empty();
+    before_.nodes.overrides.clear();
+    after_.nodes.overrides.clear();
+    return had;
+  }
+
+  GridEditCommand(const QString& text,
+                  GridState before,
+                  GridState after,
+                  ProjectManager* manager,
+                  QUndoCommand* parent = nullptr);
 
 private:
-  int stressId_;
-  int wellId_;
-  Model::WellStressAssignment assignment_;
+  friend class ProjectUndoStack;
+  void restore(bool forward);
+  GridState before_;
+  GridState after_;
   ProjectManager* manager_;
 };
 

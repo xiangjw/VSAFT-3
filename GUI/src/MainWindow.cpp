@@ -170,22 +170,15 @@ void MainWindow::writeSettings() const {
 }
 
 
-void MainWindow::setDirty(const bool dirty) {
+void MainWindow::onProjectEdited() {
   if (workflowGuide_) {
-    if (dirty) {
-      workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale
-    }
-    workflowGuide_->refresh();  // every project edit, load and new goes through here
-  }
-  if (isDirty_ != dirty) {
-    isDirty_ = dirty;
-    updateMenuState();
+    workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale; also refreshes
   }
 }
 
 void MainWindow::updateMenuState() const {
   if (actSave_) {
-    actSave_->setEnabled(isDirty_ && !currentFile_.isEmpty());
+    actSave_->setEnabled(Module::ProjectManager::instance().isDirty() && !currentFile_.isEmpty());
   }
 }
 
@@ -200,6 +193,10 @@ void MainWindow::updateSaveState() const {
 
   if (actRun_) {
     actRun_->setEnabled(hasGrid);
+  }
+  if (actPropertyView_) {
+    actPropertyView_->setEnabled(hasGrid);
+    propertyCombo_->setEnabled(hasGrid && actPropertyView_->isChecked());
   }
 }
 
@@ -284,7 +281,7 @@ void MainWindow::updateMaterialLegend() const {
     return;
 
   auto& materialData = Module::ProjectManager::instance().materialData();
-  legendPanel_->setMaterials(materialData.getAllMaterials());
+  legendPanel_->setMaterials(materialData.getAllMaterials(), false); // new/loaded project: start all visible
 }
 
 //Helper method to update BC legend
@@ -293,7 +290,7 @@ void MainWindow::updateBCLegend() const {
     return;
 
   auto& bcData = Module::ProjectManager::instance().bcData();
-  legendPanel_->setBoundaryConditions(bcData.getAllBCs());
+  legendPanel_->setBoundaryConditions(bcData.getAllBCs(), false); // new/loaded project: start all visible
 }
 
 void MainWindow::updateBCComboBox() const {

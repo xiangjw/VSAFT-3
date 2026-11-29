@@ -1,5 +1,7 @@
 #include "GridLayers.h"
 
+#include <algorithm>
+
 namespace GridLayers {
 
 Propagation forView(const ViewDirection view, const Dims dims) {
@@ -12,6 +14,16 @@ Propagation forView(const ViewDirection view, const Dims dims) {
     case ViewDirection::Right:  return {Axis::X, dims.nx, false};
   }
   return {Axis::Z, dims.nz, false};
+}
+
+LayerRange clampRange(const int min, const int max, const int layerCount) {
+  const int hi = std::clamp(max, 1, std::max(layerCount, 1));
+  return {std::clamp(min, 1, hi), hi};
+}
+
+LayerRange rangeAfterEdit(const int min, const int max, const bool wasFullRange, const int newCount) {
+  if (wasFullRange) return clampRange(1, newCount, newCount);
+  return clampRange(min, max, newCount);
 }
 
 Look lookFor(const ViewDirection view) {
@@ -27,6 +39,7 @@ Look lookFor(const ViewDirection view) {
 }
 
 int cellLayer(const long cellId, const Axis axis, const Dims dims) {
+  if (dims.nx <= 0 || dims.ny <= 0 || dims.nz <= 0) return 0;
   switch (axis) {
     case Axis::X: return static_cast<int>(cellId % dims.nx) + 1;
     case Axis::Y: return static_cast<int>(cellId % (static_cast<long>(dims.nx) * dims.ny) / dims.nx) + 1;

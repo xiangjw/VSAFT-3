@@ -1,14 +1,61 @@
+#include <algorithm>
+#include "CellPropertyRefresh.h"
 #include "UndoCommands.h"
 #include "ProjectManager.h"
 #include "MaterialDefinition.h"
 #include "BoundaryConditionData.h"
-#include "WellDefinition.h"
-#include "WellStressAssignment.h"
 #include "MaterialData.h"
 #include "StressData.h"
 #include "Stress.h"
+#include "GridData.h"
+#include <QSignalBlocker>
 
 namespace Module {
+
+namespace {
+
+// Undo restores what a command changed, not later material-definition edits. A cell's properties come back
+// as: the current material definition, except the properties set by hand on that cell (saved value differed
+// from the material's value when the snapshot was taken), which come back as saved. A cell with no material
+// has no definition to follow, so it keeps everything saved.
+PropertyMask manualMask(const Model::HydroPropertySet& saved, const Model::MaterialData& materials,
+                        const bool inverse, const long cellId, const int materialId) {
+  PropertyMask mask;
+  if (materialId == 0) {
+    return mask.set();
+  }
+  const auto derived = materials.getCellProperties(static_cast<int>(cellId), materialId, inverse);
+  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+    const auto& actual = saved.properties[i];
+    const auto& expected = derived.properties[i];
+    mask[i] = actual.mean != expected.mean || !sameProperty(actual, expected);
+  }
+  return mask;
+}
+
+Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved, const PropertyMask& mask,
+                                           const Model::MaterialData& materials, const bool inverse,
+                                           const long cellId, const int materialId) {
+  if (materialId == 0) {
+    return saved;
+  }
+  auto props = materials.getCellProperties(static_cast<int>(cellId), materialId, inverse);
+  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+    if (mask[i]) {
+      props.properties[i] = saved.properties[i];
+    }
+  }
+  return props;
+}
+
+// Known limitation (accepted): the manual-override mask is a snapshot-time heuristic. A grid redo can restore an
+// obsolete manual per-cell value if the material was edited after the snapshot.
+
+bool isInverse(const ProjectManager& manager) {
+  return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+}
+
+} // namespace
 
 // ============================================================================
 // AssignMaterialCommand
@@ -23,84 +70,51 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
     , newMaterialId_(newMaterialId)
     , manager_(manager) {
 
-  // Store old assignments
-  auto& materialData = manager_->materialData();
-  const auto& allAssignments = materialData.getAllCellAssignments();
-
-  for (long cellId : cellIds_) {
-    auto it = allAssignments.find(cellId);
-    if (it != allAssignments.end()) {
-      oldMaterialIds_[cellId] = it->second;
-    } else {
-      oldMaterialIds_[cellId] = 0; // Not_Used
-    }
-  }
-
   setText(QString("Assign Material to %1 cells").arg(cellIds_.size()));
 }
 
 void AssignMaterialCommand::undo() {
-  // Restore old assignments
+  // Restore old assignments; the per-cell call does not signal, one signal is emitted below
+  auto& materials = manager_->materialData();
+  const bool inverse = isInverse(*manager_);
+  const auto& grid = manager_->gridData();
+  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
+  const BaseCellMap baseCellId(refinement);
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
-    manager_->materialData().assignMaterialToCells({cellId}, oldMatId);
+    materials.assignMaterialToCell(cellId, oldMatId);
+    manager_->gridData().setCellProperties(
+        static_cast<int>(cellId),
+        restoredProperties(oldProperties_.at(cellId), oldManual_.at(cellId), materials, inverse, baseCellId(cellId), oldMatId));
   }
   emit manager_->materialAssignmentsChanged();
 }
 
 void AssignMaterialCommand::redo() {
-  manager_->materialData().assignMaterialToCells(cellIds_, newMaterialId_);
-  emit manager_->materialAssignmentsChanged();
-}
-
-// ============================================================================
-// AddMaterialCommand
-// ============================================================================
-
-AddMaterialCommand::AddMaterialCommand(const Model::MaterialDefinition& material,
-                                       ProjectManager* manager,
-                                       QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , material_(material)
-    , materialId_(-1)
-    , manager_(manager) {
-  setText(QString("Add Material: %1").arg(QString::fromStdString(material.name())));
-}
-
-void AddMaterialCommand::undo() {
-  // Remove the material
-  if (materialId_ >= 0) {
-    manager_->materialData().removeMaterial(materialId_);
+  // Captured here, not at construction: cell properties can be edited by hand between an undo and this redo,
+  // and the next undo must restore what this redo actually overwrites.
+  auto& materials = manager_->materialData();
+  const bool inverse = isInverse(*manager_);
+  const auto& grid = manager_->gridData();
+  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
+  const BaseCellMap baseCellId(refinement);
+  const auto& allAssignments = materials.getAllCellAssignments();
+  oldMaterialIds_.clear();
+  oldProperties_.clear();
+  oldManual_.clear();
+  for (const long cellId : cellIds_) {
+    const auto it = allAssignments.find(cellId);
+    const int oldMatId = it != allAssignments.end() ? it->second : 0; // 0 = Not_Used
+    oldMaterialIds_[cellId] = oldMatId;
+    oldProperties_[cellId] = manager_->getCellProperties(cellId);
+    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, baseCellId(cellId), oldMatId);
   }
-}
 
-void AddMaterialCommand::redo() {
-  // Add the material
-  materialId_ = manager_->materialData().addMaterial(material_);
-}
-
-// ============================================================================
-// UpdateMaterialCommand
-// ============================================================================
-
-UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
-                                             const Model::MaterialDefinition& oldMaterial,
-                                             const Model::MaterialDefinition& newMaterial,
-                                             ProjectManager* manager,
-                                             QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , materialId_(materialId)
-    , oldMaterial_(oldMaterial)
-    , newMaterial_(newMaterial)
-    , manager_(manager) {
-  setText(QString("Update Material: %1").arg(QString::fromStdString(newMaterial.name())));
-}
-
-void UpdateMaterialCommand::undo() {
-  manager_->materialData().updateMaterial(materialId_, oldMaterial_);
-}
-
-void UpdateMaterialCommand::redo() {
-  manager_->materialData().updateMaterial(materialId_, newMaterial_);
+  materials.assignMaterialToCells(cellIds_, newMaterialId_);
+  for (const long cellId : cellIds_) {
+    manager_->gridData().setCellProperties(
+        static_cast<int>(cellId), materials.getCellProperties(static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse));
+  }
+  emit manager_->materialAssignmentsChanged();
 }
 
 // ============================================================================
@@ -115,190 +129,21 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
     , materialId_(materialId)
     , material_(material)
     , manager_(manager) {
-
-  // Store all cells assigned to this material
-  auto& materialData = manager_->materialData();
-  const auto& allAssignments = materialData.getAllCellAssignments();
-
-  for (const auto& [cellId, matId] : allAssignments) {
-    if (matId == materialId) {
-      cellAssignments_[cellId] = materialId;
-    }
-  }
-
   setText(QString("Remove Material: %1").arg(QString::fromStdString(material.name())));
 }
 
 void RemoveMaterialCommand::undo() {
-  // Re-add the material
-  int newId = manager_->materialData().addMaterial(material_);
-
-  // Restore cell assignments if the ID matches
-  if (newId == materialId_) {
-    for (const auto& [cellId, matId] : cellAssignments_) {
-      manager_->materialData().assignMaterialToCells({cellId}, matId);
-    }
-    emit manager_->materialAssignmentsChanged();
-  }
+  // Re-insert with the original id, at its original position (ids ascend in insertion order)
+  auto& data = manager_->materialData();
+  data.directAddMaterial(material_);
+  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
+  emit data.materialsChanged();
 }
 
 void RemoveMaterialCommand::redo() {
+  // The definition may have been edited since the last undo: the next undo restores what is removed now.
+  material_ = *manager_->materialData().getMaterial(materialId_);
   manager_->materialData().removeMaterial(materialId_);
-  emit manager_->materialAssignmentsChanged();
-}
-
-// ============================================================================
-// AssignBCCommand
-// ============================================================================
-
-AssignBCCommand::AssignBCCommand(const int bcId,
-                                 const std::vector<long>& nodeIds,
-                                 ProjectManager* manager,
-                                 QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , bcId_(bcId)
-    , nodeIds_(nodeIds)
-    , manager_(manager) {
-
-  // Store old BC assignments from current stress
-  auto& stressData = manager_->stressData();
-
-  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-    for (long nodeId : nodeIds_) {
-      auto it = currentStress->nodeBCAssignments.find(nodeId);
-      if (it != currentStress->nodeBCAssignments.end()) {
-        oldBCAssignments_[nodeId] = it->second;
-      } else {
-        oldBCAssignments_[nodeId] = -1; // No BC
-      }
-    }
-  }
-
-  setText(QString("Assign BC to %1 nodes").arg(nodeIds_.size()));
-}
-
-void AssignBCCommand::undo() {
-  // Restore old BC assignments
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, oldBCId] : oldBCAssignments_) {
-      if (oldBCId == -1) {
-        currentStress->nodeBCAssignments.erase(nodeId);
-      } else {
-        currentStress->nodeBCAssignments[nodeId] = oldBCId;
-      }
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
-}
-
-void AssignBCCommand::redo() {
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (long nodeId : nodeIds_) {
-      currentStress->nodeBCAssignments[nodeId] = bcId_;
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
-}
-
-// ============================================================================
-// RemoveBCAssignmentCommand
-// ============================================================================
-
-RemoveBCAssignmentCommand::RemoveBCAssignmentCommand(const std::vector<long>& nodeIds,
-                                                     ProjectManager* manager,
-                                                     QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , nodeIds_(nodeIds)
-    , manager_(manager) {
-
-  // Store old BC assignments
-  auto& stressData = manager_->stressData();
-
-  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-    for (long nodeId : nodeIds_) {
-      auto it = currentStress->nodeBCAssignments.find(nodeId);
-      if (it != currentStress->nodeBCAssignments.end()) {
-        oldBCAssignments_[nodeId] = it->second;
-      }
-    }
-  }
-
-  setText(QString("Remove BC from %1 nodes").arg(nodeIds_.size()));
-}
-
-void RemoveBCAssignmentCommand::undo() {
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, bcId] : oldBCAssignments_) {
-      currentStress->nodeBCAssignments[nodeId] = bcId;
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
-}
-
-void RemoveBCAssignmentCommand::redo() {
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (long nodeId : nodeIds_) {
-      currentStress->nodeBCAssignments.erase(nodeId);
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
-}
-
-// ============================================================================
-// AddBCCommand
-// ============================================================================
-
-AddBCCommand::AddBCCommand(const Model::BoundaryCondition& bc,
-                           ProjectManager* manager,
-                           QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , bc_(bc)
-    , bcId_(-1)
-    , manager_(manager) {
-  setText(QString("Add BC: %1").arg(QString::fromStdString(bc.getName())));
-}
-
-void AddBCCommand::undo() {
-  if (bcId_ >= 0) {
-    manager_->bcData().removeBC(bcId_);
-  }
-}
-
-void AddBCCommand::redo() {
-  bcId_ = manager_->bcData().addBC(bc_);
-}
-
-// ============================================================================
-// UpdateBCCommand
-// ============================================================================
-
-UpdateBCCommand::UpdateBCCommand(const int bcId,
-                                 const Model::BoundaryCondition& oldBC,
-                                 const Model::BoundaryCondition& newBC,
-                                 ProjectManager* manager,
-                                 QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , bcId_(bcId)
-    , oldBC_(oldBC)
-    , newBC_(newBC)
-    , manager_(manager) {
-  setText(QString("Update BC: %1").arg(QString::fromStdString(newBC.getName())));
-}
-
-void UpdateBCCommand::undo() {
-  manager_->bcData().updateBC(bcId_, oldBC_);
-}
-
-void UpdateBCCommand::redo() {
-  manager_->bcData().updateBC(bcId_, newBC_);
 }
 
 // ============================================================================
@@ -306,203 +151,264 @@ void UpdateBCCommand::redo() {
 // ============================================================================
 
 RemoveBCCommand::RemoveBCCommand(const int bcId,
-                                 const Model::BoundaryCondition& bc,
                                  ProjectManager* manager,
                                  QUndoCommand* parent)
   : QUndoCommand(parent)
     , bcId_(bcId)
-    , bc_(bc)
     , manager_(manager) {
-
-  // Store all nodes assigned to this BC in current stress
-  auto& stressData = manager_->stressData();
-
-  if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, assignedBCId] : currentStress->nodeBCAssignments) {
-      if (assignedBCId == bcId) {
-        nodeAssignments_[nodeId] = bcId;
-      }
-    }
-  }
-
-  setText(QString("Remove BC: %1").arg(QString::fromStdString(bc.getName())));
+  setText(QString("Remove BC: %1").arg(QString::fromStdString(manager_->bcData().getBC(bcId)->getName())));
 }
 
 void RemoveBCCommand::undo() {
-  // Re-add the BC
-  int newId = manager_->bcData().addBC(bc_);
+  // Original id and original list position (ids ascend in insertion order, like materials)
+  auto& data = manager_->bcData();
+  data.directAddBC(bc_);
+  std::ranges::sort(data.getAllBCs(), {}, &Model::BoundaryCondition::getId);
 
-  // Restore node assignments if ID matches
-  if (newId == bcId_) {
-    auto& stressData = manager_->stressData();
-
-    if (auto currentStress = stressData.getCurrentStress()) {
-      for (const auto& [nodeId, bcId] : nodeAssignments_) {
-        currentStress->nodeBCAssignments[nodeId] = bcId;
+  for (const auto& [stressId, nodes] : nodeAssignments_) {
+    if (auto* stress = manager_->stressData().getStress(stressId)) {
+      for (const auto& [nodeId, bcId] : nodes) {
+        stress->nodeBCAssignments[nodeId] = bcId;
       }
-      emit manager_->bcAssignmentsChanged();
     }
   }
+  // Signal only once the state is whole: a view refreshing on either signal sees the assignments.
+  emit data.bcsChanged();
+  emit manager_->bcAssignmentsChanged();
 }
 
 void RemoveBCCommand::redo() {
+  // Snapshot what is removed now, not what existed at construction (the definition may have been edited
+  // since the last undo).
+  bc_ = *manager_->bcData().getBC(bcId_);
+  nodeAssignments_.clear();
+  for (const auto& stress : manager_->stressData().getAllStresses()) {
+    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
+      if (assignedBCId == bcId_) {
+        nodeAssignments_[stress.id][nodeId] = bcId_;
+      }
+    }
+  }
+  manager_->stressData().removeBCFromAllStresses(bcId_); // before removeBC, which signals
   manager_->bcData().removeBC(bcId_);
-
-  // Remove assignments from current stress
-  auto& stressData = manager_->stressData();
-
-  if (auto currentStress = stressData.getCurrentStress()) {
-    for (const auto& [nodeId, bcId] : nodeAssignments_) {
-      currentStress->nodeBCAssignments.erase(nodeId);
-    }
-    emit manager_->bcAssignmentsChanged();
-  }
+  emit manager_->bcAssignmentsChanged();
 }
 
 // ============================================================================
-// AddWellCommand
+// NodeBCEditCommand
 // ============================================================================
 
-AddWellCommand::AddWellCommand(const Model::WellDefinition& well,
-                               ProjectManager* manager,
-                               QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , well_(well)
-    , wellId_(-1)
-    , manager_(manager) {
-  setText(QString("Add Well: %1").arg(QString::fromStdString(well.name())));
-}
-
-void AddWellCommand::undo() {
-  if (wellId_ >= 0) {
-    manager_->wellData().removeWell(wellId_);
-  }
-}
-
-void AddWellCommand::redo() {
-  wellId_ = manager_->wellData().addWell(well_);
-}
-
-// ============================================================================
-// UpdateWellCommand
-// ============================================================================
-
-UpdateWellCommand::UpdateWellCommand(const int wellId,
-                                     const Model::WellDefinition& oldWell,
-                                     const Model::WellDefinition& newWell,
-                                     ProjectManager* manager,
-                                     QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , wellId_(wellId)
-    , oldWell_(oldWell)
-    , newWell_(newWell)
-    , manager_(manager) {
-  setText(QString("Update Well: %1").arg(QString::fromStdString(newWell.name())));
-}
-
-void UpdateWellCommand::undo() {
-  manager_->wellData().updateWell(wellId_, oldWell_);
-}
-
-void UpdateWellCommand::redo() {
-  manager_->wellData().updateWell(wellId_, newWell_);
-}
-
-// ============================================================================
-// RemoveWellCommand
-// ============================================================================
-
-RemoveWellCommand::RemoveWellCommand(const int wellId,
-                                     const Model::WellDefinition& well,
-                                     ProjectManager* manager,
-                                     QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , wellId_(wellId)
-    , well_(well)
-    , manager_(manager) {
-  setText(QString("Remove Well: %1").arg(QString::fromStdString(well.name())));
-}
-
-void RemoveWellCommand::undo() {
-  // int newId = manager_->wellData().addWell(well_);
-  // Note: Well assignments to stresses are not restored automatically
-  // User would need to re-assign wells to stresses manually
-}
-
-void RemoveWellCommand::redo() {
-  manager_->wellData().removeWell(wellId_);
-}
-
-// ============================================================================
-// AssignWellToStressCommand
-// ============================================================================
-
-AssignWellToStressCommand::AssignWellToStressCommand(const int stressId,
-                                                     const int wellId,
-                                                     const Model::WellStressAssignment& assignment,
-                                                     ProjectManager* manager,
-                                                     QUndoCommand* parent)
-  : QUndoCommand(parent)
+NodeBCEditCommand::NodeBCEditCommand(const int stressId, const std::vector<long>& nodeIds, const int bcId,
+                                     ProjectManager* manager, QUndoCommand* parent)
+  : QUndoCommand(bcId < 0 ? QString("Clear BC from %1 nodes").arg(nodeIds.size())
+                          : QString("Assign BC to %1 nodes").arg(nodeIds.size()), parent)
     , stressId_(stressId)
-    , wellId_(wellId)
-    , assignment_(assignment)
-    , hadPreviousAssignment_(false)
+    , bcId_(bcId)
+    , nodeIds_(nodeIds)
     , manager_(manager) {
-
-  // Check if there was a previous assignment
-  if (auto* stress = manager_->stressData().getStress(stressId)) {
-    if (auto* existingAssignment = stress->getWellAssignment(wellId)) {
-      hadPreviousAssignment_ = true;
-      oldAssignment_ = *existingAssignment;
+  if (const auto* stress = manager_->stressData().getStress(stressId_)) {
+    for (const long nodeId : nodeIds_) {
+      if (const auto it = stress->nodeBCAssignments.find(nodeId); it != stress->nodeBCAssignments.end()) {
+        oldAssignments_[nodeId] = it->second;
+      }
     }
   }
-
-  setText(QString("Assign Well to Stress"));
 }
 
-void AssignWellToStressCommand::undo() {
+void NodeBCEditCommand::undo() {
   if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    if (hadPreviousAssignment_) {
-      stress->assignWell(wellId_, oldAssignment_);
+    for (const long nodeId : nodeIds_) {
+      if (const auto it = oldAssignments_.find(nodeId); it != oldAssignments_.end()) {
+        stress->nodeBCAssignments[nodeId] = it->second;
+      } else {
+        stress->nodeBCAssignments.erase(nodeId);
+      }
+    }
+  }
+  emit manager_->bcAssignmentsChanged();
+}
+
+void NodeBCEditCommand::redo() {
+  if (auto* stress = manager_->stressData().getStress(stressId_)) {
+    for (const long nodeId : nodeIds_) {
+      if (bcId_ < 0) {
+        stress->removeBCFromNode(nodeId);
+      } else {
+        stress->assignBCToNode(nodeId, bcId_);
+      }
+    }
+  }
+  emit manager_->bcAssignmentsChanged();
+}
+
+// ============================================================================
+// GridEditCommand
+// ============================================================================
+
+GridState GridState::capture(const ProjectManager& manager, const bool withCells) {
+  GridState state;
+  state.withCells = withCells;
+  const auto& grid = manager.gridData();
+  state.spacing[0] = grid.xSpacing();
+  state.spacing[1] = grid.ySpacing();
+  state.spacing[2] = grid.zSpacing();
+  state.refinement[0] = grid.xRefinement();
+  state.refinement[1] = grid.yRefinement();
+  state.refinement[2] = grid.zRefinement();
+  if (withCells) {
+    state.nodes = manager.nodeSnapshot();
+    state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments());
+  }
+  return state;
+}
+
+void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
+                             const std::unordered_map<long, int>& assignments) {
+  cellCount = static_cast<int>(properties.size());
+  const bool inverse = isInverse(manager);
+  const BaseCellMap baseCellId(refinement);
+  const auto& materials = manager.materialData();
+  const Model::HydroPropertySet defaults;
+  for (int cellId = 0; cellId < cellCount; ++cellId) {
+    const auto assigned = assignments.find(cellId);
+    const int materialId = assigned == assignments.end() ? 0 : assigned->second;
+    if (materialId != 0) {
+      if (!materialAssignments.empty() && materialAssignments.back().lastCell == cellId - 1 &&
+          materialAssignments.back().materialId == materialId) {
+        materialAssignments.back().lastCell = cellId;
+      } else {
+        materialAssignments.push_back({cellId, cellId, materialId});
+      }
+    }
+
+    auto baseline = defaults;
+    refreshAssignedCellProperties(baseline, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
+    const auto& actual = properties[cellId];
+    PropertyMask manual;
+    bool differs = false;
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      const auto& saved = actual.properties[i];
+      const auto& expected = baseline.properties[i];
+      // Any difference from what the material gives is a hand setting, including a random override that keeps the
+      // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
+      manual[i] = materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
+      // The legacy mask treats even a bit-identical NaN as manual across later material edits.
+      differs |= !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
+    }
+    if (differs) {
+      cellOverrides.push_back({cellId, manual, actual});
+    }
+  }
+  for (const auto& [cellId, materialId] : assignments) {
+    if (materialId != 0 && (cellId < 0 || cellId >= cellCount)) {
+      materialAssignments.push_back({cellId, cellId, materialId});
+    }
+  }
+}
+
+void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+                                  const std::span<Model::HydroPropertySet> properties) const {
+  const bool inverse = isInverse(manager);
+  const BaseCellMap baseCellId(refinement);
+  for (int cellId = 0; cellId < cellCount; ++cellId) {
+    const auto assigned = assignments.find(cellId);
+    if (assigned != assignments.end()) {
+      refreshAssignedCellProperties(properties[cellId], manager.materialData(), static_cast<int>(baseCellId(cellId)),
+                                    assigned->second, inverse);
+    }
+  }
+  for (const auto& cell : cellOverrides) {
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      if (cell.manual[i]) {
+        properties[cell.cellId].properties[i] = cell.values.properties[i];
+      }
+    }
+  }
+}
+
+GridEditCommand::GridEditCommand(const QString& text, GridState before, GridState after, ProjectManager* manager,
+                                 QUndoCommand* parent)
+  : QUndoCommand(text, parent)
+    , before_(std::move(before))
+    , after_(std::move(after))
+    , manager_(manager) {
+}
+
+size_t GridEditCommand::retainedSnapshotBytes() const {
+  // Fixed storage and vector payloads, plus node-map entries (rough per-entry cost includes container overhead).
+  constexpr size_t kBcEntry = sizeof(std::pair<const long, int>) + 3 * sizeof(void*) + 8;
+  constexpr size_t kOverrideEntry = sizeof(std::pair<const long, Model::State>) + 2 * sizeof(void*);
+  size_t bytes = sizeof(*this);
+  for (const auto* state : {&before_, &after_}) {
+    for (const auto& [stressId, nodes] : state->nodes.bc) {
+      bytes += nodes.size() * kBcEntry;
+    }
+    bytes += state->nodes.overrides.size() * kOverrideEntry;
+    bytes += state->cellOverrides.capacity() * sizeof(GridState::CellOverride) +
+             state->materialAssignments.capacity() * sizeof(GridState::MaterialRun);
+    for (int axis = 0; axis < 3; ++axis) {
+      bytes += state->spacing[axis].capacity() * sizeof(double) + state->refinement[axis].capacity();
+    }
+  }
+  return bytes;
+}
+
+void GridEditCommand::restore(const bool forward) {
+  auto& leaving = forward ? before_ : after_;
+  const auto& target = forward ? after_ : before_;
+  // Off-history node edits can add data that only exists on the side being left.
+  auto nodes = leaving.withCells ? manager_->nodeSnapshot() : NodeSnapshot{};
+  target.restoreTo(*manager_, nodes);
+  leaving.nodes.bc.swap(nodes.bc);
+  leaving.nodes.overrides.swap(nodes.overrides);
+}
+
+bool ProjectUndoStack::undo() {
+  return step(false);
+}
+
+bool ProjectUndoStack::redo() {
+  return step(true);
+}
+
+void ProjectUndoStack::publishGridStep(const bool wasClean) {
+  emit indexChanged(index());
+  emit canUndoChanged(canUndo());
+  emit undoTextChanged(undoText());
+  emit canRedoChanged(canRedo());
+  emit redoTextChanged(redoText());
+  if (isClean() != wasClean) {
+    emit cleanChanged(isClean());
+  }
+}
+
+bool ProjectUndoStack::step(const bool forward) {
+  if (forward ? !canRedo() : !canUndo()) {
+    return true;
+  }
+  const auto* grid = dynamic_cast<const GridEditCommand*>(command(index() - (forward ? 0 : 1)));
+  const bool wasClean = isClean();
+  // Qt advances even when a command's void undo/redo fails. Prepare and restore the grid before that call.
+  try {
+    const QSignalBlocker quiet(grid ? this : nullptr);
+    if (grid) {
+      const_cast<GridEditCommand*>(grid)->restore(forward);
+    }
+    if (forward) {
+      QUndoStack::redo();
     } else {
-      stress->removeWellAssignment(wellId_);
+      QUndoStack::undo();
     }
+  } catch (...) {
+    return false;
   }
-}
-
-void AssignWellToStressCommand::redo() {
-  if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    stress->assignWell(wellId_, assignment_);
+  if (grid) {
+    auto* manager = grid->manager_;
+    const bool withCells = grid->before_.withCells;
+    publishGridStep(wasClean);
+    manager->notifyGridEdit(withCells);
   }
-}
-
-// ============================================================================
-// RemoveWellFromStressCommand
-// ============================================================================
-
-RemoveWellFromStressCommand::RemoveWellFromStressCommand(const int stressId,
-                                                         const int wellId,
-                                                         const Model::WellStressAssignment& assignment,
-                                                         ProjectManager* manager,
-                                                         QUndoCommand* parent)
-  : QUndoCommand(parent)
-    , stressId_(stressId)
-    , wellId_(wellId)
-    , assignment_(assignment)
-    , manager_(manager) {
-  setText(QString("Remove Well from Stress"));
-}
-
-void RemoveWellFromStressCommand::undo() {
-  if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    stress->assignWell(wellId_, assignment_);
-  }
-}
-
-void RemoveWellFromStressCommand::redo() {
-  if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    stress->removeWellAssignment(wellId_);
-  }
+  return true;
 }
 
 } // namespace Module

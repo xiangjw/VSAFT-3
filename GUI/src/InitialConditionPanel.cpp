@@ -37,7 +37,7 @@ void InitialConditionPanel::setupUI() {
   auto* lblHead = new QLabel(tr("Hydraulic head"), this);
   gridLayout->addWidget(lblHead, 0, 0);
   spnConstantHead_ = new QDoubleSpinBox(this);
-  spnConstantHead_->setRange(-1000, 10000);
+  spnConstantHead_->setRange(-Model::InitialConditionData::kUniformLimit, Model::InitialConditionData::kUniformLimit);
   spnConstantHead_->setDecimals(2);
   spnConstantHead_->setValue(100.0);
   gridLayout->addWidget(spnConstantHead_, 0, 1);
@@ -53,7 +53,7 @@ void InitialConditionPanel::setupUI() {
   auto* lblConc = new QLabel(tr("Concentration"), this);
   gridLayout->addWidget(lblConc, 2, 0);
   spnConstantConc_ = new QDoubleSpinBox(this);
-  spnConstantConc_->setRange(0, 100000);
+  spnConstantConc_->setRange(0, Model::InitialConditionData::kUniformLimit);
   spnConstantConc_->setDecimals(2);
   spnConstantConc_->setValue(0.0);
   gridLayout->addWidget(spnConstantConc_, 2, 1);
@@ -92,14 +92,12 @@ void InitialConditionPanel::setupUI() {
   layout->addStretch();
 
   // Connect signals (same as before)
+  // Each spin box writes only its own field: an untouched saved value (even one beyond the spin range) is never
+  // clamped into the project. The flux inputs are pending values for Apply, stored nowhere until then.
   connect(spnConstantHead_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
-  connect(spnUniformFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
+          this, &InitialConditionPanel::onUniformHeadChanged);
   connect(spnConstantConc_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
-  connect(spnUniformSoluteFlux_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &InitialConditionPanel::onUniformValueChanged);
+          this, &InitialConditionPanel::onUniformConcentrationChanged);
 
   connect(btnApplyUniform_, &QPushButton::clicked, this, &InitialConditionPanel::onApplyUniform);
   connect(btnEditHead_, &QPushButton::clicked, this, &InitialConditionPanel::onEditTable);
@@ -109,7 +107,6 @@ void InitialConditionPanel::setupUI() {
 
 void InitialConditionPanel::loadInitialConditions() {
   auto& icData = Module::ProjectManager::instance().initialConditionData();
-  auto& gridData = Module::ProjectManager::instance().gridData();
 
   isLoading_ = true;
 
@@ -119,9 +116,14 @@ void InitialConditionPanel::loadInitialConditions() {
   spnUniformFlux_->setValue(0.0);
   spnUniformSoluteFlux_->setValue(0.0);
 
-  // ✅ FIX: Check if grid is valid before showing node count
+  isLoading_ = false;
+  refreshNodeCount();
+}
+
+void InitialConditionPanel::refreshNodeCount() {
+  auto& gridData = Module::ProjectManager::instance().gridData();
   if (gridData.grid() && gridData.isValid()) {
-    int totalNodes = gridData.totalNodes();
+    int totalNodes = gridData.totalRefinedNodes();
     lblNodeCount_->setText(QString("%1 nodes").arg(totalNodes));
     Theme::setRole(lblNodeCount_, "accent");
     btnEditHead_->setEnabled(true);
@@ -130,20 +132,17 @@ void InitialConditionPanel::loadInitialConditions() {
     Theme::setRole(lblNodeCount_, "hint");
     btnEditHead_->setEnabled(false);
   }
-
-  isLoading_ = false;
 }
 
 
-void InitialConditionPanel::onUniformValueChanged() const {
-  if (isLoading_)
-    return;
+void InitialConditionPanel::onUniformHeadChanged(const double head) const {
+  if (!isLoading_)
+    Module::ProjectManager::instance().initialConditionData().setUniformHead(head);
+}
 
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
-  icData.setUniformHead(spnConstantHead_->value());
-  icData.setUniformConcentration(spnConstantConc_->value());
-
+void InitialConditionPanel::onUniformConcentrationChanged(const double conc) const {
+  if (!isLoading_)
+    Module::ProjectManager::instance().initialConditionData().setUniformConcentration(conc);
 }
 
 void InitialConditionPanel::onApplyUniform() {
@@ -155,6 +154,10 @@ void InitialConditionPanel::onApplyUniform() {
     return;
   }
 
+  // Head and concentration come from the model, not the spin boxes (which round a saved value to their decimals).
+  // Deliberate edits of those boxes are already stored by their own handlers.
+  auto& pm = Module::ProjectManager::instance();
+  const auto& icData = pm.initialConditionData();
   auto reply = QMessageBox::question(
       this,
       "Apply Uniform Values",
@@ -164,10 +167,10 @@ void InitialConditionPanel::onApplyUniform() {
           "Concentration: %4 mg/L\n"
           "Solute Flux: %5 mg/L/s\n\n"
           "This will overwrite all node-specific values.")
-      .arg(gridData.totalNodes())
-      .arg(spnConstantHead_->value(), 0, 'f', 2)
+      .arg(gridData.totalRefinedNodes())
+      .arg(icData.uniformHead(), 0, 'f', 2)
       .arg(spnUniformFlux_->value(), 0, 'e', 6)
-      .arg(spnConstantConc_->value(), 0, 'f', 2)
+      .arg(icData.uniformConcentration(), 0, 'f', 2)
       .arg(spnUniformSoluteFlux_->value(), 0, 'e', 6),
       QMessageBox::Yes | QMessageBox::No,
       QMessageBox::No
@@ -176,26 +179,10 @@ void InitialConditionPanel::onApplyUniform() {
   if (reply != QMessageBox::Yes)
     return;
 
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
-  // Clear all overrides
-  icData.clearAllOverrides();
-
-  // Update uniform values
-  icData.setUniformHead(spnConstantHead_->value());
-  icData.setUniformConcentration(spnConstantConc_->value());
-
-  // Create uniform state with all values
-  Model::State uniformState;
-  uniformState.setHead(spnConstantHead_->value());
-  uniformState.setFlux(spnUniformFlux_->value());
-  uniformState.setConcentration(spnConstantConc_->value());
-  uniformState.setSoluteFlux(spnUniformSoluteFlux_->value());
-
-  // Apply to all nodes
-  int totalNodes = gridData.totalNodes();
-  for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
-    icData.setNodeState(nodeId, uniformState);
+  const int totalNodes = gridData.totalRefinedNodes();
+  if (!pm.applyUniformToAllNodes(spnUniformFlux_->value(), spnUniformSoluteFlux_->value())) {
+    QMessageBox::warning(this, "Apply Failed", "The uniform values could not be applied.");
+    return;
   }
 
   QMessageBox::information(this, "Applied",
@@ -215,7 +202,9 @@ void InitialConditionPanel::onEditTable() {
   // Create and show dialog
   InitialConditionTableDialog dialog(this);
 
-  if (dialog.exec() == QDialog::Accepted) {}
+  if (dialog.exec() == QDialog::Accepted && !dialog.saveTable()) {
+    QMessageBox::warning(this, "Edit Failed", "The edited values could not be stored.");
+  }
 }
 
 void InitialConditionPanel::onImport() {
@@ -236,10 +225,15 @@ void InitialConditionPanel::onImport() {
   }
 
   QTextStream in(&file);
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
+  auto& pm = Module::ProjectManager::instance();
 
   int importedCount = 0;
   int lineNum = 0;
+  int skippedCount = 0;
+  int firstSkippedLine = 0;
+  const auto skipRow = [&] {
+    if (skippedCount++ == 0) firstSkippedLine = lineNum;
+  };
 
   // Expected format: NodeID Head Flux Concentration SoluteFlux
   while (!in.atEnd()) {
@@ -252,9 +246,7 @@ void InitialConditionPanel::onImport() {
     QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
 
     if (parts.size() < 5) {
-      QMessageBox::warning(this, "Import Warning",
-                           QString("Invalid format at line %1. Expected: NodeID Head Flux Concentration SoluteFlux").
-                           arg(lineNum));
+      skipRow();
       continue;
     }
 
@@ -266,8 +258,7 @@ void InitialConditionPanel::onImport() {
     double sFlux = parts[4].toDouble(&okSFlux);
 
     if (!okId || !okHead || !okFlux || !okConc || !okSFlux) {
-      QMessageBox::warning(this, "Import Warning",
-                           QString("Invalid data at line %1").arg(lineNum));
+      skipRow();
       continue;
     }
 
@@ -277,17 +268,26 @@ void InitialConditionPanel::onImport() {
     state.setConcentration(conc);
     state.setSoluteFlux(sFlux);
 
-    icData.setNodeState(nodeId, state);
+    // The Module applies the rule the project file enforces: a row it refuses (negative concentration,
+    // non-finite value, node not in the grid) is skipped and reported, never stored.
+    if (!pm.setNodeInitialState(nodeId, state)) {
+      skipRow();
+      continue;
+    }
     importedCount++;
   }
 
   file.close();
 
-  QMessageBox::information(this, "Import Complete",
-                           QString("Successfully imported initial conditions for %1 nodes from:\n%2")
-                           .arg(importedCount)
-                           .arg(filename));
-
+  const QString summary = tr("Imported initial conditions for %1 nodes from:\n%2").arg(importedCount).arg(filename);
+  if (skippedCount > 0) {
+    QMessageBox::warning(this, tr("Import Complete"),
+                         summary + tr("\n\nSkipped %1 invalid rows (first at line %2). Expected per row: node id, "
+                                      "head, flux, concentration (not negative), solute flux; the node must exist "
+                                      "in the grid.").arg(skippedCount).arg(firstSkippedLine));
+  } else {
+    QMessageBox::information(this, tr("Import Complete"), summary);
+  }
 }
 
 void InitialConditionPanel::onExport() {
@@ -324,7 +324,7 @@ void InitialConditionPanel::onExport() {
   out << "#\n";
 
   // Write all nodes
-  int totalNodes = gridData.totalNodes();
+  int totalNodes = gridData.totalRefinedNodes();
   for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
     Model::State state = icData.getNodeState(nodeId);
 

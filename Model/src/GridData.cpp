@@ -1,4 +1,5 @@
 ﻿#include "GridData.h"
+#include <QLocale>
 #include <vtkCellData.h>
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
@@ -90,6 +91,8 @@ void GridData::clear() {
   xRefinement_.clear();
   yRefinement_.clear();
   zRefinement_.clear();
+  originX_ = originY_ = originZ_ = 0.0;
+  grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
   invalidateCache();
 }
 
@@ -187,28 +190,28 @@ std::vector<int> GridData::getCellsWithMaterial(const int materialId) const {
 // ========== Property Assignment ==========
 
 void GridData::setCellProperty(const int cellIndex, const HydroProperty property, const double value) {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex].setValue(property, value);
 }
 
 double GridData::getCellProperty(const int cellIndex, const HydroProperty property) const {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex].getValue(property);
 }
 
 HydroPropertySet GridData::getCellProperties(const int cellIndex) const {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   return cellProperties_[cellIndex];
 }
 
 void GridData::setCellProperties(const int cellIndex, const HydroPropertySet& properties) {
-  if (cellIndex < 0 || cellIndex >= nx_ * ny_ * nz_) {
+  if (cellIndex < 0 || cellIndex >= cellPropertyCount()) {
     throw std::out_of_range("Cell index out of range");
   }
   cellProperties_[cellIndex] = properties;
@@ -287,6 +290,18 @@ void GridData::clearRefinement() {
   yRefinement_.assign(ny_, 0);
   zRefinement_.assign(nz_, 0);
 }
+
+namespace {
+int refinedCount(const std::vector<unsigned char>& levels) {
+  int total = 0;
+  for (const unsigned char level : levels) total += level == 0 ? 1 : level;
+  return total;
+}
+}  // namespace
+
+int GridData::refinedNx() const { return refinedCount(xRefinement_); }
+int GridData::refinedNy() const { return refinedCount(yRefinement_); }
+int GridData::refinedNz() const { return refinedCount(zRefinement_); }
 
 int GridData::getTotalCellsWithRefinement() const {
   int totalX = 0, totalY = 0, totalZ = 0;
@@ -462,9 +477,31 @@ int GridData::getNodeID(const double x, const double y, const double z) const {
 
 void GridData::setGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid) {
   grid_ = grid;
-  if (grid_) {
-    grid_->GetBounds(bounds_);
-  }
+}
+
+void GridData::swapData(GridData& other) noexcept {
+  using std::swap;
+  swap(initialized_, other.initialized_);
+  swap(nx_, other.nx_); swap(ny_, other.ny_); swap(nz_, other.nz_);
+  swap(originX_, other.originX_); swap(originY_, other.originY_); swap(originZ_, other.originZ_);
+  cellMaterials_.swap(other.cellMaterials_);
+  cellProperties_.swap(other.cellProperties_);
+  xSpacing_.swap(other.xSpacing_); ySpacing_.swap(other.ySpacing_); zSpacing_.swap(other.zSpacing_);
+  xRefinement_.swap(other.xRefinement_); yRefinement_.swap(other.yRefinement_); zRefinement_.swap(other.zRefinement_);
+  swap(grid_, other.grid_);
+  materialToCells_.swap(other.materialToCells_);
+  swap(cacheValid_, other.cacheValid_);
+}
+
+void GridData::applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
+                                 const vtkSmartPointer<vtkUnstructuredGrid>& grid) noexcept {
+  xSpacing_.swap(spacing[0]);
+  ySpacing_.swap(spacing[1]);
+  zSpacing_.swap(spacing[2]);
+  xRefinement_.swap(refinement[0]);
+  yRefinement_.swap(refinement[1]);
+  zRefinement_.swap(refinement[2]);
+  grid_ = grid;
 }
 
 // ========== Bounds ==========
@@ -549,7 +586,7 @@ int GridData::totalRefinedCells() const {
 }
 
 int GridData::totalRefinedNodes() const {
-  return totalRefinedCells() + 1;
+  return (refinedNx() + 1) * (refinedNy() + 1) * (refinedNz() + 1);
 }
 
 // ========== Private Helpers ==========
@@ -606,8 +643,8 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   }
 
   QTextStream out(&file);
-  out << totalCells() << "\n";
-  out << totalNodes() << "\n";
+  out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
+  out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
 
   return true;
 }
@@ -630,9 +667,11 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     double p[3];
     points->GetPoint(i, p);
-    out << QString::number(p[0], 'G', 8).rightJustified(15)
-        << QString::number(p[1], 'G', 8).rightJustified(15)
-        << QString::number(p[2], 'G', 8).rightJustified(15) << "\n";
+    for (double coordinate : p) {
+      const QString value = QString::number(coordinate, 'G', QLocale::FloatingPointShortest);
+      out << (value.size() >= 15 ? " " + value : value.rightJustified(15));
+    }
+    out << "\n";
   }
 
   return true;

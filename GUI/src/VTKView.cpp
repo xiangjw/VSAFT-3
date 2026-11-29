@@ -13,6 +13,7 @@
 #include "Stress.h"
 #include <QVBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QResizeEvent>
 #include <QVector3D>
 #include <QApplication>
@@ -29,8 +30,6 @@
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkDataSetMapper.h>
-#include <vtkClipDataSet.h>
-#include <vtkPlane.h>
 #include <vtkCellPicker.h>
 #include <vtkPointPicker.h>
 #include <vtkLookupTable.h>
@@ -52,6 +51,7 @@
 #include <vtkPolyDataMapper2D.h>
 #include <vtkUnsignedCharArray.h>
 #include <algorithm>
+#include <numeric>
 #include <unordered_map>
 #include <vtkSphereSource.h>
 #include <vtkGlyph3D.h>
@@ -63,24 +63,6 @@
 
 
 namespace {
-// Copies a material's hydraulic properties onto the given cells.
-void applyMaterialProperties(vtkUnstructuredGrid* grid, const std::unordered_set<long>& cells, const int materialId,
-                             const std::vector<Model::MaterialDefinition>& defs) {
-  auto it = std::find_if(defs.begin(), defs.end(),
-                         [materialId](const Model::MaterialDefinition& m) { return m.id() == materialId; });
-  if (it == defs.end()) return;
-  auto Kx = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kx"));
-  auto Ky = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ky"));
-  auto Kz = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Kz"));
-  auto Ss = vtkFloatArray::SafeDownCast(grid->GetCellData()->GetArray("Ss"));
-  if (!(Kx && Ky && Kz && Ss)) return;
-  for (const long id : cells) {
-    Kx->SetValue(id, static_cast<float>(it->Kx()));
-    Ky->SetValue(id, static_cast<float>(it->Ky()));
-    Kz->SetValue(id, static_cast<float>(it->Kz()));
-    Ss->SetValue(id, static_cast<float>(it->specificStorage()));
-  }
-}
 // Builds the grid of `gd`: refined when any cell in any direction has a refinement level, uniform otherwise.
 vtkSmartPointer<vtkUnstructuredGrid> buildVariableGrid(const Model::GridData& gd) {
   const auto anyRefined = [](const auto& levels) {
@@ -264,7 +246,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 
 PointerTool::Scene VTKView::pickScene() const {
   auto* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
-  return {grid_, surfaceOutput, pickMap_, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
+  return {grid_, surfaceOutput, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
 }
 
 void VTKView::applyPointerResult(const PointerTool::Result& result) {
@@ -330,7 +312,7 @@ void VTKView::onMouseMove([[maybe_unused]] vtkObject* caller, [[maybe_unused]] u
         if (const Model::WellDefinition* well = pm.wellData().getWell(wellId)) {
           QString wellName = wellVisualizer_->wellName(wellId);
           if (wellName.isEmpty()) wellName = QString::fromStdString(well->name()); // Fallback if cache miss
-          emit signalWellHovered(wellId, wellName, Hover::wellTypeLabel(stress, wellId), well->x(), well->y(),
+          emit signalWellHovered(wellId, wellName, WellClassifier::hoverLabel(stress, wellId), well->x(), well->y(),
                                  well->z());
           return;
         }
@@ -379,6 +361,8 @@ void VTKView::updateNodeSelectionOverlay() {
   vtkWidget_->renderWindow()->Render();
 }
 void VTKView::buildGrid(const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
+  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
+  coloring_.resetCustomScale();
   nx_ = nx;
   ny_ = ny;
   nz_ = nz;
@@ -394,9 +378,12 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
   materialData.initializeWithDefaultMaterial(nx * ny * nz);
 
   // Now build the VTK grid using GridBuilder
+  // Picks hold ids of the old grid; a replacement would otherwise let a BC land on a stale node id
+  picks_.clearNodes();
   picks_.clearCells();
   overlays_.forgetCells();
   grid_ = Model::GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
+  modelSurfaceNodesValid_ = false;
 
   // Store the grid in GridData so it can be accessed by other components
   gridData.setGrid(grid_);
@@ -405,8 +392,8 @@ void VTKView::buildGrid(const int nx, const int ny, const int nz, const double d
 
   renderer_->RemoveAllViewProps();
   display_.rebuild(renderer_, grid_);
-
-  pickMap_ = display_.surfaceFilter()->GetOutput();
+  updateNodeSelectionOverlay(); // drops the old node marks (picks are already empty)
+  updateCellOverlay();
 
   // Setup materials BEFORE camera reset
   ensureHeadArray();
@@ -474,83 +461,51 @@ void VTKView::setMaterialColoring() const {
 }
 
 GridColoring::Scene VTKView::scene() const {
-  return {renderer_, grid_, display_.surfaceActor(), display_.volumeActor(), display_.surfaceFilter(), display_.clipX(), display_.clipY(), display_.clipZ()};
+  return {renderer_, grid_, display_.surfaceActor(), display_.volumeActor(), display_.surfaceFilter()};
 }
 
 void VTKView::onMaterialsModified() {
-  // Update the visualization when materials are modified
-  if (grid_) {
-    // Just update the colors, don't rebuild arrays
-    if (display_.surfaceActor() && display_.volumeActor()) {
-      auto surfMapper = vtkPolyDataMapper::SafeDownCast(display_.surfaceActor()->GetMapper());
-      //auto volMapper = vtkDataSetMapper::SafeDownCast(display_.volumeActor()->GetMapper());
-
-      // Check if we're already using material coloring
-      if (surfMapper && surfMapper->GetScalarVisibility()) {
-        // Just update the LUT with new colors
-        applyMaterialLUTColors();
-        vtkWidget_->renderWindow()->Render();
-      } else {
-        // Not yet set up for material coloring, do full setup
-        updateMaterialColors();
-      }
-    }
+  // The material list changed: reindex and recolour for the current view mode (never infer the mode from the
+  // mappers; Property mode also has scalars visible, with a different palette and scale bar).
+  if (grid_ && display_.surfaceActor() && display_.volumeActor()) {
+    updateMaterialColors();
   }
 }
 
-void VTKView::onAssignMaterialToSelection(const int materialId) {
-  if (!grid_)
+void VTKView::onMaterialAssignmentsModified() {
+  // A grid being replaced or restored signals before the view is rebuilt: colouring the old cells
+  // would be wrong, and gridChanged / buildGrid recolour the new ones.
+  const auto& gridData = Module::ProjectManager::instance().gridData();
+  if (!grid_ || grid_->GetNumberOfCells() != gridData.getTotalCellsWithRefinement()) {
     return;
-
-  const auto& pickedCells = picks_.cells();
-  auto& pm = Module::ProjectManager::instance();
-  pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId);
-
-  // ✅ CHANGED: Get materials when needed
-  const auto& materials = getMaterials();
-  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
+  }
   ensureMaterialArrays();
   updateMaterialColors();
+  updatePropertyVisualization();
+}
 
-  // CLEAR SELECTION AFTER ASSIGNMENT
+bool VTKView::onAssignMaterialToSelection(const int materialId) {
+  if (!grid_) return false;
+  const auto& pickedCells = picks_.cells();
+  if (pickedCells.empty()) {
+    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
+    return false;
+  }
+  auto& pm = Module::ProjectManager::instance();
+  if (!pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId)) {
+    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
+    return false;
+  }
   picks_.clearCells();
   updateCellOverlay();
-
   vtkWidget_->renderWindow()->Render();
+  return true;
 }
 
 void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
   picks_.addCellLayers(axis, fromMin, layers, nx_, ny_, nz_);
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
-}
-
-void VTKView::onClipEnabled(const Axis axis, const bool enabled) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.enabled[idx] = enabled;
-  display_.rebuild(renderer_, grid_);
-
-  // Reapply material coloring after rebuilding actors
-  if (grid_) {
-    ensureMaterialArrays();
-  }
-
-  // Restore cell boundaries state
-  if (cellBoundariesVisible_) display_.setEdges(true);
-
-  vtkWidget_->renderWindow()->Render();
-}
-
-void VTKView::onClipPosition(const Axis axis, const double normalized01) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.norm01[idx] = normalized01 < 0.0 ? 0.0 : normalized01 > 1.0 ? 1.0 : normalized01;
-  onClipEnabled(axis, display_.clip.enabled[idx]);
-}
-
-void VTKView::onClipFromMin(const Axis axis, const bool fromMin) {
-  int idx = axis == Axis::X ? 0 : axis == Axis::Y ? 1 : 2;
-  display_.clip.fromMin[idx] = fromMin;
-  onClipEnabled(axis, display_.clip.enabled[idx]);
 }
 
 void VTKView::onBCColorChanged(const int bcId, const QColor& color) {
@@ -595,13 +550,13 @@ void VTKView::applyBCOverlayColors() {
 }
 
 
-void VTKView::updateMaterialColors() const {
+void VTKView::updateMaterialColors() {
   if (!grid_)
     return;
 
   refreshMaterialIndexArray();
   grid_->Modified(); // Mark grid as modified
-  setMaterialColoring();
+  restoreColoring();
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -614,20 +569,39 @@ void VTKView::onToggleCellBoundaries(const bool on) {
   vtkWidget_->renderWindow()->Render();
 }
 
-void VTKView::updateGrid() {
+void VTKView::updateGrid(const bool preservePropertyScale) {
+  // Screen-space vertices no longer describe the mesh after a rebuild and camera reset.
+  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
+  if (!preservePropertyScale) coloring_.resetCustomScale();
   // This method is called after grid refinement or structure changes
   // Fetch the updated grid from ProjectManager
 
   auto& gridData = Module::ProjectManager::instance().gridData();
 
-  // Check if grid is valid
   if (!gridData.isValid()) {
+    if (!grid_) return;
+    grid_ = nullptr;
+    nx_ = ny_ = nz_ = 0;
+    modelSurfaceNodesValid_ = false;
+    picks_.clearNodes();
+    picks_.clearCells();
+    renderer_->RemoveAllViewProps();
+    display_ = GridRenderer();
+    overlays_ = {};
+    emptyHint_->show();
+    updateWellsVisualization();
     return;
   }
 
-  grid_ = buildVariableGrid(gridData);
-  // Store the rebuilt grid back in GridData
-  gridData.setGrid(grid_);
+  // The Module builds the mesh with every grid edit, undo/redo and load: show that one instead of building it
+  // again. Fall back to building when it is missing or does not match the grid data.
+  vtkUnstructuredGrid* built = gridData.grid();
+  if (built && built->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) {
+    if (built != grid_.Get()) grid_ = built;
+  } else {
+    grid_ = buildVariableGrid(gridData);
+    gridData.setGrid(grid_);
+  }
 
   // Update bounds
   grid_->GetBounds(bounds_);
@@ -640,15 +614,19 @@ void VTKView::updateGrid() {
   // Save current selection state
   const auto savedMode = pointer_->mode();
 
-  // Rebuild the clip chain, surface filter and actors with the updated grid
+  // Rebuild the surface filter and actors with the updated grid
+  modelSurfaceNodesValid_ = false;
   display_.rebuild(renderer_, grid_);
 
   axes_.fitTo(bounds_);
   axes_.show(renderer_);
   emptyHint_->hide();
 
-  // Node and cell picks map through the rebuilt surface
-  pickMap_ = display_.surfaceFilter()->GetOutput();
+  // Picks hold ids of the old grid; a refinement undo/redo can shrink or reshuffle it, so drop them
+  picks_.clearNodes();
+  picks_.clearCells();
+  updateNodeSelectionOverlay();
+  updateCellOverlay();
 
   // Restore material visualization
   ensureHeadArray();
@@ -717,13 +695,38 @@ void VTKView::onWellsModified() {
   updateWellsVisualization();
 }
 
-void VTKView::ensureMaterialArrays() const {
+void VTKView::ensureMaterialArrays() {
+  if (!grid_) return;
+
+  // CellVisibility is derived from the legend's hidden set and the current ids, so an assignment, an undo or a
+  // replaced grid (which has no such array) can never leave a hidden material drawn or a shown one missing.
+  // With nothing hidden and no array there is no filter to keep.
+  syncMaterialIdsFromProject();
+  const bool anyHidden = std::any_of(materialVisibility_.begin(), materialVisibility_.end(),
+                                     [](const auto& entry) { return !entry.second; });
+  bool visibilityChanged = false;
+  if (anyHidden || grid_->GetCellData()->GetArray("CellVisibility")) {
+    GridRenderer::setMaterialVisibility(grid_, materialVisibility_, &visibilityChanged);
+  }
+  if (visibilityChanged) rebuildActorsWithVisibilityFilter();
+
   coloring_.syncMaterials(scene(), Module::ProjectManager::instance().materialData(), getMaterials());
+  restoreColoring();  // syncMaterials points the mappers at MaterialIndex
 }
 
-void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
+void VTKView::restoreColoring() {
+  if (currentViewMode_ == ViewMode::Property) {
+    applyPropertyColoring(currentProperty_);
+    coloring_.showLegend(true);
+  } else {
+    setMaterialColoring();
+    coloring_.showLegend(false);
+  }
+}
+
+bool VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
   if (!grid_)
-    return;
+    return false;
 
   auto selectedCells = picks_.cells();
   const auto dims = layerDims();
@@ -736,20 +739,20 @@ void VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int min
 
   // Propagate the picked cells away from the viewer
   const std::vector<long> allTargetCellIds = GridLayers::propagateCells(selectedCells, currentViewDirection_, dims);
+  if (allTargetCellIds.empty()) {
+    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
+    return false;
+  }
 
-  // Assign material to all collected cells using ProjectManager
   auto& pm = Module::ProjectManager::instance();
-  pm.assignMaterialToCells(allTargetCellIds, materialId);
-
-  // ✅ CHANGED: Get materials when needed
-  const auto& materials = getMaterials();
-  applyMaterialProperties(grid_, picks_.cells(), materialId, materials);
-  ensureMaterialArrays();
-  updateMaterialColors();
-  // CLEAR SELECTION AFTER ASSIGNMENT
+  if (!pm.assignMaterialToCells(allTargetCellIds, materialId)) {
+    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
+    return false;
+  }
   picks_.clearCells();
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
+  return true;
 }
 
 void VTKView::finishBCEdit() {
@@ -821,6 +824,8 @@ void VTKView::onRemoveBCFromSelection() {
 
 
 void VTKView::setViewMode(const ViewMode mode, Model::HydroProperty property) {
+  if (!grid_ && mode == ViewMode::Property) return;
+
   currentViewMode_ = mode;
   currentProperty_ = property;
 
@@ -938,6 +943,14 @@ void VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*
   finishBCEdit();
 }
 
+void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {
+  materialVisibility_.clear();
+  for (auto it = states.constBegin(); it != states.constEnd(); ++it) materialVisibility_[it.key()] = it.value();
+  // A grid being replaced signals before the view is rebuilt; buildGrid then applies the map itself.
+  const auto& gridData = Module::ProjectManager::instance().gridData();
+  if (grid_ && grid_->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) ensureMaterialArrays();
+}
+
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
   if (!grid_ || !display_.volumeActor() || !renderer_) {
     qDebug() << "Cannot set material visibility: grid or actors not ready";
@@ -982,6 +995,12 @@ void VTKView::setWellTypeVisible(const QString& wellType, const bool visible) co
   wellVisualizer_->setWellTypeVisible(wellType, visible, pm.wellData().getAllWells(), stress);
   vtkWidget_->renderWindow()->Render();
 }
+void VTKView::setBoundaryConditionVisibilityStates(const QMap<int, bool>& states) {
+  bcVisibility_.clear();
+  for (auto it = states.constBegin(); it != states.constEnd(); ++it) bcVisibility_[it.key()] = it.value();
+  updateBCNodeOverlay();
+}
+
 void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
   bcVisibility_[bcId] = visible;
 
@@ -992,8 +1011,9 @@ void VTKView::setBoundaryConditionVisible(const int bcId, const bool visible) {
 }
 
 GridLayers::Dims VTKView::layerDims() const {
+  // Ids follow the built grid, which is the refined one
   const auto& g = Module::ProjectManager::instance().gridData();
-  return {g.nx(), g.ny(), g.nz()};
+  return {g.refinedNx(), g.refinedNy(), g.refinedNz()};
 }
 
 void VTKView::syncMaterialIdsFromProject() const {
@@ -1019,32 +1039,29 @@ void VTKView::syncMaterialIdsFromProject() const {
   grid_->Modified();
 }
 
+int VTKView::maxLayerCount() const {
+  return GridLayers::forView(currentViewDirection_, layerDims()).maxCellLayers;
+}
+
 void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   if (!grid_)
     return;
 
   const auto dims = layerDims();
-
-  // Store the layer range
-  visibleMinLayer_ = minLayer;
-  visibleMaxLayer_ = maxLayer;
+  if (dims.nx <= 0 || dims.ny <= 0 || dims.nz <= 0) return;
 
   // The axis to filter follows the view direction
   const auto layers = GridLayers::forView(currentViewDirection_, dims);
   const int maxLayers = layers.maxCellLayers;
 
-  // Validate layer range
-  minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, maxLayers);
-  minLayer = std::min(minLayer, maxLayer);
+  // Both ends inside [1, layer count]: a saved 0-0 would otherwise hide every cell
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, maxLayers);
+  minLayer = visibleMinLayer_ = range.min;
+  maxLayer = visibleMaxLayer_ = range.max;
 
   auto cd = grid_->GetCellData();
   if (minLayer == 1 && maxLayer == maxLayers) {
-    // Showing all layers: no filtering
-    if (cd->HasArray("LayerVisibility")) {
-      cd->RemoveArray("LayerVisibility");
-    }
-    display_.rebuild(renderer_, grid_);
+    cd->RemoveArray("LayerVisibility"); // showing all layers: no layer filter
   } else {
     // Mark cells as visible by their layer index in the viewing direction
     auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
@@ -1055,16 +1072,11 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
       visibility->SetValue(cellId, layer >= minLayer && layer <= maxLayer ? 1 : 0);
     }
     cd->AddArray(visibility);
-
-    // Use vtkThreshold to extract only visible cells
-    auto threshold = vtkSmartPointer<vtkThreshold>::New();
-    threshold->SetInputData(grid_);
-    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "LayerVisibility");
-    threshold->SetLowerThreshold(1);
-    threshold->SetUpperThreshold(1);
-    threshold->Update();
-    display_.showFiltered(renderer_, threshold->GetOutputPort());
   }
+  grid_->Modified();
+
+  // The renderer composes this with the legend's material visibility and tags full-grid ids for picking
+  display_.rebuildWithVisibility(renderer_, grid_);
 
   // Only update the material arrays here; the colouring is restored below
   syncMaterialIdsFromProject();
@@ -1073,11 +1085,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   axes_.show(renderer_);
 
   // Restore the current view mode after rebuilding the actors
-  if (currentViewMode_ == ViewMode::Property) {
-    applyPropertyColoring(currentProperty_);
-  } else {
-    setMaterialColoring();
-  }
+  restoreColoring();
 
   vtkWidget_->renderWindow()->Render();
   qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
@@ -1132,13 +1140,25 @@ void VTKView::updateBCNodeOverlay() {
   overlays_.setBCNodes(renderer_, grid_, assignments, bcColors_, bcVisibility_);
   vtkWidget_->renderWindow()->Render();
 }
+const std::unordered_set<vtkIdType>& VTKView::modelSurfaceNodes() const {
+  if (!modelSurfaceNodesValid_) {
+    // The rendered surface depends on layers and legend; BC eligibility must not
+    auto surface = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+    surface->SetInputData(grid_);
+    surface->PassThroughPointIdsOn();
+    surface->Update();
+    modelSurfaceNodes_ = PickingService::surfaceNodeIds(surface->GetOutput());
+    modelSurfaceNodesValid_ = true;
+  }
+  return modelSurfaceNodes_;
+}
+
 std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
   std::vector<vtkIdType> boundaryNodes;
   boundaryNodes.reserve(nodes.size());
 
-  vtkDataSet* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   const auto& materials = Module::ProjectManager::instance().materialData();
-  const auto surfaceNodes = PickingService::surfaceNodeIds(surfaceOutput);
+  const auto& surfaceNodes = modelSurfaceNodes();
   for (vtkIdType nodeId : nodes) {
     if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceNodes, materials)) {
       boundaryNodes.push_back(nodeId);
@@ -1169,7 +1189,7 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   }
   // Reapply material coloring
   if (display_.volumeActor() && display_.surfaceActor()) {
-    setMaterialColoring();
+    restoreColoring();
   }
 
   // Restore cell boundaries
@@ -1196,7 +1216,7 @@ void VTKView::onLeftButtonDoubleClick(vtkObject*, unsigned long, void*) {
   int* pos = vtkWidget_->interactor()->GetEventPosition();
 
   // ✅ Check if double-clicking on property legend
-  if (currentViewMode_ == ViewMode::Property && coloring_.legend() && coloring_.legend()->GetVisibility()) {
+  if (grid_ && currentViewMode_ == ViewMode::Property && coloring_.legend() && coloring_.legend()->GetVisibility()) {
 
     double* legendPos = coloring_.legend()->GetPosition();
     double legendWidth = coloring_.legend()->GetWidth();

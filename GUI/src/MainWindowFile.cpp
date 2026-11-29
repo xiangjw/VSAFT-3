@@ -3,6 +3,7 @@
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
+#include "ProjectFile.h"
 #include "StressPanel.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
@@ -22,18 +23,12 @@
 #include <QCoreApplication>
 #include <QApplication>
 #include <QStatusBar>
-#include <QDataStream>
 #include <QDir>
 #include <QComboBox>
 #include <QTimer>
 
-namespace {
-constexpr quint32 kProjectMagic = 0x56534654; // "VSFT"
-constexpr quint16 kProjectVersion = 2;       // oldest version loadFile accepts; saveFile writes it
-}
-
 bool MainWindow::checkDirty() {
-  if (!isDirty_) {
+  if (!Module::ProjectManager::instance().isDirty()) {
     return true;
   }
 
@@ -47,7 +42,7 @@ bool MainWindow::checkDirty() {
   switch (reply) {
     case QMessageBox::Save:
       onSaveProject();
-      return !isDirty_; // Return true if save succeeded
+      return !Module::ProjectManager::instance().isDirty(); // Return true if save succeeded
     case QMessageBox::Cancel:
       return false;
     default:
@@ -176,80 +171,57 @@ QString MainWindow::addExtension(const QString& fileName, const QString& nameFil
   return fileName + "." + ext;
 }
 
+namespace {
+void showLoadError(QWidget* parent, const Module::ProjectLoadResult& r, const QString& fileName) {
+  using E = Module::ProjectLoadError;
+  switch (r.error) {
+  case E::CannotOpen:
+    QMessageBox::warning(parent, "VSAFT3",
+                         QString("Failed to open file %1.\n%2")
+                         .arg(QDir::toNativeSeparators(fileName), r.detail));
+    break;
+  case E::BadMagic:
+    QMessageBox::warning(parent, "VSAFT3",
+                         "Invalid file format. This is not a valid VSAFT3 project file.");
+    break;
+  case E::OldVersion:
+    QMessageBox::warning(parent, "VSAFT3", "This file was saved with an older format and cannot be opened.");
+    break;
+  default: // BadOffset, Truncated, BadBody
+    QMessageBox::critical(parent, "VSAFT3", "Failed to load project data.");
+    break;
+  }
+}
+}
+
 bool MainWindow::loadFile(const QString& fileName) {
   try {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Loading project...");
 
-    QFile file(fileName);
-    if (!file.open(QFile::ReadOnly)) {
+    const Module::ProjectLoadResult loaded = Module::loadProjectFile(fileName);
+    if (!loaded.ok()) {
       QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           QString("Failed to open file %1.\n%2")
-                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+      showLoadError(this, loaded, fileName);
       return false;
     }
-
-    QDataStream ds(&file);
-
-    quint32 magic;
-    ds >> magic;
-    if (magic != kProjectMagic) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           "Invalid file format. This is not a valid VSAFT3 project file.");
-      file.close();
-      return false;
-    }
-
-    quint16 version;
-    ds >> version;
-    if (version < kProjectVersion) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::warning(this, "VSAFT3",
-                           "This file was saved with an older format and cannot be opened.");
-      file.close();
-      return false;
-    }
-
-    quint64 viewStateOffset;
-    ds >> viewStateOffset;
-
     auto& pm = Module::ProjectManager::instance();
-    if (!pm.readFromStream(ds)) {
-      QApplication::restoreOverrideCursor();
-      QMessageBox::critical(this, "VSAFT3", "Failed to load project data.");
-      file.close();
-      return false;
-    }
     pm.setProjectFilename(fileName.toStdString());
 
-    const ProjectViewState view = ProjectViewState::readFrom(ds, file, viewStateOffset);
+    const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
-    file.close();
-
-    // Rebuild VTK grid
-    auto& gridData = pm.gridData();
-    if (gridData.isInitialized() && vtkView_) {
-      const auto& xs = gridData.xSpacing();
-      const auto& ys = gridData.ySpacing();
-      const auto& zs = gridData.zSpacing();
-      double dx = xs.empty() ? 1.0 : xs[0];
-      double dy = ys.empty() ? 1.0 : ys[0];
-      double dz = zs.empty() ? 1.0 : zs[0];
-      vtkView_->buildGrid(gridData.nx(), gridData.ny(), gridData.nz(), dx, dy, dz);
+    // Refresh the mesh before restoring view state, including when the project has no grid.
+    if (vtkView_) {
+      vtkView_->updateGrid();
     }
 
     // Restore view state
     if (viewPanel_) {
       viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
-      viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
       viewPanel_->setShowCellBoundaries(view.showEdges != 0);
-      viewPanel_->updateLayerRange(view.maxLayer);
     }
     if (vtkView_) {
       vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
-      vtkView_->setVisibleLayerRange(view.minLayer, view.maxLayer);
       vtkView_->onToggleCellBoundaries(view.showEdges != 0);
     }
 
@@ -297,8 +269,17 @@ bool MainWindow::loadFile(const QString& fileName) {
     if (controlPanel_) {
       controlPanel_->refreshWells(); // repopulate well table after project load
     }
+    if (legendPanel_) {
+      legendPanel_->refreshWellCounts(); // the load replaced the wells silently
+    }
     if (vtkView_) {
       vtkView_->updateGrid();
+      vtkView_->updateWellsVisualization();
+      // Layer limits come from the final (refined) grid; then the saved range goes to sidebar and viewport alike
+      if (viewPanel_) {
+        viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+        viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
+      }
       if (view.camDistance > 0.0 && view.camPos != view.focalPt) {
         vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
         if (viewPanel_ && !vtkView_->cameraMatchesNamedView()) viewPanel_->showCustomView();
@@ -309,7 +290,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
     workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
-    setDirty(false);
+    pm.markClean(); // the refresh above can emit model signals that mark non-undoable dirty
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
@@ -327,43 +308,18 @@ bool MainWindow::saveFile(const QString& fileName) {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Saving project...");
 
-    QFile file(fileName);
-    if (!file.open(QFile::WriteOnly)) {
-      QApplication::restoreOverrideCursor();
+    const Module::ProjectSaveResult saved = Module::saveProjectFile(
+        fileName, ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_).toBytes());
+    QApplication::restoreOverrideCursor();
+    if (!saved.ok()) {
+      statusBar()->clearMessage();
       QMessageBox::warning(this, "VSAFT3",
-                           tr("Cannot write file %1:\n%2.")
-                           .arg(QDir::toNativeSeparators(fileName), file.errorString()));
+                           tr("Cannot write file %1:\n%2")
+                           .arg(QDir::toNativeSeparators(fileName), saved.detail));
       return false;
     }
 
-    QDataStream ds(&file);
-
-    // Header: magic + version
-    quint32 magic = kProjectMagic;
-    quint16 version = kProjectVersion;
-    ds << magic << version;
-
-    // Write placeholder for view state byte offset (will be patched after project data)
-    qint64 offsetPlaceholderPos = file.pos();
-    quint64 viewStateOffset = 0;
-    ds << viewStateOffset;
-
-    // Write all project data
-    Module::ProjectManager::instance().writeToStream(ds);
     Module::ProjectManager::instance().setProjectFilename(fileName.toStdString());
-
-    // Patch the view state offset with the current position
-    viewStateOffset = static_cast<quint64>(file.pos());
-    file.seek(offsetPlaceholderPos);
-    ds << viewStateOffset;
-    file.seek(static_cast<qint64>(viewStateOffset));
-
-    // View state block, read back by loadFile
-    ViewStateIO::capture(vtkView_, viewPanel_, legendPanel_).writeTo(ds);
-
-    file.close();
-
-    QApplication::restoreOverrideCursor();
     statusBar()->showMessage("Project saved", 2000);
     return true;
   } catch (const std::exception& e) {

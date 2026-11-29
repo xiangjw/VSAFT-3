@@ -1,4 +1,6 @@
 ﻿#include "ProjectManager.h"
+#include "ProjectFile.h"
+#include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "MaterialData.h"
@@ -11,6 +13,23 @@
 #include <QDataStream>
 #include "UndoCommands.h"
 #include <QUndoStack>
+#include <QScopeGuard>
+#include <numeric>
+#include <algorithm>
+#include <map>
+#include <limits>
+#include <new>
+#include <optional>
+#include <set>
+#include <vtkUnstructuredGrid.h>
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
 using Model::GridData;
 using Model::MaterialData;
 using Model::MaterialDefinition;
@@ -36,7 +55,17 @@ ProjectManager::ProjectManager()
     wellData_(std::make_unique<Model::WellData>()),
     stressData_(std::make_unique<Model::StressData>()),
     hardData_(std::make_unique<Model::HardData>()),
-    undoStack_(std::make_unique<QUndoStack>()) {
+    undoStack_(std::make_unique<ProjectUndoStack>()) {
+  connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
+  // Initial-condition edits are not undoable. The data emits only for an actual change (a renumbering by a grid
+  // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
+  // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
+  connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
+    if (!replacingData_) markDirty();
+  });
+  // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.
+  undoStack_->setUndoLimit(kUndoLimit);
+
   // Initialize with default materials immediately (before any grid exists)
   materialData_->initializeWithDefaultMaterial(0); // 0 cells initially
 
@@ -53,31 +82,41 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   if (materialId != 0 && !materialData_->getMaterial(materialId)) {
     return false;
   }
+  // No target is not an edit: pushing would drop the redo history and mark the project dirty.
+  if (cellIds.empty()) {
+    return false;
+  }
 
   // Validate cell IDs are within grid bounds
-  int totalCells = gridData_->totalCells();
+  int totalCells = gridData_->getTotalCellsWithRefinement();
   for (long cellId : cellIds) {
     if (cellId < 0 || cellId >= totalCells) {
       return false;
     }
   }
 
-  // Push undo command instead of direct assignment
-  auto* cmd = new AssignMaterialCommand(cellIds, materialId, this);
-  undoStack_->push(cmd);
+  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                  gridData_->zRefinement()};
+  const BaseCellMap baseCellId(refinement);
+  const bool changes = std::any_of(cellIds.begin(), cellIds.end(), [&](const long cellId) {
+    if (materialData_->getCellMaterialId(cellId) != materialId) return true;
+    const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
+    const auto assigned = materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, inverse);
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      const auto& a = current.properties[i];
+      const auto& b = assigned.properties[i];
+      if (a.isRandom != b.isRandom || a.mean != b.mean || a.variance != b.variance || a.seed != b.seed ||
+          a.covarianceType != b.covarianceType || a.correlationScaleX != b.correlationScaleX ||
+          a.correlationScaleY != b.correlationScaleY || a.correlationScaleZ != b.correlationScaleZ ||
+          a.property != b.property) return true;
+    }
+    return false;
+  });
+  if (!changes) return true;
 
-  materialData_->assignMaterialToCells(cellIds, materialId);
-
-  // ✅ Update cell properties using MaterialData
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  for (long cellId : cellIds) {
-    Model::HydroPropertySet props = materialData_->getCellProperties(
-        static_cast<int>(cellId), materialId, isInverseProblem);
-    gridData_->setCellProperties(static_cast<int>(cellId), props);
-  }
-
-  emit materialAssignmentsChanged();
-  markDirty();
+  // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
+  undoStack_->push(new AssignMaterialCommand(cellIds, materialId, this));
 
   return true;
 }
@@ -100,6 +139,17 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   bool gridExists = gridData_->isInitialized();
   bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+
+  // Check every cell has a property slot before touching the material: a write failing after the
+  // definition changed would leave the update half applied.
+  std::vector<long> affectedCells;
+  if (gridExists) {
+    affectedCells = materialData_->getCellsWithMaterial(materialId);
+    const long slotCount = gridData_->cellPropertyCount(); // not "slots": Qt macro
+    if (std::any_of(affectedCells.begin(), affectedCells.end(), [slotCount](const long id) { return id >= slotCount; })) {
+      return false;
+    }
+  }
 
   // ✅ Extract BASE grid parameters (ignoring refinement)
   int baseNx = gridData_->nx(); // Base grid dimensions
@@ -131,28 +181,34 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                uniformDx, uniformDy, uniformDz);
 
   if (success && gridExists) {
-    // Update cell properties for all cells with this material
-    std::vector<long> affectedCells = materialData_->getCellsWithMaterial(materialId);
-    // GridData updates properties AND emits signal
-    gridData_->updateMaterialProperties(affectedCells, materialId, *materialData_, isInverseProblem);
+    const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                    gridData_->zRefinement()};
+    const BaseCellMap baseCellId(refinement);
+    for (const long cellId : affectedCells) {
+      gridData_->setCellProperties(static_cast<int>(cellId),
+          materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem));
+    }
+    emit gridData_->cellPropertiesChanged();
+  }
+  if (success) {
     markDirty();
   }
 
   return success;
 }
 
+int ProjectManager::materialCellCount(const int materialId) const {
+  return materialData_->countCellsWithMaterial(materialId);
+}
+
 bool ProjectManager::removeMaterial(const int materialId) {
-  // Don't allow removing "Not Used" material (ID 0)
-  if (materialId <= 0) {
+  // Don't allow removing "Not Used" (ID 0), unknown materials, or materials still assigned to cells
+  if (materialId <= 0 || !materialData_->getMaterial(materialId) || materialCellCount(materialId) > 0) {
     return false;
   }
 
-  // ✅ MaterialData handles clearing random fields for this material
-  bool result = materialData_->removeMaterial(materialId);
-  if (result) {
-    markDirty();
-  }
-  return result;
+  undoStack_->push(new RemoveMaterialCommand(materialId, *materialData_->getMaterial(materialId), this));
+  return true;
 }
 
 // ========== Boundary Condition Operations ==========
@@ -167,22 +223,24 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
 }
 
 bool ProjectManager::removeBC(const int bcId) {
-  if (bcId <= 0) {
+  if (bcId <= 0 || !bcData_->getBC(bcId)) {
     return false;
   }
 
-  // ✅ Use BoundaryConditionData API
-  bool success = bcData_->removeBC(bcId);
+  undoStack_->push(new RemoveBCCommand(bcId, this));
+  return true;
+}
 
-  if (success) {
-    // bcData_ already emits bcsChanged() signal
-    // Also remove BC assignments from all stresses
-    stressData_->removeBCFromAllStresses(bcId);
-
-    markDirty();
+int ProjectManager::bcAssignedNodeCount(const int bcId) const {
+  std::set<long> nodes;
+  for (const auto& stress : stressData_->getAllStresses()) {
+    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
+      if (assignedBCId == bcId) {
+        nodes.insert(nodeId);
+      }
+    }
   }
-
-  return success;
+  return static_cast<int>(nodes.size());
 }
 
 bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
@@ -213,39 +271,47 @@ bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& no
   }
 
   // Validate node IDs
-  int totalNodes = gridData_->totalNodes();
+  int totalNodes = gridData_->totalRefinedNodes();
   for (long nodeId : nodeIds) {
     if (nodeId < 0 || nodeId >= totalNodes) {
       return false;
     }
   }
 
-  // Assign BC to nodes in current stress
-  for (long nodeId : nodeIds) {
-    currentStress->assignBCToNode(nodeId, bcId);
+  // Only nodes that change count: an assignment that is already in place is not an edit (no undo step, no dirty,
+  // no redo history dropped).
+  std::vector<long> changing;
+  for (const long nodeId : nodeIds) {
+    const auto it = currentStress->nodeBCAssignments.find(nodeId);
+    if (it == currentStress->nodeBCAssignments.end() || it->second != bcId) {
+      changing.push_back(nodeId);
+    }
+  }
+  if (changing.empty()) {
+    return true;
   }
 
-  emit bcAssignmentsChanged();
-
-  markDirty();
+  // Undoable: grid-edit and BC-delete snapshots rely on every node assignment being in the history.
+  undoStack_->push(new NodeBCEditCommand(currentStress->id, changing, bcId, this));
   return true;
 }
 
 void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
   // Get current stress
-  auto* currentStress = stressData_->getCurrentStress();
+  const auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
     return; // No active stress
   }
 
-  // Remove BC assignments from nodes in current stress
-  for (long nodeId : nodeIds) {
-    currentStress->removeBCFromNode(nodeId);
+  std::vector<long> assigned; // clearing a node with no BC changes nothing: no undo step, no redo dropped
+  for (const long nodeId : nodeIds) {
+    if (currentStress->nodeBCAssignments.contains(nodeId)) {
+      assigned.push_back(nodeId);
+    }
   }
-
-  emit bcAssignmentsChanged();
-
-  markDirty();
+  if (!assigned.empty()) {
+    undoStack_->push(new NodeBCEditCommand(currentStress->id, assigned, -1, this));
+  }
 }
 
 // ========== Time Step Operations ==========
@@ -317,8 +383,9 @@ bool ProjectManager::canRunSimulation() const {
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
-  // Reset all data
-  gridData_ = std::make_unique<GridData>();
+  // Reset all data in place: MainWindow holds signal connections to these objects, which a replacement would
+  // leave dead. (timeStepData_ has no listener.)
+  gridData_->clear();
 
   // Clear materials and reinitialize (this also clears random fields)
   materialData_->clearMaterials();
@@ -326,16 +393,25 @@ void ProjectManager::newProject() {
   materialData_->initializeWithDefaultMaterial(0);
 
   // Reset BCs (starts empty - no default BCs per requirements)
-  bcData_ = std::make_unique<BoundaryConditionData>();
-
+  // Silent: the reset is not an edit (the listeners' onProjectEdited would mark dirty); the GUI refreshes after.
+  {
+    const QSignalBlocker bcBlock(bcData_.get());
+    const QSignalBlocker wellBlock(wellData_.get());
+    const QSignalBlocker stressBlock(stressData_.get());
+    const QSignalBlocker hardBlock(hardData_.get());
+    bcData_->clearBCs();
+    wellData_->clear();
+    stressData_->resetToDefault();
+    hardData_->clear();
+  }
   timeStepData_ = std::make_unique<TimeStepData>();
-  wellData_ = std::make_unique<Model::WellData>();
-  stressData_ = std::make_unique<Model::StressData>();
-  hardData_ = std::make_unique<Model::HardData>();
+  replacingData_ = true;
+  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
+  replacingData_ = false;
   undoStack_->clear();
   projectFilename_.clear();
-  isDirty_ = false;
-
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
@@ -345,6 +421,20 @@ void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
 
 // ========== Helper lambdas for time series ==========
 namespace {
+quint64 availableLoadMemory() {
+#if defined(Q_OS_WIN)
+  MEMORYSTATUSEX status{};
+  status.dwLength = sizeof(status);
+  return GlobalMemoryStatusEx(&status) ? status.ullAvailPhys : 0;
+#elif defined(Q_OS_UNIX) && defined(_SC_AVPHYS_PAGES)
+  const long pages = sysconf(_SC_AVPHYS_PAGES);
+  const long pageSize = sysconf(_SC_PAGESIZE);
+  return pages > 0 && pageSize > 0 ? quint64(pages) * quint64(pageSize) : 0;
+#else
+  return 0;
+#endif
+}
+
 
 void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& series) {
   ds << static_cast<qint32>(series.size());
@@ -353,22 +443,119 @@ void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& serie
   }
 }
 
+// A damaged count must not loop past the data that is there: false unless `count` records of `recordBytes` remain.
+bool countFits(const QDataStream& ds, const qint32 count, const qint64 recordBytes) {
+  return ds.status() == QDataStream::Ok && count >= 0 && ds.device() &&
+         static_cast<qint64>(count) * recordBytes <= ds.device()->bytesAvailable();
+}
+
 bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
   qint32 count;
   ds >> count;
   if (count < 0 || ds.status() != QDataStream::Ok)
+    return false;
+  // A damaged count must not reserve or loop past the data that is there: each entry is two doubles.
+  const qint64 available = ds.device() ? ds.device()->bytesAvailable() : 0;
+  if (static_cast<qint64>(count) * 16 > available)
     return false;
   series.clear();
   series.reserve(count);
   for (qint32 i = 0; i < count; ++i) {
     double t, v;
     ds >> t >> v;
+    if (ds.status() != QDataStream::Ok)
+      return false;
     series.push_back({t, v});
   }
+  return true;
+}
+
+// Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
+// without it (every file written before it existed) load with default initial conditions.
+constexpr int kStateFieldCount = 6;
+
+void writeState(QDataStream& ds, const Model::State& state) {
+  const std::optional<double> fields[kStateFieldCount] = {state.head(), state.flux(), state.pressureHead(),
+                                                          state.waterContent(), state.concentration(),
+                                                          state.soluteFlux()};
+  quint8 mask = 0;
+  for (int i = 0; i < kStateFieldCount; ++i) {
+    if (fields[i]) mask |= static_cast<quint8>(1 << i);
+  }
+  ds << mask;
+  for (const auto& field : fields) {
+    if (field) ds << *field;
+  }
+}
+
+bool readState(QDataStream& ds, Model::State& state) {
+  quint8 mask;
+  ds >> mask;
+  if (ds.status() != QDataStream::Ok || mask >> kStateFieldCount) return false;
+  double value = 0;
+  const auto next = [&](const int bit) { return mask & (1 << bit) ? (ds >> value, true) : false; };
+  if (next(0)) state.setHead(value);
+  if (next(1)) state.setFlux(value);
+  if (next(2)) state.setPressureHead(value);
+  if (next(3)) state.setWaterContent(value);
+  if (next(4)) state.setConcentration(value);
+  if (next(5)) state.setSoluteFlux(value);
   return ds.status() == QDataStream::Ok;
 }
 
+// Cells along one axis after refinement (level 0 = unrefined), as the writer's refinement arrays record it.
+qint64 refinedCells(const qint32 layers, const std::vector<unsigned char>& refinement) {
+  qint64 cells = 0;
+  for (qint32 i = 0; i < layers; ++i) {
+    cells += i < static_cast<qint32>(refinement.size()) && refinement[i] > 1 ? refinement[i] : 1;
+  }
+  return cells;
+}
+
 } // namespace
+
+long ProjectManager::initialConditionNodeCount() const {
+  return gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
+}
+
+bool ProjectManager::setNodeInitialState(const long nodeId, const Model::State& state) {
+  return Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount()) &&
+         initialConditionData_.setNodeState(nodeId, state);
+}
+
+bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
+  const long count = initialConditionNodeCount();
+  Model::State state;
+  state.setHead(initialConditionData_.uniformHead());
+  state.setFlux(flux);
+  state.setConcentration(initialConditionData_.uniformConcentration());
+  state.setSoluteFlux(soluteFlux);
+  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
+    return false;
+  }
+  std::vector<long> ids(static_cast<size_t>(count));
+  std::iota(ids.begin(), ids.end(), 0L);
+  if (!initialConditionData_.replaceOverrides(ids, state)) return false;
+  // Overrides that history kept for nodes absent now would come back stale on undo.
+  bool dropped = false;
+  for (int i = 0; i < undoStack_->count(); ++i) {
+    if (auto* grid = dynamic_cast<GridEditCommand*>(const_cast<QUndoCommand*>(undoStack_->command(i)))) {
+      dropped |= grid->forgetNodeOverrides();
+    }
+  }
+  // Dropping history data changes what the clean (saved) index restores, even when the visible overrides
+  // did not change (and so raised no edit signal): the project must stay dirty after redo/undo to it.
+  if (dropped) markDirty();
+  return true;
+}
+
+bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits) {
+  const long count = initialConditionNodeCount();
+  for (const auto& [nodeId, state] : edits) {
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, count)) return false;
+  }
+  return initialConditionData_.mergeNodeStates(edits);
+}
 
 void ProjectManager::writeToStream(QDataStream& ds) const {
   // ---- 1. Grid ----
@@ -541,71 +728,189 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   ds << static_cast<quint8>(s.saveVTK() ? 1 : 0);
   ds << static_cast<quint8>(s.saveTecplot() ? 1 : 0);
   ds << s.outputInterval();
+
+  // ---- 8. Initial conditions (optional; omitted when default) ----
+  // Override ids are in the refined node numbering; ids with no node in the grid are dropped, so the file always
+  // loads (the reader rejects ids outside the saved grid). A uniform value or kept override the reader would
+  // reject fails the stream instead, so the save never commits a file that cannot reopen.
+  const auto ic = initialConditionData_.serialize();
+  const Model::InitialConditionData::SerializedData defaults = Model::InitialConditionData().serialize();
+  const long nodeCount = initialConditionNodeCount();
+  std::map<long, Model::State> overrides; // sorted: the file does not depend on hash order
+  for (const auto& [nodeId, state] : ic.nodeOverrides) {
+    if (nodeId < 0 || nodeId >= nodeCount) continue;
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
+      ds.setStatus(QDataStream::WriteFailed);
+      return;
+    }
+    overrides.emplace(nodeId, state);
+  }
+  if (!Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
+    ds.setStatus(QDataStream::WriteFailed);
+    return;
+  }
+  if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
+      !overrides.empty()) {
+    ds << kInitialConditionTag << ic.uniformHead << ic.uniformConcentration << static_cast<qint32>(overrides.size());
+    for (const auto& [nodeId, state] : overrides) {
+      ds << static_cast<qint64>(nodeId);
+      writeState(ds, state);
+    }
+  }
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
+  if (!ds.device() || ds.device()->isSequential()) return false;
+  std::unique_ptr<ProjectManager> scratch;
+  try {
+    scratch.reset(new ProjectManager);
+    if (!scratch->readBody(ds) || ds.status() != QDataStream::Ok) {
+      return false;
+    }
+    if (failLiveLoadForTest_) throw std::bad_alloc();
+  } catch (const std::exception&) {
+    return false;
+  }
+  const bool wasClean = undoStack_->isClean();
+  const bool wasHoldingDirtySignal = holdDirtySignal_;
+  holdDirtySignal_ = true;
+  replacingData_ = true;
+  gridData_->swapData(*scratch->gridData_);
+  materialData_->swapData(*scratch->materialData_);
+  bcData_->swapData(*scratch->bcData_);
+  wellData_->swapData(*scratch->wellData_);
+  stressData_->swapData(*scratch->stressData_);
+  initialConditionData_.swapData(scratch->initialConditionData_);
+  std::swap(*timeStepData_, *scratch->timeStepData_);
+  std::swap(modelSettings_, scratch->modelSettings_);
+  {
+    const QSignalBlocker blocker(undoStack_.get());
+    undoStack_->clear();
+  }
+  scratch.reset();
+  const auto notify = [](const auto& callback) {
+    try {
+      callback();
+    } catch (...) {
+      qWarning("Project loaded, but a notification handler failed");
+    }
+  };
+  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
+  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
+  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
+  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
+  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
+  if (wasClean != undoStack_->isClean()) {
+    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
+  }
+  notify([&] { emit materialData_->materialsChanged(); });
+  notify([&] { emit bcData_->bcsChanged(); });
+  notify([&] { emit stressData_->stressesChanged(); });
+  notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
+  notify([&] { emit initialConditionData_.initialConditionsChanged(); });
+  nonUndoableDirty_ = false;
+  replacingData_ = false;
+  holdDirtySignal_ = wasHoldingDirtySignal;
+  notify([&] { emitIfDirtyChanged(); });
+  return true;
+}
+
+bool ProjectManager::readBody(QDataStream& ds) {
   // ---- 1. Grid ----
-  quint8 hasGrid;
+  quint8 hasGrid = 0;
   ds >> hasGrid;
+  if (ds.status() != QDataStream::Ok) return false;
+  qint64 savedNodes = 0; // nodes of the grid as saved (refined numbering), for validating initial-condition ids
 
   if (hasGrid) {
     qint32 nx, ny, nz;
     double originX, originY, originZ;
     ds >> nx >> ny >> nz >> originX >> originY >> originZ;
+    if (ds.status() != QDataStream::Ok || !gridWithinSizeLimit(nx, ny, nz, false)) return false;
 
     qint32 xsSize;
     ds >> xsSize;
+    if (ds.status() != QDataStream::Ok || xsSize != nx) return false;
     std::vector<double> xs(xsSize);
     for (double& v : xs)
       ds >> v;
 
     qint32 ysSize;
     ds >> ysSize;
+    if (ds.status() != QDataStream::Ok || ysSize != ny) return false;
     std::vector<double> ys(ysSize);
     for (double& v : ys)
       ds >> v;
 
     qint32 zsSize;
     ds >> zsSize;
+    if (ds.status() != QDataStream::Ok || zsSize != nz) return false;
     std::vector<double> zs(zsSize);
     for (double& v : zs)
       ds >> v;
 
     qint32 xrSize;
     ds >> xrSize;
+    if (ds.status() != QDataStream::Ok || xrSize < 0 || xrSize > nx) return false;
     std::vector<unsigned char> xr(xrSize);
     for (auto& b : xr)
       ds >> b;
 
     qint32 yrSize;
     ds >> yrSize;
+    if (ds.status() != QDataStream::Ok || yrSize < 0 || yrSize > ny) return false;
     std::vector<unsigned char> yr(yrSize);
     for (auto& b : yr)
       ds >> b;
 
     qint32 zrSize;
     ds >> zrSize;
+    if (ds.status() != QDataStream::Ok || zrSize < 0 || zrSize > nz) return false;
     std::vector<unsigned char> zr(zrSize);
     for (auto& b : zr)
       ds >> b;
 
     if (ds.status() != QDataStream::Ok)
       return false;
+    const qint64 refinedNx = refinedCells(nx, xr);
+    const qint64 refinedNy = refinedCells(ny, yr);
+    const qint64 refinedNz = refinedCells(nz, zr);
+    // Cell counts and point ids are stored as int, including in GridBuilder's index arithmetic.
+    constexpr qint64 maxLoadedCells = std::numeric_limits<int>::max();
+    if (refinedNx <= 0 || refinedNy <= 0 || refinedNz <= 0 ||
+        refinedNx > maxLoadedCells / refinedNy || refinedNx * refinedNy > maxLoadedCells / refinedNz) return false;
+    if (refinedNx + 1 > maxLoadedCells / (refinedNy + 1) ||
+        (refinedNx + 1) * (refinedNy + 1) > maxLoadedCells / (refinedNz + 1)) return false;
+    savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
+    const quint64 availableMemory = availableLoadMemory();
+    const quint64 estimatedBytes =
+        quint64(refinedNx * refinedNy * refinedNz) * (sizeof(Model::HydroPropertySet) + 128) +
+        quint64(savedNodes) * 32 + quint64(nx) * quint64(ny) * quint64(nz) * sizeof(Model::HydroPropertySet);
+    if (availableMemory != 0 && estimatedBytes > availableMemory - availableMemory / 4) return false;
 
-    // Build grid
-    gridData_ = std::make_unique<GridData>();
+    // Build grid in place: views hold connections to this object (see newProject)
+    gridData_->clear();
     gridData_->initialize(nx, ny, nz, xs, ys, zs);
     gridData_->setOrigin(originX, originY, originZ);
+    for (int i = 0; i < static_cast<int>(xr.size()); ++i)
+      gridData_->refineCellsInDirection('X', i, i, xr[i]);
+    for (int i = 0; i < static_cast<int>(yr.size()); ++i)
+      gridData_->refineCellsInDirection('Y', i, i, yr[i]);
+    for (int i = 0; i < static_cast<int>(zr.size()); ++i)
+      gridData_->refineCellsInDirection('Z', i, i, zr[i]);
+    if (!rebuildGrid()) return false;
+    gridData_->resizeCellProperties(gridData_->getTotalCellsWithRefinement());
 
     qint32 numCellMats;
     ds >> numCellMats;
+    if (!countFits(ds, numCellMats, 4)) return false;
     for (qint32 i = 0; i < numCellMats; ++i) {
       qint32 matId;
       ds >> matId;
       gridData_->setCellMaterial(i, matId);
     }
   } else {
-    gridData_ = std::make_unique<GridData>();
+    gridData_->clear();
   }
 
   // ---- 2. Materials ----
@@ -614,6 +919,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
   qint32 numMaterials;
   ds >> numMaterials;
+  if (!countFits(ds, numMaterials, 37)) return false; // smallest record: fixed fields plus empty name
   for (qint32 i = 0; i < numMaterials; ++i) {
     qint32 id;
     ds >> id;
@@ -633,6 +939,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
     qint32 numProps;
     ds >> numProps;
+    if (!countFits(ds, numProps, 13)) return false;
     for (qint32 j = 0; j < numProps; ++j) {
       qint32 propKey;
       ds >> propKey;
@@ -657,6 +964,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
     qint32 numFlags;
     ds >> numFlags;
+    if (!countFits(ds, numFlags, 5)) return false;
     for (qint32 j = 0; j < numFlags; ++j) {
       qint32 propKey;
       quint8 flagVal;
@@ -669,10 +977,12 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
   qint32 numCellAssign;
   ds >> numCellAssign;
+  if (!countFits(ds, numCellAssign, 12)) return false;
   for (qint32 i = 0; i < numCellAssign; ++i) {
     qint64 cellId;
     qint32 matId;
     ds >> cellId >> matId;
+    if (ds.status() != QDataStream::Ok) return false;
     materialData_->assignMaterialToCell(static_cast<long>(cellId), matId);
   }
 
@@ -681,6 +991,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
   qint32 numBCs;
   ds >> numBCs;
+  if (!countFits(ds, numBCs, 25)) return false;
   for (qint32 i = 0; i < numBCs; ++i) {
     qint32 id;
     ds >> id;
@@ -700,9 +1011,11 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     ds >> flowActive >> flowCount;
     bc.getFlowBC().active = flowActive != 0;
     bc.getFlowBC().values.clear();
+    if (!countFits(ds, flowCount, 16)) return false;
     for (qint32 j = 0; j < flowCount; ++j) {
       double t, v;
       ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
       bc.getFlowBC().values[t] = v;
     }
 
@@ -711,9 +1024,11 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     ds >> transActive >> transCount;
     bc.getTransportBC().active = transActive != 0;
     bc.getTransportBC().values.clear();
+    if (!countFits(ds, transCount, 16)) return false;
     for (qint32 j = 0; j < transCount; ++j) {
       double t, v;
       ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
       bc.getTransportBC().values[t] = v;
     }
 
@@ -733,6 +1048,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     timeStepData_->clearOutputTimes();
     qint32 numOutputTimes;
     ds >> numOutputTimes;
+    if (!countFits(ds, numOutputTimes, 8)) return false;
     for (qint32 i = 0; i < numOutputTimes; ++i) {
       double t;
       ds >> t;
@@ -741,10 +1057,15 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   }
 
   // ---- 5. Wells ----
-  wellData_ = std::make_unique<Model::WellData>();
+  {
+    // In place and silent, as in newProject: the load is not an edit, and the GUI refreshes the wells after it
+    const QSignalBlocker wellBlock(wellData_.get());
+    wellData_->clear();
+  }
 
   qint32 numWells;
   ds >> numWells;
+  if (!countFits(ds, numWells, 32)) return false;
   for (qint32 i = 0; i < numWells; ++i) {
     qint32 id;
     ds >> id;
@@ -769,6 +1090,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   ds >> savedCurrentStressId;
   qint32 numStresses;
   ds >> numStresses;
+  if (!countFits(ds, numStresses, 17)) return false;
   for (qint32 i = 0; i < numStresses; ++i) {
     qint32 id;
     ds >> id;
@@ -784,15 +1106,19 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
 
     qint32 numBCAssign;
     ds >> numBCAssign;
+    if (!countFits(ds, numBCAssign, 12)) return false;
     for (qint32 j = 0; j < numBCAssign; ++j) {
       qint64 nodeId;
       qint32 bcId;
       ds >> nodeId >> bcId;
+      // Same id rule as the initial-condition overrides: a node of the grid as saved
+      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes) return false;
       stress.nodeBCAssignments[static_cast<long>(nodeId)] = bcId;
     }
 
     qint32 numWellAssign;
     ds >> numWellAssign;
+    if (!countFits(ds, numWellAssign, 30)) return false;
     for (qint32 j = 0; j < numWellAssign; ++j) {
       qint32 wellId;
       ds >> wellId;
@@ -805,23 +1131,23 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
       wa.setMonitoring(isMonitoring != 0);
 
       std::vector<Model::TimeValue> series;
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setPumpingRates(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setInjectionConcentrations(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredHeads(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxX(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxY(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxZ(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredMoisture(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredConcentrations(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredConcentrationFlux(series);
 
       stress.wellAssignments[wellId] = wa;
@@ -837,7 +1163,9 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   stressData_->setCurrentStress(savedCurrentStressId);
 
   // ---- 7. Model Settings ----
-  if (!ds.atEnd()) {
+  // Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
+  // view offset, and must not load as "no settings" (it would keep the open project's settings).
+  {
     QString title;
     ds >> title;
     qint32 simType, modType;
@@ -893,14 +1221,83 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     modelSettings_.setOutputInterval(outInterval);
   }
 
-  isDirty_ = false;
+  if (ds.status() != QDataStream::Ok) {
+    return false; // the settings block has no check of its own
+  }
+
+  // ---- 8. Initial conditions ----
+  // A body that ends after the settings is an older file: default initial conditions. Anything else must be a
+  // whole, valid block; a cut or damaged one fails the load (the scratch parse keeps the open project intact).
+  Model::InitialConditionData::SerializedData ic = Model::InitialConditionData().serialize();
+  if (!ds.atEnd()) {
+    quint32 tag;
+    qint32 count;
+    ds >> tag >> ic.uniformHead >> ic.uniformConcentration >> count;
+    // Smallest entry: node id (8) + field mask (1).
+    if (ds.status() != QDataStream::Ok || tag != kInitialConditionTag || count < 0 ||
+        count > ds.device()->bytesAvailable() / 9 ||
+        !Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
+      return false;
+    }
+    for (qint32 i = 0; i < count; ++i) {
+      qint64 nodeId;
+      ds >> nodeId;
+      Model::State state;
+      // Validate before inserting, and refuse a repeated id, so a later entry cannot overwrite an earlier one.
+      if (ds.status() != QDataStream::Ok || !readState(ds, state) || nodeId < 0 || nodeId >= savedNodes ||
+          !Model::InitialConditionData::isValidEntry(static_cast<long>(nodeId), state, static_cast<long>(savedNodes)) ||
+          !ic.nodeOverrides.emplace(static_cast<long>(nodeId), state).second) {
+        return false;
+      }
+    }
+    // The block is the whole rest of the (bounded) body: leftover bytes mean a damaged count, not a smaller block.
+    if (!ds.atEnd()) {
+      return false;
+    }
+  }
+  initialConditionData_.deserialize(ic);
+  if (!initialConditionData_.isValid()) return false;
+  if (gridData_->isInitialized()) {
+    const auto& xSpacing = gridData_->xSpacing();
+    const auto& ySpacing = gridData_->ySpacing();
+    const auto& zSpacing = gridData_->zSpacing();
+    for (const auto& material : materialData_->getAllMaterials()) {
+      if (material.isHomogeneous()) continue;
+      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+        const auto property = static_cast<Model::HydroProperty>(index);
+        const auto& value = material.getProperty(property);
+        if (value.isRandom && value.variance > 0.0 && !material.isPropertyEstimated(property) &&
+            !materialData_->generateRandomFieldForSingleProperty(
+                material.id(), property, gridData_->nx(), gridData_->ny(), gridData_->nz(),
+                xSpacing[0], ySpacing[0], zSpacing[0])) return false;
+      }
+    }
+  }
+  // Cell property slots are not stored in the file; derive them after assignments and settings are loaded.
+  updateCellPropertiesFromMaterials();
   return true;
 }
 
-// ========== Private Helpers ==========
+// ========== Dirty State ==========
 
 void ProjectManager::markDirty() {
-  isDirty_ = true;
+  nonUndoableDirty_ = true;
+  emitIfDirtyChanged();
+}
+
+void ProjectManager::markClean() {
+  undoStack_->setClean();
+  nonUndoableDirty_ = false;
+  emitIfDirtyChanged();
+}
+
+void ProjectManager::emitIfDirtyChanged() {
+  if (holdDirtySignal_) return;
+  const bool dirty = isDirty();
+  if (dirty != lastDirty_) {
+    lastDirty_ = dirty;
+    emit dirtyChanged(dirty);
+  }
 }
 
 // ========== Stress Operations ==========
@@ -910,6 +1307,11 @@ int ProjectManager::addStress(const Model::Stress& stress) {
     return -1;
   }
 
+  // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
+  // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
+  // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
+  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
+  undoStack_->clear();
   int id = stressData_->addStress(stress);
   markDirty();
   return id;
@@ -924,9 +1326,14 @@ void ProjectManager::updateStress(const int stressId, const Model::Stress& stres
   markDirty();
 }
 
-void ProjectManager::removeStress(const int stressId) {
-  stressData_->removeStress(stressId);
+bool ProjectManager::removeStress(const int stressId) {
+  if (!stressData_->removeStress(stressId)) {
+    return false;
+  }
+  const DirtyBatch batch(*this); // see addStress
+  undoStack_->clear(); // snapshots must not outlive a structural stress edit
   markDirty();
+  return true;
 }
 
 void ProjectManager::moveStress(const int stressId, const int newPosition) {
@@ -1129,12 +1536,19 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   }
 
   bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  int totalCells = gridData_->totalCells();
-
-  for (int cellId = 0; cellId < totalCells; ++cellId) {
-    int materialId = gridData_->getCellMaterial(cellId);
-    Model::HydroPropertySet props = materialData_->getCellProperties(cellId, materialId, isInverseProblem);
-    gridData_->setCellProperties(cellId, props);
+  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
+  // material keeps its stored value: it has no definition to derive one from.
+  const int slotCount = gridData_->cellPropertyCount();
+  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                  gridData_->zRefinement()};
+  const BaseCellMap baseCellId(refinement);
+  for (int cellId = 0; cellId < slotCount; ++cellId) {
+    if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
+      Model::HydroPropertySet properties;
+      refreshAssignedCellProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)),
+                                    materialId, isInverseProblem);
+      gridData_->setCellProperties(cellId, properties);
+    }
   }
 }
 

@@ -17,7 +17,9 @@ void MaterialLegendPanel::onItemVisibilityChanged(const int materialId, const bo
   emit materialVisibilityChanged(materialId, visible);
 }
 
-void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials) {
+void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefinition>& materials,
+                                       const bool keepVisibility) {
+  const QMap<int, bool> kept = keepVisibility ? getVisibilityStates() : QMap<int, bool>();
   clear();
 
   for (const auto& mat : materials) {
@@ -25,7 +27,7 @@ void MaterialLegendPanel::setMaterials(const std::vector<Model::MaterialDefiniti
       continue; // Skip "Not_Used"
 
     addLegendItem(mat.id(), QString::fromStdString(mat.name()), ColorUtils::materialDisplayColor(mat.id(), mat.color()),
-                  true);
+                  kept.value(mat.id(), true)); // new ids start checked
   }
 }
 
@@ -43,7 +45,7 @@ QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
 }
 
 // ✅ ADD: Set visibility states
-void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) const {
+void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
   const auto& items = getItems();
 
   for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
@@ -55,4 +57,5 @@ void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) con
       item->blockSignals(false);
     }
   }
+  updateAllCheckBoxState();
 }

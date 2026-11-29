@@ -2,7 +2,6 @@
 
 #include <vector>
 #include <vtkActor.h>
-#include <vtkClipDataSet.h>
 #include <vtkDataSet.h>
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkRenderer.h>
@@ -32,9 +31,6 @@ public:
     vtkActor* surfaceActor = nullptr;
     vtkActor* volumeActor = nullptr;
     vtkDataSetSurfaceFilter* surfaceFilter = nullptr;
-    vtkClipDataSet* clipX = nullptr;
-    vtkClipDataSet* clipY = nullptr;
-    vtkClipDataSet* clipZ = nullptr;
   };
 
   // ----- material colouring -----
@@ -51,7 +47,7 @@ public:
   // ----- property colouring -----
   /** Creates any missing property array and fills all of them from the grid data. Needs MaterialId. */
   static void ensurePropertyArrays(vtkDataSet* grid, const Model::GridData& data);
-  /** Refills the existing property arrays and drops the custom colour scale. Needs MaterialId. */
+  /** Refills the existing property arrays, retaining the custom colour scale. Needs MaterialId. */
   void refreshPropertyArrays(vtkDataSet* grid, const Model::GridData& data);
   /**
    * Colours by `property`. The custom scale applies only when `property == current`.

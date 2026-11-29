@@ -1,4 +1,7 @@
 ﻿#include "GridPanel.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
@@ -138,6 +141,13 @@ void GridPanel::setupUI() {
   // Spacing table - SUPER COMPACT
   spacingTable_ = new QTableWidget(0, 3, this);
   spacingTable_->setHorizontalHeaderLabels({"Layer", "Size", "Refine"});
+  // The narrow Size column elides long values: keep the tooltip on the full text after an edit too.
+  // setToolTip re-emits itemChanged, so only write when it differs.
+  connect(spacingTable_, &QTableWidget::itemChanged, this, [](QTableWidgetItem* item) {
+    if (item->column() == 1 && item->toolTip() != item->text()) {
+      item->setToolTip(item->text());
+    }
+  });
 
   // Make header smaller
   spacingTable_->horizontalHeader()->setDefaultSectionSize(60);
@@ -218,27 +228,27 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 
-  std::vector<double>* spacing = nullptr;
-  int count = 0;
-
-  if (direction == 'X') {
-    spacing = &xSpacing_;
-    count = nx_;
-  } else if (direction == 'Y') {
-    spacing = &ySpacing_;
-    count = ny_;
-  } else {
-    spacing = &zSpacing_;
-    count = nz_;
-  }
-
-  if (spacing->empty()) {
+  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  if (spacing.empty()) {
     QMessageBox::information(this, "No Grid",
                              "Please create a grid first before editing spacing.");
     return;
   }
 
-  // Populate table
+  editorOpen_ = true;
+  fillSpacingTable();
+  spacingTable_->setVisible(true);
+  btnApplySpacing_->setEnabled(true);
+}
+
+// Rows for the current direction from the cached spacing; Refine shows the layer's stored split (1 = none).
+// Applying a shown level again changes nothing, and a split cannot be lowered here.
+void GridPanel::fillSpacingTable() {
+  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
+                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
+  const int count = static_cast<int>(spacing.size());
   spacingTable_->setRowCount(count);
 
   for (int i = 0; i < count; ++i) {
@@ -251,77 +261,73 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
     itemLayer->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 0, itemLayer);
 
-    // Size - use 2 decimals for consistency
-    auto* itemSize = new QTableWidgetItem(QString::number((*spacing)[i], 'f', 2));
+    // Shortest round-trip text: an unedited row parses back to the exact model value, so Apply sees no change.
+    auto* itemSize = new QTableWidgetItem(QString::number(spacing[i], 'g', QLocale::FloatingPointShortest));
+    itemSize->setToolTip(itemSize->text()); // the narrow column elides long values
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
-    // Refinement level - default to 1 (no refinement)
-    auto* itemRefine = new QTableWidgetItem("1");
+    const int level = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
+    auto* itemRefine = new QTableWidgetItem(QString::number(level));
     itemRefine->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 2, itemRefine);
   }
-
-  spacingTable_->setVisible(true);
-  btnApplySpacing_->setEnabled(true);
 }
 
-void GridPanel::onApplySpacing() {
+void GridPanel::onApplySpacing() try {
   std::vector<double> newSpacing;
   std::vector<int> refinementLevels;
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
+                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
   int rowCount = spacingTable_->rowCount();
 
   for (int i = 0; i < rowCount; ++i) {
     // Get size
     bool ok;
     double size = spacingTable_->item(i, 1)->text().toDouble(&ok);
-    if (!ok || size <= 0.0) {
+    if (!ok || !std::isfinite(size) || size <= 0.0) {
       QMessageBox::warning(this, "Invalid Input",
                            QString("Invalid size value at layer %1").arg(i + 1));
       return;
     }
     newSpacing.push_back(size);
 
-    // Get refinement level - can be any positive integer (2, 3, 4, 5, etc.)
+    // Refinement level = number of divisions (1 = none). Checked against the Module's limit here,
+    // before anything is applied: the spacing and refine signals cannot report a rejection.
+    constexpr int maxLevel = Module::ProjectManager::kMaxRefinementLevel;
     int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
-    if (!ok || refLevel < 1) {
+    // A level left as shown is not an edit (a loaded file may hold one above the limit): send 1 = leave the layer.
+    const int stored = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
+    const bool unchanged = ok && refLevel == stored;
+    if (ok && refLevel == 1 && stored > 1) { // the model cannot remove a split: say so instead of silently keeping it
       QMessageBox::warning(this, "Invalid Input",
-                           QString("Invalid refinement level at layer %1. Must be >= 1.").arg(i + 1));
+                           QString("Layer %1 is already refined (%2). A refinement cannot be removed here; "
+                                   "keep %2, or enter a different level from 2 to %3.")
+                           .arg(i + 1).arg(stored).arg(maxLevel));
       return;
     }
-    refinementLevels.push_back(refLevel);
-  }
-
-  // Update internal spacing
-  if (currentDirection_ == 'X') {
-    xSpacing_ = newSpacing;
-  } else if (currentDirection_ == 'Y') {
-    ySpacing_ = newSpacing;
-  } else {
-    zSpacing_ = newSpacing;
-  }
-
-  // First, apply spacing changes
-  emit signalUpdateSpacing(currentDirection_, newSpacing);
-
-  // Then apply refinement for each layer that has refinement > 1
-  bool anyRefinement = false;
-  for (int i = 0; i < rowCount; ++i) {
-    if (refinementLevels[i] > 1) {
-      anyRefinement = true;
-
-      // The refinement level IS the number of divisions
-      // refLevel=2 means divide into 2 pieces
-      // refLevel=3 means divide into 3 pieces, etc.
-      int level = refinementLevels[i];
-
-      // Emit signal for this specific layer
-      // The signal parameters are: (direction, layer_index, number_of_divisions)
-      emit signalRefineLayer(currentDirection_, i, static_cast<unsigned char>(level));
+    if (!ok || refLevel < 1 || (refLevel > maxLevel && !unchanged)) {
+      QMessageBox::warning(this, "Invalid Input",
+                           QString("Invalid refinement level at layer %1. Must be between 1 and %2.")
+                           .arg(i + 1).arg(maxLevel));
+      return;
     }
+    refinementLevels.push_back(unchanged ? 1 : refLevel);
+  }
+
+  const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
+  // The refinement level IS the number of divisions (2 = split in two, ...). The panel owns the result message:
+  // on refusal the rejected input stays in the table for correction.
+  if (!Module::ProjectManager::instance().applyAxisEdit(
+          currentDirection_, newSpacing,
+          std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()))) {
+    QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit. Layer sizes must give distinct coordinates.");
+    return;
   }
 
   updateGridInfo();
+  emit signalAxisEditApplied();
 
   if (anyRefinement) {
     QMessageBox::information(this, "Success",
@@ -332,6 +338,8 @@ void GridPanel::onApplySpacing() {
     QMessageBox::information(this, "Success",
                              QString("%1-direction spacing updated successfully.").arg(currentDirection_));
   }
+} catch (...) {
+  QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit.");
 }
 
 void GridPanel::updateGridInfo() {
@@ -344,7 +352,19 @@ void GridPanel::updateGridInfo() {
   ySpacing_ = grid.ySpacing();
   zSpacing_ = grid.zSpacing();
 
-  if (xSpacing_.empty() || ySpacing_.empty() || zSpacing_.empty()) {
+  const bool hasGrid = !xSpacing_.empty() && !ySpacing_.empty() && !zSpacing_.empty();
+  if (editorOpen_) {
+    if (hasGrid) {
+      fillSpacingTable(); // an open editor follows the project (undo, load, new), not its own cache
+    } else { // File -> New: nothing to edit, and Apply on an empty table would do nothing useful
+      editorOpen_ = false;
+      spacingTable_->setRowCount(0);
+      spacingTable_->setVisible(false);
+      btnApplySpacing_->setEnabled(false);
+    }
+  }
+
+  if (!hasGrid) {
     lblGridDimensions_->setText(tr("No grid"));
     lblTotalCells_->setText("0");
     lblDomainSize_->setText("—");
@@ -353,8 +373,8 @@ void GridPanel::updateGridInfo() {
     return;
   }
 
-  // Calculate statistics
-  int totalCells = nx_ * ny_ * nz_;
+  // Calculate statistics on the refined grid (what is rendered and solved), not the base spacing
+  const int totalCells = grid.totalRefinedCells();
 
   double domainX = 0.0, domainY = 0.0, domainZ = 0.0;
   for (double dx : xSpacing_)
@@ -364,16 +384,22 @@ void GridPanel::updateGridInfo() {
   for (double dz : zSpacing_)
     domainZ += dz;
 
-  double minCell = std::min({*std::min_element(xSpacing_.begin(), xSpacing_.end()),
-                             *std::min_element(ySpacing_.begin(), ySpacing_.end()),
-                             *std::min_element(zSpacing_.begin(), zSpacing_.end())});
-
-  double maxCell = std::max({*std::max_element(xSpacing_.begin(), xSpacing_.end()),
-                             *std::max_element(ySpacing_.begin(), ySpacing_.end()),
-                             *std::max_element(zSpacing_.begin(), zSpacing_.end())});
+  // A layer split into n parts has cells of size/n (0 counts as unrefined)
+  double minCell = std::numeric_limits<double>::max(), maxCell = 0.0;
+  const auto scan = [&](const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
+    for (size_t i = 0; i < spacing.size(); ++i) {
+      const double level = i < levels.size() && levels[i] > 1 ? levels[i] : 1;
+      minCell = std::min(minCell, spacing[i] / level);
+      maxCell = std::max(maxCell, spacing[i] / level);
+    }
+  };
+  scan(xSpacing_, grid.xRefinement());
+  scan(ySpacing_, grid.yRefinement());
+  scan(zSpacing_, grid.zRefinement());
 
   // Update labels - No unit suffixes
-  lblGridDimensions_->setText(QString("%1 × %2 × %3").arg(nx_).arg(ny_).arg(nz_));
+  lblGridDimensions_->setText(QString("%1 × %2 × %3")
+                              .arg(grid.refinedNx()).arg(grid.refinedNy()).arg(grid.refinedNz()));
   lblTotalCells_->setText(QString::number(totalCells));
   lblDomainSize_->setText(QString("%1 × %2 × %3")
                           .arg(domainX, 0, 'f', 2).arg(domainY, 0, 'f', 2).arg(domainZ, 0, 'f', 2));

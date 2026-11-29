@@ -18,6 +18,10 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
   refreshTable();
   ensureStressSelected();
+  auto& pm = Module::ProjectManager::instance();
+  connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, [this, &pm] {
+    updateInfoPanel(pm.stressData().getCurrentStressId());
+  });
 }
 
 void StressPanel::setupUI() {
@@ -93,7 +97,7 @@ void StressPanel::onAddStress() {
   newStress.name = newName.toStdString();
   newStress.active = true;
 
-  int newId = stressData.addStress(newStress);
+  int newId = Module::ProjectManager::instance().addStress(newStress); // not undoable: clears the history
 
   refreshTable();
   emit signalStressesChanged();
@@ -185,7 +189,7 @@ void StressPanel::onRemoveStress() {
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    if (stressData.removeStress(stressId)) {
+    if (Module::ProjectManager::instance().removeStress(stressId)) { // not undoable: clears the history
       refreshTable();
       emit signalStressesChanged();
 
@@ -232,6 +236,7 @@ void StressPanel::onStressSelectionChanged() {
 }
 
 void StressPanel::refreshTable() {
+  const QSignalBlocker blocker(tblStresses_);
   tblStresses_->setRowCount(0);
 
   auto& stressData = Module::ProjectManager::instance().stressData();
@@ -282,8 +287,14 @@ void StressPanel::refreshTable() {
     tblStresses_->selectRow(0);
     int firstStressId = tblStresses_->item(0, 0)->data(Qt::UserRole).toInt();
     stressData.setCurrentStress(firstStressId);
-    emit signalCurrentStressChanged(firstStressId);
+    currentStressId = firstStressId;
   }
+  const bool hasSelection = tblStresses_->currentRow() >= 0;
+  btnEdit_->setEnabled(hasSelection);
+  btnDuplicate_->setEnabled(hasSelection);
+  btnRemove_->setEnabled(hasSelection && stressData.canRemoveStress(currentStressId));
+  updateInfoPanel(currentStressId);
+  if (hasSelection) emit signalCurrentStressChanged(currentStressId);
 }
 
 void StressPanel::ensureStressSelected() {
@@ -297,7 +308,7 @@ void StressPanel::ensureStressSelected() {
     Model::Stress defaultStress;
     defaultStress.name = "Stress01";
     defaultStress.active = true;
-    stressData.addStress(defaultStress);
+    Module::ProjectManager::instance().addStress(defaultStress);
   }
 
   // Ensure one is selected

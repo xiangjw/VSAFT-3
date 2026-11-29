@@ -1,6 +1,7 @@
 ﻿#include "ViewPanel.h"
 #include "ThemeLoader.h"
 #include "Types.h"
+#include "GridLayers.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QGroupBox>
@@ -209,6 +210,7 @@ void ViewPanel::onMinLayerChanged(const int value) {
     return;
 
   spinMaxLayer_->setMinimum(value);
+  refreshFullRange();
   emit signalLayerRangeChanged(value, spinMaxLayer_->value());
 }
 
@@ -216,7 +218,12 @@ void ViewPanel::onMaxLayerChanged(const int value) {
   if (!spinMinLayer_)
     return;
   spinMinLayer_->setMaximum(value);
+  refreshFullRange();
   emit signalLayerRangeChanged(spinMinLayer_->value(), value);
+}
+
+void ViewPanel::refreshFullRange() {
+  fullRange_ = spinMinLayer_->value() <= 1 && spinMaxLayer_->value() >= spinMaxLayer_->maximum();
 }
 
 void ViewPanel::updateLayerRange(const int maxLayers) {
@@ -244,9 +251,27 @@ void ViewPanel::updateLayerRange(const int maxLayers) {
   // Unblock signals
   spinMinLayer_->blockSignals(false);
   spinMaxLayer_->blockSignals(false);
+  fullRange_ = true;
 
   // Emit the change
   emit signalLayerRangeChanged(1, maxLayers);
+}
+
+void ViewPanel::keepLayerRange(const int maxLayers) {
+  if (!spinMinLayer_ || !spinMaxLayer_)
+    return;
+  const auto range = GridLayers::rangeAfterEdit(spinMinLayer_->value(), spinMaxLayer_->value(), fullRange_, maxLayers);
+  spinMinLayer_->blockSignals(true);
+  spinMaxLayer_->blockSignals(true);
+  spinMinLayer_->setMinimum(1);
+  spinMinLayer_->setMaximum(range.max);
+  spinMaxLayer_->setMinimum(range.min);
+  spinMaxLayer_->setMaximum(maxLayers);
+  spinMinLayer_->setValue(range.min);
+  spinMaxLayer_->setValue(range.max);
+  spinMinLayer_->blockSignals(false);
+  spinMaxLayer_->blockSignals(false);
+  emit signalLayerRangeChanged(range.min, range.max);
 }
 
 void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const int monitoring, const int both) const {
@@ -295,18 +320,22 @@ void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
   spinMinLayer_->blockSignals(true);
   spinMaxLayer_->blockSignals(true);
 
-  // Validate range
-  minLayer = std::max(minLayer, spinMinLayer_->minimum());
-  maxLayer = std::min(maxLayer, spinMaxLayer_->maximum());
-  minLayer = std::min(minLayer, maxLayer);
+  // Both ends inside [1, layer count], the same rule the viewport applies. The layer count is the max
+  // spin's upper bound; the min spin's own maximum follows the current max value, so it is not used.
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, spinMaxLayer_->maximum());
+  minLayer = range.min;
+  maxLayer = range.max;
 
-  // Update values
+  // Re-open the bounds the two boxes limit each other with, then set the values
+  spinMinLayer_->setMaximum(maxLayer);
+  spinMaxLayer_->setMinimum(minLayer);
   spinMinLayer_->setValue(minLayer);
   spinMaxLayer_->setValue(maxLayer);
 
   // Unblock signals
   spinMinLayer_->blockSignals(false);
   spinMaxLayer_->blockSignals(false);
+  refreshFullRange();
 
   // Emit change signal
   emit signalLayerRangeChanged(minLayer, maxLayer);

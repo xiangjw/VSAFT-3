@@ -3,6 +3,7 @@
 #include <vtkSmartPointer.h>
 #include <QColor>
 #include <QString>
+#include "WellClassifier.h"
 #include <map>
 #include <vector>
 #include <unordered_map>
@@ -18,21 +19,8 @@ class WellStressAssignment;
 class Stress;
 }
 
-/**
- * @brief Well visualization type based on assignment in current stress
- * 
- * Determined by presence in stress's wellAssignments map:
- * - NotAssigned: Well NOT in map (gray)
- * - Pumping: In map, has pumping rate, not monitoring (red)
- * - Monitoring: In map, monitoring only, no pumping (blue)
- * - Both: In map, has both pumping and monitoring (green)
- */
-enum class WellType {
-  NotAssigned = 0, // Gray - well NOT in current stress assignments
-  Pumping = 1, // Red - hasPumping() && !isMonitoring()
-  Monitoring = 2, // Blue - isMonitoring() && !hasPumping()
-  Both = 3 // Green - hasPumping() && isMonitoring()
-};
+/** Gray NotAssigned, red Pumping, blue Monitoring, orange Both. The rules live in WellClassifier. */
+using WellType = WellClassifier::Category;
 
 class WellVisualizer {
 public:
@@ -97,11 +85,4 @@ private:
 
   static void calculateDimensions(const double gridBounds[6],
                                   double& radius, double& length);
-
-  /**
-   * @brief Determine well type from stress assignment
-   * @param assignment Pointer to assignment (nullptr = NotAssigned)
-   * @return WellType based on assignment presence and flags
-   */
-  static WellType determineWellType(const Model::WellStressAssignment* assignment);
 };

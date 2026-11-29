@@ -5,6 +5,8 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
+#include <functional>
+#include <utility>
 #include <QObject>
 
 namespace Model {
@@ -21,25 +23,42 @@ class MODEL_EXPORT InitialConditionData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(InitialConditionData& other) noexcept {
+    std::swap(uniformHead_, other.uniformHead_);
+    std::swap(uniformConcentration_, other.uniformConcentration_);
+    nodeStates_.swap(other.nodeStates_);
+  }
   InitialConditionData();
   ~InitialConditionData() override = default;
 
   // ========== Global/Uniform Initial Conditions ==========
 
-  void setUniformHead(double head);
-  void setUniformConcentration(double conc);
+  // Each changes only its own field. A value the project file would refuse (non-finite head, negative or
+  // non-finite concentration) returns false: nothing is stored, no signal. An identical value is a silent no-op.
+  bool setUniformHead(double head);
+  bool setUniformConcentration(double conc);
 
   double uniformHead() const { return uniformHead_; }
   double uniformConcentration() const { return uniformConcentration_; }
 
   // ========== Node-Specific Initial Conditions ==========
 
-  // Set complete state for a node
-  void setNodeState(long nodeId, const State& state);
+  // The one rule for an override entry, shared by the setters, the .vsp writer and the .vsp reader so they cannot
+  // disagree: a node of the grid (id in [0, nodeCount)) and a valid state (finite, non-negative concentration, ...).
+  static bool isValidEntry(long nodeId, const State& state, long nodeCount);
+  // Uniform head and concentration are finite, the concentration is >= 0, and both stay within +-kUniformLimit.
+  // The bound is the panel's spin-box range, so a valid stored value is never clamped on display (and then
+  // impossible to replace by typing the value shown). Setters, .vsp writer and reader all go through this rule.
+  static constexpr double kUniformLimit = 1e9;
+  static bool isValidUniform(double head, double concentration);
 
-  // Set individual properties
-  void setNodeHead(long nodeId, double head);
-  void setNodeConcentration(long nodeId, double concentration);
+  // Set complete state for a node. An invalid state (or negative id) is rejected: returns false, nothing changes.
+  // The node count is not known here; ProjectManager::setNodeInitialState also checks the id against the grid.
+  bool setNodeState(long nodeId, const State& state);
+
+  // Set individual properties (same rejection rule)
+  bool setNodeHead(long nodeId, double head);
+  bool setNodeConcentration(long nodeId, double concentration);
 
   // Get state for a node (returns uniform if not specifically set)
   State getNodeState(long nodeId) const;
@@ -56,9 +75,18 @@ public:
   // ========== Bulk Operations ==========
 
   // Apply to multiple nodes
-  void setNodesHead(const std::vector<long>& nodeIds, double head);
-  void setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
-  void setNodesState(const std::vector<long>& nodeIds, const State& state);
+  // Atomic: each returns false and changes nothing (no signal) if any entry is refused (negative id, invalid
+  // value). Otherwise one signal, only when some node actually changed.
+  bool setNodesHead(const std::vector<long>& nodeIds, double head);
+  bool setNodesConcentration(const std::vector<long>& nodeIds, double concentration);
+  bool setNodesState(const std::vector<long>& nodeIds, const State& state);
+
+  // Replaces every override with `state` on exactly these nodes (same atomic, one-signal rule).
+  bool replaceOverrides(const std::vector<long>& nodeIds, const State& state);
+
+  // Writes only the fields each entry has set over that node's existing override (an empty one for a node without)
+  // so untouched fields keep inheriting. Same atomic, one-signal rule.
+  bool mergeNodeStates(const std::vector<std::pair<long, State>>& edits);
 
   // ========== Query ==========
 
@@ -80,6 +108,10 @@ public:
 
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
+  // A grid renumbering changes node ids without editing the initial conditions.
+  void swapNodeOverrides(std::unordered_map<long, State>& overrides) noexcept {
+    nodeStates_.swap(overrides);
+  }
 
 signals:
   /**
@@ -91,6 +123,8 @@ signals:
   void initialConditionsChanged();
 
 private:
+  bool applyBatch(const std::vector<long>& nodeIds, const std::function<void(State&)>& edit);
+
   double uniformHead_{100.0};
   double uniformConcentration_{0.0};
   std::unordered_map<long, State> nodeStates_;

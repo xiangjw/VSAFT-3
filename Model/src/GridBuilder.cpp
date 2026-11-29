@@ -1,4 +1,5 @@
 ﻿#include "GridBuilder.h"
+#include "AxisCoordinates.h"
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
 #include <vtkHexahedron.h>
@@ -12,12 +13,15 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildStructuredHexGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
-  // Create points
+  const auto xCoords = axisCoordinates(0.0, std::vector<double>(nx, dx));
+  const auto yCoords = axisCoordinates(0.0, std::vector<double>(ny, dy));
+  const auto zCoords = axisCoordinates(0.0, std::vector<double>(nz, dz));
   for (int k = 0; k <= nz; ++k) {
     for (int j = 0; j <= ny; ++j) {
       for (int i = 0; i <= nx; ++i) {
-        points->InsertNextPoint(i * dx, j * dy, k * dz);
+        points->InsertNextPoint(xCoords[i], yCoords[j], zCoords[k]);
       }
     }
   }
@@ -76,30 +80,11 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
-  // Calculate cumulative coordinates
-  std::vector<double> xCoords, yCoords, zCoords;
-
-  double x = originX;
-  xCoords.push_back(x);
-  for (double dx : xSpacing) {
-    x += dx;
-    xCoords.push_back(x);
-  }
-
-  double y = originY;
-  yCoords.push_back(y);
-  for (double dy : ySpacing) {
-    y += dy;
-    yCoords.push_back(y);
-  }
-
-  double z = originZ;
-  zCoords.push_back(z);
-  for (double dz : zSpacing) {
-    z += dz;
-    zCoords.push_back(z);
-  }
+  const auto xCoords = axisCoordinates(originX, xSpacing);
+  const auto yCoords = axisCoordinates(originY, ySpacing);
+  const auto zCoords = axisCoordinates(originZ, zSpacing);
 
   int nx = static_cast<int>(xSpacing.size());
   int ny = static_cast<int>(ySpacing.size());
@@ -171,51 +156,11 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
 
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
+  points->SetDataTypeToDouble(); // the coordinates are accumulated in double: single precision would merge close layers
 
-  // Calculate refined coordinates for each direction
-  std::vector<double> xCoords, yCoords, zCoords;
-
-  // X direction with refinement
-  double x = originX;
-  xCoords.push_back(x);
-  for (size_t i = 0; i < xSpacing.size(); ++i) {
-    unsigned char level = xRefinement[i];
-    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
-    double subDx = xSpacing[i] / subdivisions;
-
-    for (int sub = 0; sub < subdivisions; ++sub) {
-      x += subDx;
-      xCoords.push_back(x);
-    }
-  }
-
-  // Y direction with refinement
-  double y = originY;
-  yCoords.push_back(y);
-  for (size_t j = 0; j < ySpacing.size(); ++j) {
-    unsigned char level = yRefinement[j];
-    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
-    double subDy = ySpacing[j] / subdivisions;
-
-    for (int sub = 0; sub < subdivisions; ++sub) {
-      y += subDy;
-      yCoords.push_back(y);
-    }
-  }
-
-  // Z direction with refinement
-  double z = originZ;
-  zCoords.push_back(z);
-  for (size_t k = 0; k < zSpacing.size(); ++k) {
-    unsigned char level = zRefinement[k];
-    int subdivisions = level == 0 ? 1 : level; // ✅ Direct subdivision count
-    double subDz = zSpacing[k] / subdivisions;
-
-    for (int sub = 0; sub < subdivisions; ++sub) {
-      z += subDz;
-      zCoords.push_back(z);
-    }
-  }
+  const auto xCoords = axisCoordinates(originX, xSpacing, xRefinement);
+  const auto yCoords = axisCoordinates(originY, ySpacing, yRefinement);
+  const auto zCoords = axisCoordinates(originZ, zSpacing, zRefinement);
 
   int nx = static_cast<int>(xCoords.size()) - 1;
   int ny = static_cast<int>(yCoords.size()) - 1;

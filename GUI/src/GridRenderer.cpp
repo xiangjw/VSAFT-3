@@ -1,7 +1,9 @@
 #include "GridRenderer.h"
 
 #include <QDebug>
+#include <numeric>
 #include <vtkCamera.h>
+#include <vtkIdTypeArray.h>
 #include <vtkCellData.h>
 #include <vtkIntArray.h>
 #include <vtkThreshold.h>
@@ -12,49 +14,38 @@
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
 
-void GridRenderer::rebuildClipChain(vtkDataSet* grid) {
-  double bounds[6];
-  grid->GetBounds(bounds);
+namespace {
+// A visibility array only counts when it matches the grid (a stale one after a refinement is ignored).
+bool usable(vtkDataSet* grid, const char* name) {
+  auto* a = grid->GetCellData()->GetArray(name);
+  return a && a->GetNumberOfTuples() == grid->GetNumberOfCells();
+}
+bool filtered(vtkDataSet* grid) { return usable(grid, "CellVisibility") || usable(grid, "LayerVisibility"); }
 
-  vtkSmartPointer<vtkPlane>* planes[3] = {&planeX_, &planeY_, &planeZ_};
-  for (int axis = 0; axis < 3; ++axis) {
-    *planes[axis] = vtkSmartPointer<vtkPlane>::New();
-    double origin[3] = {0, 0, 0}, normal[3] = {0, 0, 0};
-    const double lo = bounds[2 * axis], hi = bounds[2 * axis + 1];
-    origin[axis] = lo + clip.norm01[axis] * (hi - lo);
-    normal[axis] = clip.fromMin[axis] ? 1 : -1;
-    (*planes[axis])->SetOrigin(origin);
-    (*planes[axis])->SetNormal(normal);
-  }
+// Full-grid ids as cell/point data: every filter carries them to its output, so the drawn surface knows them.
+void tagFullGridIds(vtkDataSet* grid) {
+  auto fill = [](vtkDataSetAttributes* attrs, const char* name, const vtkIdType n) {
+    auto* have = attrs->GetArray(name);
+    if (have && have->GetNumberOfTuples() == n) return;
+    auto ids = vtkSmartPointer<vtkIdTypeArray>::New();
+    ids->SetName(name);
+    ids->SetNumberOfTuples(n);
+    std::iota(ids->GetPointer(0), ids->GetPointer(0) + n, vtkIdType{0});
+    attrs->AddArray(ids);
+  };
+  fill(grid->GetCellData(), "FullGridCellIds", grid->GetNumberOfCells());
+  fill(grid->GetPointData(), "FullGridPointIds", grid->GetNumberOfPoints());
+}
 
-  clipX_ = nullptr;
-  clipY_ = nullptr;
-  clipZ_ = nullptr;
+void untagFullGridIds(vtkDataSet* grid) {
+  grid->GetCellData()->RemoveArray("FullGridCellIds");
+  grid->GetPointData()->RemoveArray("FullGridPointIds");
+}
+}  // namespace
 
-  // Each enabled clip reads the previous one, or the grid for the first.
-  vtkSmartPointer<vtkClipDataSet>* clips[3] = {&clipX_, &clipY_, &clipZ_};
-  vtkAlgorithmOutput* out = nullptr;
-  for (int axis = 0; axis < 3; ++axis) {
-    if (!clip.enabled[axis]) continue;
-    auto filter = vtkSmartPointer<vtkClipDataSet>::New();
-    if (out) {
-      filter->SetInputConnection(out);
-    } else {
-      filter->SetInputData(grid);
-    }
-    filter->SetClipFunction(*planes[axis]);
-    filter->InsideOutOff();
-    filter->Update();
-    out = filter->GetOutputPort();
-    *clips[axis] = filter;
-  }
-
+void GridRenderer::rebuildSurfaceFilter(vtkDataSet* grid) {
   surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  if (out) {
-    surfFilter_->SetInputConnection(out);
-  } else {
-    surfFilter_->SetInputData(grid);
-  }
+  surfFilter_->SetInputData(grid);
   surfFilter_->PassThroughCellIdsOn();
   surfFilter_->PassThroughPointIdsOn();
   surfFilter_->SetNonlinearSubdivisionLevel(0);
@@ -87,7 +78,8 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
-  rebuildClipChain(grid);
+  if (!filtered(grid)) untagFullGridIds(grid);  // else the filter path below tags
+  rebuildSurfaceFilter(grid);
   removeActors(renderer);
 
   auto surface = vtkSmartPointer<vtkPolyDataMapper>::New();
@@ -95,14 +87,13 @@ void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
   surface->SetScalarVisibility(false);  // the caller turns colouring on
 
   auto volume = vtkSmartPointer<vtkDataSetMapper>::New();
-  if (lastClip()) {
-    volume->SetInputConnection(lastClip()->GetOutputPort());
-  } else {
-    volume->SetInputData(grid);
-  }
+  volume->SetInputData(grid);
   volume->SetScalarVisibility(false);
 
   installActors(renderer, surface, volume);
+
+  // Legend/layer filters hide cells: draw the intersection, not the unfiltered grid
+  if (filtered(grid)) rebuildWithVisibility(renderer, grid);
 }
 
 void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output) {
@@ -112,6 +103,7 @@ void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* outpu
   surfFilter_->SetInputConnection(output);
   surfFilter_->PassThroughCellIdsOn();
   surfFilter_->PassThroughPointIdsOn();
+  surfFilter_->SetNonlinearSubdivisionLevel(0);
   surfFilter_->Update();
 
   auto surface = vtkSmartPointer<vtkPolyDataMapper>::New();
@@ -145,8 +137,6 @@ void GridRenderer::showDataSet(vtkRenderer* renderer, vtkDataSet* data) {
 }
 
 bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid) {
-  auto* visArray = vtkUnsignedCharArray::SafeDownCast(grid->GetCellData()->GetArray("CellVisibility"));
-
   vtkCamera* camera = renderer->GetActiveCamera();
   double camPos[3], camFocal[3], camViewUp[3];
   if (camera) {
@@ -157,44 +147,39 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
 
   removeActors(renderer);
 
-  // Always rebuild from scratch, starting from the clipped grid when clipping is on
-  vtkSmartPointer<vtkDataSet> workingGrid;
-  if (vtkClipDataSet* last = lastClip()) {
-    last->Update();
-    auto clipOutput = last->GetOutput();
-    if (!clipOutput) {
-      qDebug() << "ERROR: clip output is null";
-      return false;
-    }
-    auto clipped = vtkSmartPointer<vtkUnstructuredGrid>::New();
-    clipped->ShallowCopy(clipOutput);
-    workingGrid = clipped;
-  } else {
-    workingGrid = grid;
-  }
-
-  vtkSmartPointer<vtkDataSet> finalDataSet = workingGrid;
-  if (visArray) {
+  // One live pipeline: material threshold -> layer threshold -> surface
+  vtkAlgorithmOutput* out = nullptr;
+  vtkSmartPointer<vtkThreshold> last;
+  if (filtered(grid)) tagFullGridIds(grid);
+  else untagFullGridIds(grid);
+  for (const char* name : {"CellVisibility", "LayerVisibility"}) {
+    if (!usable(grid, name)) continue;
     auto threshold = vtkSmartPointer<vtkThreshold>::New();
-    threshold->SetInputData(workingGrid);
-    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, "CellVisibility");
+    if (out) {
+      threshold->SetInputConnection(out);
+    } else {
+      threshold->SetInputData(grid);
+    }
+    threshold->SetInputArrayToProcess(0, 0, 0, vtkDataObject::FIELD_ASSOCIATION_CELLS, name);
     threshold->SetLowerThreshold(1);
     threshold->SetUpperThreshold(1);
     threshold->Update();
+    out = threshold->GetOutputPort();
+    last = threshold;
+  }
 
-    auto thresholdOutput = threshold->GetOutput();
-    if (!thresholdOutput) {
+  if (last) {
+    if (!last->GetOutput()) {
       qDebug() << "ERROR: Threshold output is null";
       return false;
     }
-    if (thresholdOutput->GetNumberOfCells() == 0) {
-      qDebug() << "WARNING: Threshold resulted in 0 cells (all materials hidden?)";
+    if (last->GetOutput()->GetNumberOfCells() == 0) {
+      qDebug() << "WARNING: Threshold resulted in 0 cells (all materials or layers hidden?)";
     }
-    finalDataSet = thresholdOutput;
+    showFiltered(renderer, out);
+  } else {
+    showDataSet(renderer, grid);
   }
-
-  // Surface filter keeps the original point ids, which node picking needs
-  showDataSet(renderer, finalDataSet);
 
   if (camera) {
     camera->SetPosition(camPos);
@@ -205,15 +190,22 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
   return true;
 }
 
-bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible) {
+bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible,
+                                         bool* changed) {
   auto* cellData = grid->GetCellData();
   if (!cellData) return false;
 
   auto* matIdArray = vtkIntArray::SafeDownCast(cellData->GetArray("MaterialId"));
   if (!matIdArray) return false;
 
+  if (changed) *changed = false;
   auto visibilityArray = vtkUnsignedCharArray::SafeDownCast(cellData->GetArray("CellVisibility"));
+  if (visibilityArray && visibilityArray->GetNumberOfTuples() != grid->GetNumberOfCells()) {
+    cellData->RemoveArray("CellVisibility");  // stale after a refinement: start over
+    visibilityArray = nullptr;
+  }
   if (!visibilityArray) {
+    if (changed) *changed = true;
     visibilityArray = vtkUnsignedCharArray::New();  // owned by the cell data once added
     visibilityArray->SetName("CellVisibility");
     visibilityArray->SetNumberOfComponents(1);
@@ -224,7 +216,10 @@ bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_
 
   for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
     const auto it = visible.find(matIdArray->GetValue(cellId));
-    visibilityArray->SetValue(cellId, it == visible.end() || it->second ? 1 : 0);
+    const unsigned char now = it == visible.end() || it->second ? 1 : 0;
+    // A new array holds uninitialised bytes and already reported changed; only compare an existing one.
+    if (changed && !*changed && visibilityArray->GetValue(cellId) != now) *changed = true;
+    visibilityArray->SetValue(cellId, now);
   }
 
   visibilityArray->Modified();

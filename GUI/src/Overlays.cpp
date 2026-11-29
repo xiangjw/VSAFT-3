@@ -99,6 +99,7 @@ void Overlays::setNodes(vtkRenderer* renderer, vtkDataSet* grid, const std::unor
 
   auto points = vtkSmartPointer<vtkPoints>::New();
   for (const auto nodeId : nodes) {
+    if (nodeId < 0 || nodeId >= grid->GetNumberOfPoints()) continue;  // stale id from a rebuilt grid
     double p[3];
     grid->GetPoint(nodeId, p);
     points->InsertNextPoint(p);

@@ -19,6 +19,10 @@ class MODEL_EXPORT WellData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(WellData& other) noexcept {
+    wells_.swap(other.wells_);
+    std::swap(nextId_, other.nextId_);
+  }
   WellData();
   ~WellData() override = default;
 
@@ -26,7 +30,7 @@ public:
   int addWell(const WellDefinition& well);
   void updateWell(int wellId, const WellDefinition& well);
   void removeWell(int wellId);
-  // void clear();
+  void clear();
   bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
   // Access
   WellDefinition* getWell(int wellId);

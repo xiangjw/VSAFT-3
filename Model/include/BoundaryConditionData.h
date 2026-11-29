@@ -111,6 +111,10 @@ class MODEL_EXPORT BoundaryConditionData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(BoundaryConditionData& other) noexcept {
+    boundaryConditions_.swap(other.boundaryConditions_);
+    std::swap(nextBCId_, other.nextBCId_);
+  }
   BoundaryConditionData();
   ~BoundaryConditionData() override = default;
 
@@ -118,6 +122,8 @@ public:
 
   // Add new BC (returns assigned ID)
   int addBC(const BoundaryCondition& bc);
+  int nextBCId() const { return nextBCId_; }
+  void restoreNextBCId(int id) { nextBCId_ = id; }
 
   // Remove BC (caller must handle removing assignments from stresses)
   bool removeBC(int bcId);

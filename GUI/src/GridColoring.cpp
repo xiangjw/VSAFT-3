@@ -164,7 +164,10 @@ void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& 
 
     auto surfOutput = surfaceFilter->GetOutput();
     auto surfCd = surfOutput->GetCellData();
-    auto origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("vtkOriginalCellIds"));
+    // vtkOriginalCellIds index the filter's own input: the compacted, filtered grid when a legend/layer filter
+    // is on. FullGridCellIds (carried through the filters) index the full grid, which gridMatIdx is.
+    auto origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("FullGridCellIds"));
+    if (!origCellIds) origCellIds = vtkIdTypeArray::SafeDownCast(surfCd->GetArray("vtkOriginalCellIds"));
     auto gridMatIdx = vtkUnsignedIntArray::SafeDownCast(cd->GetArray("MaterialIndex"));
 
     if (origCellIds && gridMatIdx) {
@@ -216,9 +219,6 @@ void GridColoring::refreshPropertyArrays(vtkDataSet* grid, const Model::GridData
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  // The data changed under the colour scale, so the range is recalculated.
-  hasCustom_ = false;
-
   for (int i = 0; i < kPropertyCount; ++i) {
     if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]))) {
       fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));
@@ -257,12 +257,6 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
   propertyArray->Modified();
   grid->GetCellData()->Modified();
   grid->Modified();
-  for (vtkClipDataSet* clip : {scene.clipX, scene.clipY, scene.clipZ}) {
-    if (clip) {
-      clip->Modified();
-      clip->Update();
-    }
-  }
   if (scene.surfaceFilter) {
     scene.surfaceFilter->Modified();
     scene.surfaceFilter->Update();
@@ -291,12 +285,9 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
   rangeMax_ = maxValue;
   buildLookupTable(scene, minValue, maxValue, logScale);
 
-  // The data sets the mappers actually read: the last clip in the chain, else the grid.
+  // The data sets the mappers actually read.
   vtkDataSet* surfaceData = scene.surfaceFilter ? scene.surfaceFilter->GetOutput() : nullptr;
-  vtkDataSet* volumeData = scene.clipZ   ? scene.clipZ->GetOutput()
-                           : scene.clipY ? scene.clipY->GetOutput()
-                           : scene.clipX ? scene.clipX->GetOutput()
-                                         : grid;
+  vtkDataSet* volumeData = grid;
 
   if (surfaceData && surfaceData->GetCellData()->GetArray(name)) {
     if (auto mapper = surfaceMapper(scene.surfaceActor)) {
@@ -374,10 +365,11 @@ void GridColoring::buildLookupTable(const Scene& scene, const double minValue, c
     legend_->GetTitleTextProperty()->SetFontSize(12);
     legend_->GetTitleTextProperty()->SetBold(true);
 
-    if (scene.renderer) scene.renderer->AddViewProp(legend_);
   } else {
     legend_->SetLookupTable(lut);
   }
+  // A rebuild (RemoveAllViewProps) drops the bar from the renderer: put it back whenever it is missing.
+  if (scene.renderer && !scene.renderer->HasViewProp(legend_)) scene.renderer->AddViewProp(legend_);
 
   legend_->SetVisibility(true);
 }

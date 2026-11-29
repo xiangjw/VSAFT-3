@@ -23,6 +23,8 @@ public:
   void addVisibilityControls(QVBoxLayout* layout);
   void updateWellLegend(int notAssigned, int pumping, int monitoring, int both) const;
   void updateLayerRange(int maxLayers);
+  /// New layer count after a grid edit: keep the user's range (GridLayers::rangeAfterEdit) and tell the viewport.
+  void keepLayerRange(int maxLayers);
 
   void setViewDirection(ViewDirection direction) const;
   void showCustomView() const; // combo shows "Custom" after the camera is rotated off a named view
@@ -72,6 +74,8 @@ private:
   QComboBox* cmbViewDirection_{nullptr};
   QSpinBox* spinMinLayer_{nullptr};
   QSpinBox* spinMaxLayer_{nullptr};
+  bool fullRange_{true};  ///< The user chose every layer; set by user/reset actions only, never inferred from clamped values
+  void refreshFullRange();
 
   QGroupBox* selectionGroup_{nullptr};
   QPushButton* btnPickNode_{nullptr};

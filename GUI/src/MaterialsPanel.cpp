@@ -84,6 +84,7 @@ void MaterialsPanel::setupUI() {
 }
 
 void MaterialsPanel::updateMaterialsList() const {
+  const int keepId = selectedMaterialId();
   tblMaterials_->blockSignals(true);
   tblMaterials_->setRowCount(0);
 
@@ -139,7 +140,31 @@ void MaterialsPanel::updateMaterialsList() const {
     tblMaterials_->setItem(row, 3, itemCells);
   }
 
+  // The rebuild cleared the selection with signals blocked: re-apply it if the row survived
+  for (int row = 0; row < tblMaterials_->rowCount(); ++row) {
+    if (tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt() == keepId) {
+      tblMaterials_->selectRow(row);
+      break;
+    }
+  }
   tblMaterials_->blockSignals(false);
+  updateButtons();
+}
+
+int MaterialsPanel::selectedMaterialId() const {
+  const int row = tblMaterials_->currentRow();
+  if (row < 0 || !tblMaterials_->item(row, 0) || tblMaterials_->selectedItems().isEmpty())
+    return -1;
+  return tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
+}
+
+void MaterialsPanel::updateButtons() const {
+  const bool hasSelection = selectedMaterialId() >= 0;
+  btnRemove_->setEnabled(hasSelection);
+  btnDefine_->setEnabled(hasSelection);
+  const QString why = hasSelection ? QString() : tr("Select a material in the table first");
+  btnRemove_->setToolTip(hasSelection ? tr("Delete selected material (only if not used by any cells)") : why);
+  btnDefine_->setToolTip(hasSelection ? tr("Edit detailed properties for selected material") : why);
 }
 
 void MaterialsPanel::onMaterialCellClicked(int row, int col) {
@@ -174,25 +199,13 @@ void MaterialsPanel::onMaterialCellDoubleClicked(const int row, [[maybe_unused]]
 }
 
 void MaterialsPanel::onMaterialSelectionChanged() {
-  bool hasSelection = !tblMaterials_->selectedItems().isEmpty();
-  btnRemove_->setEnabled(hasSelection);
-  btnDefine_->setEnabled(hasSelection);
-  const QString why = hasSelection ? QString() : tr("Select a material in the table first");
-  btnRemove_->setToolTip(hasSelection ? tr("Delete selected material (only if not used by any cells)") : why);
-  btnDefine_->setToolTip(hasSelection ? tr("Edit detailed properties for selected material") : why);
+  updateButtons();
 
-  if (hasSelection) {
-    int row = tblMaterials_->currentRow();
-    selectedMaterialId_ = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
-
-    // ✅ CHANGED: Get material from Module
+  if (const int id = selectedMaterialId(); id >= 0) {
     auto& materialData = Module::ProjectManager::instance().materialData();
-
-    if (const Model::MaterialDefinition* mat = materialData.getMaterial(selectedMaterialId_)) {
+    if (const Model::MaterialDefinition* mat = materialData.getMaterial(id)) {
       emit signalMaterialSelected(mat->id(), mat->Kx(), mat->Ky(), mat->Kz(), mat->specificStorage());
     }
-  } else {
-    selectedMaterialId_ = -1;
   }
 }
 
@@ -229,6 +242,7 @@ void MaterialsPanel::onAddMaterial() {
 
     // ✅ Use Module API
     int assignedId = materialData.addMaterial(newMat);
+    Module::ProjectManager::instance().markDirty(); // not undoable
 
     // Select the newly added material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
@@ -241,12 +255,13 @@ void MaterialsPanel::onAddMaterial() {
 }
 
 void MaterialsPanel::onRemoveMaterial() {
-  if (selectedMaterialId_ < 0 || selectedMaterialId_ == 0)
+  const int materialId = selectedMaterialId();
+  if (materialId <= 0)
     return;
 
-  // Check if material is being used
-  int row = tblMaterials_->currentRow();
-  int usageCount = tblMaterials_->item(row, 3)->text().toInt(); // ✅ CHANGED: Column 3 (Cells)
+  auto& pm = Module::ProjectManager::instance();
+  const int row = tblMaterials_->currentRow();
+  const int usageCount = pm.materialCellCount(materialId);
 
   if (usageCount > 0) {
     QMessageBox::warning(this, "Cannot Delete",
@@ -262,21 +277,16 @@ void MaterialsPanel::onRemoveMaterial() {
       QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    // ✅ NEW: Use Module API instead of direct vector manipulation
-    auto& materialData = Module::ProjectManager::instance().materialData();
-    materialData.removeMaterial(selectedMaterialId_);
+    pm.removeMaterial(materialId); // undoable; Module enforces the in-use rule
   }
 }
 
 void MaterialsPanel::onDefineMaterial() {
-  int row = tblMaterials_->currentRow();
-  if (row < 0) {
+  const int materialId = selectedMaterialId();
+  if (materialId < 0) {
     QMessageBox::information(this, "No Selection", "Please select a material first.");
     return;
   }
-
-  // Get the material ID
-  int materialId = tblMaterials_->item(row, 0)->data(Qt::UserRole).toInt();
 
   // ✅ Get material from Module
   auto& materialData = Module::ProjectManager::instance().materialData();

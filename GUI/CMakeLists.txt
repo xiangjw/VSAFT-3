@@ -10,6 +10,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
+    src/WellClassifier.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
     src/GridColoring.cpp
@@ -62,6 +63,7 @@ set(GUI_HEADERS
     include/WorkflowGuide.h
     include/VTKView.h
     include/GridLayers.h
+    include/WellClassifier.h
     include/SelectionController.h
     include/PickingService.h
     include/GridColoring.h
@@ -164,17 +166,4 @@ if(WIN32)
         OUTPUT_NAME "VSaft3"
         DEBUG_POSTFIX ""
     )
-    
-    # Post-build: Copy DLLs to executable directory
-    add_custom_command(TARGET VSaft3 POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Model>
-            $<TARGET_FILE_DIR:VSaft3>
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Module>
-            $<TARGET_FILE_DIR:VSaft3>
-        COMMENT "Copying dependency DLLs to output directory"
-    )
-    
-    # Note: No FFTW DLL copying needed since we're using static linking
 endif()

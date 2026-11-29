@@ -5,7 +5,6 @@
 #include <QVBoxLayout>
 #include "VTKView.h"
 #include "SelectionAssign.h"
-#include "GridLayers.h"
 #include "BCManagerPanel.h"
 #include "MaterialsPanel.h"
 #include "ViewPanel.h"
@@ -82,36 +81,11 @@ QTabWidget* MainWindow::createLeftTabs() {
   generalContentLayout->addWidget(gridPanel_);
 
   connect(gridPanel_, &GridPanel::signalCreateGrid, this, &MainWindow::createUniformGrid);
-  connect(gridPanel_, &GridPanel::signalUpdateSpacing, this,
-          [this](const char direction, const std::vector<double>& spacing) {
-            auto& gridData = Module::ProjectManager::instance().gridData();
-            if (direction == 'X') {
-              gridData.setXSpacing(spacing);
-            } else if (direction == 'Y') {
-              gridData.setYSpacing(spacing);
-            } else if (direction == 'Z') {
-              gridData.setZSpacing(spacing);
-            }
-            vtkView_->updateGrid();
-            setDirty(true);
-          });
-
-  connect(gridPanel_, &GridPanel::signalRefineLayer, this,
-          [this](const char direction, const int layer, const unsigned char level) {
-            auto& gridData = Module::ProjectManager::instance().gridData();
-            gridData.refineCellsInDirection(direction, layer, layer, level);
-            vtkView_->updateGrid();
-            if (viewPanel_) {
-              viewPanel_->updateLayerRange(gridData.nz());
-            }
-            if (initialConditionPanel_) {
-              initialConditionPanel_->onGridChanged();
-            }
-            statusBar()->showMessage(
-                QString("Grid refined: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()),
-                3000);
-            setDirty(true);
-          });
+  connect(gridPanel_, &GridPanel::signalAxisEditApplied, this, [this] {
+    const auto& gridData = Module::ProjectManager::instance().gridData();
+    statusBar()->showMessage(
+        QString("Grid updated: %1x%2x%3").arg(gridData.nx()).arg(gridData.ny()).arg(gridData.nz()), 3000);
+  });
 
   // Settings panel
   settingsPanel_ = new SettingsPanel(generalContent);
@@ -156,7 +130,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, [this] { setDirty(true); });
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::onProjectEdited);  // a settings edit makes the last run stale
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -364,7 +338,10 @@ QScrollArea* MainWindow::createRightDock() {
   rightLayout->addStretch();
 
   connect(legendPanel_, &LegendPanel::materialVisibilityChanged, vtkView_, &VTKView::setMaterialVisible);
+  connect(legendPanel_, &LegendPanel::materialVisibilityReset, vtkView_, &VTKView::setMaterialVisibilityStates);
   connect(legendPanel_, &LegendPanel::boundaryVisibilityChanged, vtkView_, &VTKView::setBoundaryConditionVisible);
+  connect(legendPanel_, &LegendPanel::boundaryVisibilityReset, vtkView_,
+          &VTKView::setBoundaryConditionVisibilityStates);
   connect(legendPanel_, &LegendPanel::boundaryColorChanged, this, [](const int bcId, const QColor& color) {
     auto& project = Module::ProjectManager::instance();
     if (const auto* bc = project.bcData().getBC(bcId)) {
@@ -450,9 +427,7 @@ void MainWindow::connectViewPanelSignals() {
 
   connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
     vtkView_->setView(dir);
-    auto& gridData = Module::ProjectManager::instance().gridData();
-    const int maxLayers = GridLayers::forView(dir, {gridData.nx(), gridData.ny(), gridData.nz()}).maxCellLayers;
-    viewPanel_->updateLayerRange(maxLayers);
+    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });
@@ -482,22 +457,46 @@ void MainWindow::connectModelSignals() {
     auto& matData = Module::ProjectManager::instance().materialData();
     const auto& materials = matData.getAllMaterials();
     materialsPanel_->updateMaterialsList();
-    legendPanel_->setMaterials(materials);
+    legendPanel_->setMaterials(materials, true); // an edit must not reveal hidden materials
     vtkView_->onMaterialsModified();
     materialCombo_->clear();
     for (const auto& mat : materials) {
       materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Materials updated", 2000);
+  });
+
+  // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this](const bool spacingOnly) {
+    onProjectEdited();
+    if (gridPanel_) {
+      gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
+    }
+    vtkView_->updateGrid(spacingOnly);
+    // gridChanged is only an edit or its undo/redo (creation and load reset the range themselves): keep the user's
+    // range on the replacement grid, clamped if refinement changed the layer count. View state, so no undo, no dirty.
+    if (viewPanel_) {
+      viewPanel_->keepLayerRange(vtkView_->maxLayerCount());
+    }
+    if (initialConditionPanel_) {
+      initialConditionPanel_->refreshNodeCount(); // node count only: pending flux inputs survive edits and undo/redo
+    }
   });
 
   connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this] {
     auto& matData = Module::ProjectManager::instance().materialData();
     auto cellAssignments = matData.getAllCellAssignments();
     materialsPanel_->updateMaterialUsage(cellAssignments);
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Material assignments updated", 2000);
+  });
+  // Assign, and its undo/redo, signal on the manager: refresh the usage table and the viewport.
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
+    materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
+    vtkView_->onMaterialAssignmentsModified();
+    onProjectEdited(); // an undo/redo of an assignment also invalidates the last run
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     if (!vtkView_->enablePolygonSelection()) {
@@ -526,24 +525,28 @@ void MainWindow::connectModelSignals() {
       bcPanel_->refreshBCList();
     }
     if (legendPanel_) {
-      legendPanel_->setBoundaryConditions(bcData.getAllBCs());
+      legendPanel_->setBoundaryConditions(bcData.getAllBCs(), true); // an edit must not reveal hidden BCs
     }
     vtkView_->onBoundaryConditionsModified();
     updateBCComboBox();
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
-  // Refresh BC node counts whenever assignments change (assign/remove from nodes)
+  // Refresh BC usage and the node markers whenever assignments change (assign/remove, undo/redo)
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::bcAssignmentsChanged, this, [this] {
     if (bcPanel_) {
+      if (const Model::Stress* current = Module::ProjectManager::instance().stressData().getCurrentStress()) {
+        bcPanel_->updateBCUsage(current->nodeBCAssignments);
+      }
       bcPanel_->refreshBCList();
     }
-    setDirty(true);
+    vtkView_->onBoundaryConditionsModified();
+    onProjectEdited();
   });
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
@@ -555,14 +558,14 @@ void MainWindow::connectModelSignals() {
     if (hardDataPanel_) {
       hardDataPanel_->refreshTable();
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Hard data updated", 2000);
   });
 
   // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
   connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
 
@@ -575,7 +578,7 @@ void MainWindow::connectModelSignals() {
     if (legendPanel_) {
       legendPanel_->refreshWellCounts();
     }
-    setDirty(true);
+    onProjectEdited();
     statusBar()->showMessage("Wells updated", 2000);
   });
 }

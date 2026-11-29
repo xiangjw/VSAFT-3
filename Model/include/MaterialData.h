@@ -24,6 +24,7 @@ class MODEL_EXPORT MaterialData : public QObject {
   Q_OBJECT
 
 public:
+  void swapData(MaterialData& other) noexcept;
   MaterialData();
   ~MaterialData() override = default;
 
@@ -31,6 +32,8 @@ public:
 
   // Add new material (returns assigned ID)
   int addMaterial(const MaterialDefinition& material);
+  int nextMaterialId() const { return nextMaterialId_; }
+  void restoreNextMaterialId(int id) { nextMaterialId_ = id; }
 
   // Remove material (cells assigned to it become "Not Used")
   bool removeMaterial(int materialId);
@@ -73,9 +76,18 @@ public:
 
   // Clear cell assignments
   void clearCellAssignments();
+  void swapCellAssignments(std::unordered_map<long, int>& assignments) noexcept {
+    cellMaterialAssignments_.swap(assignments);
+  }
 
   // Remove assignment for specific cell
   void removeCellAssignment(long cellId);
+
+  // The generated random fields, copied out and put back whole. A reload rebuilds them from the file, which is not
+  // the same data when the open project's fields were generated or edited after loading.
+  class RandomFieldState;
+  RandomFieldState saveRandomFields() const;
+  void restoreRandomFields(RandomFieldState state);
 
   // ========== Random Field Generation ==========
 
@@ -223,6 +235,15 @@ private:
    * @brief Last domain size for which random fields were generated
    */
   DomainSize cachedDomainSize_;
+
+public:
+  class RandomFieldState {
+    friend class MaterialData;
+    std::unordered_map<RandomFieldKey, std::vector<double>, RandomFieldKeyHash> cache_;
+    DomainSize size_;
+  };
+
+private:
 
   /// @brief Generate random field for a single property
  /// @param property Property to generate field for
