@@ -415,14 +415,20 @@ bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
   ds >> count;
   if (count < 0 || ds.status() != QDataStream::Ok)
     return false;
+  // A damaged count must not reserve or loop past the data that is there: each entry is two doubles.
+  const qint64 available = ds.device() ? ds.device()->bytesAvailable() : 0;
+  if (static_cast<qint64>(count) * 16 > available)
+    return false;
   series.clear();
   series.reserve(count);
   for (qint32 i = 0; i < count; ++i) {
     double t, v;
     ds >> t >> v;
+    if (ds.status() != QDataStream::Ok)
+      return false;
     series.push_back({t, v});
   }
-  return ds.status() == QDataStream::Ok;
+  return true;
 }
 
 // Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
@@ -1021,23 +1027,23 @@ bool ProjectManager::readBody(QDataStream& ds) {
       wa.setMonitoring(isMonitoring != 0);
 
       std::vector<Model::TimeValue> series;
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setPumpingRates(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setInjectionConcentrations(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredHeads(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxX(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxY(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredFluxZ(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredMoisture(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredConcentrations(series);
-      readTimeValues(ds, series);
+      if (!readTimeValues(ds, series)) return false;
       wa.setMeasuredConcentrationFlux(series);
 
       stress.wellAssignments[wellId] = wa;

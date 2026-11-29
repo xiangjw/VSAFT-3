@@ -14,6 +14,14 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.detail = file.errorString();
     return r;
   }
+  // Not a project file: refuse on the first four bytes without buffering the rest.
+  QDataStream first(file.peek(4));
+  quint32 firstMagic = 0;
+  first >> firstMagic;
+  if (first.status() != QDataStream::Ok || firstMagic != kProjectMagic) {
+    r.error = ProjectLoadError::BadMagic;
+    return r;
+  }
   const QByteArray bytes = file.readAll();
 
   QDataStream ds(bytes);
