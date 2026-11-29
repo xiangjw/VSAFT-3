@@ -303,7 +303,7 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
 void GridState::restoreTo(ProjectManager& manager) const {
   auto& grid = manager.gridData();
   const std::vector<unsigned char> current[3] = {grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const bool sameBase[3] = {grid.xSpacing() == spacing[0], grid.ySpacing() == spacing[1], grid.zSpacing() == spacing[2]};
+  const std::vector<double> previousSpacing[3] = {grid.xSpacing(), grid.ySpacing(), grid.zSpacing()};
   grid.setXSpacing(spacing[0]);
   grid.setYSpacing(spacing[1]);
   grid.setZSpacing(spacing[2]);
@@ -318,7 +318,7 @@ void GridState::restoreTo(ProjectManager& manager) const {
   // map refine uses; the entries that remap drops (nodes the other state lacks) come back from the snapshot.
   // Same refinement = same numbering: nothing to remap.
   if (!std::equal(std::begin(current), std::end(current), std::begin(refinement))) {
-    manager.remapNodeData(current, refinement, sameBase, &nodes);
+    manager.remapNodeData(current, refinement, previousSpacing, &nodes);
   }
   if (!withCells) {
     // Spacing only: assignments and property values are untouched, so no materialAssignmentsChanged (it would
