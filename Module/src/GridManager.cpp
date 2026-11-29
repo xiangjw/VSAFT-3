@@ -21,6 +21,174 @@ using Model::GridBuilder;
 
 namespace Module {
 
+GridState GridState::capture(const ProjectManager& manager, const bool withCells) {
+  GridState state;
+  state.withCells = withCells;
+  const auto& grid = manager.gridData();
+  state.spacing[0] = grid.xSpacing();
+  state.spacing[1] = grid.ySpacing();
+  state.spacing[2] = grid.zSpacing();
+  state.refinement[0] = grid.xRefinement();
+  state.refinement[1] = grid.yRefinement();
+  state.refinement[2] = grid.zRefinement();
+  if (withCells) {
+    state.nodes = manager.nodeSnapshot();
+    state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
+                       grid.cellPropertyMasks());
+  }
+  return state;
+}
+
+void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
+                             const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
+  cellCount = static_cast<int>(properties.size());
+  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const BaseCellMap baseCellId(refinement);
+  const auto& materials = manager.materialData();
+  const Model::HydroPropertySet defaults;
+  for (int cellId = 0; cellId < cellCount; ++cellId) {
+    const auto assigned = assignments.find(cellId);
+    const int materialId = assigned == assignments.end() ? 0 : assigned->second;
+    if (materialId != 0) {
+      if (!materialAssignments.empty() && materialAssignments.back().lastCell == cellId - 1 &&
+          materialAssignments.back().materialId == materialId) {
+        materialAssignments.back().lastCell = cellId;
+      } else {
+        materialAssignments.push_back({cellId, cellId, materialId});
+      }
+    }
+    auto baseline = defaults;
+    refreshAssignedCellProperties(baseline, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
+    const auto& actual = properties[cellId];
+    PropertyMask manual;
+    const auto maskEntry = masks.find(cellId);
+    const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
+    bool differs = false;
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      const auto& saved = actual.properties[i];
+      const auto& expected = baseline.properties[i];
+      // Any difference from what the material gives is a hand setting, including a random override that keeps the
+      // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
+      manual[i] = explicitMask[i] || materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
+      // The legacy mask treats even a bit-identical NaN as manual across later material edits.
+      differs |= explicitMask[i] || !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
+    }
+    if (differs) {
+      cellOverrides.push_back({cellId, manual, explicitMask, actual});
+    }
+  }
+  for (const auto& [cellId, materialId] : assignments) {
+    if (materialId != 0 && (cellId < 0 || cellId >= cellCount)) {
+      materialAssignments.push_back({cellId, cellId, materialId});
+    }
+  }
+}
+
+void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+                                  const std::span<Model::HydroPropertySet> properties) const {
+  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const BaseCellMap baseCellId(refinement);
+  for (int cellId = 0; cellId < cellCount; ++cellId) {
+    const auto assigned = assignments.find(cellId);
+    if (assigned != assignments.end()) {
+      refreshAssignedCellProperties(properties[cellId], manager.materialData(), static_cast<int>(baseCellId(cellId)),
+                                    assigned->second, inverse);
+    }
+  }
+  for (const auto& cell : cellOverrides) {
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      if (cell.manual[i]) {
+        properties[cell.cellId].properties[i] = cell.values.properties[i];
+      }
+    }
+  }
+}
+
+GridEditCommand::GridEditCommand(const QString& text, GridState before, GridState after, ProjectManager* manager,
+                                 QUndoCommand* parent)
+  : QUndoCommand(text, parent)
+    , before_(std::move(before))
+    , after_(std::move(after))
+    , manager_(manager) {
+}
+
+size_t GridEditCommand::retainedSnapshotBytes() const {
+  // Fixed storage and vector payloads, plus node-map entries (rough per-entry cost includes container overhead).
+  constexpr size_t kBcEntry = sizeof(std::pair<const long, int>) + 3 * sizeof(void*) + 8;
+  constexpr size_t kOverrideEntry = sizeof(std::pair<const long, Model::State>) + 2 * sizeof(void*);
+  size_t bytes = sizeof(*this);
+  for (const auto* state : {&before_, &after_}) {
+    for (const auto& [stressId, nodes] : state->nodes.bc) {
+      bytes += nodes.size() * kBcEntry;
+    }
+    bytes += state->nodes.overrides.size() * kOverrideEntry;
+    bytes += state->cellOverrides.capacity() * sizeof(GridState::CellOverride) +
+             state->materialAssignments.capacity() * sizeof(GridState::MaterialRun);
+    for (int axis = 0; axis < 3; ++axis) {
+      bytes += state->spacing[axis].capacity() * sizeof(double) + state->refinement[axis].capacity();
+    }
+  }
+  return bytes;
+}
+
+void GridEditCommand::restore(const bool forward) {
+  auto& leaving = forward ? before_ : after_;
+  const auto& target = forward ? after_ : before_;
+  // Off-history node edits can add data that only exists on the side being left.
+  auto nodes = leaving.withCells ? manager_->nodeSnapshot() : NodeSnapshot{};
+  target.restoreTo(*manager_, nodes, &leaving);
+  leaving.nodes.bc.swap(nodes.bc);
+  leaving.nodes.overrides.swap(nodes.overrides);
+}
+
+bool ProjectUndoStack::undo() {
+  return step(false);
+}
+
+bool ProjectUndoStack::redo() {
+  return step(true);
+}
+
+void ProjectUndoStack::publishGridStep(const bool wasClean) {
+  emit indexChanged(index());
+  emit canUndoChanged(canUndo());
+  emit undoTextChanged(undoText());
+  emit canRedoChanged(canRedo());
+  emit redoTextChanged(redoText());
+  if (isClean() != wasClean) {
+    emit cleanChanged(isClean());
+  }
+}
+
+bool ProjectUndoStack::step(const bool forward) {
+  if (forward ? !canRedo() : !canUndo()) {
+    return true;
+  }
+  const auto* grid = dynamic_cast<const GridEditCommand*>(command(index() - (forward ? 0 : 1)));
+  const bool wasClean = isClean();
+  // Qt advances even when a command's void undo/redo fails. Prepare and restore the grid before that call.
+  try {
+    const QSignalBlocker quiet(grid ? this : nullptr);
+    if (grid) {
+      const_cast<GridEditCommand*>(grid)->restore(forward);
+    }
+    if (forward) {
+      QUndoStack::redo();
+    } else {
+      QUndoStack::undo();
+    }
+  } catch (...) {
+    return false;
+  }
+  if (grid) {
+    auto* manager = grid->manager_;
+    const bool withCells = grid->before_.withCells;
+    publishGridStep(wasClean);
+    manager->notifyGridEdit(withCells);
+  }
+  return true;
+}
+
 namespace {
 constexpr std::int64_t kMaxGridCells = 1000000;
 
