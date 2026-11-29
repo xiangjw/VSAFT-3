@@ -625,9 +625,15 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
     return;
   }
 
-  grid_ = buildVariableGrid(gridData);
-  // Store the rebuilt grid back in GridData
-  gridData.setGrid(grid_);
+  // The Module builds the mesh with every grid edit, undo/redo and load: show that one instead of building it
+  // again. Fall back to building when it is missing or does not match the grid data.
+  vtkUnstructuredGrid* built = gridData.grid();
+  if (built && built->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) {
+    if (built != grid_.Get()) grid_ = built;
+  } else {
+    grid_ = buildVariableGrid(gridData);
+    gridData.setGrid(grid_);
+  }
 
   // Update bounds
   grid_->GetBounds(bounds_);
