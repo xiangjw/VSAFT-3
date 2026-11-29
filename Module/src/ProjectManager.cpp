@@ -84,6 +84,23 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
+  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool changes = std::any_of(cellIds.begin(), cellIds.end(), [&](const long cellId) {
+    if (materialData_->getCellMaterialId(cellId) != materialId) return true;
+    const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
+    const auto assigned = materialData_->getCellProperties(static_cast<int>(cellId), materialId, inverse);
+    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+      const auto& a = current.properties[i];
+      const auto& b = assigned.properties[i];
+      if (a.isRandom != b.isRandom || a.mean != b.mean || a.variance != b.variance || a.seed != b.seed ||
+          a.covarianceType != b.covarianceType || a.correlationScaleX != b.correlationScaleX ||
+          a.correlationScaleY != b.correlationScaleY || a.correlationScaleZ != b.correlationScaleZ ||
+          a.property != b.property) return true;
+    }
+    return false;
+  });
+  if (!changes) return true;
+
   // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
   undoStack_->push(new AssignMaterialCommand(cellIds, materialId, this));
 

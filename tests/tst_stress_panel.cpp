@@ -10,6 +10,19 @@
 class TstStressPanel : public QObject {
     Q_OBJECT
 private slots:
+    void refreshPreservesCurrentStress() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        StressPanel panel;
+        Model::Stress second;
+        second.name = "Second";
+        second.active = true;
+        const int id = pm.addStress(second);
+        QVERIFY(id >= 0);
+        pm.stressData().setCurrentStress(id);
+        panel.refreshTable();
+        QCOMPARE(pm.stressData().getCurrentStressId(), id);
+    }
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
