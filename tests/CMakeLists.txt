@@ -115,19 +115,24 @@ foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel)
     endif()
 endforeach()
 
-# Qt6Test.dll is not deployed with the app: copy it next to the tests so plain ctest runs
-foreach(tgt tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel tst_stress_panel)
-    add_custom_command(TARGET ${tgt} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::Test> $<TARGET_FILE_DIR:${tgt}>)
-endforeach()
-
+# Every test must run from a clean build with no PATH setup and no missing-DLL dialog, so the build
+# copies the runtime DLLs of all tests (Qt, Qt Test, VTK, ...) and the Qt platform plugins beside them.
+# One shared target, not a step per test: parallel links copying the same DLL fail with "Permission denied".
 # The app deploys only qwindows into binaries/Release/platforms, and a local platforms folder hides
-# the Qt install's plugins. The widget test runs headless, so put the offscreen plugin beside it.
+# the Qt install's plugins, so put qwindows and (for headless widget tests) qoffscreen there too.
+set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
+    tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
+    tst_stress_panel)
+set(TEST_DLLS $<TARGET_FILE:Qt6::Test>)
+foreach(tgt ${TEST_TARGETS})
+    list(APPEND TEST_DLLS $<TARGET_RUNTIME_DLLS:${tgt}>)
+endforeach()
+set(TEST_PLUGINS $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>)
 if(TARGET Qt6::QOffscreenIntegrationPlugin)
-    foreach(tgt tst_material_legend tst_legend_panel tst_materials_panel tst_stress_panel)
-        add_custom_command(TARGET ${tgt} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${tgt}>/platforms
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
-                    $<TARGET_FILE_DIR:${tgt}>/platforms)
-    endforeach()
+    list(APPEND TEST_PLUGINS $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>)
 endif()
+add_custom_target(test_runtime ALL DEPENDS ${TEST_TARGETS}
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:tst_vsp_roundtrip>/platforms
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_PLUGINS} $<TARGET_FILE_DIR:tst_vsp_roundtrip>/platforms
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${TEST_DLLS} $<TARGET_FILE_DIR:tst_vsp_roundtrip>
+    COMMAND_EXPAND_LISTS)
