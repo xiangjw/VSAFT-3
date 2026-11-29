@@ -1130,7 +1130,10 @@ bool ProjectManager::readBody(QDataStream& ds) {
     }
   }
   initialConditionData_.deserialize(ic);
-  return initialConditionData_.isValid();
+  if (!initialConditionData_.isValid()) return false;
+  // Cell property slots are not stored in the file; derive them after assignments and settings are loaded.
+  updateCellPropertiesFromMaterials();
+  return true;
 }
 
 // ========== Dirty State ==========
