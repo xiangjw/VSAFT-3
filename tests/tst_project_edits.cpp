@@ -32,6 +32,21 @@ private:
     }
 
 private slots:
+    void nodeExportPreservesDistinctCoordinates() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createVariableGrid({100000003.9, 0.2}, {1.0}, {1.0}));
+        QTemporaryDir dir;
+        std::string error;
+        QVERIFY(pm.gridData().exportNodeFile((dir.path() + "/node.dat").toStdString(), error));
+        QFile file(dir.path() + "/node.dat");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QTextStream stream(&file);
+        double x, y, z, previous, last;
+        stream >> x >> y >> z >> previous >> y >> z >> last >> y >> z;
+        QVERIFY(previous < last);
+    }
+
     void refinedGridExportMatchesBoundaryNodes() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -57,6 +72,29 @@ private slots:
         QCOMPARE(assignments, 1);
         QVERIFY(node > 0 && node <= nodes);
         QCOMPARE(node, 36);
+    }
+
+    void unchangedMaterialAssignmentPreservesRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        const int original = materialIdOf(pm, 0);
+        Model::MaterialDefinition mat(0, "sand");
+        const int other = pm.addMaterial(mat);
+        QVERIFY(other > 0 && other != original);
+        QVERIFY(pm.assignMaterialToCells({0}, original));
+        pm.markClean();
+        QVERIFY(pm.assignMaterialToCells({0}, other));
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(pm.assignMaterialToCells({0}, original));
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+        pm.gridData().setCellProperty(0, Model::HydroProperty::Kx, 123.0);
+        QVERIFY(pm.assignMaterialToCells({0}, original));
+        QVERIFY(!pm.undoStack()->canRedo());
+        QVERIFY(kx(pm, 0) != 123.0);
     }
 
     void assignMaterial_undoRedoRestoreIdsAndProperties() {

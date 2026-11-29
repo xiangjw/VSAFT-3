@@ -1,4 +1,5 @@
 ﻿#include "GridData.h"
+#include <QLocale>
 #include <vtkCellData.h>
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
@@ -645,9 +646,11 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     double p[3];
     points->GetPoint(i, p);
-    out << QString::number(p[0], 'G', 8).rightJustified(15)
-        << QString::number(p[1], 'G', 8).rightJustified(15)
-        << QString::number(p[2], 'G', 8).rightJustified(15) << "\n";
+    for (double coordinate : p) {
+      const QString value = QString::number(coordinate, 'G', QLocale::FloatingPointShortest);
+      out << (value.size() >= 15 ? " " + value : value.rightJustified(15));
+    }
+    out << "\n";
   }
 
   return true;

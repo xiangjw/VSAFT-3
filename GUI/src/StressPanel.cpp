@@ -236,6 +236,7 @@ void StressPanel::onStressSelectionChanged() {
 }
 
 void StressPanel::refreshTable() {
+  const QSignalBlocker blocker(tblStresses_);
   tblStresses_->setRowCount(0);
 
   auto& stressData = Module::ProjectManager::instance().stressData();
@@ -286,8 +287,14 @@ void StressPanel::refreshTable() {
     tblStresses_->selectRow(0);
     int firstStressId = tblStresses_->item(0, 0)->data(Qt::UserRole).toInt();
     stressData.setCurrentStress(firstStressId);
-    emit signalCurrentStressChanged(firstStressId);
+    currentStressId = firstStressId;
   }
+  const bool hasSelection = tblStresses_->currentRow() >= 0;
+  btnEdit_->setEnabled(hasSelection);
+  btnDuplicate_->setEnabled(hasSelection);
+  btnRemove_->setEnabled(hasSelection && stressData.canRemoveStress(currentStressId));
+  updateInfoPanel(currentStressId);
+  if (hasSelection) emit signalCurrentStressChanged(currentStressId);
 }
 
 void StressPanel::ensureStressSelected() {
