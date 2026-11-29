@@ -241,9 +241,13 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   btnApplySpacing_->setEnabled(true);
 }
 
-// Rows for the current direction from the cached spacing; refinement always starts at 1 (no new split).
+// Rows for the current direction from the cached spacing; Refine shows the layer's stored split (1 = none).
+// Applying a shown level again changes nothing, and a split cannot be lowered here.
 void GridPanel::fillSpacingTable() {
   const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
+                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
   const int count = static_cast<int>(spacing.size());
   spacingTable_->setRowCount(count);
 
@@ -263,8 +267,8 @@ void GridPanel::fillSpacingTable() {
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
-    // Refinement level - default to 1 (no refinement)
-    auto* itemRefine = new QTableWidgetItem("1");
+    const int level = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
+    auto* itemRefine = new QTableWidgetItem(QString::number(level));
     itemRefine->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 2, itemRefine);
   }
