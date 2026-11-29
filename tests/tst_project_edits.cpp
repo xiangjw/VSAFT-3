@@ -1320,6 +1320,23 @@ private slots:
         for (const size_t count : seen) QCOMPARE(count, size_t(0));
     }
 
+    void refineGrid_rejectsExcessiveMeshBeforeChangingTheProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(100, 100, 10, 1.0, 1.0, 1.0));
+        pm.markClean();
+        const auto* mesh = pm.gridData().grid();
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+
+        // 1,000,000 cells fit the cell limit, but the mesh would need 1,112,111 points.
+        QVERIFY(!pm.refineGridCells('X', 0, 99, 10));
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.gridData().refinedNx(), 100);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(changed.size(), 0);
+    }
+
     void refineGrid_rejectedLevelLeavesGridUnchanged() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

@@ -1,4 +1,5 @@
 ﻿#include "StressData.h"
+#include "AxisCoordinates.h"
 #include "GridData.h"
 #include <algorithm>
 #include <set>
@@ -359,6 +360,17 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
   QTextStream out(&file);
   out << stresses_.size() << "\n";
 
+  // Use GridBuilder's coordinates and x-fastest cell order, as written to element.dat.
+  const auto xs = axisCoordinates(gridData.originX(), gridData.xSpacing(), gridData.xRefinement());
+  const auto ys = axisCoordinates(gridData.originY(), gridData.ySpacing(), gridData.yRefinement());
+  const auto zs = axisCoordinates(gridData.originZ(), gridData.zSpacing(), gridData.zRefinement());
+  const auto cellIndex = [](const std::vector<double>& coords, const double value) -> qsizetype {
+    if (value < coords.front() || !(value < coords.back())) return -1;
+    return std::upper_bound(coords.begin(), coords.end(), value) - coords.begin() - 1;
+  };
+  const auto nx = static_cast<qsizetype>(xs.size()) - 1;
+  const auto ny = static_cast<qsizetype>(ys.size()) - 1;
+
   for (const auto& stress : stresses_) {
     // Collect all observation records for this stress
     std::vector<QString> records;
@@ -372,10 +384,12 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
       if (!assignment.isMonitoring() || !assignment.isActive())
         continue;
 
-      // Get the element ID (cell) for this well location
-      int elementId = gridData.getCellID(well->x(), well->y(), well->z());
-      if (elementId < 0)
+      const auto i = cellIndex(xs, well->x());
+      const auto j = cellIndex(ys, well->y());
+      const auto k = cellIndex(zs, well->z());
+      if (i < 0 || j < 0 || k < 0)
         continue; // Well is outside grid bounds
+      const auto elementId = i + nx * (j + ny * k);
 
       const QString wellName = QString::fromStdString(well->name());
 

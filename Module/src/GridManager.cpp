@@ -7,7 +7,8 @@
 #include "UndoCommands.h"
 #include <algorithm>
 #include <cmath>
-#include <limits>
+#include <cstdint>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <QSignalBlocker>
@@ -19,6 +20,8 @@ using Model::GridBuilder;
 namespace Module {
 
 namespace {
+constexpr std::int64_t kMaxGridCells = 1000000;
+
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
 
@@ -44,8 +47,7 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
   }
 
   // Check reasonable limits (prevent memory issues)
-  constexpr int MAX_CELLS = 1000000;
-  if (nx * ny * nz > MAX_CELLS) {
+  if (static_cast<std::int64_t>(nx) * ny > kMaxGridCells / nz) {
     return false;
   }
   if (!axisRepresentable(0.0, std::vector<double>(nx, dx)) || !axisRepresentable(0.0, std::vector<double>(ny, dy)) ||
@@ -390,6 +392,11 @@ struct PreparedGridEdit {
 } // namespace
 
 bool ProjectManager::rebuildGrid() {
+  if (!axisRepresentable(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement()) ||
+      !axisRepresentable(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement()) ||
+      !axisRepresentable(gridData_->originZ(), gridData_->zSpacing(), gridData_->zRefinement())) {
+    return false;
+  }
   auto grid = GridBuilder::BuildRefinedGrid(
       gridData_->xSpacing(), gridData_->ySpacing(), gridData_->zSpacing(),
       gridData_->xRefinement(), gridData_->yRefinement(), gridData_->zRefinement(),
@@ -497,10 +504,23 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
   for (size_t layer = 0; layer < levels.size(); ++layer) {
     if (levels[layer] > 1) splits[layer] = levels[layer];
   }
+  const bool refines = splits != currentRefinement(grid, axis);
+  std::int64_t count = 0;
+  if (refines) {
+    std::int64_t refined[3]{};
+    for (int i = 0; i < 3; ++i) {
+      const auto& levels = after.refinement[i];
+      refined[i] = std::accumulate(levels.begin(), levels.end(), std::int64_t{0},
+          [](const std::int64_t sum, const unsigned char level) { return sum + std::max<int>(1, level); });
+      if (refined[i] >= kMaxGridCells) return false; // Bound each factor before multiplying.
+    }
+    count = refined[0] * refined[1] * refined[2];
+    const auto points = (refined[0] + 1) * (refined[1] + 1) * (refined[2] + 1);
+    if (count > kMaxGridCells || points > kMaxGridCells) return false;
+  }
   if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
     return false;
   }
-  const bool refines = splits != currentRefinement(grid, axis);
   if (!refines && spacing == currentSpacing(grid, axis)) {
     return true;
   }
@@ -512,8 +532,7 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
   if (refines) {
     AxisMap axes[3];
     makeEditMaps(grid, before, after, axes);
-    const vtkIdType count = static_cast<vtkIdType>(axes[0].newCells()) * axes[1].newCells() * axes[2].newCells();
-    if (edit.mesh->GetNumberOfCells() != count || count > std::numeric_limits<int>::max()) {
+    if (edit.mesh->GetNumberOfCells() != count) {
       return false;
     }
     edit.properties.resize(static_cast<size_t>(count));
