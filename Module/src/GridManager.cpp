@@ -57,22 +57,14 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
         materialAssignments.push_back({cellId, cellId, materialId});
       }
     }
-    auto baseline = defaults;
-    refreshAssignedCellProperties(baseline, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
     const auto& actual = properties[cellId];
-    PropertyMask manual;
     const auto maskEntry = masks.find(cellId);
     const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
-    bool differs = false;
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      const auto& saved = actual.properties[i];
-      const auto& expected = baseline.properties[i];
-      // Any difference from what the material gives is a hand setting, including a random override that keeps the
-      // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
-      manual[i] = explicitMask[i] || materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
-      // The legacy mask treats even a bit-identical NaN as manual across later material edits.
-      differs |= explicitMask[i] || !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
-    }
+    const auto manual = cellPropertiesToRestore(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
+                                               materialId, inverse);
+    const bool differs = materialId == 0
+        ? explicitMask.any() || !std::ranges::equal(actual.properties, defaults.properties, sameProperty)
+        : manual.any();
     if (differs) {
       cellOverrides.push_back({cellId, manual, explicitMask, actual});
     }
@@ -96,11 +88,7 @@ void GridState::restoreProperties(const ProjectManager& manager, const std::unor
     }
   }
   for (const auto& cell : cellOverrides) {
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      if (cell.manual[i]) {
-        properties[cell.cellId].properties[i] = cell.values.properties[i];
-      }
-    }
+    restoreSavedCellProperties(properties[cell.cellId], cell.values, cell.manual);
   }
 }
 
@@ -536,6 +524,10 @@ double currentOrigin(const Model::GridData& grid, const int axis) {
   return axis == 0 ? grid.originX() : axis == 1 ? grid.originY() : grid.originZ();
 }
 
+int gridAxisIndex(const char direction) {
+  return direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+}
+
 const std::vector<unsigned char>& currentRefinement(const Model::GridData& grid, const int axis) {
   return axis == 0 ? grid.xRefinement() : axis == 1 ? grid.yRefinement() : grid.zRefinement();
 }
@@ -762,7 +754,7 @@ void ProjectManager::notifyGridEdit(const bool withCells) {
 
 bool ProjectManager::refineGridCells(const char direction, const int start, const int end,
                                      const unsigned char level) try {
-  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+  const int axis = gridAxisIndex(direction);
   if (!gridData_->isInitialized() || axis < 0 || level < 2 || level > kMaxRefinementLevel) {
     return false;
   }
@@ -772,7 +764,7 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   }
   std::vector<unsigned char> levels(spacing.size(), 1);
   std::fill(levels.begin() + start, levels.begin() + end + 1, level);
-  return editGridAxis(direction, spacing, levels, true);
+  return editGridAxis(direction, spacing, levels, true).accepted();
 } catch (...) {
   return false;
 }
@@ -785,24 +777,54 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
 
 bool ProjectManager::applyAxisEdit(const char direction, const std::vector<double>& spacing,
                                    const std::vector<unsigned char>& levels) try {
-  return editGridAxis(direction, spacing, levels, false);
+  return editGridAxis(direction, spacing, levels, false).accepted();
 } catch (...) {
   return false;
 }
 
-bool ProjectManager::editGridAxis(const char direction, const std::vector<double>& spacing,
-                                  const std::vector<unsigned char>& levels, const bool refinementOnly) {
-  const int axis = direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
+GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, const std::vector<double>& spacing,
+                                                         const std::vector<int>& subdivisions) try {
+  const int axis = gridAxisIndex(direction);
+  if (!gridData_->isInitialized() || axis < 0 || subdivisions.size() != spacing.size() ||
+      spacing.size() != currentSpacing(*gridData_, axis).size()) {
+    return {};
+  }
+  const auto& splits = currentRefinement(*gridData_, axis);
+  std::vector<unsigned char> levels(subdivisions.size(), 1);
+  for (size_t layer = 0; layer < subdivisions.size(); ++layer) {
+    const int requested = subdivisions[layer];
+    const int stored = layer < splits.size() ? std::max<int>(1, splits[layer]) : 1;
+    // Loaded projects can have subdivisions above the current editing limit.
+    if (requested == stored) continue;
+    if (requested == 1) {
+      return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
+    }
+    if (requested < 2 || requested > kMaxRefinementLevel) {
+      return {GridAxisEditStatus::InvalidSubdivision, static_cast<int>(layer)};
+    }
+    levels[layer] = static_cast<unsigned char>(requested);
+  }
+  return editGridAxis(direction, spacing, levels, false);
+} catch (...) {
+  return {};
+}
+
+GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std::vector<double>& spacing,
+                                                const std::vector<unsigned char>& levels, const bool refinementOnly) {
+  const int axis = gridAxisIndex(direction);
   const auto& grid = *gridData_;
   const int cells[3] = {grid.nx(), grid.ny(), grid.nz()};
   if (!grid.isInitialized() || axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) ||
       levels.size() != spacing.size()) {
-    return false;
+    return {};
   }
-  if (std::any_of(spacing.begin(), spacing.end(), [](const double size) { return !validSize(size); }) ||
-      std::any_of(levels.begin(), levels.end(),
-                  [](const unsigned char level) { return level < 1 || level > kMaxRefinementLevel; })) {
-    return false;
+  for (size_t layer = 0; layer < spacing.size(); ++layer) {
+    if (!validSize(spacing[layer])) {
+      return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
+    }
+    if (levels[layer] < 1 || levels[layer] > kMaxRefinementLevel) {
+      return {GridAxisEditStatus::InvalidSubdivision, static_cast<int>(layer)};
+    }
   }
 
   auto after = GridState::capture(*this, false);
@@ -819,14 +841,17 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
       refined[i] = std::accumulate(levels.begin(), levels.end(), std::int64_t{0},
           [](const std::int64_t sum, const unsigned char level) { return sum + std::max<int>(1, level); });
     }
-    if (!gridWithinSizeLimit(refined[0], refined[1], refined[2], true)) return false;
+    if (!gridWithinSizeLimit(refined[0], refined[1], refined[2], true)) {
+      return {GridAxisEditStatus::SizeLimitExceeded};
+    }
     count = refined[0] * refined[1] * refined[2];
   }
   if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
-    return false;
+    return {GridAxisEditStatus::UnrepresentableCoordinates};
   }
-  if (!refines && spacing == currentSpacing(grid, axis)) {
-    return true;
+  const bool spacingChanged = spacing != currentSpacing(grid, axis);
+  if (!refines && !spacingChanged) {
+    return {GridAxisEditStatus::Unchanged};
   }
 
   auto before = GridState::capture(*this, refines);
@@ -837,7 +862,7 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
     AxisMap axes[3];
     makeEditMaps(grid, before, after, axes);
     if (edit.mesh->GetNumberOfCells() != count) {
-      return false;
+      return {};
     }
     edit.properties.resize(static_cast<size_t>(count));
     remapCells(*this, axes, edit.assignments, edit.properties, edit.masks);
@@ -873,7 +898,7 @@ bool ProjectManager::editGridAxis(const char direction, const std::vector<double
   }
   undoStack_->publishGridStep(wasClean);
   notifyGridEdit(refines);
-  return true;
+  return {GridAxisEditStatus::Applied, -1, spacingChanged, refines};
 }
 
 } // namespace Module
