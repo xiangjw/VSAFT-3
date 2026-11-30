@@ -5,6 +5,7 @@ project(Module LANGUAGES CXX)
 # Module library sources
 set(MODULE_SOURCES
     src/ProjectManager.cpp
+    src/ProjectPersistence.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp

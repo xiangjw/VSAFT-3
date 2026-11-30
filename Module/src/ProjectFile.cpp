@@ -10,6 +10,14 @@ namespace Module {
 namespace {
 constexpr qint64 kMaxViewBlockBytes = 16 * 1024 * 1024;
 
+bool startsWithBodyTag(const QByteArray& data) {
+  QDataStream stream(data.left(4));
+  quint32 tag = 0;
+  stream >> tag;
+  return stream.status() == QDataStream::Ok &&
+         (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag);
+}
+
 class ProjectBodyDevice : public QIODevice {
 public:
   ProjectBodyDevice(QFile& file, qint64 start, qint64 length)
@@ -89,11 +97,7 @@ ProjectLoadResult loadProjectFile(const QString& path) {
       return r;
     }
     // A view cannot start with a body-section tag: that would hide a section at the recorded offset.
-    QDataStream atOffset(r.viewBlock.left(4));
-    quint32 tag = 0;
-    atOffset >> tag;
-    if (atOffset.status() == QDataStream::Ok &&
-        (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag)) {
+    if (startsWithBodyTag(r.viewBlock)) {
       r.error = ProjectLoadError::BadBody;
       r.viewBlock.clear();
       return r;
@@ -116,8 +120,7 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
   ProjectSaveResult r;
 
   // Body-section tags cannot start a view block.
-  if (viewBlock.size() > kMaxViewBlockBytes || viewBlock.startsWith(QByteArray("ICND")) ||
-      viewBlock.startsWith(QByteArray("CELL")) || viewBlock.startsWith(QByteArray("RFLD"))) {
+  if (viewBlock.size() > kMaxViewBlockBytes || startsWithBodyTag(viewBlock)) {
     r.error = ProjectSaveError::BadViewBlock;
     r.detail = viewBlock.size() > kMaxViewBlockBytes
                    ? QStringLiteral("view block exceeds the 16 MiB limit")

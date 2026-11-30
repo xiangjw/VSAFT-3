@@ -1058,10 +1058,32 @@ private slots:
         const QByteArray before = readAll(path);
         pm.markDirty();
 
-        const auto saved = Module::saveProjectFile(path, QByteArray("ICND"));
-        QCOMPARE(saved.error, SaveErr::BadViewBlock);
-        QCOMPARE(readAll(path), before);
-        QVERIFY(pm.isDirty());
+        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("CELL"), QByteArray("RFLD")}) {
+            const auto saved = Module::saveProjectFile(path, tag);
+            QCOMPARE(saved.error, SaveErr::BadViewBlock);
+            QCOMPARE(readAll(path), before);
+            QVERIFY(pm.isDirty());
+        }
+    }
+
+    void viewBlockWithReservedTag_loadFailsAndKeepsOpenProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const QString path = dir_.filePath("reserved_view.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray("view")).ok());
+        const QByteArray valid = readAll(path);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+
+        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("CELL"), QByteArray("RFLD")}) {
+            QByteArray damaged = valid;
+            damaged.replace(damaged.size() - 4, 4, tag);
+            const auto result = loadBytes(damaged);
+            QCOMPARE(result.error, Err::BadBody);
+            QVERIFY(result.viewBlock.isEmpty());
+            QCOMPARE(pm.gridData().nx(), 3);
+        }
     }
 
     void offsetZeroAndValidOffsetsStillLoad() {
