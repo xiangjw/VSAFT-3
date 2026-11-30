@@ -10,6 +10,12 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QVTKOpenGLNativeWidget.h>
+#include <vtkActorCollection.h>
+#include <vtkCellData.h>
+#include <vtkDataSetMapper.h>
+#include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkRendererCollection.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridData.h"
 #include "HardData.h"
@@ -24,6 +30,14 @@
 #include "VTKView.h"
 #include "ViewPanel.h"
 #include "ViewStateIO.h"
+
+namespace {
+QStringList layerApplications;
+void captureLayerApplications(QtMsgType type, const QMessageLogContext&, const QString& message) {
+  if (type == QtDebugMsg && message.startsWith("Layer range changed to:"))
+    layerApplications.append(message);
+}
+}
 
 class TstProjectWorkflow : public QObject {
   Q_OBJECT
@@ -129,6 +143,64 @@ private slots:
     ViewStateIO::apply(view, panel, nullptr, savedView);
     QVERIFY(!edges->isChecked());
     QVERIFY(!panel->getShowCellBoundaries());
+  }
+
+  void savedLayerRestoreAppliesSliceOnceAndSurvivesReopen() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("layers.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 5, 1.0, 1.0, 1.0));
+    ProjectViewState saved;
+    saved.minLayer = 2;
+    saved.maxLayer = 3;
+    QVERIFY(Module::saveProjectFile(path, saved.toBytes()).ok());
+    project.newProject();
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{path});
+    settings.sync();
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(view && panel);
+    auto* load = recentAction(window, path);
+    QVERIFY(load);
+    const auto verifyVisible = [&] {
+      QCOMPARE(panel->getMinLayer(), 2);
+      QCOMPARE(panel->getMaxLayer(), 3);
+      auto* widget = view->findChild<QVTKOpenGLNativeWidget*>();
+      QVERIFY(widget);
+      auto* renderer = widget->renderWindow()->GetRenderers()->GetFirstRenderer();
+      QVERIFY(renderer);
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      vtkDataSet* displayed = nullptr;
+      while (auto* actor = actors->GetNextActor()) {
+        if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) {
+          mapper->Update();
+          displayed = mapper->GetInput();
+        }
+      }
+      QVERIFY(displayed);
+      auto* ids = displayed->GetCellData()->GetArray("FullGridCellIds");
+      QVERIFY(ids);
+      QCOMPARE(displayed->GetNumberOfCells(), 2);
+      QCOMPARE(ids->GetTuple1(0), 1.0);
+      QCOMPARE(ids->GetTuple1(1), 2.0);
+    };
+    layerApplications.clear();
+    const auto previousHandler = qInstallMessageHandler(captureLayerApplications);
+    load->trigger();
+    qInstallMessageHandler(previousHandler);
+    QCOMPARE(layerApplications.count("Layer range changed to: 2 - 3"), 1);
+    QCOMPARE(layerApplications.constLast(), QString("Layer range changed to: 2 - 3"));
+    verifyVisible();
+    QVERIFY(Module::saveProjectFile(path, ViewStateIO::capture(view, panel, nullptr).toBytes()).ok());
+    load = recentAction(window, path);
+    QVERIFY(load);
+    load->trigger();
+    verifyVisible();
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {

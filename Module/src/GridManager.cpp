@@ -428,45 +428,44 @@ private:
   int newCells_[3]{};
 };
 
-// `restore` is in the numbering `axes` maps to; `back` maps that numbering to the one being left. Its entries
-// whose node has no counterpart there are exactly what the remap above dropped, and are given back.
-// `dropped` receives the entries of `current` with no counterpart: all an undo step needs to keep of that side.
-NodeSnapshot remappedNodes(const NodeSnapshot& current, const AxisMap axes[3],
-                           const NodeSnapshot* restore = nullptr, const AxisMap back[3] = nullptr,
-                           NodeSnapshot* dropped = nullptr) {
+NodeSnapshot transferNodeHistory(NodeSnapshot& current, const NodeSnapshot& restore, const AxisMap axes[3]) {
   const NodeMap newId(axes);
-  const std::optional<NodeMap> backId = restore ? std::optional<NodeMap>(NodeMap(back)) : std::nullopt;
   NodeSnapshot next;
+  NodeSnapshot dropped;
   for (const auto& [stressId, nodes] : current.bc) {
     for (const auto& [nodeId, bcId] : nodes) {
       if (const long id = newId(nodeId); id >= 0) {
         next.bc[stressId][id] = bcId;
-      } else if (dropped) {
-        dropped->bc[stressId][nodeId] = bcId;
+      } else {
+        dropped.bc[stressId][nodeId] = bcId;
       }
     }
   }
   for (const auto& [nodeId, state] : current.overrides) {
     if (const long id = newId(nodeId); id >= 0) {
       next.overrides[id] = state;
-    } else if (dropped) {
-      dropped->overrides[nodeId] = state;
+    } else {
+      dropped.overrides[nodeId] = state;
     }
   }
-  if (restore) {
-    for (const auto& [stressId, nodes] : restore->bc) {
+  if (!restore.bc.empty() || !restore.overrides.empty()) {
+    AxisMap back[3];
+    for (int axis = 0; axis < 3; ++axis) back[axis] = reverseNodeMap(axes[axis]);
+    const NodeMap backId(back);
+    for (const auto& [stressId, nodes] : restore.bc) {
       for (const auto& [nodeId, bcId] : nodes) {
-        if ((*backId)(nodeId) < 0) {
+        if (backId(nodeId) < 0) {
           next.bc[stressId][nodeId] = bcId;
         }
       }
     }
-    for (const auto& [nodeId, state] : restore->overrides) {
-      if ((*backId)(nodeId) < 0) {
+    for (const auto& [nodeId, state] : restore.overrides) {
+      if (backId(nodeId) < 0) {
         next.overrides[nodeId] = state;
       }
     }
   }
+  current = std::move(dropped);
   return next;
 }
 
@@ -640,15 +639,8 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       leavingNodes = {}; // every entry carries over: nothing to keep
     } else {
       AxisMap axes[3];
-      AxisMap back[3];
       makeEditMaps(grid, current, *this, axes);
-      const bool hasRestoredNodes = !nodes.bc.empty() || !nodes.overrides.empty();
-      if (hasRestoredNodes) {
-        for (int axis = 0; axis < 3; ++axis) back[axis] = reverseNodeMap(axes[axis]);
-      }
-      NodeSnapshot dropped;
-      edit.nodes = remappedNodes(leavingNodes, axes, hasRestoredNodes ? &nodes : nullptr, back, &dropped);
-      leavingNodes = std::move(dropped);
+      edit.nodes = transferNodeHistory(leavingNodes, nodes, axes);
     }
     for (const auto& run : materialAssignments) {
       for (long id = run.firstCell;; ++id) {
@@ -834,9 +826,7 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
     remapCells(*this, axes, edit.assignments, edit.properties, edit.masks);
     // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
     // entries that undo drops (redo can only follow an undo).
-    NodeSnapshot dropped;
-    edit.nodes = remappedNodes(before.nodes, axes, nullptr, nullptr, &dropped);
-    before.nodes = std::move(dropped);
+    edit.nodes = transferNodeHistory(before.nodes, after.nodes, axes);
     after.captureCells(*this, edit.properties, edit.assignments, edit.masks);
   }
   edit.prepareRandomFields(*this, refines);

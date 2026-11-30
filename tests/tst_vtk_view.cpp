@@ -180,10 +180,14 @@ private slots:
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(1, 1, 3, 1.0, 1.0, 1.0));
+    for (int cell = 0; cell < 3; ++cell) {
+      project.setCellProperty(cell, Model::HydroProperty::Kx, 2.0 * (cell + 1));
+      project.setCellProperty(cell, Model::HydroProperty::Ky, 20.0 * (cell + 1));
+    }
     VTKView view(nullptr);
     view.buildGrid();
     view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
-    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, false);
+    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, true);
     QVector3D position, focal, up;
     double distance;
     view.getCameraProperties(position, focal, up, distance);
@@ -200,6 +204,12 @@ private slots:
     QCOMPARE(updatedFocal, focal);
     QCOMPARE(updatedUp, up);
     QCOMPARE(updatedDistance, distance);
+    view.setPropertyToVisualize(Model::HydroProperty::Ky);
+    QCOMPARE(view.getCurrentPropertyMin(), 20.0);
+    QCOMPARE(view.getCurrentPropertyMax(), 60.0);
+    view.setPropertyToVisualize(Model::HydroProperty::Kx);
+    QCOMPARE(view.getCurrentPropertyMin(), 2.0);
+    QCOMPARE(view.getCurrentPropertyMax(), 6.0);
   }
 
   void layerFilterDisplaysOriginalCell() {

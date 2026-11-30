@@ -825,16 +825,7 @@ void VTKView::setPropertyToVisualize(const Model::HydroProperty property) {
     return; // Only applies in property view mode
   }
 
-  // ✅ Check if property changed
-  bool propertyChanged = currentProperty_ != property;
-
   currentProperty_ = property;
-
-  // ✅ If property changed, reset custom scale (use auto range for new property)
-  if (propertyChanged) {
-    coloring_.resetCustomScale();
-    qDebug() << "Property changed - resetting to auto color scale";
-  }
 
   // Apply property coloring (will use custom range if still set for same property)
   applyPropertyColoring(property);
@@ -843,7 +834,7 @@ void VTKView::setPropertyToVisualize(const Model::HydroProperty property) {
 
 
 void VTKView::applyPropertyColoring(Model::HydroProperty property) {
-  if (coloring_.applyProperty(scene(), Module::ProjectManager::instance().gridData(), property, currentProperty_)) {
+  if (coloring_.applyProperty(scene(), Module::ProjectManager::instance().gridData(), property)) {
     vtkWidget_->renderWindow()->Render();
   }
 }
