@@ -349,7 +349,7 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     materials_.push_back(notUsed);
 
     // Create default "Material1" (ID 1) - RED color
-    MaterialDefinition defaultMat(1, "Material1");
+    MaterialDefinition defaultMat(kDefaultMaterialId, "Material1");
     defaultMat.setColor(QColor(255, 0, 0)); // Red
     defaultMat.setKx(1.0e-5);
     defaultMat.setKy(1.0e-5);
@@ -371,7 +371,7 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
   if (numCells > 0) {
     cellMaterialAssignments_.clear();
     for (int i = 0; i < numCells; ++i) {
-      cellMaterialAssignments_[i] = 1; // Assign to Material1
+      cellMaterialAssignments_[i] = kDefaultMaterialId;
     }
 
     qDebug() << "MaterialData: Assigned" << numCells << "cells to Material1";

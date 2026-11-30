@@ -1,0 +1,47 @@
+{
+  "sourceRoot": {
+    "recordedPath": "\\\\?\\F:\\source\\vsaft",
+    "recordedUsername": "jwxia"
+  },
+  "scan": {
+    "globs": [],
+    "included_formats": [],
+    "excluded_formats": [],
+    "include_hidden": false,
+    "follow_symlinks": false,
+    "max_depth": null,
+    "max_file_size_bytes": null,
+    "use_default_ignores": true,
+    "ignore_files": [],
+    "nested_git": true
+  },
+  "indexVersion": 2,
+  "storageGeneration": "fb015ac9-940f-42ab-8735-abac9c4f730e",
+  "createdTime": 1795893480998,
+  "updatedTime": 1796056738249,
+  "index": {
+    "state": "enabled",
+    "descriptor": {
+      "defaultEmbeddingModel": {
+        "model": {
+          "provider": "local",
+          "name": "bekko-256-int8",
+          "contentKinds": [
+            "text",
+            "code"
+          ],
+          "maxBatchSize": 32
+        },
+        "dimension": 256,
+        "metric": "cosine",
+        "maxInputTokens": 32768,
+        "maxImageBytes": null
+      },
+      "embeddingRoutes": {},
+      "embeddingConfigs": {
+        "local/bekko-256-int8": {}
+      },
+      "graphIndexing": false
+    }
+  }
+}
