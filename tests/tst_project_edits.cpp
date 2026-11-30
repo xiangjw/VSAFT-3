@@ -2160,6 +2160,7 @@ private slots:
             QCOMPARE(kx(pm, 10), 2.0);
             QCOMPARE(kx(pm, 12), 2.0);
             QCOMPARE(kx(pm, 14), lastSandKx);
+            QVERIFY(pm.gridData().cellPropertyMask(14).test(static_cast<size_t>(HydroProperty::Kx)));
             QVERIFY(pm.gridData().cellPropertyMask(15).test(static_cast<size_t>(HydroProperty::Kx)));
             QVERIFY(pm.gridData().cellPropertyMask(13).none());
             QCOMPARE(kx(pm, 20), 8.0);
@@ -2172,6 +2173,7 @@ private slots:
         QCOMPARE(materialIdOf(pm, 10), sandId);
         QCOMPARE(kx(pm, 8), 2.0);
         QCOMPARE(kx(pm, 10), 9.0);
+        QVERIFY(pm.gridData().cellPropertyMask(10).test(static_cast<size_t>(HydroProperty::Kx)));
         QCOMPARE(kx(pm, 11), 3.0);
         QVERIFY(pm.gridData().cellPropertyMask(11).test(static_cast<size_t>(HydroProperty::Kx)));
         QCOMPARE(kx(pm, 16), 8.0);
@@ -2712,27 +2714,35 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    void dirty_replacingDirtyGridNeverReportsClean_data() {
+        gridReplacement_resetsGridDataAndKeepsProjectDefinitions_data();
+    }
+
     // Replacing a dirty grid is one transition at most: the history reset must not publish a clean project first.
     void dirty_replacingDirtyGridNeverReportsClean() {
+        QFETCH(bool, variable);
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const auto replaceGrid = [&] {
+            return variable ? pm.createVariableGrid({1.0, 2.0, 1.0}, {1.0}, {1.0})
+                            : pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0);
+        };
+
         pm.markClean();
         QVERIFY(pm.setGridSpacing('X', {2.0, 3.0})); // the only source of dirtiness: an undo command
         QVERIFY(pm.isDirty());
 
         QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
-        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.isDirty());
-        QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}));
+        QVERIFY(replaceGrid());
         QVERIFY(pm.isDirty());
         for (const auto& args : spy) QVERIFY(args.at(0).toBool());
-        QVERIFY(spy.count() <= 2);
+        QVERIFY(spy.count() <= 1);
 
         // From a clean project it publishes the final (dirty) state once.
         pm.markClean();
         spy.clear();
-        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(replaceGrid());
         QCOMPARE(spy.count(), 1);
         QVERIFY(spy.last().at(0).toBool());
     }
