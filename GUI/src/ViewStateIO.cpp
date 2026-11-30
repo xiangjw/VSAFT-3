@@ -2,6 +2,7 @@
 #include "LegendPanel.h"
 #include "VTKView.h"
 #include "ViewPanel.h"
+#include <QSignalBlocker>
 
 namespace ViewStateIO {
 
@@ -39,13 +40,16 @@ void apply(VTKView* view, ViewPanel* viewPanel, LegendPanel* legend, const Proje
       legend->setWellTypeVisibilityStates(state.wellTypeVisibility);
   }
   if (viewPanel) {
-    if (view)
-      viewPanel->updateLayerRange(view->maxLayerCount());
     if (view && !view->cameraMatchesNamedView())
       viewPanel->showCustomView();
     else
       viewPanel->setViewDirection(static_cast<ViewDirection>(state.viewDirection));
-    viewPanel->setLayerRange(state.minLayer, state.maxLayer);
+    {
+      const QSignalBlocker blocker(viewPanel);
+      if (view)
+        viewPanel->updateLayerRange(view->maxLayerCount());
+      viewPanel->setLayerRange(state.minLayer, state.maxLayer);
+    }
     viewPanel->setShowCellBoundaries(state.showEdges != 0);
   }
 }

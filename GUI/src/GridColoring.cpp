@@ -235,8 +235,7 @@ void GridColoring::pointMappersAt(const Scene& scene, const char* array, const d
   if (auto mapper = volumeMapper(scene.volumeActor)) colourByCellArray(mapper, array, minValue, maxValue);
 }
 
-bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data, const Model::HydroProperty property,
-                                 const Model::HydroProperty current) {
+bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data, const Model::HydroProperty property) {
   vtkDataSet* grid = scene.grid;
   if (!grid) return false;
 
@@ -264,7 +263,8 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
 
   double minValue, maxValue;
   bool logScale;
-  if (hasCustom_ && current == property) {
+  if (hasCustom_ && customProperty_ != property) hasCustom_ = false;
+  if (hasCustom_) {
     minValue = customMin_;
     maxValue = customMax_;
     logScale = customLog_;
@@ -312,6 +312,7 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
 void GridColoring::setCustomRange(const Scene& scene, const Model::HydroProperty property, const double minVal,
                                   const double maxVal, const bool logScale) {
   hasCustom_ = true;
+  customProperty_ = property;
   customMin_ = minVal;
   customMax_ = maxVal;
   customLog_ = logScale;

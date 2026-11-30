@@ -759,26 +759,35 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int otherBc = pm.bcData().addBC(Model::BoundaryCondition("other", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
+        const int otherStress = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
         auto& ic = pm.initialConditionData();
         QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // nodes along X: 0 0.5 1 2 (ids 0..3)
         // The midpoint (node 1) exists only with 2 subdivisions; 3 subdivisions remove it.
         pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}, {3, bc}};
+        pm.stressData().getStress(otherStress)->nodeBCAssignments = {{1, otherBc}};
         ic.setNodeHead(1, 77.0);
+        ic.setNodeConcentration(1, 7.0);
         ic.setNodeHead(3, 55.0);
+        ic.setNodeConcentration(3, 5.0);
         pm.markClean();
 
         QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // nodes: 0 1/3 2/3 1 2
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{4, bc}}));
         QVERIFY(!ic.hasNodeOverride(1));
         QCOMPARE(ic.getNodeHead(4), 55.0);
+        QCOMPARE(*ic.getNodeState(4).concentration(), 5.0);
 
         const auto restored = [&] {
             QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{1, bc}, {3, bc}}));
+            QCOMPARE(pm.stressData().getStress(otherStress)->nodeBCAssignments, (std::map<long, int>{{1, otherBc}}));
             QCOMPARE(ic.nodesWithOverrides().size(), size_t(2));
             QCOMPARE(ic.getNodeHead(1), 77.0);
             QCOMPARE(ic.getNodeHead(3), 55.0);
+            QCOMPARE(*ic.getNodeState(1).concentration(), 7.0);
+            QCOMPARE(*ic.getNodeState(3).concentration(), 5.0);
         };
         for (int round = 0; round < 2; ++round) {
             pm.undoStack()->undo();
@@ -789,6 +798,16 @@ private slots:
             QVERIFY(!ic.hasNodeOverride(1));
             QCOMPARE(ic.getNodeHead(4), 55.0);
         }
+        ic.setNodeHead(4, 91.0);
+        pm.stressData().getStress(otherStress)->nodeBCAssignments[4] = otherBc;
+        pm.undoStack()->undo();
+        QCOMPARE(ic.getNodeHead(3), 91.0);
+        QCOMPARE(pm.stressData().getStress(otherStress)->nodeBCAssignments,
+                 (std::map<long, int>{{1, otherBc}, {3, otherBc}}));
+        ic.setNodeHead(3, 92.0);
+        pm.undoStack()->redo();
+        QCOMPARE(ic.getNodeHead(4), 92.0);
+        QCOMPARE(pm.stressData().getStress(otherStress)->nodeBCAssignments, (std::map<long, int>{{4, otherBc}}));
     }
 
     void applyUniformAfterRefineUndoRestoresEarlierGridOverrides() {

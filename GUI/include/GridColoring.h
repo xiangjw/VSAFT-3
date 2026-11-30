@@ -50,11 +50,10 @@ public:
   /** Refills the existing property arrays, retaining the custom colour scale. Needs MaterialId. */
   void refreshPropertyArrays(vtkDataSet* grid, const Model::GridData& data);
   /**
-   * Colours by `property`. The custom scale applies only when `property == current`.
+   * Colours by `property`. Selecting another property expires the custom scale.
    * Returns false, and changes nothing visible, when the property array cannot be had.
    */
-  bool applyProperty(const Scene& scene, const Model::GridData& data, Model::HydroProperty property,
-                     Model::HydroProperty current);
+  bool applyProperty(const Scene& scene, const Model::GridData& data, Model::HydroProperty property);
   /** Fixes the colour scale and recolours with it. */
   void setCustomRange(const Scene& scene, Model::HydroProperty property, double minVal, double maxVal, bool logScale);
   void resetCustomScale() { hasCustom_ = false; }
@@ -76,6 +75,7 @@ private:
 
   vtkSmartPointer<vtkScalarBarActor> legend_;
   bool hasCustom_ = false;
+  Model::HydroProperty customProperty_ = Model::HydroProperty::Kx;
   bool customLog_ = false;
   double customMin_ = 0.0;
   double customMax_ = 1.0;

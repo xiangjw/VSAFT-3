@@ -2,7 +2,9 @@
 #include <vtkCellData.h>
 #include <vtkIntArray.h>
 #include <vtkLookupTable.h>
+#include <vtkDataSetMapper.h>
 #include <vtkPolyData.h>
+#include <vtkPolyDataMapper.h>
 #include <vtkUnsignedCharArray.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridBuilder.h"
@@ -50,20 +52,40 @@ private slots:
         ids->SetName("MaterialId");
         ids->InsertNextValue(1);
         grid->GetCellData()->AddArray(ids);
+        auto renderer = vtkSmartPointer<vtkRenderer>::New();
+        GridRenderer display;
+        display.rebuild(renderer, grid);
         GridColoring coloring;
-        GridColoring::Scene scene;
-        scene.grid = grid;
+        GridColoring::Scene scene{renderer, grid, display.surfaceActor(), display.volumeActor(), display.surfaceFilter()};
+        auto* surfaceMapper = vtkPolyDataMapper::SafeDownCast(scene.surfaceActor->GetMapper());
+        auto* volumeMapper = vtkDataSetMapper::SafeDownCast(scene.volumeActor->GetMapper());
+        QVERIFY(surfaceMapper);
+        QVERIFY(volumeMapper);
+        const auto verifyScale = [&](const char* array, int scale) {
+            QCOMPARE(QString(surfaceMapper->GetArrayName()), QString(array));
+            QCOMPARE(QString(volumeMapper->GetArrayName()), QString(array));
+            auto* lookup = vtkLookupTable::SafeDownCast(coloring.legend()->GetLookupTable());
+            QVERIFY(lookup);
+            QCOMPARE(surfaceMapper->GetLookupTable(), coloring.legend()->GetLookupTable());
+            QCOMPARE(volumeMapper->GetLookupTable(), coloring.legend()->GetLookupTable());
+            QCOMPARE(lookup->GetScale(), scale);
+            QCOMPARE(QString(coloring.legend()->GetTitle()),
+                     QString::fromStdString(Model::getHydroPropertyDisplayName(
+                         QString(array) == "Kx" ? Model::HydroProperty::Kx : Model::HydroProperty::Ky)));
+        };
         const auto property = Model::HydroProperty::Kx;
         GridColoring::ensurePropertyArrays(grid, data);
         coloring.setCustomRange(scene, property, 0.000001, 0.1, true);
         coloring.refreshPropertyArrays(grid, data);
-        QVERIFY(coloring.applyProperty(scene, data, property, property));
+        QVERIFY(coloring.applyProperty(scene, data, property));
         QCOMPARE(coloring.rangeMin(), 0.000001);
         QCOMPARE(coloring.rangeMax(), 0.1);
-        QCOMPARE(vtkLookupTable::SafeDownCast(coloring.legend()->GetLookupTable())->GetScale(), VTK_SCALE_LOG10);
-        coloring.resetCustomScale();
-        QVERIFY(coloring.applyProperty(scene, data, property, property));
-        QCOMPARE(vtkLookupTable::SafeDownCast(coloring.legend()->GetLookupTable())->GetScale(), VTK_SCALE_LINEAR);
+        verifyScale("Kx", VTK_SCALE_LOG10);
+        const auto other = Model::HydroProperty::Ky;
+        QVERIFY(coloring.applyProperty(scene, data, other));
+        verifyScale("Ky", VTK_SCALE_LINEAR);
+        QVERIFY(coloring.applyProperty(scene, data, property));
+        verifyScale("Kx", VTK_SCALE_LINEAR);
     }
 };
 QTEST_APPLESS_MAIN(TstGridColoring)
