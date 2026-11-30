@@ -370,9 +370,6 @@ void VTKView::buildGrid() {
   cellBoundariesVisible_ = true;
   rebuildGridPresentation(true);
 
-  // Update wells after grid is created
-  updateWellsVisualization();
-
   resetCamera();
   vtkWidget_->renderWindow()->Render();
 }
@@ -395,6 +392,8 @@ void VTKView::rebuildGridPresentation(const bool replaceScene) {
   axes_.show(renderer_);
   emptyHint_->hide();
   if (cellBoundariesVisible_) display_.setEdges(true);
+  updateBCNodeOverlay();
+  updateWellsVisualization();
 }
 
 
