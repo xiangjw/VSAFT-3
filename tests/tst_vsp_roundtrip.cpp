@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QTemporaryDir>
+#include <limits>
 #include "ProjectFile.h"
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
@@ -11,6 +12,7 @@
 #include "WellData.h"
 #include "BoundaryConditionData.h"
 #include "MaterialData.h"
+#include "HardData.h"
 #include <vtkUnstructuredGrid.h>
 
 // .vsp save/load through the production Module::saveProjectFile / loadProjectFile
@@ -100,6 +102,148 @@ private:
     QTemporaryDir dir_;
 
 private slots:
+    void hardDataSurvivesSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 1.25;
+        point.y = -2.0;
+        point.z = 3.5;
+        point.porosity = 0.25;
+        point.distributionCoefficient = 4.5;
+        pm.hardData().addDataPoint(point);
+        QVERIFY(pm.isDirty());
+        const QString path = dir_.filePath("hard-data.vsp");
+        QVERIFY(Module::saveProjectFile(path, QByteArray("VIEWBLOCK")).ok());
+        pm.newProject();
+        const auto loaded = Module::loadProjectFile(path);
+        QVERIFY(loaded.ok());
+        QCOMPARE(loaded.viewBlock, QByteArray("VIEWBLOCK"));
+        QCOMPARE(pm.hardData().count(), 1);
+        const auto* restored = pm.hardData().getDataPoint(0);
+        QCOMPARE(restored->x, 1.25);
+        QCOMPARE(restored->y, -2.0);
+        QCOMPARE(restored->z, 3.5);
+        QCOMPARE(restored->porosity.value_or(-1), 0.25);
+        QCOMPARE(restored->distributionCoefficient.value_or(-1), 4.5);
+        QVERIFY(!restored->specificStorage.has_value());
+    }
+
+    void editDuringReplacementNotificationRemainsDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const QString path = dir_.filePath("notification-edit.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        bool edited = false;
+        const auto connection = connect(&pm.hardData(), &Model::HardData::hardDataChanged, this, [&] {
+            if (!edited) {
+                edited = true;
+                Model::HardDataPoint point;
+                point.x = 42.0;
+                pm.hardData().addDataPoint(point);
+            }
+        });
+        const auto result = Module::loadProjectFile(path);
+        disconnect(connection);
+        QVERIFY(result.ok());
+        QVERIFY(edited);
+        QCOMPARE(pm.hardData().count(), 1);
+        QVERIFY(pm.isDirty());
+    }
+
+    void truncatedHardDataPreservesOpenProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint saved;
+        saved.x = 10.0;
+        saved.porosity = 0.3;
+        pm.hardData().addDataPoint(saved);
+        QByteArray bytes = savedBytes(false);
+        bytes.chop(1);
+        pm.hardData().clear();
+        Model::HardDataPoint current;
+        current.x = 42.0;
+        pm.hardData().addDataPoint(current);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 42.0);
+        QVERIFY(pm.isDirty());
+    }
+
+    void corruptHardDataAndInvalidSavePreserveExistingData() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 12.0;
+        pm.hardData().addDataPoint(point);
+        const QString path = dir_.filePath("hard-valid.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        const QByteArray original = readAll(path);
+        const auto tag = original.lastIndexOf("HARD");
+        QVERIFY(tag >= 0);
+        QByteArray invalidMask = original;
+        invalidMask[tag + 4 + 4 + 24] = char(0x80);
+        QCOMPARE(loadBytes(invalidMask).error, Err::BadBody);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 12.0);
+        QVERIFY(!pm.isDirty());
+        QByteArray invalidCount = original;
+        invalidCount[tag + 4] = char(0x7f);
+        QCOMPARE(loadBytes(invalidCount).error, Err::BadBody);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 12.0);
+        point.x = std::numeric_limits<double>::infinity();
+        pm.hardData().updateDataPoint(0, point);
+        QVERIFY(!Module::saveProjectFile(path, {}).ok());
+        QCOMPARE(readAll(path), original);
+        QVERIFY(pm.isDirty());
+    }
+
+    void allHardDataMeasurementsRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        std::optional<double> Model::HardDataPoint::* fields[] = {
+            &Model::HardDataPoint::hydraulicConductivityX, &Model::HardDataPoint::hydraulicConductivityY,
+            &Model::HardDataPoint::hydraulicConductivityZ, &Model::HardDataPoint::porosity,
+            &Model::HardDataPoint::specificStorage, &Model::HardDataPoint::alphaX, &Model::HardDataPoint::betaX,
+            &Model::HardDataPoint::alphaY, &Model::HardDataPoint::betaY, &Model::HardDataPoint::alphaZ,
+            &Model::HardDataPoint::betaZ, &Model::HardDataPoint::alphaM, &Model::HardDataPoint::betaM,
+            &Model::HardDataPoint::saturatedContent, &Model::HardDataPoint::residualContent,
+            &Model::HardDataPoint::longitudinalDispersivity, &Model::HardDataPoint::transverseDispersivity,
+            &Model::HardDataPoint::diffusionCoefficient, &Model::HardDataPoint::bulkDensity,
+            &Model::HardDataPoint::distributionCoefficient
+        };
+        Model::HardDataPoint point;
+        for (int index = 0; index < 20; ++index) point.*fields[index] = (index + 1) / 100.0;
+        pm.hardData().addDataPoint(point);
+        const QString path = dir_.filePath("all-hard-data.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.hardData().count(), 1);
+        for (int index = 0; index < 20; ++index)
+            QCOMPARE((pm.hardData().getDataPoint(0)->*fields[index]).value_or(-1), (index + 1) / 100.0);
+    }
+
+    void hardDataCsvStillImportsAndExports() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 3.0;
+        point.porosity = 0.25;
+        point.specificStorage = 0.005;
+        pm.hardData().addDataPoint(point);
+        const auto path = dir_.filePath("hard.csv").toStdString();
+        std::string error;
+        QVERIFY(pm.hardData().exportToCSV(path, error));
+        pm.newProject();
+        QVERIFY(pm.hardData().importFromCSV(path, error));
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 3.0);
+        QCOMPARE(pm.hardData().getDataPoint(0)->porosity.value_or(-1), 0.25);
+        QCOMPARE(pm.hardData().getDataPoint(0)->specificStorage.value_or(-1), 0.005);
+        QVERIFY(pm.isDirty());
+    }
+
     void clearedRandomFieldsStayClearedAfterReload() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -783,9 +927,7 @@ private slots:
 
     void initialConditions_roundTripAndNewProjectReload() {
         auto& pm = Module::ProjectManager::instance();
-        // The GUI marks the project dirty on any IC change; a load must still end clean.
-        const auto dirtyOnChange = connect(&pm.initialConditionData(), &Model::InitialConditionData::initialConditionsChanged,
-                                           &pm, [&pm] { pm.markDirty(); });
+        QSignalSpy changes(&pm.initialConditionData(), &Model::InitialConditionData::initialConditionsChanged);
         setUpInitialConditions();
         const QString path = dir_.filePath("ic.vsp");
         QVERIFY(Module::saveProjectFile(path, QByteArray()).ok());
@@ -797,7 +939,7 @@ private slots:
         QCOMPARE(Module::loadProjectFile(path).error, Err::None); // ...and the file gives them back
         verifyInitialConditions();
         QVERIFY(!pm.isDirty());
-        disconnect(dirtyOnChange);
+        QVERIFY(!changes.isEmpty());
 
         // Stable across another save/load, and in a fixed byte order.
         const QString again = dir_.filePath("ic2.vsp");

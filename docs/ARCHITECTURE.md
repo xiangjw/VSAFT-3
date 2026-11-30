@@ -68,6 +68,11 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    (bad tag, id outside the saved grid) fails the load as `BadBody`. So does a header view
    offset that lands on the `ICND` tag: the section would otherwise end the body early
    (default initial conditions) and be misread as a view block.
+   Projects with hard data also contain a trailing `HARD` section with coordinates,
+   measurement-presence masks, and measured values. Supported older files without
+   this section load with no hard data. Older versions of this application may
+   reject files containing `HARD`; export hard data separately when exchanging
+   projects with those versions.
 3. To run a simulation, `ProjectManager::exportSimulationFiles` writes the solver
    input files (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`,
    `material.dat`, ...). `GUI` (`SimulationRunner`) or `RUNSLE3D` then runs

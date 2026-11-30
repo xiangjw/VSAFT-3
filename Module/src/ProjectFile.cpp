@@ -15,7 +15,7 @@ bool startsWithBodyTag(const QByteArray& data) {
   quint32 tag = 0;
   stream >> tag;
   return stream.status() == QDataStream::Ok &&
-         (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag);
+         (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag || tag == kHardDataTag);
 }
 
 class ProjectBodyDevice : public QIODevice {

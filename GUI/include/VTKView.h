@@ -150,9 +150,10 @@ public slots:
 
   // NEW: BC assignment methods
   bool onAssignBCToSelection(int bcId);
-  void onRemoveBCFromSelection();
+  bool hasActiveStress() const;
+  bool onRemoveBCFromSelection();
   bool onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer); // NEW
-  void onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer); // NEW
+  bool onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer); // NEW
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control

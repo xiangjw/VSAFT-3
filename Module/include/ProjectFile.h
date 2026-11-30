@@ -36,6 +36,7 @@ constexpr int kProjectHeaderBytes = 4 + 2 + 8;
 constexpr quint32 kInitialConditionTag = 0x49434E44; // "ICND", first thing of the initial-conditions section
 constexpr quint32 kCellPropertiesTag = 0x43454C4C;
 constexpr quint32 kRandomFieldsTag = 0x52464C44;
+constexpr quint32 kHardDataTag = 0x48415244;
 
 /// Why saveProjectFile failed. The previous file at the path is left untouched in every case.
 enum class ProjectSaveError {

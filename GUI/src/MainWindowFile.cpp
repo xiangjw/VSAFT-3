@@ -245,7 +245,6 @@ bool MainWindow::loadFile(const QString& fileName) {
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
     workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
-    pm.markClean(); // the refresh above can emit model signals that mark non-undoable dirty
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
