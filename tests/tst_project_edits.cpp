@@ -1107,22 +1107,145 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
-    // Overrides are keyed by node id: on a replaced grid they would land on unrelated nodes.
-    void replacingTheGrid_clearsNodeOverridesButKeepsUniformValues() {
+    void gridReplacement_resetsGridDataAndKeepsProjectDefinitions_data() {
+        QTest::addColumn<bool>("variable");
+        QTest::newRow("uniform") << false;
+        QTest::newRow("variable") << true;
+    }
+
+    void gridReplacement_resetsGridDataAndKeepsProjectDefinitions() {
+        QFETCH(bool, variable);
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
-        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        auto& ic = pm.initialConditionData();
-        ic.setUniformHead(37.5);
-        ic.setNodeHead(1, 44.0);
-        QVERIFY(pm.createNewGrid(1, 1, 1, 10.0, 1.0, 1.0));
-        QCOMPARE(ic.overrideCount(), size_t(0));
-        QCOMPARE(ic.uniformHead(), 37.5);
+        QVERIFY(pm.createVariableGrid({1.0, 1.0, 1.0, 1.0}, {1.0}, {1.0}, -3.0, -2.0, -1.0));
+        QVERIFY(pm.refineGridCells('Y', 0, 0, 2));
 
-        ic.setNodeHead(1, 44.0);
-        QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}, 0.0, 0.0, 0.0));
-        QCOMPARE(ic.overrideCount(), size_t(0));
-        QCOMPARE(ic.uniformHead(), 37.5);
+        const int firstStress = pm.addStress(Model::Stress());
+        const int secondStress = pm.addStress(Model::Stress());
+        const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
+        for (const int stress : {firstStress, secondStress}) {
+            pm.stressData().setCurrentStress(stress);
+            QCOMPARE(pm.assignBCToNodes(bc, {1}), Module::BCEditResult::Changed);
+        }
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        Model::WellStressAssignment monitoring;
+        monitoring.setMonitoring(true);
+        pm.assignWellToStress(firstStress, wellId, monitoring);
+
+        constexpr auto property = Model::HydroProperty::Kx;
+        auto baseMaterial = *pm.materialData().getMaterial(1);
+        baseMaterial.setProperty(property, 3.0);
+        QVERIFY(pm.updateMaterial(1, baseMaterial));
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(property, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                     1.0, 1.0, 1.0, property));
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.assignMaterialToCells({0, 7}, sandId));
+
+        QVERIFY(pm.setUniformInitialHead(37.5));
+        QVERIFY(pm.setUniformInitialConcentration(0.25));
+        Model::State node;
+        node.setHead(44.0);
+        node.setConcentration(0.75);
+        QVERIFY(pm.setNodeInitialState(1, node));
+
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('Z', {2.0}));
+        QVERIFY(pm.setGridSpacing('Z', {3.0}));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->canUndo());
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, property, {1.0, 2.0, 3.0, 4.0}}}));
+        pm.setCellProperty(0, property, 17.0);
+        QCOMPARE(kx(pm, 0), 17.0);
+
+        const auto& grid = pm.gridData();
+        const auto* oldMesh = grid.grid();
+        const auto oldAssignments = pm.materialData().getAllCellAssignments();
+        const int oldHistoryIndex = pm.undoStack()->index();
+        if (variable) {
+            QVERIFY(!pm.createVariableGrid({1e16, 1.0}, {1.0}, {1.0}));
+        } else {
+            QVERIFY(!pm.createNewGrid(2, 1, 1, 1e308, 1.0, 1.0));
+        }
+        QCOMPARE(grid.grid(), oldMesh);
+        QVERIFY(pm.materialData().getAllCellAssignments() == oldAssignments);
+        QCOMPARE(pm.undoStack()->index(), oldHistoryIndex);
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(pm.isDirty());
+
+        const auto checkAssignments = [&] {
+            QVERIFY(grid.grid());
+            QCOMPARE(grid.grid()->GetNumberOfCells(), 6);
+            QCOMPARE(pm.materialData().getAllCellAssignments().size(), size_t(6));
+            for (int cell = 0; cell < 6; ++cell) {
+                QCOMPARE(materialIdOf(pm, cell), 1);
+                QCOMPARE(kx(pm, cell), 3.0);
+                QVERIFY(grid.cellPropertyMask(cell).none());
+            }
+            for (const int stress : {firstStress, secondStress}) {
+                QVERIFY(pm.stressData().getStress(stress));
+                QVERIFY(pm.stressData().getStress(stress)->nodeBCAssignments.empty());
+            }
+            QCOMPARE(pm.initialConditionData().overrideCount(), size_t(0));
+        };
+        QObject receiver;
+        QObject::connect(&pm, &Module::ProjectManager::materialAssignmentsChanged, &receiver, checkAssignments);
+        QObject::connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, &receiver, checkAssignments);
+        QSignalSpy materialsChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        QSignalSpy bcChanged(&pm, &Module::ProjectManager::bcAssignmentsChanged);
+
+        if (variable) {
+            QVERIFY(pm.createVariableGrid({2.0, 3.0, 4.0}, {5.0, 6.0}, {7.0}, 10.0, 20.0, 30.0));
+            QCOMPARE(grid.xSpacing(), (std::vector<double>{2.0, 3.0, 4.0}));
+            QCOMPARE(grid.ySpacing(), (std::vector<double>{5.0, 6.0}));
+        } else {
+            QVERIFY(pm.createNewGrid(3, 2, 1, 2.0, 5.0, 7.0));
+            QCOMPARE(grid.xSpacing(), (std::vector<double>{2.0, 2.0, 2.0}));
+            QCOMPARE(grid.ySpacing(), (std::vector<double>{5.0, 5.0}));
+        }
+        QCOMPARE(grid.zSpacing(), std::vector<double>{7.0});
+        QCOMPARE(grid.nx(), 3);
+        QCOMPARE(grid.ny(), 2);
+        QCOMPARE(grid.nz(), 1);
+        QCOMPARE(grid.refinedNx(), 3);
+        QCOMPARE(grid.refinedNy(), 2);
+        QCOMPARE(grid.refinedNz(), 1);
+        const std::array<double, 6> expectedBounds =
+            variable ? std::array{10.0, 19.0, 20.0, 31.0, 30.0, 37.0} : std::array{0.0, 6.0, 0.0, 10.0, 0.0, 7.0};
+        QVERIFY(grid.grid());
+        const auto* bounds = grid.grid()->GetBounds();
+        for (size_t i = 0; i < expectedBounds.size(); ++i) {
+            QCOMPARE(bounds[i], expectedBounds[i]);
+        }
+        QCOMPARE(grid.originX(), expectedBounds[0]);
+        QCOMPARE(grid.originY(), expectedBounds[2]);
+        QCOMPARE(grid.originZ(), expectedBounds[4]);
+        QCOMPARE(materialsChanged.count(), 1);
+        QCOMPARE(bcChanged.count(), 1);
+        checkAssignments();
+        QVERIFY(pm.materialData().cachedRandomFields().empty());
+        QVERIFY(!pm.undoStack()->canUndo());
+        QVERIFY(!pm.undoStack()->canRedo());
+        QVERIFY(pm.isDirty());
+
+        const auto* keptSand = pm.materialData().getMaterial(sandId);
+        QVERIFY(keptSand);
+        QCOMPARE(keptSand->name(), std::string("Sand"));
+        const auto* keptBC = pm.bcData().getBC(bc);
+        QVERIFY(keptBC);
+        QCOMPARE(keptBC->getName(), std::string("Fixed head"));
+        const auto* keptWell = pm.wellData().getWell(wellId);
+        QVERIFY(keptWell);
+        QCOMPARE(keptWell->name(), well.name());
+        const auto* keptAssignment = pm.getWellAssignment(firstStress, wellId);
+        QVERIFY(keptAssignment);
+        QVERIFY(keptAssignment->isMonitoring());
+        QCOMPARE(pm.initialConditionData().uniformHead(), 37.5);
+        QCOMPARE(pm.initialConditionData().uniformConcentration(), 0.25);
     }
 
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
