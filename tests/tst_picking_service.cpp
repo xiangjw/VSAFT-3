@@ -47,6 +47,26 @@ private slots:
     QVERIFY(cells.contains(2));
   }
 
+  void surfaceNodeIdsFollowFilteredCells() {
+    auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("LayerVisibility");
+    visibility->InsertNextValue(0);
+    visibility->InsertNextValue(0);
+    visibility->InsertNextValue(1);
+    grid->GetCellData()->AddArray(visibility);
+    auto renderer = vtkSmartPointer<vtkRenderer>::New();
+    GridRenderer display;
+    QVERIFY(display.rebuildWithVisibility(renderer, grid));
+
+    const auto nodes = PickingService::surfaceNodeIds(display.surfaceFilter()->GetOutput());
+    std::unordered_set<vtkIdType> expected;
+    auto* cell = grid->GetCell(2);
+    for (vtkIdType index = 0; index < cell->GetNumberOfPoints(); ++index)
+      expected.insert(cell->GetPointId(index));
+    QVERIFY(nodes == expected);
+  }
+
   void polygonSelectsOnlyVisibleCells_data() {
     QTest::addColumn<QString>("filter");
     QTest::newRow("material") << QStringLiteral("CellVisibility");
