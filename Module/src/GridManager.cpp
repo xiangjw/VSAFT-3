@@ -137,7 +137,7 @@ bool ProjectUndoStack::redo() {
   return step(true);
 }
 
-void ProjectUndoStack::publishGridStep(const bool wasClean) {
+void ProjectUndoStack::publishGridStep(ProjectManager& manager, const bool withCells, const bool wasClean) {
   emit indexChanged(index());
   emit canUndoChanged(canUndo());
   emit undoTextChanged(undoText());
@@ -146,6 +146,7 @@ void ProjectUndoStack::publishGridStep(const bool wasClean) {
   if (isClean() != wasClean) {
     emit cleanChanged(isClean());
   }
+  manager.notifyGridEdit(withCells);
 }
 
 bool ProjectUndoStack::step(const bool forward) {
@@ -169,10 +170,7 @@ bool ProjectUndoStack::step(const bool forward) {
     return false;
   }
   if (grid) {
-    auto* manager = grid->manager_;
-    const bool withCells = grid->before_.withCells;
-    publishGridStep(wasClean);
-    manager->notifyGridEdit(withCells);
+    publishGridStep(*grid->manager_, grid->before_.withCells, wasClean);
   }
   return true;
 }
@@ -543,6 +541,8 @@ void makeEditMaps(const Model::GridData& grid, const GridState& from, const Grid
   }
 }
 
+} // namespace
+
 struct PreparedGridEdit {
   explicit PreparedGridEdit(const Model::GridData& grid, const GridState& target)
     : spacing{target.spacing[0], target.spacing[1], target.spacing[2]},
@@ -636,7 +636,30 @@ struct PreparedGridEdit {
   std::optional<Model::MaterialData::RandomFieldState> randomFields;
 };
 
-} // namespace
+void ProjectUndoStack::recordGridEdit(std::unique_ptr<GridEditCommand> editCommand, PreparedGridEdit& edit,
+                                      const size_t byteBudget) {
+  auto& manager = *editCommand->manager_;
+  const bool withCells = editCommand->after_.withCells;
+  const bool wasClean = isClean();
+  auto retained = editCommand->retainedSnapshotBytes();
+  // Pushing discards pending redo entries, so count only applied grid commands.
+  for (int i = 0; i < index(); ++i) {
+    if (const auto* grid = dynamic_cast<const GridEditCommand*>(command(i))) {
+      retained += grid->retainedSnapshotBytes();
+    }
+  }
+  {
+    const QSignalBlocker quiet(this);
+    if (retained > byteBudget) {
+      clear();
+    }
+    push(editCommand.get());
+    editCommand.release();
+    // The mesh commit cannot fail. Do it after the stack has recorded the command.
+    edit.commit(manager, withCells);
+  }
+  publishGridStep(manager, withCells, wasClean);
+}
 
 bool ProjectManager::rebuildGrid() {
   if (!axisRepresentable(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement()) ||
@@ -878,26 +901,7 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
   const auto title = refinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
   auto command = std::make_unique<GridEditCommand>(title.arg(direction), std::move(before), std::move(after), this);
   if (gridEditCommitProbe_) gridEditCommitProbe_();
-  const bool wasClean = undoStack_->isClean();
-  {
-    const QSignalBlocker quiet(undoStack_.get());
-    size_t retained = command->retainedSnapshotBytes();
-    // Only the applied commands: the push discards the redo ones, so they must not count against the budget.
-    for (int i = 0; i < undoStack_->index(); ++i) {
-      if (const auto* grid = dynamic_cast<const GridEditCommand*>(undoStack_->command(i))) {
-        retained += grid->retainedSnapshotBytes();
-      }
-    }
-    if (retained > undoByteBudget_) {
-      undoStack_->clear(); // the edit below is dirty on its own, so clearing cannot hide unsaved changes
-    }
-    undoStack_->push(command.get());
-    command.release();
-    // All allocations, including adding to the command list, precede this commit.
-    edit.commit(*this, refines);
-  }
-  undoStack_->publishGridStep(wasClean);
-  notifyGridEdit(refines);
+  undoStack_->recordGridEdit(std::move(command), edit, undoByteBudget_);
   return {GridAxisEditStatus::Applied, -1, spacingChanged, refines};
 }
 
