@@ -1195,6 +1195,10 @@ private slots:
         QObject receiver;
         QObject::connect(&pm, &Module::ProjectManager::materialAssignmentsChanged, &receiver, checkAssignments);
         QObject::connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, &receiver, checkAssignments);
+        QObject::connect(pm.undoStack(), &QUndoStack::indexChanged, &receiver, [&] {
+            checkAssignments();
+            QVERIFY(pm.isDirty());
+        });
         QSignalSpy materialsChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
         QSignalSpy bcChanged(&pm, &Module::ProjectManager::bcAssignmentsChanged);
 
@@ -1246,6 +1250,49 @@ private slots:
         QVERIFY(keptAssignment->isMonitoring());
         QCOMPARE(pm.initialConditionData().uniformHead(), 37.5);
         QCOMPARE(pm.initialConditionData().uniformConcentration(), 0.25);
+    }
+
+    void gridReplacement_leavesCellsUnassignedWhenDefaultMaterialIsMissing() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        constexpr int defaultId = Model::MaterialData::kDefaultMaterialId;
+        const int alternative = pm.addMaterial(Model::MaterialDefinition(0, "Sand"));
+        QVERIFY(pm.removeMaterial(defaultId));
+        const auto checkAssignments = [&] {
+            QVERIFY(!pm.materialData().getMaterial(defaultId));
+            QVERIFY(pm.materialData().getMaterial(alternative));
+            QVERIFY(pm.materialData().getAllCellAssignments().empty());
+        };
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        checkAssignments();
+        QVERIFY(pm.assignMaterialToCells({0, 1}, alternative));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 17.0);
+        QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}));
+        checkAssignments();
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+        QVERIFY(kx(pm, 0) != 17.0);
+    }
+
+    void gridReplacement_failureKeepsGridAndHistory() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.setGridSpacing('X', {1.0, 2.0}));
+        pm.markClean();
+        const auto* mesh = pm.gridData().grid();
+        const auto assignments = pm.materialData().getAllCellAssignments();
+        QSignalSpy historyChanged(pm.undoStack(), &QUndoStack::indexChanged);
+        QSignalSpy dirtyChanged(&pm, &Module::ProjectManager::dirtyChanged);
+
+        QScopedValueRollback probe(pm.gridEditCommitProbe_, +[] { throw std::bad_alloc(); });
+        QVERIFY(!pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(!pm.createVariableGrid({3.0}, {1.0}, {1.0}));
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QVERIFY(pm.materialData().getAllCellAssignments() == assignments);
+        QVERIFY(pm.undoStack()->canUndo());
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(historyChanged.count(), 0);
+        QCOMPARE(dirtyChanged.count(), 0);
     }
 
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {

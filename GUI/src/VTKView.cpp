@@ -367,7 +367,6 @@ void VTKView::buildGrid() {
   auto& gridData = Module::ProjectManager::instance().gridData();
   if (!gridData.grid()) return;
   grid_ = gridData.grid();
-  cellBoundariesVisible_ = true;
   rebuildGridPresentation(true);
 
   resetCamera();
@@ -391,7 +390,7 @@ void VTKView::rebuildGridPresentation(const bool replaceScene) {
   axes_.fitTo(bounds_);
   axes_.show(renderer_);
   emptyHint_->hide();
-  if (cellBoundariesVisible_) display_.setEdges(true);
+  display_.setEdges(cellBoundariesVisible_);
   updateBCNodeOverlay();
   updateWellsVisualization();
 }
@@ -547,9 +546,8 @@ void VTKView::updateMaterialColors() {
 
 void VTKView::onToggleCellBoundaries(const bool on) {
   cellBoundariesVisible_ = on;
-
   display_.setEdges(on);
-
+  emit cellBoundariesVisibilityChanged(on);
   vtkWidget_->renderWindow()->Render();
 }
 
@@ -1153,7 +1151,7 @@ bool VTKView::refreshVisibleGrid(const bool syncMaterials) {
   if (!display_.rebuildWithVisibility(renderer_, grid_)) return false;
   if (syncMaterials) syncMaterialIdsFromProject();
   if (display_.volumeActor() && display_.surfaceActor()) restoreColoring();
-  if (cellBoundariesVisible_) display_.setEdges(true);
+  display_.setEdges(cellBoundariesVisible_);
   axes_.show(renderer_);
   return true;
 }

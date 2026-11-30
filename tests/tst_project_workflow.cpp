@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QLabel>
 #include <QMessageBox>
@@ -22,6 +23,7 @@
 #include "StressData.h"
 #include "VTKView.h"
 #include "ViewPanel.h"
+#include "ViewStateIO.h"
 
 class TstProjectWorkflow : public QObject {
   Q_OBJECT
@@ -92,6 +94,41 @@ private slots:
     QCoreApplication::setApplicationName("ProjectWorkflow");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory_.path());
+  }
+
+  void menuSidebarAndSavedViewShareCellEdgeVisibility() {
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(view && panel);
+    QAction* edges = nullptr;
+    for (auto* action : window.findChildren<QAction*>()) {
+      if (action->text() == QStringLiteral("Show &Edges")) {
+        edges = action;
+        break;
+      }
+    }
+    QVERIFY(edges);
+    QCheckBox* checkbox = nullptr;
+    for (auto* candidate : window.findChildren<QCheckBox*>()) {
+      if (candidate->accessibleName() == QStringLiteral("Show Cell Boundaries")) {
+        checkbox = candidate;
+        break;
+      }
+    }
+    QVERIFY(checkbox);
+
+    edges->trigger();
+    QVERIFY(!panel->getShowCellBoundaries());
+    QCOMPARE(ViewStateIO::capture(view, panel, nullptr).showEdges, 0);
+    checkbox->click();
+    QVERIFY(edges->isChecked());
+
+    ProjectViewState savedView;
+    savedView.showEdges = 0;
+    ViewStateIO::apply(view, panel, nullptr, savedView);
+    QVERIFY(!edges->isChecked());
+    QVERIFY(!panel->getShowCellBoundaries());
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {
