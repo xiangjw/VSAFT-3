@@ -2,6 +2,7 @@
 #include "ProjectSection.h"
 #include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
+#include "GridCounts.h"
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
@@ -15,7 +16,6 @@
 #include <algorithm>
 #include <limits>
 #include <new>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <vtkUnstructuredGrid.h>
@@ -133,15 +133,6 @@ bool readState(QDataStream& ds, Model::State& state) {
   if (next(4)) state.setConcentration(value);
   if (next(5)) state.setSoluteFlux(value);
   return ds.status() == QDataStream::Ok;
-}
-
-// Cells along one axis after refinement (level 0 = unrefined), as the writer's refinement arrays record it.
-qint64 refinedCells(const qint32 layers, const std::vector<unsigned char>& refinement) {
-  qint64 cells = 0;
-  for (qint32 i = 0; i < layers; ++i) {
-    cells += i < static_cast<qint32>(refinement.size()) && refinement[i] > 1 ? refinement[i] : 1;
-  }
-  return cells;
 }
 
 } // namespace
@@ -500,7 +491,9 @@ bool ProjectManager::readBody(QDataStream& ds) {
     qint32 nx, ny, nz;
     double originX, originY, originZ;
     ds >> nx >> ny >> nz >> originX >> originY >> originZ;
-    if (ds.status() != QDataStream::Ok || !gridWithinSizeLimit(nx, ny, nz, false)) return false;
+    if (ds.status() != QDataStream::Ok) return false;
+    const auto baseCells = checkedGridProduct({nx, ny, nz}, kInteractiveGridSizeLimit);
+    if (!baseCells) return false;
 
     qint32 xsSize;
     ds >> xsSize;
@@ -546,20 +539,14 @@ bool ProjectManager::readBody(QDataStream& ds) {
 
     if (ds.status() != QDataStream::Ok)
       return false;
-    const qint64 refinedNx = refinedCells(nx, xr);
-    const qint64 refinedNy = refinedCells(ny, yr);
-    const qint64 refinedNz = refinedCells(nz, zr);
     // Cell counts and point ids are stored as int, including in GridBuilder's index arithmetic.
-    constexpr qint64 maxLoadedCells = std::numeric_limits<int>::max();
-    if (refinedNx <= 0 || refinedNy <= 0 || refinedNz <= 0 ||
-        refinedNx > maxLoadedCells / refinedNy || refinedNx * refinedNy > maxLoadedCells / refinedNz) return false;
-    if (refinedNx + 1 > maxLoadedCells / (refinedNy + 1) ||
-        (refinedNx + 1) * (refinedNy + 1) > maxLoadedCells / (refinedNz + 1)) return false;
-    savedNodes = (refinedNx + 1) * (refinedNy + 1) * (refinedNz + 1);
+    const auto counts = checkedRefinedGridCounts({nx, ny, nz}, {xr, yr, zr}, std::numeric_limits<int>::max());
+    if (!counts) return false;
+    savedNodes = counts->nodes;
     const quint64 availableMemory = availableLoadMemory();
     const quint64 estimatedBytes =
-        quint64(refinedNx * refinedNy * refinedNz) * (sizeof(Model::HydroPropertySet) + 128) +
-        quint64(savedNodes) * 32 + quint64(nx) * quint64(ny) * quint64(nz) * sizeof(Model::HydroPropertySet);
+        quint64(counts->cells) * (sizeof(Model::HydroPropertySet) + 128) +
+        quint64(savedNodes) * 32 + quint64(*baseCells) * sizeof(Model::HydroPropertySet);
     if (availableMemory != 0 && estimatedBytes > availableMemory - availableMemory / 4) return false;
 
     // Build grid in place: views hold connections to this object (see newProject)
@@ -573,7 +560,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
     for (int i = 0; i < static_cast<int>(zr.size()); ++i)
       gridData_->refineCellsInDirection('Z', i, i, zr[i]);
     if (!rebuildGrid()) return false;
-    gridData_->resizeCellProperties(gridData_->getTotalCellsWithRefinement());
+    gridData_->resizeCellProperties(static_cast<int>(counts->cells));
 
     qint32 numCellMats;
     ds >> numCellMats;

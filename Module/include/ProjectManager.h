@@ -331,7 +331,6 @@ private:
 
   // Parses a project body into this instance's data; false if the stream was bad or truncated.
   bool readBody(QDataStream& ds);
-  static bool gridWithinSizeLimit(qint64 nx, qint64 ny, qint64 nz, bool checkPoints);
 
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;

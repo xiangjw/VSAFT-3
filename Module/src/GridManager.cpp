@@ -1,6 +1,7 @@
 #include "ProjectManager.h"
 #include "AxisCoordinates.h"
 #include "GridBuilder.h"
+#include "GridCounts.h"
 #include "GridData.h"
 #include "MaterialData.h"
 #include "CellPropertyRefresh.h"
@@ -8,9 +9,10 @@
 #include "StressData.h"
 #include "GridEditLifecycle.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
-#include <numeric>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <QSignalBlocker>
@@ -176,8 +178,6 @@ bool ProjectUndoStack::step(const bool forward) {
 }
 
 namespace {
-constexpr std::int64_t kMaxGridCells = 1000000;
-
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
 
@@ -191,20 +191,10 @@ bool axisRepresentable(const double origin, const std::vector<double>& spacing,
 
 // ========== Grid Operations ==========
 
-bool ProjectManager::gridWithinSizeLimit(const qint64 nx, const qint64 ny, const qint64 nz,
-                                         const bool checkPoints) {
-  if (nx <= 0 || ny <= 0 || nz <= 0 || nx > kMaxGridCells || ny > kMaxGridCells || nz > kMaxGridCells) {
-    return false;
-  }
-  // Bound each factor first so the products fit in 64 bits.
-  return nx * ny * nz <= kMaxGridCells &&
-         (!checkPoints || (nx + 1) * (ny + 1) * (nz + 1) <= kMaxGridCells);
-}
-
 bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
                                    const double dz) {
   // Check reasonable limits (prevent memory issues)
-  if (!gridWithinSizeLimit(nx, ny, nz, false)) {
+  if (!checkedGridProduct({nx, ny, nz}, kInteractiveGridSizeLimit)) {
     return false;
   }
 
@@ -278,7 +268,7 @@ bool ProjectManager::createVariableGrid(
       return false;
   }
   // The same base-grid limit as createNewGrid and load: a larger grid would save and then fail to reopen
-  if (!gridWithinSizeLimit(xSpacing.size(), ySpacing.size(), zSpacing.size(), false) ||
+  if (!checkedGridProduct({std::ssize(xSpacing), std::ssize(ySpacing), std::ssize(zSpacing)}, kInteractiveGridSizeLimit) ||
       !axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
       !axisRepresentable(originZ, zSpacing)) {
     return false;
@@ -836,7 +826,7 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
                                                 const std::vector<unsigned char>& levels, const bool refinementOnly) {
   const int axis = gridAxisIndex(direction);
   const auto& grid = *gridData_;
-  const int cells[3] = {grid.nx(), grid.ny(), grid.nz()};
+  const std::array<int, 3> cells{grid.nx(), grid.ny(), grid.nz()};
   if (!grid.isInitialized() || axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) ||
       levels.size() != spacing.size()) {
     return {};
@@ -858,16 +848,12 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
   const bool refines = splits != currentRefinement(grid, axis);
   std::int64_t count = 0;
   if (refines) {
-    std::int64_t refined[3]{};
-    for (int i = 0; i < 3; ++i) {
-      const auto& levels = after.refinement[i];
-      refined[i] = std::accumulate(levels.begin(), levels.end(), std::int64_t{0},
-          [](const std::int64_t sum, const unsigned char level) { return sum + std::max<int>(1, level); });
-    }
-    if (!gridWithinSizeLimit(refined[0], refined[1], refined[2], true)) {
+    const auto counts = checkedRefinedGridCounts(
+        cells, {after.refinement[0], after.refinement[1], after.refinement[2]}, kInteractiveGridSizeLimit);
+    if (!counts) {
       return {GridAxisEditStatus::SizeLimitExceeded};
     }
-    count = refined[0] * refined[1] * refined[2];
+    count = counts->cells;
   }
   if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
     return {GridAxisEditStatus::UnrepresentableCoordinates};
