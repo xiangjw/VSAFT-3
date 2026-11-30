@@ -335,6 +335,9 @@ private:
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;
 
+  void replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
+                   const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
+                   const std::vector<double>& zSpacing, double originX, double originY, double originZ);
   GridAxisEditResult editGridAxis(char direction, const std::vector<double>& spacing,
                                   const std::vector<unsigned char>& levels, bool refinementOnly);
   void notifyGridEdit(bool withCells);

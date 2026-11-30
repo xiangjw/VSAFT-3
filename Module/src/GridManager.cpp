@@ -202,8 +202,10 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
     return false;
   }
 
-  if (!axisRepresentable(0.0, std::vector<double>(nx, dx)) || !axisRepresentable(0.0, std::vector<double>(ny, dy)) ||
-      !axisRepresentable(0.0, std::vector<double>(nz, dz))) {
+  const std::vector<double> xSpacing(nx, dx);
+  const std::vector<double> ySpacing(ny, dy);
+  const std::vector<double> zSpacing(nz, dz);
+  if (!axisRepresentable(0.0, xSpacing) || !axisRepresentable(0.0, ySpacing) || !axisRepresentable(0.0, zSpacing)) {
     return false;
   }
 
@@ -213,40 +215,7 @@ bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, con
     return false;
   }
 
-  // A replaced grid is not undoable: snapshots hold spacing, assignments and properties sized for the
-  // old grid, and restoring them onto the new one throws or writes stale ids. Drop the history.
-  const DirtyBatch batch(*this);
-  undoStack_->clear();
-
-  // Update data layer
-  gridData_->setDimensions(nx, ny, nz);
-  gridData_->setUniformSpacing(dx, dy, dz);
-  gridData_->setOrigin(0.0, 0.0, 0.0);
-  gridData_->setGrid(grid);
-
-  int numCells = nx * ny * nz;
-
-  // Materials already exist from constructor
-  // Just update cell assignments to Material1
-  materialData_->clearCellAssignments();
-  for (int i = 0; i < numCells; ++i) {
-    materialData_->assignMaterialToCell(i, 1); // Assign all to Material1
-  }
-
-  // ✅ Clear random fields in MaterialData (domain size changed)
-  materialData_->clearAllRandomFields();
-
-  // ✅ Initialize cell properties from materials (including random fields)
-  updateCellPropertiesFromMaterials();
-
-  // Clear BC node assignments when new grid is created. Initial-condition overrides are keyed by node id too:
-  // they would land on unrelated nodes of the new mesh. The uniform values stay.
-  stressData_->clearAllBCAssignments();
-  initialConditionData_.clearAllOverrides();
-
-  emit materialAssignmentsChanged();
-  emit bcAssignmentsChanged();
-  markDirty();
+  replaceGrid(grid, xSpacing, ySpacing, zSpacing, 0.0, 0.0, 0.0);
   return true;
 }
 
@@ -282,44 +251,41 @@ bool ProjectManager::createVariableGrid(
     return false;
   }
 
-  const DirtyBatch batch(*this); // replaced grid: see createNewGrid
+  replaceGrid(grid, xSpacing, ySpacing, zSpacing, originX, originY, originZ);
+  return true;
+}
+
+void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
+                                 const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
+                                 const std::vector<double>& zSpacing, const double originX, const double originY,
+                                 const double originZ) {
+  // History holds snapshots keyed to the old grid. Clear it before installing the replacement.
+  const DirtyBatch batch(*this);
   undoStack_->clear();
 
-  // Update GridData
-  int nx = static_cast<int>(xSpacing.size());
-  int ny = static_cast<int>(ySpacing.size());
-  int nz = static_cast<int>(zSpacing.size());
-
-  gridData_->setDimensions(nx, ny, nz);
+  gridData_->setDimensions(static_cast<int>(xSpacing.size()), static_cast<int>(ySpacing.size()),
+                           static_cast<int>(zSpacing.size()));
   gridData_->setXSpacing(xSpacing);
   gridData_->setYSpacing(ySpacing);
   gridData_->setZSpacing(zSpacing);
   gridData_->setOrigin(originX, originY, originZ);
   gridData_->setGrid(grid);
 
-  int numCells = nx * ny * nz;
-
-  // Assign all cells to Material1
   materialData_->clearCellAssignments();
-  for (int i = 0; i < numCells; ++i) {
-    materialData_->assignMaterialToCell(i, 1);
+  const int numCells = gridData_->totalCells();
+  for (int cellId = 0; cellId < numCells; ++cellId) {
+    materialData_->assignMaterialToCell(cellId, 1);
   }
-
-  // ✅ Clear random fields in MaterialData (domain size changed)
   materialData_->clearAllRandomFields();
-
-  // ✅ Initialize cell properties from materials (including random fields)
   updateCellPropertiesFromMaterials();
 
-  // Clear BC assignments and node overrides: see createNewGrid
+  // BC assignments and initial-condition overrides refer to nodes of the old grid.
   stressData_->clearAllBCAssignments();
   initialConditionData_.clearAllOverrides();
 
   emit materialAssignmentsChanged();
   emit bcAssignmentsChanged();
   markDirty();
-
-  return true;
 }
 
 namespace {
