@@ -215,16 +215,6 @@ bool MainWindow::loadFile(const QString& fileName) {
       vtkView_->updateGrid();
     }
 
-    // Restore view state
-    if (viewPanel_) {
-      viewPanel_->setViewDirection(static_cast<ViewDirection>(view.viewDirection));
-      viewPanel_->setShowCellBoundaries(view.showEdges != 0);
-    }
-    if (vtkView_) {
-      vtkView_->setView(static_cast<ViewDirection>(view.viewDirection));
-      vtkView_->onToggleCellBoundaries(view.showEdges != 0);
-    }
-
     // Restore current stress selection
     auto& stressData = pm.stressData();
     int currentStressId = stressData.getCurrentStressId();
@@ -236,55 +226,20 @@ bool MainWindow::loadFile(const QString& fileName) {
       onCurrentStressChanged(firstId);
     }
 
-    // Update all UI panels
-    updateMaterialComboBox();
-    updateMaterialLegend();
-    updateBCLegend();
-    updateBCComboBox();
-
-    if (gridPanel_) {
-      gridPanel_->updateGridInfo();
-    }
-    if (legendPanel_) {
-      if (!view.materialVisibility.isEmpty())
-        legendPanel_->setMaterialVisibilityStates(view.materialVisibility);
-      if (!view.bcVisibility.isEmpty())
-        legendPanel_->setBCVisibilityStates(view.bcVisibility);
-      if (!view.wellTypeVisibility.isEmpty())
-        legendPanel_->setWellTypeVisibilityStates(view.wellTypeVisibility);
-    }
-    if (materialsPanel_) {
-      materialsPanel_->updateMaterialsList();
-      materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
-    }
+    refreshProjectPanels();
     if (bcPanel_) {
       if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
         bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
       }
-      bcPanel_->refreshBCList();
     }
     if (settingsPanel_) {
       settingsPanel_->loadSettings();
     }
-    if (controlPanel_) {
-      controlPanel_->refreshWells(); // repopulate well table after project load
-    }
-    if (legendPanel_) {
-      legendPanel_->refreshWellCounts(); // the load replaced the wells silently
-    }
     if (vtkView_) {
       vtkView_->updateGrid();
       vtkView_->updateWellsVisualization();
-      // Layer limits come from the final (refined) grid; then the saved range goes to sidebar and viewport alike
-      if (viewPanel_) {
-        viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
-        viewPanel_->setLayerRange(view.minLayer, view.maxLayer);
-      }
-      if (view.camDistance > 0.0 && view.camPos != view.focalPt) {
-        vtkView_->setCameraProperties(view.camPos, view.focalPt, view.viewUp, view.camDistance);
-        if (viewPanel_ && !vtkView_->cameraMatchesNamedView()) viewPanel_->showCustomView();
-      }
     }
+    ViewStateIO::apply(vtkView_, viewPanel_, legendPanel_, view);
     if (initialConditionPanel_) initialConditionPanel_->onGridChanged();
 
     QApplication::restoreOverrideCursor();

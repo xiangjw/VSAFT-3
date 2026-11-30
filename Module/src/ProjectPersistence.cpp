@@ -410,6 +410,10 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   bcData_->swapData(*scratch->bcData_);
   wellData_->swapData(*scratch->wellData_);
   stressData_->swapData(*scratch->stressData_);
+  {
+    const QSignalBlocker blocker(hardData_.get());
+    hardData_->clear();
+  }
   initialConditionData_.swapData(scratch->initialConditionData_);
   std::swap(*timeStepData_, *scratch->timeStepData_);
   std::swap(modelSettings_, scratch->modelSettings_);
@@ -437,6 +441,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   notify([&] { emit bcData_->bcsChanged(); });
   notify([&] { emit stressData_->stressesChanged(); });
   notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
+  notify([&] { emit hardData_->hardDataChanged(); });
   notify([&] { emit initialConditionData_.initialConditionsChanged(); });
   nonUndoableDirty_ = false;
   replacingData_ = false;

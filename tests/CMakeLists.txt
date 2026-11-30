@@ -68,6 +68,22 @@ target_link_libraries(tst_picking_service PRIVATE Qt6::Gui Qt6::Test Model VTK::
 add_test(NAME picking_service COMMAND tst_picking_service)
 
 add_executable(tst_vtk_view tst_vtk_view.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ViewStateIO.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ViewSettingsFile.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ViewPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/LegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/MaterialLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BoundaryLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/BaseLegendPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/LegendItemWidget.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ViewPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/LegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/MaterialLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BoundaryLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/WellLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/BaseLegendPanel.h
+    ${PROJECT_SOURCE_DIR}/GUI/include/LegendItemWidget.h
     ${PROJECT_SOURCE_DIR}/GUI/src/VTKView.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
@@ -88,6 +104,17 @@ target_link_libraries(tst_vtk_view PRIVATE Qt6::Widgets Qt6::Test Module Model
     VTK::FiltersExtraction VTK::FiltersGeneral VTK::InteractionStyle VTK::InteractionWidgets
     VTK::RenderingAnnotation VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingUI VTK::GUISupportQt)
 add_test(NAME vtk_view COMMAND tst_vtk_view)
+
+get_target_property(MAIN_WINDOW_TEST_SOURCES VSaft3 SOURCES)
+list(REMOVE_ITEM MAIN_WINDOW_TEST_SOURCES src/main.cpp)
+list(TRANSFORM MAIN_WINDOW_TEST_SOURCES PREPEND "${PROJECT_SOURCE_DIR}/GUI/")
+add_executable(tst_project_workflow tst_project_workflow.cpp ${MAIN_WINDOW_TEST_SOURCES})
+target_include_directories(tst_project_workflow PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(tst_project_workflow PRIVATE Qt6::Widgets Qt6::Charts Qt6::Test Module Model
+    VTK::CommonCore VTK::CommonDataModel VTK::FiltersCore VTK::FiltersGeometry
+    VTK::FiltersExtraction VTK::FiltersGeneral VTK::InteractionStyle VTK::InteractionWidgets
+    VTK::RenderingAnnotation VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingUI VTK::GUISupportQt)
+add_test(NAME project_workflow COMMAND tst_project_workflow)
 
 # The legend panels are widgets only; ThemeLoader supplies their styling helpers.
 add_executable(tst_material_legend tst_material_legend.cpp
@@ -188,7 +215,7 @@ endforeach()
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view)
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

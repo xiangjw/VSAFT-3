@@ -96,6 +96,7 @@ private:
   void updateRecentFileActions() const;
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
+  void refreshProjectPanels();
   void updateMenuState() const;
   void updateSaveState() const;
   void updateBCLegend() const;
