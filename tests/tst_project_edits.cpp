@@ -652,6 +652,33 @@ private slots:
         QVERIFY(!pm.undoStack()->canRedo());
     }
 
+    void gridEdit_notificationsSeeCommittedMeshAndHistory() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        auto* history = pm.undoStack();
+        using Observation = std::pair<int, vtkIdType>;
+        std::vector<Observation> historyNotifications;
+        std::vector<Observation> gridNotifications;
+        const auto observe = [&] {
+            return Observation{history->index(), pm.gridData().grid()->GetNumberOfCells()};
+        };
+        QObject receiver;
+        QObject::connect(history, &QUndoStack::indexChanged, &receiver, [&] {
+            historyNotifications.push_back(observe());
+        });
+        QObject::connect(&pm, &Module::ProjectManager::gridChanged, &receiver, [&] {
+            gridNotifications.push_back(observe());
+        });
+
+        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1}));
+        QVERIFY(history->undo());
+        QVERIFY(history->redo());
+        const std::vector<Observation> expected{{1, 3}, {0, 2}, {1, 3}};
+        QCOMPARE(historyNotifications, expected);
+        QCOMPARE(gridNotifications, expected);
+    }
+
     void spacingOnlyUndoRedo_signalsGridButNotAssignments() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

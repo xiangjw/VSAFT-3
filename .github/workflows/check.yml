@@ -21,8 +21,10 @@ jobs:
       - name: Configure
         shell: cmd
         run: |
-          call "D:\Programs\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat"
+          call "D:\Programs\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake --preset win-intel-release
       - name: Build, test, and lint
         shell: cmd
+        env:
+          VSAFT_TEST_LARGE_GRID: '1'
         run: check.bat

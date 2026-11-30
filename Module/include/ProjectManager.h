@@ -54,6 +54,10 @@ struct NodeSnapshot {
   std::unordered_map<long, Model::State> overrides;
 };
 
+class GridEditCommand;
+class ProjectManager;
+struct PreparedGridEdit;
+
 class MODULE_API ProjectUndoStack : public QUndoStack {
   Q_OBJECT
 
@@ -63,8 +67,9 @@ public slots:
 
 private:
   friend class ProjectManager;
+  void recordGridEdit(std::unique_ptr<GridEditCommand> command, PreparedGridEdit& edit, size_t byteBudget);
   // Publish Qt's stack notifications after the model and history have both committed.
-  void publishGridStep(bool wasClean);
+  void publishGridStep(ProjectManager& manager, bool withCells, bool wasClean);
   bool step(bool forward);
   using QUndoStack::setIndex;
 };
@@ -326,7 +331,6 @@ private:
 
   // Parses a project body into this instance's data; false if the stream was bad or truncated.
   bool readBody(QDataStream& ds);
-  static bool gridWithinSizeLimit(qint64 nx, qint64 ny, qint64 nz, bool checkPoints);
 
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;

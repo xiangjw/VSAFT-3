@@ -909,17 +909,25 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
-    void refinedInitialConditionKeepsCoordinate() {
+    void refinedNodeDataKeepsCoordinatesAndLastNode() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
         QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        constexpr long lastNode = 11; // 2 x 1 x 1 cells give 12 nodes.
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
+        QCOMPARE(pm.assignBCToNodes(bc, {lastNode}), Module::BCEditResult::Changed);
         pm.initialConditionData().setNodeHead(1, 42.0);
+        pm.initialConditionData().setNodeHead(lastNode, 36.0);
         const QString path = dir_.filePath("refined.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
         QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(pm.gridData().grid()->GetNumberOfCells(), vtkIdType(2));
+        QCOMPARE(pm.gridData().grid()->GetNumberOfPoints(), vtkIdType(12));
+        QCOMPARE(pm.stressData().getCurrentStress()->nodeBCAssignments.at(lastNode), bc);
         QCOMPARE(pm.initialConditionData().getNodeHead(1), 42.0);
-        QVERIFY(pm.gridData().grid()->GetNumberOfPoints() > 1);
+        QCOMPARE(pm.initialConditionData().getNodeHead(lastNode), 36.0);
         double point[3];
         pm.gridData().grid()->GetPoint(1, point);
         QCOMPARE(point[0], 0.5);

@@ -4,6 +4,8 @@ Before implementation, list each issue and record its scope, planned fix, verifi
 
 Update the list as work proceeds. Distinguish reproduced, fixed locally, verified, merged, obsolete, and blocked; name the evidence or reason for each. Report unresolved items and verification gaps alongside completed work.
 
+For local tickets, record the integration branch, commit, latest check and result, and next unchecked item when implementation or verification reaches a milestone. On resume, compare that commit with the worktree before continuing from the checkpoint.
+
 Link fixes to their issues in the pull request. Treat a fix as merged only after the pull request merges; close a fixed issue after merge, unless the user explicitly directs otherwise. An obsolete feature may be closed as not planned when that decision is authorized.
 
 Run checks against the actual commit proposed for merging. If the working tree contains unrelated edits, use a clean checkout or clearly report that the check included them.
