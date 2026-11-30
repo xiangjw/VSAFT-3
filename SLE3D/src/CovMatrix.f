@@ -16,6 +16,7 @@
      & BCHtCenter,nnode_BCH,node_to_be_est_BCH,
      & Roor_node,Roor_size,Roor_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
@@ -23,7 +24,7 @@
       
       integer nprocs,myrank
       
-	integer maxnd,maxnhwdata,nnode,nus
+	integer maxnhwdata,nnode,nus
       integer i,j,k,kk,m,n
 	integer MXPRNT
 	real*8 X(NNODE),Y(NNODE)
@@ -33,7 +34,6 @@
 	REAL*8 cx,cy,var,CXS,CYS,VARS,CXA,CYA,vara,CXN,CYN,varn
       REAL*8 cxts,cyts,varts,cxtr,cytr,vartr
 
-      parameter(maxnd=20000)
       
       integer nmat,MatGridNum                   !nmat is the new variables for defining zonation 
       real*8 MatCenter(nmat,3)
@@ -151,6 +151,7 @@
      & BCHtCenter,nnode_BCH,node_to_be_est_BCH,
      & Roor_node,Roor_size,Roor_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
@@ -158,7 +159,7 @@
       
       integer nprocs,myrank
       
-	integer maxnd,maxnhwdata,nnode,nus
+	integer maxnhwdata,nnode,nus
       integer i,j,k,kk,m,n
 	integer MXPRNT
 	real*8 X(NNODE),Y(NNODE),Z(NNODE)
@@ -168,7 +169,6 @@
 	REAL*8 cx,cy,cz,var,CXS,CYS,czs,VARS,CXA,CYA,vara,CXN,CYN,varn
       REAL*8 cxts,cyts,varts,cxtr,cytr,vartr
 
-      parameter(maxnd=20000)
       
       integer nmat,MatGridNum                   !nmat is the new variables for defining zonation 
       real*8 MatCenter(Nmat,4)
@@ -252,6 +252,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -295,9 +296,9 @@
           Rffr_fft(:,:,j)=Rffr_spec(:,:)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_Rffr_fft(nprocs,Rffr_fft,nmat,ncompfft)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Diagonal term
       do j=1,nmat
@@ -317,14 +318,15 @@
      & cxp,cyp,varp,modelp,
      & ntpump,pumpt,ctp,pumptCenter,nnode_pump,node_to_be_est_pump,
      & Rppr_node,Rppr_size,Rppr_dia,nprocs,myrank)
+      use sle_dims
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd,maxnhwdata,nnode
-      parameter(maxnd=20000)
+      integer maxnhwdata,nnode
 	real*8 X(NNODE),Y(NNODE)
       
       integer i,j,k,kk,n
@@ -557,6 +559,161 @@
       
       return
 	endsubroutine CovMatrix
+!********************************************************************************!
+!********************************************************************************!
+      subroutine CovMatrix2(maxnhwdata,nmat,Rhh,
+     & isize,ModDims23,MatCenter,cx,cy,cz,var,model,
+     & fflag,Jfh,Rfh,Rffr,
+     & sflag,Jsh,Rsh,Rssr,
+     & aflag,Jah,Rah,Raar,
+     & nflag,Jnh,Rnh,Rnnr,
+     & tsflag,Jtsh,Rtsh,Rtstsr,
+     & trflag,Jtrh,Rtrh,Rtrtrr,
+     & pflag,Jph_node,Rph_node,Rppr_node,Rppr_size,nnode_pump,ntpump,
+     & bchflag,Joh_node,Roh_node,Roor_node,Roor_size,nnode_BCH,
+     & ntBCH,
+     & nprocs,myrank)
+                                            !arguments related to zone are added by Rubin 20151113)
+	IMPLICIT NONE
+      
+	integer maxnhwdata,nmat,ModDims23
+
+	integer nprocs,myrank,i,j,k
+      
+      integer fflag,sflag,aflag,nflag,tsflag,trflag
+	real*8 Rfh(nmat,maxnhwdata),Rsh(nmat,maxnhwdata),
+     & Rah(nmat,maxnhwdata),Rnh(nmat,maxnhwdata),
+     & Rtsh(nmat,maxnhwdata),Rtrh(nmat,maxnhwdata)
+	real*8 Jfh(nmat,maxnhwdata),Jsh(nmat,maxnhwdata),
+     & Jah(nmat,maxnhwdata),Jnh(nmat,maxnhwdata),
+     & Jtsh(nmat,maxnhwdata),Jtrh(nmat,maxnhwdata)
+      
+      integer*8 isize
+	real*8 Rffr(isize),Rssr(isize),Raar(isize),
+     & Rnnr(isize),Rtstsr(isize),Rtrtrr(isize)
+      
+	real*8 Rhh(maxnhwdata,maxnhwdata)
+      
+      integer pflag,nnode_pump
+      real*8 Rph_node(nnode_pump*ntpump,maxnhwdata)
+      integer*8 Rppr_size
+      real*8 Rppr_node(Rppr_size)
+      real*8 Jph_node(nnode_pump*ntpump,maxnhwdata)
+      integer ntpump
+      
+      integer bchflag,nnode_BCH
+      real*8 Roh_node(nnode_BCH*ntBCH,maxnhwdata)
+      integer*8 Roor_size
+      real*8 Roor_node(Roor_size)
+      real*8 Joh_node(nnode_BCH*ntBCH,maxnhwdata)
+      integer ntBCH
+      
+      integer model
+      real*8 cx,cy,cz,var
+      real*8 MatCenter(nmat,4)
+
+	
+!****Calculate Rfh           
+             ! zonational method              !Add by Rubin, 20151117
+             ! rubin start
+      if(ModDims23==2) then
+           if(fflag==1) 
+     &call CrossRfh6(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(sflag==1) 
+     &call CrossRfh6(nmat,Jsh,maxnhwdata,Rsh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(aflag==1) 
+     &call CrossRfh6(nmat,Jah,maxnhwdata,Rah,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(nflag==1) 
+     &call CrossRfh6(nmat,Jnh,maxnhwdata,Rnh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(tsflag==1) 
+     &call CrossRfh6(nmat,Jtsh,maxnhwdata,Rtsh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(trflag==1) 
+     &call CrossRfh6(nmat,Jtrh,maxnhwdata,Rtrh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           
+      elseif(ModDims23==3) then
+           if(fflag==1) 
+     &call CrossRfh5(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(sflag==1) 
+     &call CrossRfh5(nmat,Jsh,maxnhwdata,Rsh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(aflag==1) 
+     &call CrossRfh5(nmat,Jah,maxnhwdata,Rah,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(nflag==1) 
+     &call CrossRfh5(nmat,Jnh,maxnhwdata,Rnh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(tsflag==1) 
+     &call CrossRfh5(nmat,Jtsh,maxnhwdata,Rtsh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+           if(trflag==1) 
+     &call CrossRfh5(nmat,Jtrh,maxnhwdata,Rtrh,MatCenter,
+     & cx,cy,cz,var,model,nprocs,myrank)
+      endif
+    !       if(pflag==1)
+    ! &call CrossRfh(nnode_pump*ntpump,Jph_node,maxnhwdata,Rph_node,
+    ! &                  Rppr_node,Rppr_size,nprocs,myrank)
+    !       if(bchflag==1)
+    ! &call CrossRfh(nnode_BCH*ntBCH,Joh_node,maxnhwdata,Roh_node,
+    ! &                  Roor_node,Roor_size,nprocs,myrank)
+      
+   !   open(777,file='Rfh.dat')
+   !   do i=1,nmat
+   !       write(777,'(<maxnhwdata>(2XF10.6))') 
+   !  &     (Jfh(i,k),k=1,maxnhwdata)
+   !   enddo
+   !   close(777)
+   !   open(777,file='Rph.dat')
+   !   do i=1,nnode_pump*ntpump
+   !       write(777,'(<maxnhwdata>(2XF10.6))') 
+   !  &     (Rph_node(i,k),k=1,maxnhwdata)
+   !   enddo
+   !   close(777)
+      
+      
+            ! Rubin end
+
+!****calculate residual Rhh covariance
+       ! Rubin start
+       ! Rhh for material block, Rubin
+       call CovarRhh(nmat,maxnhwdata,Rhh,
+     & fflag,Rfh,Jfh,
+     & sflag,Rsh,Jsh,
+     & aflag,Rah,Jah,
+     & nflag,Rnh,Jnh,
+     & tsflag,Rtsh,Jtsh,
+     & trflag,Rtrh,Jtrh,
+     & pflag,Rph_node,Jph_node,nnode_pump,ntpump,
+     & bchflag,Roh_node,Joh_node,nnode_BCH,ntBCH,
+     & nprocs,myrank)
+       ! Rubin end
+   !   open(777,file='Rhh.dat')
+   !   do i=1,maxnhwdata
+   !       write(777,'(<maxnhwdata>(2XF20.12))') 
+   !  &     (Rhh(i,k),k=1,maxnhwdata)
+   !   enddo
+   !   close(777)
+   !   open(777,file='rhoph.dat')
+   !   do j=1, maxnhwdata
+   !       do i=1,nnode_pump*ntpump
+   !           Rph_node(i,j) = 
+   !  &Rph_node(i,j)/Rppr_node(i*(i+1)/2)**0.5/Rhh(j,j)**0.5
+   !       enddo
+   !   enddo
+   !   do i=1,nnode_pump*ntpump
+   !       write(777,'(<maxnhwdata>(2XF10.6))') 
+   !  & (Rph_node(i,k),k=1,maxnhwdata)
+   !   enddo
+   !   close(777)
+      
+      return
+      endsubroutine
 **************************************************************************
 **************************************************************************
       Subroutine CrossRfh(nmat,Jfh,maxnhwdata,Rfh,Rffr,
@@ -564,6 +721,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -614,9 +772,9 @@
            enddo   
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rfh,nmat,maxnhwdata,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !if(myrank==0) then
       !    call cpu_time(tend)
@@ -632,6 +790,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -691,10 +850,10 @@
            enddo   
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !call SendInfo_r8_pms(nprocs,Rfh,nmat,maxnhwdata,maxnhwdata)
       call SendInfo_r8_pms(nprocs,Rfh_t,maxnhwdata,nmat,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Rfh
       do j=1,nmat
@@ -727,6 +886,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -874,10 +1034,10 @@
           enddo
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rhh,maxnhwdata,
      & maxnhwdata,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
             !open(777,file="Rhh.dat")
             !do i=1,maxnhwdata
             !  write(777,*) (Rhh(i,j),j=1,maxnhwdata)
@@ -891,6 +1051,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1038,14 +1199,331 @@
            enddo   
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rfh,nmat,maxnhwdata,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !if(myrank==0) then
       !    call cpu_time(tend)
 	!    write(*,*) 'Construct Rfh Done.',(tend-tstart)/60,'min'
       !endif
+      
+	return
+      endsubroutine
+      Subroutine CrossRfh3(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     c cx,cy,cz,var,model,nprocs,myrank)
+	implicit none
+      
+      ! MPI
+      include 'mpif.h'
+      integer nprocs,myrank,ierr
+      integer istart,iend
+      
+	integer ii,i,j,k,m,n
+	real*8 sumRfh
+	
+	integer nmat,maxnhwdata
+	real*8 Rfh(nmat,maxnhwdata),Jfh(nmat,maxnhwdata)
+      
+      !integer*8 isize,kk,kk2
+	!real*8 Rffr(isize)
+      
+      real*8 tstart,tend
+      real*8 tmpJ
+      
+      integer model
+      real*8 covmod_3D,covmod_tmp,cx,cy,cz,var
+      real*8 MatCenter(Nmat,4),xdl,ydl,zdl,xcen,ycen,zcen
+      
+      
+      ! Rfh
+      call para_range(1,maxnhwdata,nprocs,myrank,istart,iend)
+      ! Avoid multipling error when the integer is too huge.
+      do i=istart,iend
+      !do i=1,maxnhwdata
+          Rfh(:,i)=0
+          do j=1,nmat
+              sumRfh=0.
+              
+              xdl=MatCenter(j,2)
+              ydl=MatCenter(j,3)
+              zdl=MatCenter(j,4)
+              
+              ! Avoid multipling error when the integer is too huge.
+              !kk=0
+              !m=mod(j-1,3) ! remainder 
+              !k=(j-1-m)/3
+              !do ii=1,2
+              !    kk=kk+j*k
+              !enddo
+              !kk=kk+j*(k+m)
+              !kk=kk/2
+              
+              tmpJ=Jfh(j,i)
+              do n=1,j-1
+                  xcen=MatCenter(n,2)
+                  ycen=MatCenter(n,3)
+                  zcen=MatCenter(n,4)
+    !             covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+    ! &        cx,cy,var,model)
+                  covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+     &        cx,cy,cz,var,model)
+                  
+                  ! Avoid multipling error when the integer is too huge.
+                  sumRfh=sumRfh+Jfh(n,i)*covmod_tmp !Jfh*Rffr, Rffr: left diagnoal term
+				!kk2=kk+n
+                  !sumRfh=sumRfh+Jfh(n,i)*Rffr(kk2) !Jfh*Rffr, Rffr: left diagnoal term
+				!sumRfh=sumRfh+Jfh(n,i)*Rffr(j*(j-1)/2+n) !Jfh*Rffr, Rffr: left diagnoal term
+                  
+				Rfh(n,i)=Rfh(n,i)+tmpJ*covmod_tmp !Jfh*Rffr, Rffr: right diagnoal term
+				!Rfh(n,i)=Rfh(n,i)+tmpJ*Rffr(kk2) !Jfh*Rffr, Rffr: right diagnoal term
+				!Rfh(n,i)=Rfh(n,i)+Jfh(j,i)*Rffr(j*(j-1)/2+n) !Jfh*Rffr, Rffr: right diagnoal term
+              enddo
+              Rfh(j,i)=Rfh(j,i)+sumRfh
+              
+              
+              xcen=MatCenter(j,2)
+              ycen=MatCenter(j,3)
+              zcen=MatCenter(j,4)
+    !          covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+    ! &        cx,cy,var,model)
+              covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+     &        cx,cy,cz,var,model)
+              
+              ! Avoid multipling error when the integer is too huge.
+              Rfh(j,i)=Rfh(j,i)+tmpJ*covmod_tmp !Jfh*Rffr, Rffr: left diagnoal term
+              !kk2=kk+j
+              !Rfh(j,i)=Rfh(j,i)+tmpJ*Rffr(kk2) !Jfh*Rffr, Rffr: left diagnoal term
+              !Rfh(j,i)=Rfh(j,i)+Jfh(j,i)*Rffr(j*(j-1)/2+j) !Jfh*Rffr, Rffr: left diagnoal term
+           enddo   
+      enddo
+      
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call SendInfo_r8_pms(nprocs,Rfh,nmat,maxnhwdata,maxnhwdata)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      
+      !if(myrank==0) then
+      !    call cpu_time(tend)
+	!    write(*,*) 'Construct Rfh Done.',(tend-tstart)/60,'min'
+      !endif
+      
+	return
+      endsubroutine
+      Subroutine CrossRfh5(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     c cx,cy,cz,var,model,nprocs,myrank)
+	implicit none
+      
+      ! MPI
+      include 'mpif.h'
+      integer nprocs,myrank,ierr
+      integer istart,iend
+      
+	integer i,j,k,m,n
+	
+	integer nmat,maxnhwdata
+	real*8 Rfh(nmat,maxnhwdata),Jfh(nmat,maxnhwdata)
+      
+      real*8 tstart,tend
+      
+      integer model
+      real*8 covmod_3D,covmod_tmp,cx,cy,cz,var
+      real*8 MatCenter(Nmat,4),xdl,ydl,zdl,xcen,ycen,zcen
+      
+      real*8 Rfh2(maxnhwdata,nmat),Rff(nmat)
+      
+      
+      ! Rfh
+      call para_range(1,nmat,nprocs,myrank,istart,iend)
+      do i=istart,iend
+      !do i=1,nmat
+          xdl=MatCenter(i,2)
+          ydl=MatCenter(i,3)
+          zdl=MatCenter(i,4)
+          
+          do n=1,nmat
+              xcen=MatCenter(n,2)
+              ycen=MatCenter(n,3)
+              zcen=MatCenter(n,4)
+    !         covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+    ! &        cx,cy,var,model)
+              covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+     &        cx,cy,cz,var,model)
+              !if(covmod_tmp<0.0001) covmod_tmp=0.0
+              Rff(n)=covmod_tmp
+          enddo
+          
+          Rfh2(:,i)=0
+          do j=1,maxnhwdata
+              do n=1,nmat
+                  !Rfh2(j,i)=Rfh2(j,i)+Jfh(n,j)*Rff(n)
+                  if(Rff(n)>=0.0001) Rfh2(j,i)=Rfh2(j,i)+Jfh(n,j)*Rff(n)
+              enddo
+           enddo   
+      enddo
+      
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call SendInfo_r8_pms(nprocs,Rfh2,maxnhwdata,nmat,nmat)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      
+      Rfh(:,:)=transpose(Rfh2(:,:))
+      
+	return
+      endsubroutine
+      Subroutine CrossRfh4(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     c cx,cy,cz,var,model,nprocs,myrank)
+	implicit none
+      
+      ! MPI
+      include 'mpif.h'
+      integer nprocs,myrank,ierr
+      integer istart,iend
+      
+	integer ii,i,j,k,m,n
+	real*8 sumRfh
+	
+	integer nmat,maxnhwdata
+	real*8 Rfh(nmat,maxnhwdata),Jfh(nmat,maxnhwdata)
+      
+      !integer*8 isize,kk,kk2
+	!real*8 Rffr(isize)
+      
+      real*8 tstart,tend
+      real*8 tmpJ
+      
+      integer model
+      real*8 covmod,covmod_tmp,cx,cy,cz,var
+      real*8 MatCenter(Nmat,4),xdl,ydl,zdl,xcen,ycen,zcen
+      
+      
+      ! Rfh
+      call para_range(1,maxnhwdata,nprocs,myrank,istart,iend)
+      ! Avoid multipling error when the integer is too huge.
+      do i=istart,iend
+      !do i=1,maxnhwdata
+          Rfh(:,i)=0
+          do j=1,nmat
+              sumRfh=0.
+              
+              xdl=MatCenter(j,2)
+              ydl=MatCenter(j,3)
+              !zdl=MatCenter(j,4)
+              
+              ! Avoid multipling error when the integer is too huge.
+              !kk=0
+              !m=mod(j-1,3) ! remainder 
+              !k=(j-1-m)/3
+              !do ii=1,2
+              !    kk=kk+j*k
+              !enddo
+              !kk=kk+j*(k+m)
+              !kk=kk/2
+              
+              tmpJ=Jfh(j,i)
+              do n=1,j-1
+                  xcen=MatCenter(n,2)
+                  ycen=MatCenter(n,3)
+                  !zcen=MatCenter(n,4)
+                 covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+     &        cx,cy,var,model)
+    !              covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+    ! &        cx,cy,cz,var,model)
+                  
+                  ! Avoid multipling error when the integer is too huge.
+                  sumRfh=sumRfh+Jfh(n,i)*covmod_tmp !Jfh*Rffr, Rffr: left diagnoal term
+				!kk2=kk+n
+                  !sumRfh=sumRfh+Jfh(n,i)*Rffr(kk2) !Jfh*Rffr, Rffr: left diagnoal term
+				!sumRfh=sumRfh+Jfh(n,i)*Rffr(j*(j-1)/2+n) !Jfh*Rffr, Rffr: left diagnoal term
+                  
+				Rfh(n,i)=Rfh(n,i)+tmpJ*covmod_tmp !Jfh*Rffr, Rffr: right diagnoal term
+				!Rfh(n,i)=Rfh(n,i)+tmpJ*Rffr(kk2) !Jfh*Rffr, Rffr: right diagnoal term
+				!Rfh(n,i)=Rfh(n,i)+Jfh(j,i)*Rffr(j*(j-1)/2+n) !Jfh*Rffr, Rffr: right diagnoal term
+              enddo
+              Rfh(j,i)=Rfh(j,i)+sumRfh
+              
+              
+              xcen=MatCenter(j,2)
+              ycen=MatCenter(j,3)
+    !          zcen=MatCenter(j,4)
+              covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+     &        cx,cy,var,model)
+    !          covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+    ! &        cx,cy,cz,var,model)
+              
+              ! Avoid multipling error when the integer is too huge.
+              Rfh(j,i)=Rfh(j,i)+tmpJ*covmod_tmp !Jfh*Rffr, Rffr: left diagnoal term
+              !kk2=kk+j
+              !Rfh(j,i)=Rfh(j,i)+tmpJ*Rffr(kk2) !Jfh*Rffr, Rffr: left diagnoal term
+              !Rfh(j,i)=Rfh(j,i)+Jfh(j,i)*Rffr(j*(j-1)/2+j) !Jfh*Rffr, Rffr: left diagnoal term
+           enddo   
+      enddo
+      
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call SendInfo_r8_pms(nprocs,Rfh,nmat,maxnhwdata,maxnhwdata)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      
+      !if(myrank==0) then
+      !    call cpu_time(tend)
+	!    write(*,*) 'Construct Rfh Done.',(tend-tstart)/60,'min'
+      !endif
+      
+	return
+      endsubroutine
+      Subroutine CrossRfh6(nmat,Jfh,maxnhwdata,Rfh,MatCenter,
+     c cx,cy,cz,var,model,nprocs,myrank)
+	implicit none
+      
+      ! MPI
+      include 'mpif.h'
+      integer nprocs,myrank,ierr
+      integer istart,iend
+      
+	integer i,j,k,m,n
+	
+	integer nmat,maxnhwdata
+	real*8 Rfh(nmat,maxnhwdata),Jfh(nmat,maxnhwdata)
+      
+      real*8 tstart,tend
+      
+      integer model
+      real*8 covmod,covmod_tmp,cx,cy,cz,var
+      real*8 MatCenter(Nmat,4),xdl,ydl,zdl,xcen,ycen,zcen
+      
+      real*8 Rfh2(maxnhwdata,nmat),Rff(nmat)
+      
+      
+      ! Rfh
+      call para_range(1,nmat,nprocs,myrank,istart,iend)
+      do i=istart,iend
+      !do i=1,nmat
+          xdl=MatCenter(i,2)
+          ydl=MatCenter(i,3)
+          zdl=MatCenter(i,4)
+          
+          do n=1,nmat
+              xcen=MatCenter(n,2)
+              ycen=MatCenter(n,3)
+              zcen=MatCenter(n,4)
+             covmod_tmp=covmod(xcen,xdl,ycen,ydl,
+     &        cx,cy,var,model)
+    !          covmod_tmp=covmod_3D(xcen,xdl,ycen,ydl,zcen,zdl,
+    ! &        cx,cy,cz,var,model)
+              
+              Rff(n)=covmod_tmp
+          enddo
+          
+          Rfh2(:,i)=0
+          do j=1,maxnhwdata
+              do n=1,nmat
+                  Rfh2(j,i)=Rfh2(j,i)+Jfh(n,j)*Rff(n)
+              enddo
+           enddo   
+      enddo
+      
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call SendInfo_r8_pms(nprocs,Rfh2,maxnhwdata,nmat,nmat)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      
+      Rfh(:,:)=transpose(Rfh2(:,:))
       
 	return
       endsubroutine

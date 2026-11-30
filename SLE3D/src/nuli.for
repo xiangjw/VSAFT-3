@@ -1,27 +1,31 @@
-     
-      subroutine slemain(printmessage)
-          !DEC$ ATTRIBUTES DLLEXPORT :: slemain
+c	Jianwei xiang 12/2004
+c	Modified for sle
+      
+      subroutine slemain(nprocs,myrank)
+          !!DEC$ ATTRIBUTES DLLEXPORT :: slemain
           IMPLICIT NONE
+          include 'mpif.h'
           EXTERNAL :: printmessage
+          
+          integer nprocs,myrank
           integer n,mmoc
-          !n=mmoc(printmessage,nprocs,myrank)
-          n=mmoc(printmessage)
+          n=mmoc(printmessage,nprocs,myrank)
           return
       END subroutine slemain
       
-      !INTEGER(4) FUNCTION mmoc(printmessage,nprocs,myrank)
-      INTEGER(4) FUNCTION mmoc(printmessage)
+      INTEGER(4) FUNCTION mmoc(printmessage,nprocs,myrank)
+      use sle_dims
       USE material
 !	  USE tra  !JSC,
 	IMPLICIT NONE
+      include 'mpif.h'
 	EXTERNAL :: printmessage
       
       ! MPI
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	INTEGER maxnd,nosample,mreadh,mponly
-	parameter(maxnd=20000)
+	INTEGER nosample,mreadh,mponly
       REAL*8 epsc,epsf,epsv,pulse
       REAL*8 tol,xic,xif
 	real*8 psad,bigdif,dif,diflh
@@ -44,10 +48,10 @@
       
       ! Hard data
       integer nfdata,nsdata,nadata,nndata,ntsdata,ntrdata
-      real*8 fdata(maxnd,2),sdata(maxnd,2),adata(maxnd,2),
-     & vndata(maxnd,2),tsdata(maxnd,2),trdata(maxnd,2)
-      integer lfdata(maxnd),lsdata(maxnd),ladata(maxnd),lndata(maxnd),
-     & ltsdata(maxnd),ltrdata(maxnd)
+      real*8, allocatable :: fdata(:,:),sdata(:,:),adata(:,:),
+     & vndata(:,:),tsdata(:,:),trdata(:,:)
+      integer, allocatable :: lfdata(:),lsdata(:),ladata(:),lndata(:),
+     & ltsdata(:),ltrdata(:)
       
       integer fflag,sflag,aflag,nflag,tsflag,trflag ! Unsaturated parameter estimated flags.
       
@@ -178,8 +182,9 @@
       real*8,allocatable ::  q_seepage_bc(:)	! Seepage face bc 2015.10.09
       integer InputCheckFlag
       integer temp
-      integer ObvWellTecplot(5000),nObvWellTecplot
-      character*20 ObvWellNameTecplot(5000)
+      integer nObvWellTecplot
+      integer, allocatable :: ObvWellTecplot(:)
+      character*20, allocatable :: ObvWellNameTecplot(:)
       character*20 VariableName
       
       ! Obwell start
@@ -225,13 +230,13 @@
       real*8, allocatable::oldRppr(:),oldestp(:)
       real*8, allocatable:: initp(:)
       real*8, allocatable:: p_node(:)
-      integer npdata,lpdata(maxnd)
-      real*8 pdata(maxnd,2)
-      integer pdata_In_pumpt(maxnd)
+      integer npdata
+      integer, allocatable :: lpdata(:),pdata_In_pumpt(:)
+      real*8, allocatable :: pdata(:,:)
       real*8 evarp,em
       real*8 tolp1,tolp2,pvarp
       integer ntpump ! Number of increment of pumping rates to be estimated
-      real*8 pumpt(maxnd),pumptCenter(maxnd)
+      real*8, allocatable :: pumpt(:),pumptCenter(:)
       integer*8 Rppr_size
       ! Estimate pumping yuli 2016.05.17 end
       
@@ -294,7 +299,7 @@
      &filefdata,filesdata,filfout,filsout,filhout,filMatElement
       LOGICAL retlog
       CHARACTER*128 string
-      CHARACTER*20 nstr
+      CHARACTER*64 nstr
       
       ! Restart
       integer Restart_Flag
@@ -332,13 +337,13 @@
       real*8, allocatable::oldRoor(:),oldestBCH(:)
       real*8, allocatable:: initBCH(:)
       real*8, allocatable:: BCH_node(:)
-      integer nBCHdata,lBCHdata(maxnd)
-      real*8 BCHdata(maxnd,2)
-      integer BCHdata_In_BCHt(maxnd)
+      integer nBCHdata
+      integer, allocatable :: lBCHdata(:),BCHdata_In_BCHt(:)
+      real*8, allocatable :: BCHdata(:,:)
       real*8 evarBCH
       real*8 tolBCH1,tolBCH2,pvarBCH
       integer ntBCH ! Number of increment of pumping rates to be estimated
-      real*8 BCHt(maxnd),BCHtCenter(maxnd)
+      real*8, allocatable :: BCHt(:),BCHtCenter(:)
       integer*8 Roor_size
       
       integer nnode_BCH
@@ -405,7 +410,8 @@
       integer rp,rq1,rq2,rq3,rq,rw,rc,rcq
       
       ! Karst conduit
-      integer ninlet,nkarst,karst(30000),inlet(1000)
+      integer ninlet,nkarst
+      integer, allocatable :: karst(:),inlet(:)
       real*8 dist_keep,dist,randnum
       
       ! ERT
@@ -425,8 +431,23 @@
       
       real*8,allocatable:: tmp_SATK2(:,:) ! Material element.
       
-      myrank=0
-      nprocs=1
+      
+      ! Size hard-data, pumping and boundary-head arrays from input.
+      call set_maxnd()
+      allocate(fdata(maxnd,2),sdata(maxnd,2),adata(maxnd,2),
+     & vndata(maxnd,2),tsdata(maxnd,2),trdata(maxnd,2),
+     & pdata(maxnd,2),pumpt(maxnd),pumptCenter(maxnd),
+     & BCHdata(maxnd,2),BCHt(maxnd),BCHtCenter(maxnd))
+      allocate(lfdata(maxnd),lsdata(maxnd),ladata(maxnd),lndata(maxnd),
+     & ltsdata(maxnd),ltrdata(maxnd),lpdata(maxnd),
+     & pdata_In_pumpt(maxnd),lBCHdata(maxnd),BCHdata_In_BCHt(maxnd))
+      allocate(ObvWellTecplot(maxnd),ObvWellNameTecplot(maxnd))
+      ObvWellTecplot=0; ObvWellNameTecplot=' '
+      fdata=0; sdata=0; adata=0; vndata=0; tsdata=0; trdata=0
+      pdata=0; pumpt=0; pumptCenter=0; BCHdata=0; BCHt=0; BCHtCenter=0
+      lfdata=0; lsdata=0; ladata=0; lndata=0; ltsdata=0; ltrdata=0
+      lpdata=0; pdata_In_pumpt=0; lBCHdata=0; BCHdata_In_BCHt=0
+
       ! Build ModDims23
       if(myrank==0) then
           call check_input2(ModDims23)
@@ -454,7 +475,8 @@ c-------read functions
           else
               WRITE (string,*) ModDims23,'-D model'
           endif
-          CALL PRINTMESSAGE(string)
+          CALL PRINTMESSAGE(trim(adjustl(string)))
+          call PrintMessage_5(trim(adjustl(string)))
       endif
       
 c-------check input parameter values
@@ -462,14 +484,14 @@ c-------check input parameter values
       if(myrank==0) then
           call check_input(InputCheckFlag,printmessage,ModDims23)
       endif
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
-      !!!call MPI_BCAST(InputCheckFlag,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BCAST(InputCheckFlag,1,MPI_INTEGER,0,MPI_COMM_WORLD,ierr)
           ! Data type:
           ! integer MPI_INTEGER
           ! real MPI_REAL
           ! real*8 MPI_DOUBLE_PRECISION
           ! character MPI_CHARACTER
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(InputCheckFlag==1) return
       
 c-------read problem definitions
@@ -515,13 +537,18 @@ c-------read functions
               else
                   WRITE (string,*) 'Evaluate J by adjoint'
               endif
-              CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE(trim(adjustl(string)))
+              call PrintMessage_5(trim(adjustl(string)))
+              
               if(Covoption==1) then
                   WRITE (string,*) 'Reduced order by SVD.'
-              else
+              elseif(Covoption==2) then
                   WRITE (string,*) 'Full matrix'
+              elseif(Covoption==3) then
+                  WRITE (string,*) 'No update'
               endif
-              CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE(trim(adjustl(string)))
+              call PrintMessage_5(trim(adjustl(string)))
           endif
       endif
 	
@@ -610,7 +637,7 @@ c
       READ (18,*) nvar !Indicates the variation of conductivity and moisture capacity within an element for the 
           !integration of element matrices; 0  for constant (equal to average of nodes, 1  for linear variation.
       READ (18,*) itermx !The maximum number of non-linear iterations.
-      READ (18,*) xif !Time weighting factor for the flow equation (implicit, explicit, or Crankï¿½VNicolson)
+      READ (18,*) xif !Time weighting factor for the flow equation (implicit, explicit, or Crank¡VNicolson)
       READ (18,*) xic !Time weighting factor for transport equation
       READ (18,*) tol !Tolerance for pressure head Convergence (L)
       READ (18,*) epsf !Convergence limit for Flow equation solver
@@ -1311,22 +1338,22 @@ C-----array dimension for hydrography
 	
 	if(KPROB.eq.1 .or. KPROB.eq.3) then ! If saturated steady state flow, we cannot estimate Ss.
           if(sflag==1) then
-              CALL PRINTMESSAGE( 
+              if(myrank==0) CALL PRINTMESSAGE( 
      &'If saturated steady state flow, we cannot estimate Ss.')
               !return
               sflag=0
           endif
     !      if(tsflag==1) then
-    !          CALL PRINTMESSAGE( 
+    !          if(myrank==0) CALL PRINTMESSAGE( 
     ! &'If saturated steady state flow, we cannot estimate ts.')
-    !          CALL PRINTMESSAGE(
+    !          if(myrank==0) CALL PRINTMESSAGE(
     ! &'Because obs head is not sensitive with ts at late time.')
     !          return
     !      endif
           if(trflag==1) then
-              CALL PRINTMESSAGE( 
+              if(myrank==0) CALL PRINTMESSAGE( 
      &'If saturated steady state flow, we cannot estimate tr.')
-              CALL PRINTMESSAGE(
+              if(myrank==0) CALL PRINTMESSAGE(
      &'Because obs head is not sensitive with tr at late time.')
               return
           endif
@@ -1496,9 +1523,9 @@ C-----array dimension for hydrography
       ! If fully saturated flow, we don't need to do the adjoint again if the
       ! well locations are the same in the different stress.
       if(allocated(ObvWellAdj)) deallocate (ObvWellAdj)
-	allocate(ObvWellAdj(5000))
+	allocate(ObvWellAdj(2*maxnhwdata+1))
       if(allocated(ObvWellAdjporw)) deallocate (ObvWellAdjporw)
-	allocate(ObvWellAdjporw(5000))
+	allocate(ObvWellAdjporw(2*maxnhwdata+1))
       nObvWellAdj = 0
       do j=1,maxnhwdata
           nObvWellAdj = nObvWellAdj + 1
@@ -1678,6 +1705,7 @@ C-----array dimension for hydrography
             WRITE (string,*) 
      &      ' ERROR: MXPRNT SHOULD BE AT LEAST' , tmp
             CALL PRINTMESSAGE(string)
+            call PrintMessage_5(trim(adjustl(string)))
             return
           ENDIF
         enddo
@@ -2081,6 +2109,7 @@ C-----array dimension for hydrography
       close(787)
       if(myrank==0) then
           if(hflag==1) call printmessage('Update h')
+          if(hflag==1) call printmessage_5('Update h')
       endif
       if(hflag==1) then
           allocate(Rhhr(maxnhwdata,maxnhwdata)) ! Coverance of observed head
@@ -2314,7 +2343,7 @@ C-----array dimension for hydrography
      &      TomoNcelsrc,nctimes,mponly,ids)
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !---------------------------------------------------------------------------
 C---- generate nodal connectivity from element data. This will be used
 C---- to store the coefficient matrix
@@ -2362,6 +2391,7 @@ C---- to store the coefficient matrix
       
       open(447,file='inlet.dat')
       read(447,*) ninlet
+      allocate(inlet(max(1,ninlet)),karst(max(1,ninlet)))
       do i=1,ninlet
           read(447,*) inlet(i)
       enddo
@@ -2385,11 +2415,13 @@ C---- to store the coefficient matrix
           !k=inlet(i)
           
           nkarst=nkarst+1
+          call ensure_int(karst,nkarst)
           karst(nkarst)=inlet(i) ! conduit node number
           do while(.true.)
               
               k=karst(nkarst)          ! base point
               nkarst=nkarst+1
+              call ensure_int(karst,nkarst)
           
               ! check whether at the boundary
               count=0
@@ -2662,6 +2694,7 @@ C  Assuming the input files contain the mean material properties
 	    
 
           if(myrank==0) CALL PRINTMESSAGE('mainsb called')
+          if(myrank==0) CALL PRINTMESSAGE_5('mainsb called')
           if(mreadh.eq.1)then
               CALL PRINTMESSAGE('mean pressure read from file pm.dat')
           else
@@ -2669,6 +2702,7 @@ C  Assuming the input files contain the mean material properties
               CALL PRINTMESSAGE( 'done with mean head calculation')
               write(string,*) "stress ",kct," done."
               CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE_5(trim(adjustl(string)))
             endif
           endif  
          
@@ -2727,10 +2761,12 @@ C  Assuming the input files contain the mean material properties
       
       if(myrank==0) then
       CALL PRINTMESSAGE("The program terminates normally!")
+      CALL PRINTMESSAGE_5("The program terminates normally!")
       CALL PRINTMESSAGE("Please run Tecplot to view the result.")
+      CALL PRINTMESSAGE_5("Please run Tecplot to view the result.")
       endif
 ! MMOC = 1
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !close(1) !JX,
       !close(21) ! obwell.dat
       close(11) ! output.dat
@@ -2749,7 +2785,9 @@ C  Assuming the input files contain the mean material properties
 	    write(string,'("Total elapsed time is: ",
      *        f10.3," seconds")') time_all
 	    CALL PRINTMESSAGE(string)
+          CALL PRINTMESSAGE_5(trim(adjustl(string)))
           CALL PRINTMESSAGE('')
+          CALL PRINTMESSAGE_5('')
       endif
       
       !close(1) ! rstart.dat
@@ -2763,7 +2801,7 @@ C  Assuming the input files contain the mean material properties
 !!                                                               !!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 105   continue
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) call cpu_time(time_begin)
       niter=0        ! number of iteration.
       nout=0 ! Turn off printout in mainsb
@@ -3122,6 +3160,102 @@ C  Assuming the input files contain the mean material properties
               allocate(Rtrh(0,0))
               allocate(Jtrh(0,0))
           endif
+      elseif(Covoption==3) then
+      
+      if(allocated(Rffr)) deallocate (Rffr)
+      if(allocated(Rssr)) deallocate (Rssr)
+      if(allocated(Raar)) deallocate (Raar)
+      if(allocated(Rnnr)) deallocate (Rnnr)
+      if(allocated(Rtstsr)) deallocate (Rtstsr)
+      if(allocated(Rtrtrr)) deallocate (Rtrtrr)
+      if(allocated(Rfh)) deallocate (Rfh)
+      if(allocated(Rsh)) deallocate (Rsh)
+      if(allocated(Rah)) deallocate (Rah)
+      if(allocated(Rnh)) deallocate (Rnh)
+      if(allocated(Rtsh)) deallocate (Rtsh)
+      if(allocated(Rtrh)) deallocate (Rtrh)
+      if(allocated(Jfh)) deallocate (Jfh)
+      if(allocated(Jsh)) deallocate (Jsh)
+      if(allocated(Jah)) deallocate (Jah)
+      if(allocated(Jnh)) deallocate (Jnh)
+      if(allocated(Jtsh)) deallocate (Jtsh)
+      if(allocated(Jtrh)) deallocate (Jtrh)
+      
+!Because of symmetric nature of Rffr,Rssr,Raar,Rnnr, only left lower triangles
+!of the matrice are stored.
+          if(fftFlag/=1) then
+              isize = 0
+          endif
+          
+          allocate(gf(0,0),Lamdaf(0),Hfh(0,0),Hfh2(0,0),Hsh2(0,0))
+          allocate(gs(0,0),Lamdas(0),Hsh(0,0))
+          allocate(ga(0,0),Lamdaa(0),Hah(0,0))
+          allocate(gn(0,0),Lamdan(0),Hnh(0,0))
+          allocate(gts(0,0),Lamdats(0),Htsh(0,0))
+          allocate(gtr(0,0),Lamdatr(0),Htrh(0,0))
+          allocate(gp(0,0),Lamdap(0),Hph(0,0))
+          if(fflag==1) then
+              allocate(Rffr(isize))
+              allocate(Rfh(nmat,maxnhwdata))
+              allocate(Jfh(nmat,maxnhwdata))
+              
+              if(allocated(Jfh2)) deallocate (Jfh2)
+              if(ERTflag==0) allocate(Jfh2(0,0))
+              if(ERTflag==1) allocate(Jfh2(nmat,maxnhwdata))
+          else
+              allocate(Rffr(0))
+              allocate(Rfh(0,0))
+              allocate(Jfh(0,0))
+          endif
+          if(sflag==1) then
+              allocate(Rssr(isize))
+              allocate(Rsh(nmat,maxnhwdata))
+              allocate(Jsh(nmat,maxnhwdata))
+              
+              if(allocated(Jsh2)) deallocate (Jsh2)
+              if(ERTflag==0) allocate(Jsh2(0,0))
+              if(ERTflag==1) allocate(Jsh2(nmat,maxnhwdata))
+          else
+              allocate(Rssr(0))
+              allocate(Rsh(0,0))
+              allocate(Jsh(0,0))
+          endif
+          if(aflag==1) then
+              allocate(Raar(isize))
+              allocate(Rah(nmat,maxnhwdata))
+              allocate(Jah(nmat,maxnhwdata))
+          else
+              allocate(Raar(0))
+              allocate(Rah(0,0))
+              allocate(Jah(0,0))
+          endif
+          if(nflag==1) then
+              allocate(Rnnr(isize))
+              allocate(Rnh(nmat,maxnhwdata))
+              allocate(Jnh(nmat,maxnhwdata))
+          else
+              allocate(Rnnr(0))
+              allocate(Rnh(0,0))
+              allocate(Jnh(0,0))
+          endif
+          if(tsflag==1) then
+              allocate(Rtstsr(isize))
+              allocate(Rtsh(nmat,maxnhwdata))
+              allocate(Jtsh(nmat,maxnhwdata))
+          else
+              allocate(Rtstsr(0))
+              allocate(Rtsh(0,0))
+              allocate(Jtsh(0,0))
+          endif
+          if(trflag==1) then
+              allocate(Rtrtrr(isize))
+              allocate(Rtrh(nmat,maxnhwdata))
+              allocate(Jtrh(nmat,maxnhwdata))
+          else
+              allocate(Rtrtrr(0))
+              allocate(Rtrh(0,0))
+              allocate(Jtrh(0,0))
+          endif
       endif
       
 !---------------------------------------------------------------------------
@@ -3149,9 +3283,11 @@ C  Assuming the input files contain the mean material properties
         write(string,'(A,I4,A)') 
      &  'Restart from iteration ',restart_niter,'.'
 	  CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE_5(trim(adjustl(string)))
         write(string,'(A,A,A)') 
      &'Start read Rxxr and Estx from ',trim(adjustl(Title(1))),'.dat.'
 	  CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE_5(trim(adjustl(string)))
         endif
         
         OPEN(21,FILE=trim(adjustl(Title(1)))//'.dat',form='binary')
@@ -3193,9 +3329,10 @@ C  Assuming the input files contain the mean material properties
       ! Generate Rffr
       if(Covoption==1) then
       ! Generate g and lamda
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Construct parameter cov Rffr g and lamda')
+      call printmessage_5('Construct parameter cov Rffr g and lamda')
           call cpu_time(time_start)
       endif
       !if(.false.) then
@@ -3219,6 +3356,7 @@ C  Assuming the input files contain the mean material properties
           if(irglr) then
               if(myrank==0) then
                   call printmessage('Irregular domain')
+                  call printmessage_5('Irregular domain')
               endif
               ! Irregular domain
               ! Generate irregular domain parameters
@@ -3234,6 +3372,7 @@ C  Assuming the input files contain the mean material properties
           else
               if(myrank==0) then
                   call printmessage('Brick domain')
+                  call printmessage_5('Brick domain')
               endif
               ! Brick domain
               if(fflag==1) 
@@ -3340,6 +3479,7 @@ C  Assuming the input files contain the mean material properties
           
       if(myrank==0) then
           call printmessage('Construct Cov')
+          call printmessage_5('Construct Cov')
       endif
       do j=1,nmat
           xdl=MatCenter(j,2)
@@ -3364,11 +3504,13 @@ C  Assuming the input files contain the mean material properties
           ! Eigenvalue decomposition
       if(myrank==0) then
           call printmessage('SVD')
+          call printmessage_5('SVD')
       endif
       call dsvdcmp(Rffr2,nmat,nmat,nmat,nmat,lamda_full,g_full)
       ! Sort eigenvalue and eigenvector from large to small.
       if(myrank==0) then
           call printmessage('Sort')
+          call printmessage_5('Sort')
       endif
       do j=1,100
       count=0
@@ -3393,12 +3535,14 @@ C  Assuming the input files contain the mean material properties
           if(sflag==1) lamdas(:)=lamdaf(:)
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank== 0) then
           call printmessage('Construct g and lamda done')
+          call printmessage_5('Construct g and lamda done')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start),'sec'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       !open(31,file='gf.dat')
       !do i=1,nmat
@@ -3416,6 +3560,7 @@ C  Assuming the input files contain the mean material properties
       if(myrank==0) then
           call cpu_time(time_start)
 	    call printmessage('Start constructing Rff.')
+	    call printmessage_5('Start constructing Rff.')
       endif
       if(ModDims23==2) call CovariancePrimary(x,y,
      * MXPRNT,NNODE,printmessage,
@@ -3477,6 +3622,13 @@ C  Assuming the input files contain the mean material properties
           write(string,*) 
      & 'Construct Rff Done.',(time_end-time_start),'secs'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
+      endif
+      elseif(Covoption==3) then
+      if(myrank==0) then
+          write(string,*) 'No need to construct Rff'
+          call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       endif
 !---------------------------------------------------------------------------
@@ -3590,14 +3742,20 @@ C  Assuming the input files contain the mean material properties
      % Rtrtrr_dia,ntrdata,ltrdata,trdata,inittr,
      & nprocs,myrank)
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
+          !CALL PRINTMESSAGE('First cokriged estimates complete.')
+          !CALL PRINTMESSAGE_5('First cokriged estimates complete.')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       maxnhwdata=tmp ! Use krig only.
           
+      elseif(Covoption==3) then
+          ! Need to modify cokrig1 for this option...
+          ! Yu-Li 2026.09
       endif
       
 !--------------------------------------------------------------------------- 
@@ -3616,8 +3774,9 @@ C  Assuming the input files contain the mean material properties
 !---------------------------------------------------------------------------  
 !*********************************************************************      
 336   continue ! Restart inversion with old estimated field estf and residual covariance Rffr.
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) CALL PRINTMESSAGE('Begin iteration.')
+      if(myrank==0) CALL PRINTMESSAGE_5('Begin iteration.')
       
       ! Backup Conditional Mean
         do i=1,nfdata
@@ -3737,7 +3896,7 @@ C  Assuming the input files contain the mean material properties
       enddo
 !---------------------------------------------------------------------------	
 	do while(niter<=lastiter)  ! lastiter: maximum allowable number of iteration.
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           
           if(ModDims23==2) 
      & call UpdateParameter(nelem,nmat,nodmat,Kode,
@@ -3787,9 +3946,10 @@ C  Assuming the input files contain the mean material properties
           !enddo
       
           
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Start forward calculation.')
+          call printmessage_5('Start forward calculation.')
           call cpu_time(time_start)
       endif
       
@@ -3915,17 +4075,20 @@ C  Assuming the input files contain the mean material properties
           enddo  ! End of do kct=1,nctimes
       if(myrank==0) then
           call printmessage('Forward complete')
+          call printmessage_5('Forward complete')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
           
       if(myrank==0) then
           call printmessage('Start communication.')
+          call printmessage_5('Start communication.')
           call cpu_time(time_start)
       endif
       if(ForParaFlag==0) then
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_hdatait(nprocs,hdatait,maxnhwdata,
      & nctimes,nhwdaet)
       if(PertAdj==1) then
@@ -3959,13 +4122,15 @@ C  Assuming the input files contain the mean material properties
      & nctimes,nctimes)
           endif
       endif
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       if(myrank==0) then
           call printmessage('Communication complete')
+          call printmessage_5('Communication complete')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start),'sec'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       
       !open(777,file='h_sim.dat')
@@ -4070,18 +4235,21 @@ C  Assuming the input files contain the mean material properties
       if(myrank==0) then 
 		WRITE (string,'(a,f16.8,f16.8)') 
      &        'Estimated K and Ss spatial variances',evar,evars
-		CALL PRINTMESSAGE(string)
+		CALL PRINTMESSAGE(trim(adjustl(string)))
           WRITE (string,'(a,f20.12,a,i4)')
      & 'Max. Absolute Head Diff. = ',bigdif,
      & ' at iteration number ',niter+restart_niter
-		CALL PRINTMESSAGE(string)
+		CALL PRINTMESSAGE(trim(adjustl(string)))
+          CALL PRINTMESSAGE_5(trim(adjustl(string)))
+		
 		WRITE (string,'(a)') 
      & 'Max. Absolute Head Diff. between two iter. = '
-          CALL PRINTMESSAGE(string)
+          CALL PRINTMESSAGE(trim(adjustl(string)))
           WRITE (string,'(f20.12,a,i4)') 
      & diflh,' at iteration number ',niter+restart_niter
-		CALL PRINTMESSAGE(string)
+		CALL PRINTMESSAGE(trim(adjustl(string)))
           call PrintMessage('')
+          call PrintMessage_5('')
 	endif
       
 !--------------------------------------------------------------------------- 
@@ -4140,9 +4308,10 @@ C  Assuming the input files contain the mean material properties
       if(niter/=1) then
       if(Covoption==1) then
       ! Update g, lamda
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Update g and lamda')
+          call printmessage_5('Update g and lamda')
           call cpu_time(time_start)
       endif
       call SuccCokrig9(nkl,nmat,maxnhwdata,
@@ -4155,18 +4324,21 @@ C  Assuming the input files contain the mean material properties
      & tsflag,gts,lamdats,Htsh,Rtstsr_dia,
      & trflag,gtr,lamdatr,Htrh,Rtrtrr_dia,
      & pflag,gp,lamdap,Hph,Rppr_dia,nnode_pump,ntpump)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank== 0) then
           call printmessage('Update g and lamda done')
+          call printmessage_5('Update g and lamda done')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start),'sec'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       elseif(Covoption==2) then
       ! Update Rffr
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Update Rffr')
+          call printmessage_5('Update Rffr')
           call cpu_time(time_start)
       endif
       call SuccCokrig10(nkl,nmat,maxnhwdata,
@@ -4179,13 +4351,17 @@ C  Assuming the input files contain the mean material properties
      & nflag,Rnh,Rnnr,Rnnr_dia,
      & tsflag,Rtsh,Rtstsr,Rtstsr_dia,
      & trflag,Rtrh,Rtrtrr,Rtrtrr_dia)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank== 0) then
           call printmessage('Update Rffr done')
+          call printmessage_5('Update Rffr done')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start),'sec'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
+          
+      elseif(Covoption==3) then
           
       endif
       endif
@@ -4610,9 +4786,10 @@ C  Assuming the input files contain the mean material properties
               enddo
               endif
 !---------------------------------------------------------------------------	
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Start SensiH.')
+          call printmessage_5('Start SensiH.')
           call cpu_time(time_start)
       endif
       if(PertAdj==1) goto 454
@@ -4922,19 +5099,21 @@ C  Assuming the input files contain the mean material properties
       !!! Error !!!
       
       ! Calculate H
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  if(fflag==1) call JtoH(nkl,maxnhwdata,nmat,
     ! & Hfh,Jfh,gf,lamdaf,nprocs,myrank)
     !  if(sflag==1) call JtoH(nkl,maxnhwdata,nmat,
     ! & Hsh,Jsh,gs,lamdas,nprocs,myrank)
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
 676   continue
       
       if(myrank== 0) then
           call printmessage('SensiH done')
+          call printmessage_5('SensiH done')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
     !  if(myrank== 0) then
     !  open(777,file='Jfh.dat')
@@ -4950,7 +5129,7 @@ C  Assuming the input files contain the mean material properties
     !  enddo
     !  close(777)
     !  endif
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  stop
     !  open(777,file='Hfh.dat')
     !  do i=1,maxnhwdata
@@ -4961,7 +5140,7 @@ C  Assuming the input files contain the mean material properties
       
 !---------------------------------------------------------------------------
 999    continue
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
 	! Update Rhf, Rhh, and Rhs by first order approximation.
       ! Rfh = Rff*Jfh
       ! Rhh = Jfh'*Rfh
@@ -4969,6 +5148,7 @@ C  Assuming the input files contain the mean material properties
       if(Covoption==1) then
       if(myrank==0) then
           call printmessage("Construct HH'")
+          call printmessage_5("Construct HH'")
           call cpu_time(time_start)
       endif
       call calculate_HH(Rhh,maxnhwdata_sub,nkl,
@@ -4977,9 +5157,11 @@ C  Assuming the input files contain the mean material properties
      & nprocs,myrank)
       if(myrank== 0) then
           call printmessage("HH' done")
+          call printmessage_5("HH' done")
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
     !  if(myrank== 0) then
     !  open(777,file='HH.dat')
@@ -4989,13 +5171,16 @@ C  Assuming the input files contain the mean material properties
     !  enddo
     !  close(777)
     !  endif
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  stop
       elseif(Covoption==2) then
       if(myrank==0) then
         call cpu_time(time_start)
         call PrintMessage('')
+        call PrintMessage_5('')
         call printmessage('cross-covariance Rfh matrix multiplication')
+        CALL PRINTMESSAGE_5(
+     & 'cross-covariance Rfh matrix multiplication')
       endif
       call CovMatrix(maxnhwdata,nmat,Rhh,
      & isize,fftFlag,ncompfft,
@@ -5011,9 +5196,40 @@ C  Assuming the input files contain the mean material properties
      & nprocs,myrank)
       if(myrank==0) then
           call printmessage('done with matrix multiplication')
+          CALL PRINTMESSAGE_5('done with matrix multiplication')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
+      endif
+      elseif(Covoption==3) then
+      if(myrank==0) then
+        call cpu_time(time_start)
+        call PrintMessage('')
+        call PrintMessage_5('')
+        call printmessage('cross-covariance Rfh matrix multiplication')
+        CALL PRINTMESSAGE_5(
+     & 'cross-covariance Rfh matrix multiplication')
+      endif
+      call CovMatrix2(maxnhwdata,nmat,Rhh,
+     & isize,ModDims23,MatCenter,cx,cy,cz,var,model,
+     & fflag,Jfh,Rfh,Rffr,
+     & sflag,Jsh,Rsh,Rssr,
+     & aflag,Jah,Rah,Raar,
+     & nflag,Jnh,Rnh,Rnnr,
+     & tsflag,Jtsh,Rtsh,Rtstsr,
+     & trflag,Jtrh,Rtrh,Rtrtrr,
+     & pflag,Jph_node,Rph_node,Rppr_node,Rppr_size,nnode_pump,ntpump,
+     & bchflag,Joh_node,Roh_node,Roor_node,Roor_size,nnode_BCH,
+     & ntBCH,
+     & nprocs,myrank)
+      if(myrank==0) then
+          call printmessage('done with matrix multiplication')
+          CALL PRINTMESSAGE_5('done with matrix multiplication')
+          call cpu_time(time_end)
+          write(string,*) (time_end-time_start)/60,'min'
+          call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       endif
       
@@ -5105,27 +5321,30 @@ C  Assuming the input files contain the mean material properties
      & nprocs,myrank)
           endif
       !endif
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(mconly.eq.1) return ! mconly: 1=stop after covariance calculation.
 !---------------------------------------------------------------------------      
 302   continue
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Update h ! yu-li 2018.12.01
       if(myrank==0) then
           call printmessage('Update h')
+          call printmessage_5('Update h')
           call cpu_time(time_start)
       endif
       if(hflag==1) 
      & call fourDVar3(Rhh,hdata_sub,hdatait_sub,maxnhwdata_sub,
      & Rhhr,werr_sub,Rhhr_dia,esth,
      & nprocs,myrank)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank== 0) then
           call printmessage('Update h done.')
+          call printmessage_5('Update h done.')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       !if(hflag==1) then
       !    do n=1,maxnhwdata
@@ -5134,9 +5353,10 @@ C  Assuming the input files contain the mean material properties
       !endif
       
       ! Decompose Rhh
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Decompose Rhh')
+          call printmessage_5('Decompose Rhh')
           call cpu_time(time_start)
       endif
       Rhh_backup(:,:)=Rhh(:,:) ! Backup Rhh for the different stablizer
@@ -5146,21 +5366,24 @@ C  Assuming the input files contain the mean material properties
      * nprocs,myrank)
       Rhh(:,:)=Rhh_backup(:,:) ! Backup Rhh for the different stablizer.
                                ! Can turn it off and test whether the solution can jump out to another better minima.
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Decompose Rhh done.')
+          call printmessage_5('Decompose Rhh done.')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
       
       ! Cokrig like update
       ! Rhh*X = Rfh
       ! f = f + X*(h-h)
       ! Rff = Rff - X*Rfh
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
           call printmessage('Update parameter')
+          call printmessage_5('Update parameter')
           call cpu_time(time_start)
       endif
       
@@ -5187,7 +5410,7 @@ C  Assuming the input files contain the mean material properties
      % npdata,lpdata,pdata,nnode_pump,ntpump,
      & nprocs,myrank) 
           
-      elseif(Covoption==2) then
+      elseif(Covoption==2 .or. Covoption==3) then
           
 		call cokrig2(x,y,nodmat,nelem,nnode,
      c nsolver,hdata_sub,hdatait_sub,iout,porw_sub,werr_sub,
@@ -5213,24 +5436,23 @@ C  Assuming the input files contain the mean material properties
      & BCHdata_In_BCHt,ntBCH,nnode_BCH,node_to_be_est_BCH,Roor_dia,
      & nprocs,myrank) 
           
-      elseif(Covoption==3) then
-          ! No Rffr update
-          
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank== 0) then
           call printmessage('Update parameter done.')
+          call printmessage_5('Update parameter done.')
           call cpu_time(time_end)
           write(string,*) (time_end-time_start)/60,'min'
           call printmessage(string)
+          call printmessage_5(trim(adjustl(string)))
       endif
 568   continue
       
       enddo  ! End of do while(niter<=lastiter)
 !---------------------------------------------------------------------------     
 303   continue
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       if(niter>lastiter) niter=niter-1
 !---------------------------------------------------------------------------       
@@ -5380,13 +5602,14 @@ C  Assuming the input files contain the mean material properties
 	write(string,'("Total elapsed time is: ",
      *f10.3," hr")') time_all
 	CALL PRINTMESSAGE(string)
+      CALL PRINTMESSAGE_5(trim(adjustl(string)))
 	write(98,*) string
 	close(98) ! criteria.dat
       !close(1) ! rstart.dat
       close(91) ! scatterplot_head.dat
       endif ! End of if(myrank==0) then
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Printout head field at the last iteration.
       !mponly=1
@@ -5437,10 +5660,12 @@ C Modified by Jianwei Xiang for concentration source
      & unconfined,ForParaFlag,ModDims23,PertAdj,
      & cc,z,
      & nx,ny,nz,CompElemCenter2,CompElemCenterValue)
+      use sle_dims
      
      
       use material
       IMPLICIT NONE
+	include "mpif.h"
       EXTERNAL :: printmessage
 !*--********************************************************************
 !A PASSED - A
@@ -5537,8 +5762,6 @@ C Modified by Jianwei Xiang for concentration source
 C*** Start of declarations inserted by SPAG
       
       integer ierr,nprocs,myrank
-	integer maxnd
-      parameter(maxnd=20000)
       REAL*8 aa ,  Angnrm , 
      &      Cang , Conc , Concp , Concpn , Cs , 
      & dtmul,dtold,dtp,time,timep,tmax,dt,dtmax,recovertime                !JSC, add recovertime
@@ -5634,7 +5857,7 @@ C*** End of declarations inserted by SPAG
       real*8 p_seepage_criteria,q_seepage_criteria
       
       integer kct    ! Currently, is at kct stress.
-      character*20 nstr
+      CHARACTER*64 nstr
       
       real*8 Simtim(Mxprnt)
       integer simprint,dtoldFlag
@@ -5721,10 +5944,16 @@ C     time parameters.
 	
       if(mponly==1 .and. myrank==0) then
         IF ( Kprob==1 ) CALL PRINTMESSAGE("STEADY-STATE FLOW")
+        IF ( Kprob==1 ) CALL PRINTMESSAGE_5("STEADY-STATE FLOW")
         IF ( Kprob==2 ) CALL PRINTMESSAGE('TRANSIENT-STATE FLOW')
+        IF ( Kprob==2 ) CALL PRINTMESSAGE_5('TRANSIENT-STATE FLOW')
         IF ( Kprob==3 ) CALL PRINTMESSAGE(
      &'STEADY FLOW AND TRANSIENT        SOLUTE TRANSPORT')
+        IF ( Kprob==3 ) CALL PRINTMESSAGE_5(
+     &'STEADY FLOW AND TRANSIENT        SOLUTE TRANSPORT')
         IF ( Kprob==4 ) CALL PRINTMESSAGE(
+     &'TRANSIENT FLOW AND TRANSIENT     SOLUTE TRANSPORT')
+        IF ( Kprob==4 ) CALL PRINTMESSAGE_5(
      &'TRANSIENT FLOW AND TRANSIENT     SOLUTE TRANSPORT')
           
         IF ( Nout==1 ) THEN          !Write to output.dat
@@ -6290,6 +6519,7 @@ C       the current simulation time
         if(mponly==1 .and. myrank==0) then
           WRITE (string,99005) la , time , dt
           CALL PRINTMESSAGE(string)
+          CALL PRINTMESSAGE_5(trim(adjustl(string)))
 c	  retlog = DlgSet (gdlg, IDC_EDIT,string , DLG_ADDSTRING )
 c       WRITE(*,601) LA,TIME,DT
 c       IF(NOUT.EQ.1.AND.(TIMKOD.EQ.0.OR.ABS(TIME-OUTTIM(NPRINT)).LE.
@@ -6331,17 +6561,17 @@ C--   generate terms of matrix equation
           call SteadySource(B,Nsourc,nelsrc,Qnsour,nnode)
       endif
           
-      if(ModDims23==2) then
-        DO i=1,total_node_tvfbc       !number of sources or sinks
-          n = node_number_tvfbc(i,1)     ! n: Node number
-          B(n) = B(n) + Q(n)*144             !add sink or source to the node
-        ENDDO
-      else
-        DO i=1,total_node_tvfbc       !number of sources or sinks
-          n = node_number_tvfbc(i,1)     ! n: Node number
-          B(n) = B(n) + Q(n)             !add sink or source to the node
-        ENDDO
-      endif
+      !if(ModDims23==2) then
+      !  DO i=1,total_node_tvfbc       !number of sources or sinks
+      !    n = node_number_tvfbc(i,1)     ! n: Node number
+      !    B(n) = B(n) + Q(n)*144             !add sink or source to the node
+      !  ENDDO
+      !else
+      !  DO i=1,total_node_tvfbc       !number of sources or sinks
+      !    n = node_number_tvfbc(i,1)     ! n: Node number
+      !    B(n) = B(n) + Q(n)             !add sink or source to the node
+      !  ENDDO
+      !endif
       
       ! Estimate pumping yuli 2016.05.17
       ! Add estimated pumping rates into B matrix.
@@ -6397,7 +6627,7 @@ C--     B(I), if Newton scheme is used
         ENDDO
         
     !    unsat=.false.
-    !    DO i = 1 , Nnode
+    !    DO i = Nnode, 1 , -1
     !      if(p(i)<=0) then
     !          unsat=.true.
     !          exit
@@ -6410,14 +6640,14 @@ C--     B(I), if Newton scheme is used
     !    if(unsat) then
 C--     Use Inocmplete Lower-Upper decomposition preconditioned Conjugate
 C--     Gradient method (ILUCG) to solve the sparse system of equations
-    !      CALL ILUCG(A,Decomp,B,Epsf,Locate,Mband,Nconct,Ndiag,Nnode,
-    ! &             Ntotal,Pvec,Qvec,Rvec,Svec,Xvec,Ppp,printmessage)
+          CALL ILUCG(A,Decomp,B,Epsf,Locate,Mband,Nconct,Ndiag,Nnode,
+     &             Ntotal,Pvec,Qvec,Rvec,Svec,Xvec,Ppp,printmessage)
     !    else
     !    ! Orthomin
     !    ! It seems that orthomin cannot deal with unsat flow well. Difficult to converge!! yuli 2017.01.20
     !    ! However, if deal with sat flow, Orthomin is much faster than ILUCG().
-          CALL ILUCG901(A,B,Epsf,Locate,Mband,Nconct,Ndiag,Nnode,
-     &                Ntotal,Ppp)
+    !      CALL ILUCG901(A,B,Epsf,Locate,Mband,Nconct,Ndiag,Nnode,
+    ! &                Ntotal,Ppp)
     !    ! Input A, B, ppp. Solve AX=B. Return solution X using B matrix.
     !    endif
         
@@ -7101,7 +7331,11 @@ C--------------------------- set up new time step---------------------------
               CALL PRINTMESSAGE(string)
               CALL PRINTMESSAGE("****SOLUTION DOES NOT CONVERGE!****")
               CALL PRINTMESSAGE("  ")
+              !CALL PRINTMESSAGE_5("  ")
               !WRITE (string,*) 'Stress ',kct
+              !CALL PRINTMESSAGE_5(string)
+              !CALL PRINTMESSAGE_5("****SOLUTION DOES NOT CONVERGE!****")
+              !CALL PRINTMESSAGE_5("  ")
                   IF ( Nout==1 ) WRITE (11,1115)
                   ! Plot well location in geometry form.
                       call well_tecplot_geometry_1(Nelsrc,Nsourc,
@@ -7168,7 +7402,7 @@ C-----------------------------------------------------------------------
 99002 FORMAT (I20,3E20.12)
 99003 FORMAT (20A4)
 99004 FORMAT (<Nhead*7+1>E25.15)
-99005 FORMAT ('TIME STEP= ',I10,3X,'TIME = ',E13.6,3X,'DEL T = ',E13.6)
+99005 FORMAT ('TIME STEP= ',I10,3X,'TIME = ',E12.6,3X,'DEL T = ',E12.6)
  1106 FORMAT ('0',20A4,//,' NUMBER OF NODAL POINTS------- ',I10,/,
      &        ' MAX NODES JOINT TO ONE NODE-- ',I10,/,
      &        ' NUMBER OF ELEMENTS----------- ',I10,/,
@@ -7892,15 +8126,18 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Simulated head is <=0 ',
      *                         'at node', i, 'at stress', k
               !CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
               negativeFlag=1
           elseif(pms(i,j,k)/=pms(i,j,k)) then
               WRITE (string,*) 'Simulated head is NAN ',
      *                         'at node', i, 'at stress', k
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(pms(i,j,k)>10**13) then
               WRITE (string,*) 'Simulated head is infinite ',
      *                         'at node', i, 'at stress', k
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       enddo
@@ -7915,10 +8152,12 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated K is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(SATK_MatGrid(1,i)/=SATK_MatGrid(1,i)) then
               WRITE (string,*) 'Estimated K is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       endif
@@ -7928,10 +8167,12 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated Ss is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(SS_MatGrid(i)/=SS_MatGrid(i)) then
               WRITE (string,*) 'Estimated Ss is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       endif
@@ -7941,10 +8182,12 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated alpha is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(ALPHAK_MatGrid(1,i)/=ALPHAK_MatGrid(1,i)) then
               WRITE (string,*) 'Estimated alpha is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       endif
@@ -7955,20 +8198,24 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated beta is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
             elseif(BETAK_MatGrid(1,i)/=BETAK_MatGrid(1,i)) then
               WRITE (string,*) 'Estimated beta is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
             endif
           else
             if(ALPHAT_MatGrid(i)>10**13) then
               WRITE (string,*) 'Estimated beta is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
             elseif(ALPHAT_MatGrid(i)/=ALPHAT_MatGrid(i)) then
               WRITE (string,*) 'Estimated beta is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
             endif
           endif
         enddo
@@ -7979,10 +8226,12 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated ts is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(WCS_MatGrid(i)/=WCS_MatGrid(i)) then
               WRITE (string,*) 'Estimated ts is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       endif
@@ -7992,10 +8241,12 @@ c	      xk=ratioy*xk
               WRITE (string,*) 'Estimated tr is infinite ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           elseif(WCR_MatGrid(i)/=WCR_MatGrid(i)) then
               WRITE (string,*) 'Estimated tr is NAN ',
      *                         'at material element', i
               CALL PRINTMESSAGE(string)
+              call PrintMessage_5(trim(adjustl(string)))
           endif
         enddo
       endif
@@ -8550,5 +8801,3 @@ c	      xk=ratioy*xk
           
       return
       endsubroutine entrop
-      
-  

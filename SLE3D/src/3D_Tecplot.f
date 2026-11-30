@@ -770,7 +770,8 @@ C----------------------end of modification by Yeh-------------------
 	Integer max_nsourc,TomoNcelsrc(nctimes,max_nsourc),nctimes,ids,FileID
 	  
 	Integer i,j,k,m,n
-	Integer AlreadyPrintOutFlag,AlreadyPrintOutWell(1000)
+	Integer AlreadyPrintOutFlag
+	Integer AlreadyPrintOutWell(nctimes*max_nsourc+1)
       real*8 deltaD,thick
 	
       
@@ -813,7 +814,7 @@ C----------------------end of modification by Yeh-------------------
       ! Pumping well
       if(ids .eq. 1) then
           k=1
-          AlreadyPrintOutWell(1:100)=-1
+          AlreadyPrintOutWell=-1
           AlreadyPrintOutFlag=0
           do j=1,nctimes
               do n=1,Nsourc(j)
@@ -867,7 +868,8 @@ C----------------------end of modification by Yeh-------------------
       character*20 NodheadName(Nhead)
 	  
 	Integer n,i,j,k
-	Integer AlreadyPrintOutFlag,AlreadyPrintOutWell(1000)
+	Integer AlreadyPrintOutFlag
+	Integer AlreadyPrintOutWell(nctimes*max_nsourc+1)
       real*8 thick
       
       
@@ -879,7 +881,7 @@ C----------------------end of modification by Yeh-------------------
       ! Pumping well
       if(ids .eq. 1) then
           k=1
-          AlreadyPrintOutWell(1:100)=-1
+          AlreadyPrintOutWell=-1
           AlreadyPrintOutFlag=0
           do j=1,nctimes
               do n=1,Nsourc(j)
@@ -949,23 +951,24 @@ C----------------------end of modification by Yeh-------------------
      & trflag,Htrh,gtr,lamdatr,Rtrtrr_dia,Jtrh,Rtrh,
      & Hph,gp,lamdap,Rppr_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,nelem,nts
+	integer maxnhwdata,nnode,nelem,nts
 	integer nus,nodmat(nelem,5),iout
       integer i,j,k,kk,m,n
 	integer IDS,MXPRNT
 	real*8 X(NNODE),Y(NNODE),z(NNODE)
 	real*8 tmax
 
-      parameter(maxnd=20000)
       
       real*8 hdata(maxnhwdata,2)
       integer lhdata(maxnhwdata)
@@ -997,7 +1000,7 @@ C----------------------end of modification by Yeh-------------------
       real*8 Rph_node(nnode_pump*ntpump,maxnhwdata)
       integer*8 Rppr_size
       real*8 Rppr_node(Rppr_size)
-      character*20 nstr
+      CHARACTER*64 nstr
       integer ntpump
       real*8 pumpt(maxnd),pumptCenter(maxnd),ctp
       integer mm,mmm

@@ -283,6 +283,7 @@ C**********************************************************************
      & ForParaFlag,nprocs,myrank)
  	use material
 	implicit none
+      include 'mpif.h'
       
       ! MPI
       integer nprocs,myrank,ierr

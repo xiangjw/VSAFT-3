@@ -3106,6 +3106,7 @@ C**********************************************************************
      *           NODMAT,NT,P,Q1,Q2,Q3,X,Y,Z,ForParaFlag,nprocs,myrank) 
 	use material
 	implicit none
+      include 'mpif.h'
       
       ! MPI
       integer nprocs,myrank,ierr

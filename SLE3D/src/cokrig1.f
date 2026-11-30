@@ -33,6 +33,7 @@
      & BCHdata_In_BCHt,estBCH,BCH_node,initBCH,ntBCH,BCHt,
      & ctBCH,BCHtCenter,nnode_BCH,node_to_be_est_BCH,
      & nprocs,myrank)
+      use sle_dims
       
       use material
 	IMPLICIT NONE
@@ -40,8 +41,7 @@
       
       integer nprocs,myrank
       
-	INTEGER MAXND,maxnhwdata,ITER,NSOLVER,IOUT
-      parameter(maxnd=20000)
+	INTEGER maxnhwdata,ITER,NSOLVER,IOUT
       character*2 porw(maxnhwdata)
       integer nelem,nnode
       
@@ -597,6 +597,7 @@
      & trflag,Rtrh,esttr,cxtr,cytr,cztr,vartr,modeltr,Rtrtrr,Rtrtrr_fft,
      % Rtrtrr_dia,ntrdata,ltrdata,trdata,inittr,
      & nprocs,myrank)
+      use sle_dims
       
       use material
 	IMPLICIT NONE
@@ -604,8 +605,7 @@
       
       integer nprocs,myrank
       
-	INTEGER MAXND,maxnhwdata,ITER,NSOLVER,IOUT
-      parameter(maxnd=20000)
+	INTEGER maxnhwdata,ITER,NSOLVER,IOUT
       character*2 porw(maxnhwdata)
       integer nelem,nnode
       
@@ -859,16 +859,16 @@
      *   fdata,hdata,nmat,nfphw,porw,model,var,cx,cy,iter,
      *   nnode,nsolver,Estf,Rffr,isize,Rffr_dia,lfdata,ferr,maxnhwdata,
      *   printmessage,nodmat,MatCenter,nelem,nprocs,myrank)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd
-      parameter(maxnd=20000)
       
 	integer maxnhwdata,nfphw,nus
       character*2 porw(maxnhwdata)
@@ -968,7 +968,7 @@
       if(MethodFlag==4) then
           ! Rhh is singular
           if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           stop
       endif
       if(MethodFlag==3) then
@@ -979,7 +979,7 @@
           enddo
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) call cpu_time(est)
       if(myrank==0) write(*,*) 'LU Rhh',(est-tmp)/60,'min'
       
@@ -1030,10 +1030,10 @@
           weights(:,n)=wts(:)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,Estf,nmat)
       call SendInfo_r8_pms(nprocs,weights,nfphw,nmat,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
          
       !call para_range(1,nmat,nprocs,myrank,istart,iend)
 	call para_range_Rffr(nmat,isize,nprocs,myrank,istart,iend)
@@ -1072,12 +1072,12 @@
           Rffr_dia(n)=Rffr(i)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr) 
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr) 
       !call SendInfo_r8_Rffr(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_estf(nprocs,Rffr_dia,nmat)
       call SendInfo_r8_Rffr2(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_Rffr_dia(nprocs,Rffr_dia,nmat,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Bugs in SendInfo_r8_Rffr_dia, need to be fixed. yuli 2018.07.23
       do n=1,nmat
@@ -1093,16 +1093,16 @@
      *   fdata,hdata,nmat,nfphw,porw,model,var,cx,cy,iter,
      *   nnode,nsolver,Estf,Rffr,isize,Rffr_dia,lfdata,ferr,maxnhwdata,
      *   printmessage,nodmat,MatCenter,nelem,nprocs,myrank)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd
-      parameter(maxnd=20000)
       
 	integer maxnhwdata,nfphw,nus
       character*2 porw(maxnhwdata)
@@ -1197,7 +1197,7 @@
           if(MethodFlag==4) then
               ! Rhh is singular
               if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-              !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+              CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
               stop
           endif
           ! Constract R matrix
@@ -1207,7 +1207,7 @@
           enddo
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) call cpu_time(est)
       if(myrank==0) write(*,*) 'LU Rhh',(est-tmp)/60,'min'
       
@@ -1258,10 +1258,10 @@
           weights(:,n)=wts(:)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,Estf,nmat)
       call SendInfo_r8_pms(nprocs,weights,nfphw,nmat,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
          
       !call para_range(1,nmat,nprocs,myrank,istart,iend)
 	call para_range_Rffr(nmat,isize,nprocs,myrank,istart,iend)
@@ -1326,12 +1326,12 @@
           !Rffr_dia(n)=Rffr(i)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr) 
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr) 
       !call SendInfo_r8_Rffr(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_estf(nprocs,Rffr_dia,nmat)
       call SendInfo_r8_Rffr2(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_Rffr_dia(nprocs,Rffr_dia,nmat,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Bugs in SendInfo_r8_Rffr_dia, need to be fixed. yuli 2018.07.23
       do n=1,nmat
@@ -1358,16 +1358,16 @@
      *   fdata,hdata,nmat,nfphw,porw,model,var,cx,cy,cz,iter,
      *   nnode,nsolver,Estf,Rffr,isize,Rffr_dia,lfdata,ferr,maxnhwdata,
      *   printmessage,nodmat,MatCenter,nelem,nprocs,myrank)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd
-      parameter(maxnd=20000)
       
 	integer maxnhwdata,nfphw,nus
       character*2 porw(maxnhwdata)
@@ -1465,7 +1465,7 @@
           if(MethodFlag==4) then
               ! Rhh is singular
               if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-              !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+              CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
               stop
           endif
           ! Constract R matrix
@@ -1475,7 +1475,7 @@
           enddo
       endif
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) call cpu_time(est)
       if(myrank==0) write(*,*) 'LU Rhh',(est-tmp)/60,'min'
       
@@ -1529,10 +1529,10 @@
           weights(:,n)=wts(:)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,Estf,nmat)
       call SendInfo_r8_pms(nprocs,weights,nfphw,nmat,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
          
       !call para_range(1,nmat,nprocs,myrank,istart,iend)
 	call para_range_Rffr(nmat,isize,nprocs,myrank,istart,iend)
@@ -1599,12 +1599,12 @@
           !Rffr_dia(n)=Rffr(i)
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr) 
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr) 
       !call SendInfo_r8_Rffr(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_estf(nprocs,Rffr_dia,nmat)
       call SendInfo_r8_Rffr2(nprocs,Rffr,nmat,isize)
       !call SendInfo_r8_Rffr_dia(nprocs,Rffr_dia,nmat,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Bugs in SendInfo_r8_Rffr_dia, need to be fixed. yuli 2018.07.23
       do n=1,nmat
@@ -1635,16 +1635,16 @@
      *   nnode,nsolver,Estf,
      *   ncompfft,Rffr_fft,Rffr_dia,lfdata,ferr,maxnhwdata,
      *   printmessage,nodmat,MatCenter,nelem,nprocs,myrank)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd
-      parameter(maxnd=20000)
       
 	integer maxnhwdata,nfphw,nus
       character*2 porw(maxnhwdata)
@@ -1727,7 +1727,7 @@
             
           ! Solve inverse A one time only, parallel, update Rffr
           ! Solve inverse A. Stored in v.
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           if(myrank==0) call cpu_time(tmp)
           !CALL MIGS_para(A,nfphw,v,ipvt,nprocs,myrank)
           ! yu-li added 2016.12.31 start
@@ -1738,10 +1738,10 @@
           ! Using Cholesky LU decomposition
           call CholeskyL_para2(a,nfphw,L,U,nprocs,myrank)
           ! yu-li added 2016.12.31 end
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           if(myrank==0) call cpu_time(est)
           if(myrank==0) write(*,*) 'Inv Rhh',(est-tmp)/60,'min'
-          !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           !stop
           
           call para_range(1,nmat,nprocs,myrank,istart,iend)
@@ -1806,11 +1806,11 @@
               Rffr_fft(:,:,n)=Rffr_spec(:,:)
           enddo
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,Estf,nmat) 
           call SendInfo_r8_Rffr_fft(nprocs,Rffr_fft,nmat,ncompfft)
           call SendInfo_r8_estf(nprocs,Rffr_dia,nmat)   	
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
   
       return
  13   write(*,*)'Error in subroutine COKRIG1.f'
@@ -1825,11 +1825,12 @@
      *   printmessage,nodmat,MatCenter,nelem,ntpump,pumpt,
      *   cz,pumptCenter,pdata_In_pumpt,
      *   Nmat2,node_to_be_est_pump,initk,hdatait)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
-	integer maxnd,maxct,maxnhwdata,nfphw,i,n,itask,j,nus
-      parameter(maxnd=20000,maxct=100)
+	integer maxct,maxnhwdata,nfphw,i,n,itask,j,nus
+      parameter(maxct=100)
       character*2 porw(maxnhwdata)
       integer nmat,nfdata,model,lfdata(maxnd),ipvt(nfphw),nelem
 	integer nhwdata,ka,kb,nsolver,minind,ind,iter
@@ -2049,16 +2050,16 @@
      *   fdata,hdata,nmat,nfphw,porw,
      *   nnode,nsolver,Estf,Rffr,isize,Rffr_dia,lfdata,ferr,maxnhwdata,
      *   printmessage,nodmat,nelem,nprocs,myrank)
+      use sle_dims
 	USE material
       implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-      integer maxnd
-      parameter(maxnd=20000)
       
 	integer maxnhwdata,nfphw,nus
       character*2 porw(maxnhwdata)
@@ -2161,7 +2162,7 @@
               if(MethodFlag==4) then
                   ! Rhh is singular
                   if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-                  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+                  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
                   stop
               endif
               ! Constract R matrix
@@ -2171,7 +2172,7 @@
               enddo
           endif
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           if(myrank==0) call cpu_time(est)
           if(myrank==0) write(*,*) 'LU Rhh',(est-tmp)/60,'min'
           
@@ -2276,11 +2277,11 @@
               Rffr_dia(n)=Rffr(i)
           enddo
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,Estf,nmat) 
           call SendInfo_r8_Rffr(nprocs,Rffr,nmat,isize)
           call SendInfo_r8_estf(nprocs,Rffr_dia,nmat)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif ! End of if (MethodFlag==1) then
 !**********************************************************************************************
   

@@ -7,6 +7,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -45,10 +46,10 @@
           !Rffr(j*(j-1)/2+j)=var
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !call SendInfo_r8_Rffr(nprocs,Rffr,nmat,isize)
       call SendInfo_r8_Rffr2(nprocs,Rffr,nmat,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !if(myrank==0) then
       !    open(111,file='Rff.dat')

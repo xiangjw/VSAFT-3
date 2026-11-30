@@ -467,6 +467,7 @@ C--   Write chemical reaction parameters
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       

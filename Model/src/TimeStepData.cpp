@@ -135,9 +135,8 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransi
 
   if (outputTimes_.empty()) {
     out << "0\n";
-  } else if (outputTimes_.size() == 1) {
-    out << outputTimes_[0] << "\n";
   } else {
+    // timkod < 0 gives the number of output times that follow, including one.
     out << "-" << outputTimes_.size() << "\n";
     for (double t : outputTimes_) {
       out << t << "\n";

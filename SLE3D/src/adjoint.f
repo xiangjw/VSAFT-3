@@ -29,16 +29,18 @@
      & ! Tracer
      & Conc,Concp,Concpn,Cs,Solflx,Kodec,Nodel,Iflag,cms,
      & Xic,Epsc,PULSE,nx,ny,nz,CompElemCenter2,CompElemCenterValue)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
 	real*8 dt,p,pms,p1,cang,q,sang(nelem),x,y,epsf,avghead,
@@ -47,7 +49,6 @@
       integer i,j,k,m,n
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -82,7 +83,7 @@
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -204,7 +205,7 @@
 * Mean Head is pms.
       
       if(niter==0) then
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           if(myrank==0) call cpu_time(time_start)
       endif
       
@@ -726,7 +727,7 @@
     !  enddo
     !  close(777)
     !  endif
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       elseif(Covoption==2 .or. Covoption==3) then
       ! Calculate Steady/Transient Jfh_zone by summing up Jfh.
@@ -837,12 +838,13 @@
       endif
       
       if(niter==0) then
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           if(myrank==0) then
               call cpu_time(time_end)
               write(string,*) 
      & 'Stress ',kct,' takes',(time_end-time_start)/60,'min'
               call printmessage(string)
+              call printmessage_5(trim(adjustl(string)))
           endif
       endif
       
@@ -1265,7 +1267,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
     
       
       do n=1,nelem
@@ -1366,7 +1368,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
     
       
       do n=1,nelem
@@ -1450,7 +1452,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       real*8 Jfh(nelem,maxnhwdata)!,Jfw(nelem,maxnhwdata)
       real*8 Jsh(nelem,maxnhwdata)!,Jsw(nelem,maxnhwdata)
@@ -1570,7 +1572,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       real*8 Jfh(nelem,maxnhwdata)!,Jfw(nelem,maxnhwdata)
       real*8 Jsh(nelem,maxnhwdata)!,Jsw(nelem,maxnhwdata)
@@ -1686,7 +1688,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       real*8 Jsh(nelem,maxnhwdata)
       integer Lnode
@@ -1751,7 +1753,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       real*8 Jsh(nelem,maxnhwdata)
       integer Lnode
@@ -1813,7 +1815,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       integer Ifelem
       real*8 dwrdlna
@@ -1873,7 +1875,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       integer Ifelem
       real*8 dwrdlnn
@@ -1932,7 +1934,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       integer Ifelem
       real*8 dwrdlnts
@@ -1991,7 +1993,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       integer Ifelem
       real*8 dwrdlntr
@@ -2049,7 +2051,7 @@
       subroutine SensiJohSteady(nnode,maxnhwdata,adj_f,i,nts_inv,Joh,
      & Angnrm,A,B,Bq,Cang,Decomp,Epsv,Kfltyp,Kode,Locate,Mband,
      & Nconct,Ndiag,Nelem,Nodmat,Ntotal,P,Pvec,Q,Qvec,Q1,Q2,Rvec,
-     & Sang,Svec,X,Xvec,Y,unconfined,printmessage)
+     & Sang,Svec,X,Xvec,Y,unconfined)
       use material
       IMPLICIT NONE
       ! Estimate boundary head yuli 2017.10.16
@@ -2167,14 +2169,13 @@ C--       calculate the sensitivity
      & ntpump,Joh,tmp_Joh,
      & Angnrm,A,B,Bq,Cang,Decomp,Epsv,Kfltyp,Kode,Locate,Mband,
      & Nconct,Ndiag,Nelem,Nodmat,Ntotal,P,Pvec,Q,Qvec,Q1,Q2,Rvec,
-     & Sang,Svec,X,Xvec,Y,unconfined,printmessage)
+     & Sang,Svec,X,Xvec,Y,unconfined)
+      use sle_dims
       use material
       IMPLICIT NONE
       ! Estimate boundary head yuli 2017.10.16
       
       EXTERNAL :: printmessage
-      integer maxnd
-      parameter(maxnd=20000)
       
       integer i,j,k,n,kk,nn,gg
       integer nnode,la,ne
@@ -2183,7 +2184,7 @@ C--       calculate the sensitivity
       real*8 adj(8),adj_f(nnode,nts_inv)
       real*8 adji(nnode,nts_inv)
       real*8 inversetime(nts_inv)
-      real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+      real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       integer ntt
       
       integer ntpump
@@ -2422,10 +2423,9 @@ C--       calculate the sensitivity
       subroutine SensiJphTransient(nnode,nts,nts_inv,maxnhwdata,
      & dt,tmax,ntt,kk,adj_f,adji,ne,la,inversetime,otime,
      & ntpump,Jph,tmp_Jph)
+      use sle_dims
       IMPLICIT NONE
       
-      integer maxnd
-      parameter(maxnd=20000)
       
       integer j,k,n,kk,nn,gg
       integer nnode,la,ne
@@ -2434,7 +2434,7 @@ C--       calculate the sensitivity
       real*8 adj(8),adj_f(nnode,nts_inv)
       real*8 adji(nnode,nts_inv)
       real*8 inversetime(nts_inv)
-      real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+      real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       integer ntt
       
       integer ntpump
@@ -2603,7 +2603,7 @@ c	local variables
 	real*8 adj_f(nnode,nts_inv),inversetime(nts_inv),
      & ppp(nnode,nts),adji(nnode,nts_inv),pmsic(nnode)
 
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       integer Flux123
       real*8 Q1(nnode),Q2(nnode)
@@ -3406,7 +3406,6 @@ c      print*,a,b,qs,qr,h,dhda,dqda
       
       return
       endsubroutine
-     
       subroutine SumJfhzone_3D(nhwdata,maxnhwdata,nmat,nelem,
      & ndb,nodmat,NodMatMat,Jfh_zone)
       implicit none
@@ -3450,10 +3449,10 @@ c      print*,a,b,qs,qr,h,dhda,dqda
 !********************************************************************************!
 !********************************************************************************!
       subroutine linearpert2(nelem,nnode,maxnhwdata,var,vara,varn,
-     & lhdata,hdata,porw,Jfh,Jfw,Jah,Jaw,Jnh,Jnw,printmessage)
+     & lhdata,hdata,porw,Jfh,Jfw,Jah,Jaw,Jnh,Jnw)
       use material
       implicit none
-      EXTERNAL :: printmessage
+      
       integer nelem,maxnhwdata,nnode,lhdata(maxnhwdata)
       real*8 var,vara,varn,hdata(maxnhwdata,2)
       real*8 Jfh(nelem,maxnhwdata),Jfw(nelem,maxnhwdata),
@@ -3604,16 +3603,18 @@ c      print*,a,b,qs,qr,h,dhda,dqda
      & Q1ms,Q2ms,ObvWellAdjporw,tnms,maxnhwdaet,outtim,SatAdjDoneFlag,
      & nprocs,myrank,niter,KSTDY,nus,unconfined,ModDims23,
      & cc,z)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
 	real*8 dt,p,pms,p1,cang,q,sang(Nelem),x,y,epsf,avghead,
@@ -3622,7 +3623,6 @@ c      print*,a,b,qs,qr,h,dhda,dqda
       integer i,j,k,m,n
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -3657,7 +3657,7 @@ c      print*,a,b,qs,qr,h,dhda,dqda
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -3799,7 +3799,8 @@ c      print*,a,b,qs,qr,h,dhda,dqda
           if(niter==0) then
          write(string,*) 'calculating steady state adjoint ',
      &                   'for stress ',kct
-         CALL PRINTMESSAGE(string)
+         CALL PRINTMESSAGE(trim(adjustl(string)))
+         CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
           endif
 c         elapsed=timef()
@@ -3861,7 +3862,7 @@ C---- Generate terms of matrix equation
       
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -3881,10 +3882,10 @@ C---- Solve adjoint state variable spatial distribution
 747   continue
          enddo ! End of do i=1,nObvWellAdj
          
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          call SendInfo_r8_adj_f_AllObvwell(nprocs,adj_f_AllObvwell,
      & nnode,(nts_inv+2),nObvWellAdj,nObvWellAdj)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif ! End of if(kct==1 .or. SatAdjDoneFlag==0)
       ! Adjoint state variable. yu-li 2016.07.26 end
 
@@ -3953,17 +3954,17 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
               call SensiJohSteady(nnode,maxnhwdata,adj_f,i,nts_inv,Joh,
      & Angnrm,A,B,Bq,Cang,Decomp,Epsv,Kfltyp,Kode,Locate,Mband,
      & Nconct,Ndiag,Nelem,Nodmat,Ntotal,P,Pvec,Q,Qvec,Q1,Q2,Rvec,
-     & Sang,Svec,X,Xvec,Y,unconfined,printmessage)
+     & Sang,Svec,X,Xvec,Y,unconfined)
             endif
       
          enddo ! End of do i=1,nhwdata
       
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_pms(nprocs,Jfh,nelem,
      & maxnhwdata,nhwdata)
          if(pflag==1) call SendInfo_r8_pms(nprocs,Jph,nnode*ntpump,
      & maxnhwdata,nhwdata)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif ! End of if(fflag/=1 .and. sflag/=1 .and. aflag/=1 .and. nflag/=1 .and. kct/=1) then
 !************************************************************      
 * end of the nhwdata pressure head data loop for steady state
@@ -3973,7 +3974,8 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
            if(niter==0) then
              write(string,*) 
      & 'calculating transient state adjoint for stress ',kct
-             CALL PRINTMESSAGE(string)
+             CALL PRINTMESSAGE(trim(adjustl(string)))
+             CALL PRINTMESSAGE_5(trim(adjustl(string)))
            endif
          endif
          
@@ -3993,7 +3995,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
 		  WRITE (string,'("Calculate sensitivity of node ", I6,3XA2)')
    !  c			  noloc(i) ! Adjoint state variable. yu-li 2016.07.26
      c			  ObvWellAdj(i),ObvWellAdjporw(i) ! Adjoint state variable. yu-li 2016.07.26
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
             
             do j=1,nnode
@@ -4100,7 +4102,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & x,y,p,Q1,Q2)
 
 		!call SPeCIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-          call SPeCIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+          call SPeCIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
       ! Shallow Water Equation
       do j=1,nnriver
@@ -4150,13 +4152,13 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
           enddo
          enddo ! End of do i=1,nObvWellAdj
       
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          call SendInfo_r8_adj_f_AllObvwell(nprocs,adj_f_AllObvwell,
      & nnode,(nts_inv+2),nObvWellAdj,nObvWellAdj)
          call SendInfo_i4_estf(nprocs,la_AllObvwell,nObvWellAdj)
          call SendInfo_r8_pms(nprocs,inversetime_AllObvwell,nts_inv+2,
      & nObvWellAdj,nObvWellAdj)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          endif ! End of if(kct==1 .or. SatAdjDoneFlag==0) then
          
          call para_range(1,nobwell,nprocs,myrank,istart,iend)
@@ -4317,7 +4319,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       !write(*,*) time_end-time_start
       enddo     ! End of do i=1,nobwell
       
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(ERTflag==1) then
          if(fflag==1) call SendInfo_r8_Jfh2(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime,nob,maxnhwdaet)
@@ -4333,7 +4335,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
           if(tsflag==1) call SendInfo_r8_Jfh(nprocs,Jtsh,nelem,
      & maxnhwdata,nobwell,notime)
          endif
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif   ! End of if(fflag==1 .or. sflag==1 .or. tsflag==1) then
       !open(777,file='Jfh.dat')
       !do i=1,nmat
@@ -4373,16 +4375,18 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & Q1ms,Q2ms,tnms,maxnhwdaet,outtim,
      & nprocs,myrank,niter,KSTDY,nus,unconfined,ModDims23,
      & cc,z)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
       integer nts_inv
@@ -4392,7 +4396,6 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer i,j,k,m,n
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -4427,7 +4430,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -4522,7 +4525,8 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
           if(niter==0) then
          write(string,*) 'calculating steady state adjoint ',
      &                   'for stress ',kct
-         CALL PRINTMESSAGE(string)
+         CALL PRINTMESSAGE(trim(adjustl(string)))
+         CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
           endif
 c         elapsed=timef()
@@ -4570,7 +4574,7 @@ C---- Generate terms of matrix equation
       
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -4626,12 +4630,12 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
             
          enddo ! End of do i=1,nhwdata
       
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_pms(nprocs,Jfh,nelem,
      & maxnhwdata,nhwdata)
          if(pflag==1) call SendInfo_r8_pms(nprocs,Jph,nnode*ntpump,
      & maxnhwdata,nhwdata)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif ! End of if(fflag/=1 .and. sflag/=1 .and. aflag/=1 .and. nflag/=1 .and. kct/=1) then
 !************************************************************      
 * end of the nhwdata pressure head data loop for steady state
@@ -4641,7 +4645,8 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
            if(niter==0) then
              write(string,*) 
      & 'calculating transient state adjoint for stress ',kct
-             CALL PRINTMESSAGE(string)
+             CALL PRINTMESSAGE(trim(adjustl(string)))
+             CALL PRINTMESSAGE_5(trim(adjustl(string)))
            endif
          endif
          
@@ -4656,7 +4661,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
             !write(*,*) time_start
 		  WRITE (string,'("Calculate sensitivity of node ", I6,3XA2)')
      c noloc(i),porw(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
             
             do j=1,nnode
@@ -4754,7 +4759,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & x,y,p,Q1,Q2)
 
 		!call SPeCIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-          call SPeCIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+          call SPeCIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
       ! Shallow Water Equation
       do j=1,nnriver
@@ -4910,14 +4915,14 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       !write(*,*) time_end-time_start
       enddo     ! End of do i=1,nobwell
       
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_Jfh(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime)
          if(sflag==1) call SendInfo_r8_Jfh(nprocs,Jsh,nelem,maxnhwdata,
      & nobwell,notime)
          if(tsflag==1) call SendInfo_r8_Jfh(nprocs,Jtsh,nelem,
      & maxnhwdata,nobwell,notime)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       !open(777,file='Jfh.dat')
       !do i=1,nmat
@@ -4957,16 +4962,18 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & Q1ms,Q2ms,tnms,maxnhwdaet,outtim,
      & nprocs,myrank,niter,KSTDY,nus,unconfined,ModDims23,
      & cc,z)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
       integer nts_inv
@@ -4976,7 +4983,6 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer i,j,k,m,n
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -5011,7 +5017,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -5124,7 +5130,8 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
               if(niter==0) then
                   write(string,*) 'calculating steady state adjoint ',
      &                   'for stress ',kct
-                  CALL PRINTMESSAGE(string)
+                  CALL PRINTMESSAGE(trim(adjustl(string)))
+                  CALL PRINTMESSAGE_5(trim(adjustl(string)))
               endif
           endif
         
@@ -5199,7 +5206,7 @@ C---- Generate terms of matrix equation
 
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -5279,7 +5286,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
  69         continue
          enddo ! End of do i=1,nhwdata
 
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_pms(nprocs,Jfh,nelem,
      & maxnhwdata,nhwdata)
          if(aflag==1) call SendInfo_r8_pms(nprocs,Jah,nelem,
@@ -5288,7 +5295,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & maxnhwdata,nhwdata)
          if(pflag==1) call SendInfo_r8_pms(nprocs,Jph,nnode*ntpump,
      & maxnhwdata,nhwdata)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif ! End of if(fflag/=1 .and. sflag/=1 .and. aflag/=1 .and. nflag/=1 .and. kct/=1) then
 !************************************************************      
 * end of the nhwdata pressure head data loop for steady state
@@ -5298,7 +5305,8 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
           if(niter==0) then
               write(string,*) 'calculating transient state adjoint ',
      &                   'for stress ',kct
-              CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE(trim(adjustl(string)))
+              CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
         endif
         
@@ -5314,7 +5322,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
             !write(*,*) time_start
 		  WRITE (string,'("Calculate sensitivity of node ", I6)')
      c			  noloc(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
             
 		  do kk=1,notime(i) !!! Unsat. yuli test
@@ -5429,7 +5437,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & x,y,p,Q1,Q2)
       
 		!call SPeCIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-          call SPeCIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+          call SPeCIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
       ! Shallow Water Equation
       do j=1,nnriver
@@ -5636,7 +5644,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       !write(*,*) time_end-time_start
       enddo     ! End of do i=1,nobwell
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_Jfh(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime)
          if(sflag==1) call SendInfo_r8_Jfh(nprocs,Jsh,nelem,maxnhwdata,
@@ -5649,7 +5657,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & maxnhwdata,nobwell,notime)
          if(trflag==1) call SendInfo_r8_Jfh(nprocs,Jtrh,nelem,
      & maxnhwdata,nobwell,notime)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       endif ! End of if for kstdy
       
@@ -5676,16 +5684,18 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & Q1ms,Q2ms,tnms,maxnhwdaet,outtim,
      & nprocs,myrank,niter,KSTDY,nus,unconfined,ModDims23,
      & cc,z)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
       integer nts_inv
@@ -5695,7 +5705,6 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer i,j,k,m,n
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -5723,7 +5732,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -5816,7 +5825,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
             if(niter==0) then
 		  WRITE (string,'("Calculate sensitivity of node ", I6,3XA2)')
      c			  noloc(i),porw(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
            !call cpu_time(time_start)
            !write(*,*) time_start
@@ -5965,7 +5974,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & x,y,p,Q1,Q2)
       
              !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-             CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+             CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
 			
 
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -6075,7 +6084,7 @@ C---- Steady State Jfh, Jah, Jnh sensitivity
      & ntpump,Jph,tmp_Jph,
      & Angnrm,A,B,Bq,Cang,Decomp,Epsv,Kfltyp,Kode,Locate,Mband,
      & Nconct,Ndiag,Nelem,Nodmat,Ntotal,P,Pvec,Q,Qvec,Q1,Q2,Rvec,
-     & Sang,Svec,X,Xvec,Y,unconfined,printmessage)
+     & Sang,Svec,X,Xvec,Y,unconfined)
           endif
           
               ! Summing up Jph from tmp_Jph if estimating time varying pumping rate

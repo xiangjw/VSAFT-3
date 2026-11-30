@@ -9,6 +9,7 @@
 #include <bitset>
 #include "HydroProperties.h"
 #include "MaterialData.h"
+#include "InitialConditionData.h"
 
 namespace Model {
 
@@ -332,7 +333,9 @@ public:
 
   // ========== Export ==========
   bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
-  bool exportNodeFile(const std::string& filepath, std::string& errorMessage) const;
+  // One row per node: id x y z initialHead initialConcentration 0 (the solver's node.dat).
+  bool exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
+                      std::string& errorMessage) const;
 
   // ========== Spatial Queries ==========
   int getCellID(double x, double y, double z) const;

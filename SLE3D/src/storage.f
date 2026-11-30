@@ -529,9 +529,10 @@
 	subroutine SampleHeadChange(hdata,nnode,nelem,nodmat,pms,
      *           hdatait,nhwdata,nts,dt,latetime,earlytime,ndb,
      *           maxnhwdata)
+      use sle_dims
       implicit none
-	integer maxnd,maxct
-	parameter(maxnd=20000,maxct=100)
+	integer maxct
+	parameter(maxct=100)
 	integer nhwdata,nts,nnode,nelem,maxnhwdata
 	real*8 latetime,earlytime,dt,avgplate,avgpearly
 	real*8 hdata(maxnhwdata,2),hdatait(maxnhwdata)

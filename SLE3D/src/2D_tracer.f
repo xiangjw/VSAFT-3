@@ -266,7 +266,11 @@ C*** End of declarations inserted by SPAG
 	REAL(8), PARAMETER :: dalta = 1.d-10
       
       integer AdjFlag,lochdata,LA,samptime
+      real*8 pi2
       
+      
+      ! Axisymmetrical flow
+      pi2 = 2.*3.14159
       
       DO i = 1 , Nnode
         Bc(i) = 0.
@@ -344,7 +348,8 @@ C       value
           ci(3) = X(ng(2)) - X(ng(1))
           xmul = 1.
 C--       KFLTYP = 1 axysymmetrical flow
-          IF ( Kfltyp==1 ) xmul = (X(ng(1)) + X(ng(2)) + X(ng(3)))/3.
+          !IF ( Kfltyp==1 ) xmul = (X(ng(1)) + X(ng(2)) + X(ng(3)))/3. ! Fixed by yuli 2025.10.29
+          IF(Kfltyp==1) xmul = (X(ng(1)) + X(ng(2)) + X(ng(3)))/3.*pi2 ! Fixed by yuli 2025.10.29
           area2 = ci(3)*bi(2) - ci(2)*bi(3)
 C--       formulate the coefficient element matrix A (multiply by 24)
           ca1 = 12.*xmul/area2
@@ -394,7 +399,8 @@ C--       values) (multiply by 72)
           w2 = Y(ng(3)) - Y(ng(2))
           xmul = 1.
 C--       KFLTYP = 1 axisymmetrical flow
-          IF ( Kfltyp==1 ) xmul = .5*(X(ng(1)) + X(ng(2)))
+          !IF ( Kfltyp==1 ) xmul = .5*(X(ng(1)) + X(ng(2)))    ! Fixed by yuli 2025.10.29
+          IF ( Kfltyp==1 ) xmul = .5*(X(ng(1)) + X(ng(2)))*pi2 ! Fixed by yuli 2025.10.29
 C--       formulate the coefficient matrix A at the element level
           ca = 12.*xmul*d11*w2/w1
           ea(1,1) = 2.*ca
