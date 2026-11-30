@@ -17,6 +17,7 @@
 #include <QSignalBlocker>
 #include <cmath>
 #include <iterator>
+#include <tuple>
 
 namespace {
 // Every material property, in the order of the dialog's rows (index = propertyIndex).
@@ -412,6 +413,21 @@ void MaterialPropertiesDialog::loadMaterialData() {
   }
 
   updateRandomCheckboxVisibility();
+  for (auto& widgets : propertyWidgets_) {
+    widgets.initialValue = widgets.readValue();
+  }
+}
+
+Model::RandomValue MaterialPropertiesDialog::PropertyWidgets::readValue() const {
+  Model::RandomValue value(spinMean->value());
+  value.isRandom = chkRandom->isChecked();
+  value.variance = spinVariance->value();
+  value.seed = static_cast<unsigned int>(spinSeed->value());
+  value.covarianceType = static_cast<Model::CovarianceType>(cmbCovType->currentData().toInt());
+  value.correlationScaleX = spinCorrX->value();
+  value.correlationScaleY = spinCorrY->value();
+  value.correlationScaleZ = spinCorrZ->value();
+  return value;
 }
 
 void MaterialPropertiesDialog::onColorButtonClicked() {
@@ -470,23 +486,22 @@ void MaterialPropertiesDialog::onAccept() {
   material_.setConstitutiveModel(
       static_cast<Model::ConstitutiveModel>(cmbConstitutiveModel_->currentData().toInt()));
 
-  // Save all 20 properties
-
-  for (int i = 0; i < kPropCount; ++i) {
-    PropertyWidgets& widgets = propertyWidgets_[i];
-
-    Model::RandomValue rv(widgets.spinMean->value());
-    rv.isRandom = widgets.chkRandom->isChecked();
-    rv.variance = widgets.spinVariance->value();
-    rv.seed = static_cast<unsigned int>(widgets.spinSeed->value());
-    rv.covarianceType = static_cast<Model::CovarianceType>(widgets.cmbCovType->currentData().toInt());
-    rv.correlationScaleX = widgets.spinCorrX->value();
-    rv.correlationScaleY = widgets.spinCorrY->value();
-    rv.correlationScaleZ = widgets.spinCorrZ->value();
-
-    material_.setProperty(kProps[i], rv);
-    // Save estimation flag separately
-    material_.setPropertyEstimation(kProps[i], widgets.chkEstimate->isChecked());
+  const auto fields = [](const Model::RandomValue& value) {
+    return std::tie(value.mean, value.isRandom, value.variance, value.seed, value.covarianceType,
+                    value.correlationScaleX, value.correlationScaleY, value.correlationScaleZ);
+  };
+  for (int index = 0; index < kPropCount; ++index) {
+    const auto property = kProps[index];
+    const auto& widgets = propertyWidgets_[index];
+    auto value = widgets.readValue();
+    if (fields(value) != fields(widgets.initialValue)) {
+      value.property = material_.getProperty(property).property;
+      material_.setProperty(property, value);
+    }
+    const bool estimate = widgets.chkEstimate->isChecked();
+    if (estimate != material_.isPropertyEstimated(property)) {
+      material_.setPropertyEstimation(property, estimate);
+    }
   }
 
   accept();

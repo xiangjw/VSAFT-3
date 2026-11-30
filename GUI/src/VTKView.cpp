@@ -743,23 +743,15 @@ bool VTKView::onAssignBCToSelection(const int bcId) {
     return false;
   }
 
-  // Assign BC to boundary nodes - single call handles everything
-  std::vector<long> boundaryNodesVTK(boundaryNodes.begin(), boundaryNodes.end());
-  const auto& assignments = pm.stressData().getCurrentStress()->nodeBCAssignments;
-  const bool changed = std::any_of(boundaryNodesVTK.begin(), boundaryNodesVTK.end(), [&](long node) {
-    const auto found = assignments.find(node);
-    return found == assignments.end() || found->second != bcId;
-  });
-  if (!pm.assignBCToNodes(bcId, boundaryNodesVTK)) {
+  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
+  if (result == Module::BCEditResult::Rejected) {
     QMessageBox::warning(this, tr("Assign Boundary Condition"),
                          tr("Could not assign the boundary condition to the selected nodes."));
     return false;
   }
 
-  qDebug() << "Assigned BC" << bcId << "to" << boundaryNodes.size() << "boundary nodes";
-
   finishBCEdit();
-  return changed;
+  return result == Module::BCEditResult::Changed;
 }
 
 bool VTKView::onRemoveBCFromSelection() {
@@ -777,19 +769,10 @@ bool VTKView::onRemoveBCFromSelection() {
     return false;
   }
 
-  // Convert set to vector
-  std::vector<long> nodeList(picks_.nodes().begin(), picks_.nodes().end());
-  const auto& assignments = pm.stressData().getCurrentStress()->nodeBCAssignments;
-  const bool changed = std::any_of(nodeList.begin(), nodeList.end(),
-                                   [&](long node) { return assignments.contains(node); });
-
-  // Remove BC assignments - single call handles everything
-  pm.removeNodeAssignments(nodeList);
-
-  qDebug() << "Removed BC from" << nodeList.size() << "nodes";
+  const auto result = pm.removeNodeAssignments(std::vector<long>(picks_.nodes().begin(), picks_.nodes().end()));
 
   finishBCEdit();
-  return changed;
+  return result == Module::BCEditResult::Changed;
 }
 
 
@@ -899,19 +882,14 @@ bool VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, i
   }
 
   auto& pm = Module::ProjectManager::instance();
-  const auto& assignments = pm.stressData().getCurrentStress()->nodeBCAssignments;
-  const bool changed = std::any_of(boundaryNodes.begin(), boundaryNodes.end(), [&](vtkIdType node) {
-    const auto found = assignments.find(static_cast<long>(node));
-    return found == assignments.end() || found->second != bcId;
-  });
-  if (!pm.assignBCToNodes(
-          bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()))) {
+  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
+  if (result == Module::BCEditResult::Rejected) {
     QMessageBox::warning(this, tr("Assign Boundary Condition"),
                          tr("Could not assign the boundary condition to the selected nodes."));
     return false;
   }
   finishBCEdit();
-  return changed;
+  return result == Module::BCEditResult::Changed;
 }
 
 bool VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*/) {
@@ -919,12 +897,10 @@ bool VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*
   if (allLayerNodes.empty()) return false;
 
   // Removing does not filter to boundary nodes (ADR 002)
-  const auto& assignments = Module::ProjectManager::instance().stressData().getCurrentStress()->nodeBCAssignments;
-  const bool changed = std::any_of(allLayerNodes.begin(), allLayerNodes.end(),
-                                   [&](long long node) { return assignments.contains(static_cast<long>(node)); });
-  Module::ProjectManager::instance().removeNodeAssignments(std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()));
+  const auto result = Module::ProjectManager::instance().removeNodeAssignments(
+      std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()));
   finishBCEdit();
-  return changed;
+  return result == Module::BCEditResult::Changed;
 }
 
 void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {

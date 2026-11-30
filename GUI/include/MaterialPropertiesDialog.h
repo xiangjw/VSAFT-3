@@ -75,6 +75,8 @@ private:
     QDoubleSpinBox* spinCorrY{nullptr};
     QLabel* lblCorrZ{nullptr};
     QDoubleSpinBox* spinCorrZ{nullptr};
+    Model::RandomValue initialValue;
+    Model::RandomValue readValue() const;
   };
 
   // Store widgets for all 20 properties

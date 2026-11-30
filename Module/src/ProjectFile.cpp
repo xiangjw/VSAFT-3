@@ -1,5 +1,6 @@
 #include "ProjectFile.h"
 #include "ProjectManager.h"
+#include "ProjectSection.h"
 #include "GridData.h"
 #include <QDataStream>
 #include <QFile>
@@ -11,11 +12,8 @@ namespace {
 constexpr qint64 kMaxViewBlockBytes = 16 * 1024 * 1024;
 
 bool startsWithBodyTag(const QByteArray& data) {
-  QDataStream stream(data.left(4));
-  quint32 tag = 0;
-  stream >> tag;
-  return stream.status() == QDataStream::Ok &&
-         (tag == kInitialConditionTag || tag == kCellPropertiesTag || tag == kRandomFieldsTag || tag == kHardDataTag);
+  QDataStream stream(data);
+  return readProjectSection(stream).has_value();
 }
 
 class ProjectBodyDevice : public QIODevice {
