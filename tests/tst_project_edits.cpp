@@ -2005,6 +2005,57 @@ private slots:
         pm.undoStack()->redo();
         check();
     }
+    void resplitYLayer_preservesCellDataAndCarriesALiveEditThroughHistory() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 3, 1.0, 1.0, 1.0));
+        using Model::HydroProperty;
+        Model::MaterialDefinition sand(0, "sand");
+        sand.setProperty(HydroProperty::Kx, 2.0);
+        const int sandId = pm.addMaterial(sand);
+        Model::MaterialDefinition clay(0, "clay");
+        clay.setProperty(HydroProperty::Kx, 3.0);
+        const int clayId = pm.addMaterial(clay);
+        QVERIFY(pm.assignMaterialToCells({6, 10}, sandId));
+        QVERIFY(pm.assignMaterialToCells({7}, clayId));
+        pm.setCellProperty(10, HydroProperty::Kx, 8.0); // same row and column, next Z layer
+
+        QVERIFY(pm.refineGridCells('Y', 1, 1, 2));
+        QCOMPARE(materialIdOf(pm, 8), sandId);
+        QCOMPARE(kx(pm, 8), 2.0);
+        pm.setCellProperty(10, HydroProperty::Kx, 6.0); // second sand child on the middle Z layer
+        pm.setCellProperty(11, HydroProperty::Kx, 3.0); // explicit even though it equals clay's Kx
+
+        QVERIFY(pm.refineGridCells('Y', 1, 1, 3));
+        const auto checkResplit = [&](double lastSandKx) {
+            // On the middle Z layer the three new rows draw from old rows 0, 0, 1 of the split.
+            for (const long cell : {10L, 12L, 14L}) {
+                QCOMPARE(materialIdOf(pm, cell), sandId);
+                QCOMPARE(materialIdOf(pm, cell + 1), clayId);
+                QCOMPARE(kx(pm, cell + 1), 3.0);
+            }
+            QCOMPARE(kx(pm, 10), 2.0);
+            QCOMPARE(kx(pm, 12), 2.0);
+            QCOMPARE(kx(pm, 14), lastSandKx);
+            QVERIFY(pm.gridData().cellPropertyMask(15).test(static_cast<size_t>(HydroProperty::Kx)));
+            QVERIFY(pm.gridData().cellPropertyMask(13).none());
+            QCOMPARE(kx(pm, 20), 8.0);
+        };
+        checkResplit(6.0);
+
+        pm.setCellProperty(12, HydroProperty::Kx, 9.0);
+        QVERIFY(pm.undoStack()->undo());
+        // Undo takes the first two of the three rows, so the edit lands on the second old sand child.
+        QCOMPARE(materialIdOf(pm, 10), sandId);
+        QCOMPARE(kx(pm, 8), 2.0);
+        QCOMPARE(kx(pm, 10), 9.0);
+        QCOMPARE(kx(pm, 11), 3.0);
+        QVERIFY(pm.gridData().cellPropertyMask(11).test(static_cast<size_t>(HydroProperty::Kx)));
+        QCOMPARE(kx(pm, 16), 8.0);
+        QVERIFY(pm.undoStack()->redo());
+        checkResplit(9.0);
+    }
+
     void assignMaterial_refinedChildrenUseBaseSamples() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

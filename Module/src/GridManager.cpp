@@ -335,7 +335,7 @@ std::vector<int> layerCounts(const std::vector<unsigned char>& refinement) {
 
 // Index map along one axis between the grid before and after a refinement.
 struct AxisMap {
-  std::vector<int> cell; // new cell -> old cell containing it
+  std::vector<int> cell; // target cell -> source cell
   std::vector<int> node; // new node -> old node at the same position, or -1 for a new node
   int oldCells{0};
   int newCells() const { return static_cast<int>(cell.size()); }
@@ -401,29 +401,38 @@ AxisMap makeRefinementNodeMap(const double origin, const std::vector<double>& ol
   return map;
 }
 
+// Visit target cells in X-fastest order, using the directional maps to find their sources.
+template <typename Visit>
+void forEachMappedCell(const AxisMap axes[3], Visit visit) {
+  const long sourceNx = axes[0].oldCells;
+  const long sourceNy = axes[1].oldCells;
+  long targetId = 0;
+  for (int z = 0; z < axes[2].newCells(); ++z) {
+    for (int y = 0; y < axes[1].newCells(); ++y) {
+      for (int x = 0; x < axes[0].newCells(); ++x, ++targetId) {
+        const long sourceId = axes[0].cell[x] + sourceNx * (axes[1].cell[y] + sourceNy * axes[2].cell[z]);
+        visit(targetId, sourceId);
+      }
+    }
+  }
+}
+
 // Cells keep both the assignment and the properties of the old cell they came from.
 void remapCells(const ProjectManager& manager, const AxisMap axes[3],
                 std::unordered_map<long, int>& assignments, std::vector<Model::HydroPropertySet>& properties,
                 Model::CellPropertyMasks& masks) {
   const auto& oldAssignments = manager.materialData().getAllCellAssignments();
   const auto& oldProperties = manager.gridData().cellProperties();
-  int newId = 0;
-  for (int k = 0; k < axes[2].newCells(); ++k) {
-    for (int j = 0; j < axes[1].newCells(); ++j) {
-      for (int i = 0; i < axes[0].newCells(); ++i, ++newId) {
-        const long oldId = axes[0].cell[i] +
-            static_cast<long>(axes[0].oldCells) * (axes[1].cell[j] + static_cast<long>(axes[1].oldCells) * axes[2].cell[k]);
-        if (const auto it = oldAssignments.find(oldId); it != oldAssignments.end() && it->second != 0) {
-          assignments.emplace(newId, it->second);
-        }
-        if (oldId < static_cast<long>(oldProperties.size())) {
-          properties[newId] = oldProperties[oldId];
-        }
-        const auto mask = manager.gridData().cellPropertyMask(oldId);
-        if (mask.any()) masks.emplace(newId, mask);
-      }
+  forEachMappedCell(axes, [&](long newId, long oldId) {
+    if (const auto it = oldAssignments.find(oldId); it != oldAssignments.end() && it->second != 0) {
+      assignments.emplace(newId, it->second);
     }
-  }
+    if (oldId < static_cast<long>(oldProperties.size())) {
+      properties[newId] = oldProperties[oldId];
+    }
+    const auto mask = manager.gridData().cellPropertyMask(oldId);
+    if (mask.any()) masks.emplace(newId, mask);
+  });
 }
 
 // Node-indexed data (BC assignments of every stress, initial-condition overrides) follows its node to the new
@@ -708,36 +717,31 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       const auto& live = grid.cellProperties();
       const BaseCellMap baseCellId(leaving->refinement);
       const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
-      int nextId = 0;
-      for (int z = 0; z < axes[2].newCells(); ++z)
-        for (int y = 0; y < axes[1].newCells(); ++y)
-          for (int x = 0; x < axes[0].newCells(); ++x, ++nextId) {
-            const long oldId = axes[0].cell[x] + static_cast<long>(axes[0].oldCells) *
-                (axes[1].cell[y] + static_cast<long>(axes[1].oldCells) * axes[2].cell[z]);
-            Model::HydroPropertySet previous;
-            if (const auto assigned = oldAssignments.find(oldId); assigned != oldAssignments.end())
-              refreshAssignedCellProperties(previous, manager.materialData(), static_cast<int>(baseCellId(oldId)),
-                                            assigned->second, inverse);
-            const auto override = std::lower_bound(leaving->cellOverrides.begin(), leaving->cellOverrides.end(), oldId,
-                [](const GridState::CellOverride& entry, long id) { return entry.cellId < id; });
-            PropertyMask previousMask;
-            if (override != leaving->cellOverrides.end() && override->cellId == oldId)
-              for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
-                if (override->manual[property]) previous.properties[property] = override->values.properties[property];
-                previousMask[property] = override->explicitMask[property];
-              }
-            const auto liveMask = grid.cellPropertyMask(oldId);
-            auto nextMask = edit.masks.contains(nextId) ? edit.masks.at(nextId) : PropertyMask{};
-            for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
-              if (!sameProperty(live[oldId].properties[property], previous.properties[property]) ||
-                  liveMask[property] != previousMask[property]) {
-                edit.properties[nextId].properties[property] = live[oldId].properties[property];
-                nextMask[property] = liveMask[property];
-              }
-            }
-            if (nextMask.any()) edit.masks[nextId] = nextMask;
-            else edit.masks.erase(nextId);
+      forEachMappedCell(axes, [&](long nextId, long oldId) {
+        Model::HydroPropertySet previous;
+        if (const auto assigned = oldAssignments.find(oldId); assigned != oldAssignments.end())
+          refreshAssignedCellProperties(previous, manager.materialData(), static_cast<int>(baseCellId(oldId)),
+                                        assigned->second, inverse);
+        const auto override = std::lower_bound(leaving->cellOverrides.begin(), leaving->cellOverrides.end(), oldId,
+            [](const GridState::CellOverride& entry, long id) { return entry.cellId < id; });
+        PropertyMask previousMask;
+        if (override != leaving->cellOverrides.end() && override->cellId == oldId)
+          for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
+            if (override->manual[property]) previous.properties[property] = override->values.properties[property];
+            previousMask[property] = override->explicitMask[property];
           }
+        const auto liveMask = grid.cellPropertyMask(oldId);
+        auto nextMask = edit.masks.contains(nextId) ? edit.masks.at(nextId) : PropertyMask{};
+        for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
+          if (!sameProperty(live[oldId].properties[property], previous.properties[property]) ||
+              liveMask[property] != previousMask[property]) {
+            edit.properties[nextId].properties[property] = live[oldId].properties[property];
+            nextMask[property] = liveMask[property];
+          }
+        }
+        if (nextMask.any()) edit.masks[nextId] = nextMask;
+        else edit.masks.erase(nextId);
+      });
     }
   }
   edit.prepareRandomFields(manager, withCells);
