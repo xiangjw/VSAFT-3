@@ -245,6 +245,8 @@ private:
   Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
 
   void updateCellOverlay();
+  void rebuildGridPresentation(bool replaceScene);
+  bool refreshVisibleGrid(bool syncMaterials = false);
   GridLayers::Dims layerDims() const; // grid size from the project
   void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes

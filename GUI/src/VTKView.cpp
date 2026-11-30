@@ -366,36 +366,35 @@ void VTKView::buildGrid() {
   coloring_.resetCustomScale();
   auto& gridData = Module::ProjectManager::instance().gridData();
   if (!gridData.grid()) return;
-  // Picks hold ids of the old grid; a replacement would otherwise let a BC land on a stale node id
-  picks_.clearNodes();
-  picks_.clearCells();
-  overlays_.forgetCells();
   grid_ = gridData.grid();
-  modelSurfaceNodesValid_ = false;
-
-  grid_->GetBounds(bounds_);
-
-  renderer_->RemoveAllViewProps();
-  display_.rebuild(renderer_, grid_);
-  updateNodeSelectionOverlay(); // drops the old node marks (picks are already empty)
-  updateCellOverlay();
-
-  // Setup materials BEFORE camera reset
-  ensureHeadArray();
-  ensureMaterialArrays();
-
-  axes_.fitTo(bounds_);
-  axes_.show(renderer_); // RemoveAllViewProps above dropped it
-  emptyHint_->hide();
-  // Enable cell boundaries
   cellBoundariesVisible_ = true;
-  display_.setEdges(true);
+  rebuildGridPresentation(true);
 
   // Update wells after grid is created
   updateWellsVisualization();
 
   resetCamera();
   vtkWidget_->renderWindow()->Render();
+}
+
+void VTKView::rebuildGridPresentation(const bool replaceScene) {
+  modelSurfaceNodesValid_ = false;
+  grid_->GetBounds(bounds_);
+  picks_.clearNodes();
+  picks_.clearCells();
+  if (replaceScene) {
+    overlays_.forgetCells();
+    renderer_->RemoveAllViewProps();
+  }
+  display_.rebuild(renderer_, grid_);
+  updateNodeSelectionOverlay();
+  updateCellOverlay();
+  ensureHeadArray();
+  ensureMaterialArrays();
+  axes_.fitTo(bounds_);
+  axes_.show(renderer_);
+  emptyHint_->hide();
+  if (cellBoundariesVisible_) display_.setEdges(true);
 }
 
 
@@ -588,32 +587,10 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
     gridData.setGrid(grid_);
   }
 
-  // Update bounds
-  grid_->GetBounds(bounds_);
-
   // Save current selection state
   const auto savedMode = pointer_->mode();
 
-  // Rebuild the surface filter and actors with the updated grid
-  modelSurfaceNodesValid_ = false;
-  display_.rebuild(renderer_, grid_);
-
-  axes_.fitTo(bounds_);
-  axes_.show(renderer_);
-  emptyHint_->hide();
-
-  // Picks hold ids of the old grid; a refinement undo/redo can shrink or reshuffle it, so drop them
-  picks_.clearNodes();
-  picks_.clearCells();
-  updateNodeSelectionOverlay();
-  updateCellOverlay();
-
-  // Restore material visualization
-  ensureHeadArray();
-  ensureMaterialArrays();
-
-  // Restore cell boundaries state
-  if (cellBoundariesVisible_) display_.setEdges(true);
+  rebuildGridPresentation(false);
 
   // Restore selection mode
   pointer_->setMode(savedMode);
@@ -1061,16 +1038,7 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   grid_->Modified();
 
   // The renderer composes this with the legend's material visibility and tags full-grid ids for picking
-  display_.rebuildWithVisibility(renderer_, grid_);
-
-  // Only update the material arrays here; the colouring is restored below
-  syncMaterialIdsFromProject();
-
-  if (cellBoundariesVisible_) display_.setEdges(true);
-  axes_.show(renderer_);
-
-  // Restore the current view mode after rebuilding the actors
-  restoreColoring();
+  refreshVisibleGrid(true);
 
   vtkWidget_->renderWindow()->Render();
   qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
@@ -1168,20 +1136,10 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
 
   isRebuildingActors_ = true;
 
-  if (!display_.rebuildWithVisibility(renderer_, grid_)) {
+  if (!refreshVisibleGrid()) {
     isRebuildingActors_ = false;
     return;
   }
-  // Reapply material coloring
-  if (display_.volumeActor() && display_.surfaceActor()) {
-    restoreColoring();
-  }
-
-  // Restore cell boundaries
-  if (cellBoundariesVisible_) display_.setEdges(true);
-
-  // Re-add axes
-  axes_.show(renderer_);
 
   // ✅ Render the changes
   if (vtkWidget_ && vtkWidget_->renderWindow()) {
@@ -1191,6 +1149,15 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   isRebuildingActors_ = false;
 
   qDebug() << "Actors rebuilt with visibility filter";
+}
+
+bool VTKView::refreshVisibleGrid(const bool syncMaterials) {
+  if (!display_.rebuildWithVisibility(renderer_, grid_)) return false;
+  if (syncMaterials) syncMaterialIdsFromProject();
+  if (display_.volumeActor() && display_.surfaceActor()) restoreColoring();
+  if (cellBoundariesVisible_) display_.setEdges(true);
+  axes_.show(renderer_);
+  return true;
 }
 
 void VTKView::ensurePropertyArrays() const {
