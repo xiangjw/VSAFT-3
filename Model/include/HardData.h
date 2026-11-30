@@ -84,6 +84,7 @@ public:
 
   // Get all data points - RENAMED for consistency
   const std::vector<HardDataPoint>& getAllDataPoints() const { return dataPoints_; }
+  void swapData(HardData& other) noexcept { dataPoints_.swap(other.dataPoints_); }
   void clear();
 
   // ========== Spatial Queries ==========

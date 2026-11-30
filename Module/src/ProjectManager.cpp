@@ -112,6 +112,17 @@ ProjectManager::ProjectManager()
   // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
   // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
+    if (ignoreNextInitialConditionNotification_) {
+      ignoreNextInitialConditionNotification_ = false;
+      return;
+    }
+    if (!replacingData_) markDirty();
+  });
+  connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
+    if (ignoreNextHardDataNotification_) {
+      ignoreNextHardDataNotification_ = false;
+      return;
+    }
     if (!replacingData_) markDirty();
   });
   // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.

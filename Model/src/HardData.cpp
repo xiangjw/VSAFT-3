@@ -90,8 +90,8 @@ int HardData::addDataPoint(const HardDataPoint& point) {
 
 void HardData::updateDataPoint(const int index, const HardDataPoint& point) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
-    emit hardDataChanged();
     dataPoints_[index] = point;
+    emit hardDataChanged();
   }
 }
 

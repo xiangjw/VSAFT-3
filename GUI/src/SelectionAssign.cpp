@@ -17,7 +17,7 @@ Result material(VTKView* view, const int materialId, const bool allLayers, const
 
 Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QWidget* parent) {
   auto& pm = Module::ProjectManager::instance();
-  if (!pm.stressData().getCurrentStress()) {
+  if (!view->hasActiveStress()) {
     QMessageBox::warning(parent, "No Active Stress",
                          "Please create and activate a stress period before assigning boundary conditions.\n\n"
                          "Go to: Stress Panel → Add Stress");
@@ -31,7 +31,7 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
                             {gridData.refinedNx(), gridData.refinedNy(), gridData.refinedNz()}).maxCellLayers;
 
     if (bcId == -1) {
-      view->onRemoveBCFromSelectionAllLayers(1, maxLayer);
+      if (!view->onRemoveBCFromSelectionAllLayers(1, maxLayer)) return {};
       return {QString("Removed BC from all layers (1-%1)").arg(maxLayer), 3000};
     }
     if (!view->onAssignBCToSelectionAllLayers(bcId, 1, maxLayer)) return {};
@@ -39,7 +39,7 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
   }
 
   if (bcId == -1) {
-    view->onRemoveBCFromSelection();
+    if (!view->onRemoveBCFromSelection()) return {};
     return {"Removed BC from selected nodes", 2000};
   }
   if (!view->onAssignBCToSelection(bcId)) return {};

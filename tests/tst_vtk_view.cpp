@@ -319,6 +319,90 @@ private slots:
     QVERIFY(belongsToCell);
   }
 
+  void boundaryAssignmentReportsChangesAndPreservesUndo() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("head", Model::BCType::Head));
+    QVERIFY(bc > 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.enableNodePicking();
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 1);
+    const long node = nodes.takeFirst().at(0).toLongLong();
+    project.markClean();
+    QVERIFY(view.onAssignBCToSelection(bc));
+    QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
+    QVERIFY(project.undoStack()->undo());
+    QVERIFY(!project.stressData().getCurrentStress()->nodeBCAssignments.contains(node));
+    QVERIFY(project.undoStack()->redo());
+    project.markClean();
+    const int edits = project.undoStack()->count();
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QVERIFY(!view.onAssignBCToSelection(bc));
+    QCOMPARE(project.undoStack()->count(), edits);
+    QVERIFY(!project.isDirty());
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QVERIFY(view.onRemoveBCFromSelection());
+    QVERIFY(project.undoStack()->undo());
+    QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
+  }
+
+  void boundaryAssignmentAllLayersAndMissingStress() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 2, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("head", Model::BCType::Head));
+    QVERIFY(bc > 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.enableNodePicking();
+    project.markClean();
+    const int stressId = project.stressData().getCurrentStressId();
+    project.stressData().setCurrentStress(-1);
+    clickWorld(view, 1.8, 0.8, 2.0);
+    QVERIFY(!view.onAssignBCToSelectionAllLayers(bc, 1, 2));
+    QVERIFY(!project.isDirty());
+    project.stressData().setCurrentStress(stressId);
+    clickWorld(view, 1.8, 0.8, 2.0);
+    QVERIFY(view.onAssignBCToSelectionAllLayers(bc, 1, 2));
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
+    QVERIFY(project.undoStack()->undo());
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
+    QVERIFY(project.undoStack()->redo());
+    clickWorld(view, 1.8, 0.8, 2.0);
+    QVERIFY(view.onRemoveBCFromSelectionAllLayers(1, 2));
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
+    QVERIFY(project.undoStack()->undo());
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
+  }
+
+  void boundaryAssignmentRejectsInteriorNode() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("head", Model::BCType::Head));
+    QVERIFY(bc > 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+    view.enableNodePicking();
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    clickWorld(view, 1.1, 1.1, 2.0);
+    QCOMPARE(nodes.size(), 1);
+    project.markClean();
+    const int edits = project.undoStack()->count();
+    QVERIFY(!view.onAssignBCToSelection(bc));
+    QCOMPARE(project.undoStack()->count(), edits);
+    QVERIFY(!project.isDirty());
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
+  }
+
   void gridRefreshFollowsRefinementUndoAndRedo() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

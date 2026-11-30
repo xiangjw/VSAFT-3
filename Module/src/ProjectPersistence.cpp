@@ -40,6 +40,19 @@ namespace Module {
 
 // ========== Helper lambdas for time series ==========
 namespace {
+constexpr std::optional<double> Model::HardDataPoint::* kHardDataProperties[] = {
+  &Model::HardDataPoint::hydraulicConductivityX, &Model::HardDataPoint::hydraulicConductivityY,
+  &Model::HardDataPoint::hydraulicConductivityZ, &Model::HardDataPoint::porosity,
+  &Model::HardDataPoint::specificStorage, &Model::HardDataPoint::alphaX, &Model::HardDataPoint::betaX,
+  &Model::HardDataPoint::alphaY, &Model::HardDataPoint::betaY, &Model::HardDataPoint::alphaZ,
+  &Model::HardDataPoint::betaZ, &Model::HardDataPoint::alphaM, &Model::HardDataPoint::betaM,
+  &Model::HardDataPoint::saturatedContent, &Model::HardDataPoint::residualContent,
+  &Model::HardDataPoint::longitudinalDispersivity, &Model::HardDataPoint::transverseDispersivity,
+  &Model::HardDataPoint::diffusionCoefficient, &Model::HardDataPoint::bulkDensity,
+  &Model::HardDataPoint::distributionCoefficient
+};
+constexpr int kHardDataPropertyCount = std::size(kHardDataProperties);
+
 quint64 availableLoadMemory() {
 #if defined(Q_OS_WIN)
   MEMORYSTATUSEX status{};
@@ -362,7 +375,7 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     }
   }
   if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
-      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields) {
+      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !hardData_->isEmpty()) {
     ds << kInitialConditionTag << ic.uniformHead << ic.uniformConcentration << static_cast<qint32>(overrides.size());
     for (const auto& [nodeId, state] : overrides) {
       ds << static_cast<qint64>(nodeId);
@@ -387,6 +400,30 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
          << static_cast<qint32>(value.property ? static_cast<int>(*value.property) : -1);
     });
   }
+  if (!hardData_->isEmpty()) {
+    for (const auto& point : hardData_->getAllDataPoints()) {
+      if (!point.isValid()) {
+        ds.setStatus(QDataStream::WriteFailed);
+        return;
+      }
+      for (const auto property : kHardDataProperties) {
+        if ((point.*property) && !std::isfinite(*(point.*property))) {
+          ds.setStatus(QDataStream::WriteFailed);
+          return;
+        }
+      }
+    }
+    ds << kHardDataTag << static_cast<qint32>(hardData_->count());
+    for (const auto& point : hardData_->getAllDataPoints()) {
+      ds << point.x << point.y << point.z;
+      quint32 mask = 0;
+      for (int index = 0; index < kHardDataPropertyCount; ++index)
+        if ((point.*kHardDataProperties[index]).has_value()) mask |= quint32(1) << index;
+      ds << mask;
+      for (const auto property : kHardDataProperties)
+        if (point.*property) ds << *(point.*property);
+    }
+  }
 }
 
 bool ProjectManager::readFromStream(QDataStream& ds) {
@@ -410,10 +447,7 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   bcData_->swapData(*scratch->bcData_);
   wellData_->swapData(*scratch->wellData_);
   stressData_->swapData(*scratch->stressData_);
-  {
-    const QSignalBlocker blocker(hardData_.get());
-    hardData_->clear();
-  }
+  hardData_->swapData(*scratch->hardData_);
   initialConditionData_.swapData(scratch->initialConditionData_);
   std::swap(*timeStepData_, *scratch->timeStepData_);
   std::swap(modelSettings_, scratch->modelSettings_);
@@ -422,6 +456,8 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
     undoStack_->clear();
   }
   scratch.reset();
+  nonUndoableDirty_ = false;
+  replacingData_ = false;
   const auto notify = [](const auto& callback) {
     try {
       callback();
@@ -441,10 +477,12 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   notify([&] { emit bcData_->bcsChanged(); });
   notify([&] { emit stressData_->stressesChanged(); });
   notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
+  ignoreNextHardDataNotification_ = true;
   notify([&] { emit hardData_->hardDataChanged(); });
+  ignoreNextHardDataNotification_ = false;
+  ignoreNextInitialConditionNotification_ = true;
   notify([&] { emit initialConditionData_.initialConditionsChanged(); });
-  nonUndoableDirty_ = false;
-  replacingData_ = false;
+  ignoreNextInitialConditionNotification_ = false;
   holdDirtySignal_ = wasHoldingDirtySignal;
   notify([&] { emitIfDirtyChanged(); });
   return true;
@@ -940,37 +978,66 @@ bool ProjectManager::readBody(QDataStream& ds) {
   // Restore material-derived values before applying saved per-cell overrides.
   updateCellPropertiesFromMaterials();
   if (!ds.atEnd()) {
+    const qint64 sectionPosition = ds.device()->pos();
+    quint32 nextTag;
+    ds >> nextTag;
+    if (ds.status() != QDataStream::Ok || !ds.device()->seek(sectionPosition)) return false;
+    if (nextTag == kCellPropertiesTag) {
+      quint32 tag;
+      qint32 count;
+      ds >> tag >> count;
+      constexpr qint64 recordBytes = 55;
+      if (ds.status() != QDataStream::Ok || tag != kCellPropertiesTag || count <= 0 ||
+          count > ds.device()->bytesAvailable() / recordBytes ||
+          static_cast<qint64>(count) > static_cast<qint64>(gridData_->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
+        return false;
+      }
+      std::pair<int, int> previous{-1, -1};
+      for (int entry = 0; entry < count; ++entry) {
+        qint32 cell, property;
+        quint8 index, random, covariance;
+        quint32 seed;
+        Model::RandomValue value;
+        ds >> cell >> index >> random >> value.mean >> value.variance >> seed >> covariance
+           >> value.correlationScaleX >> value.correlationScaleY >> value.correlationScaleZ >> property;
+        if (ds.status() != QDataStream::Ok || cell < 0 || cell >= gridData_->cellPropertyCount() ||
+            index >= Model::HYDRO_PROPERTY_COUNT || random > 1 || covariance > 2 || property < -1 ||
+            property >= Model::HYDRO_PROPERTY_COUNT || std::pair<int, int>{cell, index} <= previous) return false;
+        previous = {cell, index};
+        value.isRandom = random != 0;
+        value.seed = seed;
+        value.covarianceType = static_cast<Model::CovarianceType>(covariance);
+        if (property >= 0) value.property = static_cast<Model::HydroProperty>(property);
+        auto properties = gridData_->getCellProperties(cell);
+        properties.properties[index] = value;
+        gridData_->setCellProperties(cell, properties);
+        auto mask = gridData_->cellPropertyMask(cell);
+        mask.set(index);
+        gridData_->setCellPropertyMask(cell, mask);
+      }
+    }
+  }
+  if (!ds.atEnd()) {
     quint32 tag;
     qint32 count;
     ds >> tag >> count;
-    constexpr qint64 recordBytes = 55;
-    if (ds.status() != QDataStream::Ok || tag != kCellPropertiesTag || count <= 0 ||
-        count > ds.device()->bytesAvailable() / recordBytes ||
-        static_cast<qint64>(count) > static_cast<qint64>(gridData_->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
-      return false;
-    }
-    std::pair<int, int> previous{-1, -1};
+    if (ds.status() != QDataStream::Ok || tag != kHardDataTag || count < 0 ||
+        count > ds.device()->bytesAvailable() / 28) return false;
     for (int entry = 0; entry < count; ++entry) {
-      qint32 cell, property;
-      quint8 index, random, covariance;
-      quint32 seed;
-      Model::RandomValue value;
-      ds >> cell >> index >> random >> value.mean >> value.variance >> seed >> covariance
-         >> value.correlationScaleX >> value.correlationScaleY >> value.correlationScaleZ >> property;
-      if (ds.status() != QDataStream::Ok || cell < 0 || cell >= gridData_->cellPropertyCount() ||
-          index >= Model::HYDRO_PROPERTY_COUNT || random > 1 || covariance > 2 || property < -1 ||
-          property >= Model::HYDRO_PROPERTY_COUNT || std::pair<int, int>{cell, index} <= previous) return false;
-      previous = {cell, index};
-      value.isRandom = random != 0;
-      value.seed = seed;
-      value.covarianceType = static_cast<Model::CovarianceType>(covariance);
-      if (property >= 0) value.property = static_cast<Model::HydroProperty>(property);
-      auto properties = gridData_->getCellProperties(cell);
-      properties.properties[index] = value;
-      gridData_->setCellProperties(cell, properties);
-      auto mask = gridData_->cellPropertyMask(cell);
-      mask.set(index);
-      gridData_->setCellPropertyMask(cell, mask);
+      Model::HardDataPoint point;
+      quint32 mask;
+      ds >> point.x >> point.y >> point.z >> mask;
+      if (ds.status() != QDataStream::Ok || (mask >> kHardDataPropertyCount) != 0) return false;
+      for (int index = 0; index < kHardDataPropertyCount; ++index) {
+        if (mask & (quint32(1) << index)) {
+          double value;
+          ds >> value;
+          if (ds.status() != QDataStream::Ok || !std::isfinite(value)) return false;
+          point.*kHardDataProperties[index] = value;
+        }
+      }
+      if (!point.isValid()) return false;
+      hardData_->addDataPoint(point);
     }
     if (!ds.atEnd()) return false;
   }
