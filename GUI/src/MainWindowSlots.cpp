@@ -42,12 +42,21 @@ void MainWindow::onNewProject() {
     actRun_->setEnabled(false);
   }
 
-  // The panels follow the empty project now, not only after a grid is created: the grid dialog can be cancelled.
-  // Same refresh as loadFile for the panels that read the reset model data.
-  auto& pm = Module::ProjectManager::instance();
   if (initialConditionPanel_) {
     initialConditionPanel_->loadInitialConditions(); // uniform values and enabled controls of the reset project
   }
+  refreshProjectPanels();
+  updateMenuState();
+  updateSaveState();
+
+  // Show new grid dialog
+  if (gridPanel_) {
+    gridPanel_->promptNewGrid();
+  }
+}
+
+void MainWindow::refreshProjectPanels() {
+  auto& pm = Module::ProjectManager::instance();
   if (gridPanel_) {
     gridPanel_->updateGridInfo();
   }
@@ -65,19 +74,11 @@ void MainWindow::onNewProject() {
   if (controlPanel_) {
     controlPanel_->refreshWells(); // wells and stresses
   }
-  // newProject() cleared hard data and wells with their signals blocked: their views are not told otherwise.
   if (hardDataPanel_) {
     hardDataPanel_->refreshTable();
   }
   if (legendPanel_) {
     legendPanel_->refreshWellCounts();
-  }
-  updateMenuState();
-  updateSaveState();
-
-  // Show new grid dialog
-  if (gridPanel_) {
-    gridPanel_->promptNewGrid();
   }
 }
 

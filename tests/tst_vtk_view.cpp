@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 #include <QTemporaryDir>
+#include <QBuffer>
+#include <QDataStream>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
 #include <vtkCamera.h>
@@ -22,6 +24,11 @@
 #include "Stress.h"
 #include "WellDefinition.h"
 #include "WellVisualizer.h"
+#include "LegendPanel.h"
+#include "ProjectViewState.h"
+#include "ViewStateIO.h"
+#include "ViewSettingsFile.h"
+#include "ViewPanel.h"
 
 namespace {
 vtkRenderer* rendererFor(VTKView& view) {
@@ -70,6 +77,72 @@ void clickWorld(VTKView& view, double x, double y, double z) {
 class TstVtkView : public QObject {
   Q_OBJECT
 private slots:
+  void standaloneViewRoundTripRestoresControls() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    ViewPanel panel;
+    panel.updateLayerRange(view.maxLayerCount());
+    panel.setLayerRange(2, 2);
+    panel.setShowCellBoundaries(true);
+    const auto saved = ViewStateIO::capture(&view, &panel, nullptr);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    QVERIFY(buffer.open(QIODevice::ReadWrite));
+    QDataStream output(&buffer);
+    ViewSettingsFile::write(output, saved);
+    QVERIFY(buffer.seek(0));
+    QDataStream input(&buffer);
+    ProjectViewState restored;
+    QVERIFY(ViewSettingsFile::read(input, restored));
+    panel.setLayerRange(1, 3);
+    panel.setShowCellBoundaries(false);
+
+    ViewStateIO::apply(&view, &panel, nullptr, restored);
+
+    QCOMPARE(panel.getMinLayer(), 2);
+    QCOMPARE(panel.getMaxLayer(), 2);
+    QVERIFY(panel.getShowCellBoundaries());
+  }
+
+  void restoringViewClampsLayersForRestoredDirection() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    ViewPanel panel;
+    panel.updateLayerRange(view.maxLayerCount());
+    ProjectViewState state;
+    state.viewDirection = static_cast<qint32>(ViewDirection::Left);
+    state.minLayer = 2;
+    state.maxLayer = 3;
+
+    ViewStateIO::apply(&view, &panel, nullptr, state);
+
+    QCOMPARE(view.maxLayerCount(), 2);
+    QCOMPARE(panel.getMinLayer(), 2);
+    QCOMPARE(panel.getMaxLayer(), 2);
+  }
+
+  void restoresBoundaryAndWellVisibilityWithoutMaterialState() {
+    LegendPanel legend;
+    Model::BoundaryCondition boundary;
+    boundary.setId(1);
+    boundary.setName("boundary");
+    legend.setBoundaryConditions({boundary}, false);
+    ProjectViewState state;
+    state.bcVisibility.insert(1, false);
+    state.wellTypeVisibility.insert("Pumping", false);
+
+    ViewStateIO::apply(nullptr, nullptr, &legend, state);
+
+    QVERIFY(!legend.getBCVisibilityStates().value(1, true));
+    QVERIFY(!legend.getWellTypeVisibilityStates().value("Pumping", true));
+  }
+
   void buildingViewPreservesProjectGridAndProperties() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

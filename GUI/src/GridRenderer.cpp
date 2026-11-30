@@ -1,7 +1,7 @@
 #include "GridRenderer.h"
+#include "VisibleGridIdentity.h"
 
 #include <QDebug>
-#include <numeric>
 #include <vtkCamera.h>
 #include <vtkIdTypeArray.h>
 #include <vtkCellData.h>
@@ -16,30 +16,9 @@
 
 namespace {
 // A visibility array only counts when it matches the grid (a stale one after a refinement is ignored).
-bool usable(vtkDataSet* grid, const char* name) {
-  auto* a = grid->GetCellData()->GetArray(name);
-  return a && a->GetNumberOfTuples() == grid->GetNumberOfCells();
-}
-bool filtered(vtkDataSet* grid) { return usable(grid, "CellVisibility") || usable(grid, "LayerVisibility"); }
-
-// Full-grid ids as cell/point data: every filter carries them to its output, so the drawn surface knows them.
-void tagFullGridIds(vtkDataSet* grid) {
-  auto fill = [](vtkDataSetAttributes* attrs, const char* name, const vtkIdType n) {
-    auto* have = attrs->GetArray(name);
-    if (have && have->GetNumberOfTuples() == n) return;
-    auto ids = vtkSmartPointer<vtkIdTypeArray>::New();
-    ids->SetName(name);
-    ids->SetNumberOfTuples(n);
-    std::iota(ids->GetPointer(0), ids->GetPointer(0) + n, vtkIdType{0});
-    attrs->AddArray(ids);
-  };
-  fill(grid->GetCellData(), "FullGridCellIds", grid->GetNumberOfCells());
-  fill(grid->GetPointData(), "FullGridPointIds", grid->GetNumberOfPoints());
-}
-
-void untagFullGridIds(vtkDataSet* grid) {
-  grid->GetCellData()->RemoveArray("FullGridCellIds");
-  grid->GetPointData()->RemoveArray("FullGridPointIds");
+bool filtered(vtkDataSet* grid) {
+  return VisibleGridIdentity::hasVisibility(grid, "CellVisibility") ||
+         VisibleGridIdentity::hasVisibility(grid, "LayerVisibility");
 }
 }  // namespace
 
@@ -78,7 +57,7 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
-  if (!filtered(grid)) untagFullGridIds(grid);  // else the filter path below tags
+  if (!filtered(grid)) VisibleGridIdentity::untag(grid);  // else the filter path below tags
   rebuildSurfaceFilter(grid);
   removeActors(renderer);
 
@@ -150,10 +129,10 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
   // One live pipeline: material threshold -> layer threshold -> surface
   vtkAlgorithmOutput* out = nullptr;
   vtkSmartPointer<vtkThreshold> last;
-  if (filtered(grid)) tagFullGridIds(grid);
-  else untagFullGridIds(grid);
+  if (filtered(grid)) VisibleGridIdentity::tag(grid);
+  else VisibleGridIdentity::untag(grid);
   for (const char* name : {"CellVisibility", "LayerVisibility"}) {
-    if (!usable(grid, name)) continue;
+    if (!VisibleGridIdentity::hasVisibility(grid, name)) continue;
     auto threshold = vtkSmartPointer<vtkThreshold>::New();
     if (out) {
       threshold->SetInputConnection(out);

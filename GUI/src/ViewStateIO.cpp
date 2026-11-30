@@ -25,16 +25,22 @@ ProjectViewState capture(const VTKView* view, const ViewPanel* viewPanel, const 
 void apply(VTKView* view, ViewPanel* viewPanel, LegendPanel* legend, const ProjectViewState& state) {
   if (view) {
     view->setView(static_cast<ViewDirection>(state.viewDirection));
-    view->setCameraProperties(state.camPos, state.focalPt, state.viewUp, state.camDistance);
+    if (state.camDistance > 0.0 && state.camPos != state.focalPt)
+      view->setCameraProperties(state.camPos, state.focalPt, state.viewUp, state.camDistance);
     view->setVisibleLayerRange(state.minLayer, state.maxLayer);
     view->onToggleCellBoundaries(state.showEdges != 0);
   }
-  if (legend && !state.materialVisibility.isEmpty()) {
-    legend->setMaterialVisibilityStates(state.materialVisibility);
-    legend->setBCVisibilityStates(state.bcVisibility);
-    legend->setWellTypeVisibilityStates(state.wellTypeVisibility);
+  if (legend) {
+    if (!state.materialVisibility.isEmpty())
+      legend->setMaterialVisibilityStates(state.materialVisibility);
+    if (!state.bcVisibility.isEmpty())
+      legend->setBCVisibilityStates(state.bcVisibility);
+    if (!state.wellTypeVisibility.isEmpty())
+      legend->setWellTypeVisibilityStates(state.wellTypeVisibility);
   }
   if (viewPanel) {
+    if (view)
+      viewPanel->updateLayerRange(view->maxLayerCount());
     if (view && !view->cameraMatchesNamedView())
       viewPanel->showCustomView();
     else

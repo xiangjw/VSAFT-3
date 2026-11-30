@@ -1,0 +1,143 @@
+#include <QtTest/QtTest>
+#include <QAction>
+#include <QApplication>
+#include <QDialog>
+#include <QLabel>
+#include <QSettings>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <vtkUnstructuredGrid.h>
+#include "GridData.h"
+#include "HardData.h"
+#include "HardDataPanel.h"
+#include "MainWindow.h"
+#include "ProjectFile.h"
+#include "ProjectManager.h"
+#include "ProjectViewState.h"
+#include "VTKView.h"
+#include "ViewPanel.h"
+
+class TstProjectWorkflow : public QObject {
+  Q_OBJECT
+
+  QTemporaryDir settingsDirectory_;
+
+  static bool hasLabel(const MainWindow& window, const QString& text) {
+    for (const auto* label : window.findChildren<QLabel*>())
+      if (label->text() == text) return true;
+    return false;
+  }
+
+  static QAction* recentAction(MainWindow& window, const QString& path) {
+    for (auto* action : window.findChildren<QAction*>())
+      if (action->data().toString() == path) return action;
+    return nullptr;
+  }
+
+private slots:
+  void initTestCase() {
+    QVERIFY(settingsDirectory_.isValid());
+    QCoreApplication::setOrganizationName("VSaftWorkflowTests");
+    QCoreApplication::setApplicationName("ProjectWorkflow");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory_.path());
+  }
+
+  void newProjectClearsDisplayWhenGridDialogCancelled() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    Model::HardDataPoint point;
+    point.hydraulicConductivityX = 1.0;
+    project.hardData().addDataPoint(point);
+    project.markClean();
+    MainWindow window;
+    auto* hardDataTable = window.findChild<HardDataPanel*>()->findChild<QTableWidget*>();
+    QVERIFY(hardDataTable);
+    QCOMPARE(hardDataTable->rowCount(), 1);
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    view->updateGrid();
+
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->reject();
+    });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onNewProject", Qt::DirectConnection));
+
+    QVERIFY(!project.gridData().grid() || project.gridData().grid()->GetNumberOfCells() == 0);
+    QVERIFY(hasLabel(window, "No grid"));
+    QCOMPARE(view->maxLayerCount(), 0);
+    QCOMPARE(hardDataTable->rowCount(), 0);
+    QVERIFY(!project.isDirty());
+  }
+
+  void recentProjectLoadReplacesDisplayAndFailedLoadKeepsIt() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString validPath = files.filePath("loaded.vsp");
+    const QString missingPath = files.filePath("missing.vsp");
+    const QString emptyPath = files.filePath("empty.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(Module::saveProjectFile(emptyPath, {}).ok());
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    ProjectViewState savedView;
+    savedView.viewDirection = static_cast<qint32>(ViewDirection::Left);
+    savedView.minLayer = 2;
+    savedView.maxLayer = 3;
+    savedView.showEdges = 1;
+    QVERIFY(Module::saveProjectFile(validPath, savedView.toBytes()).ok());
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    Model::HardDataPoint point;
+    point.x = 7.0;
+    point.hydraulicConductivityX = 1.0;
+    project.hardData().addDataPoint(point);
+    project.markClean();
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{validPath, missingPath, emptyPath});
+    settings.sync();
+    MainWindow window;
+    auto* hardDataTable = window.findChild<HardDataPanel*>()->findChild<QTableWidget*>();
+    QVERIFY(hardDataTable);
+    QCOMPARE(hardDataTable->rowCount(), 1);
+
+    auto* load = recentAction(window, validPath);
+    QVERIFY(load);
+    load->trigger();
+    QVERIFY(hasLabel(window, QString::fromUtf8("2 × 1 × 3")));
+    QCOMPARE(hardDataTable->rowCount(), 0);
+    QCOMPARE(window.findChild<VTKView*>()->maxLayerCount(), 2);
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(panel);
+    QCOMPARE(panel->getMinLayer(), 2);
+    QCOMPARE(panel->getMaxLayer(), 2);
+    QVERIFY(panel->getShowCellBoundaries());
+    QVERIFY(!project.isDirty());
+
+    project.hardData().addDataPoint(point);
+    QCOMPARE(hardDataTable->rowCount(), 1);
+    auto* missing = recentAction(window, missingPath);
+    QVERIFY(missing);
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    missing->trigger();
+    QVERIFY(hasLabel(window, QString::fromUtf8("2 × 1 × 3")));
+    QCOMPARE(project.gridData().nx(), 2);
+    QCOMPARE(hardDataTable->rowCount(), 1);
+    QVERIFY(!project.isDirty());
+
+    auto* empty = recentAction(window, emptyPath);
+    QVERIFY(empty);
+    empty->trigger();
+    QVERIFY(hasLabel(window, "No grid"));
+    QCOMPARE(window.findChild<VTKView*>()->maxLayerCount(), 0);
+    QCOMPARE(hardDataTable->rowCount(), 0);
+    QVERIFY(!project.isDirty());
+  }
+};
+
+QTEST_MAIN(TstProjectWorkflow)
+#include "tst_project_workflow.moc"

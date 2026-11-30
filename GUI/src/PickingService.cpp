@@ -1,4 +1,5 @@
 #include "PickingService.h"
+#include "VisibleGridIdentity.h"
 
 #include <QDebug>
 #include <cmath>
@@ -10,17 +11,6 @@
 #include <vtkPoints.h>
 #include "MaterialData.h"
 #include "SelectionController.h"
-
-namespace {
-// A layer filter compacts ids, so it tags the full grid's ids (see VTKView::setVisibleLayerRange); those win over
-// the surface filter's own pass-through ids, which only point into the filtered dataset.
-vtkIdTypeArray* nodeIdsOf(vtkDataSet* surface) {
-  if (!surface) return nullptr;
-  auto* pd = surface->GetPointData();
-  auto* full = vtkIdTypeArray::SafeDownCast(pd->GetArray("FullGridPointIds"));
-  return full ? full : vtkIdTypeArray::SafeDownCast(pd->GetArray("vtkOriginalPointIds"));
-}
-}  // namespace
 
 PickingService::PickingService(vtkRenderer* renderer) : renderer_(renderer) {
   cellPicker_ = vtkSmartPointer<vtkCellPicker>::New();
@@ -78,7 +68,7 @@ std::optional<PickingService::Hit> PickingService::pickSurfaceNode(const int x, 
   }
   if (closest < 0) return std::nullopt;
 
-  const auto origPointIds = nodeIdsOf(surfaceOutput);
+  const auto origPointIds = VisibleGridIdentity::pointIds(surfaceOutput);
   if (!origPointIds) {
     qDebug() << "ERROR: vtkOriginalPointIds not found";
     return std::nullopt;
@@ -117,7 +107,7 @@ std::vector<long long> PickingService::nodesInPolygon(const SelectionController&
 
   // Only drawn nodes are selectable. No id array means nothing is drawn (an empty surface has none): never
   // fall back to the full grid, that would select hidden nodes.
-  const auto ids = nodeIdsOf(surfaceOutput);
+  const auto ids = VisibleGridIdentity::pointIds(surfaceOutput);
   if (!ids) return inside;
 
   for (vtkIdType i = 0; i < surfaceOutput->GetNumberOfPoints() && i < ids->GetNumberOfTuples(); ++i) {
@@ -134,13 +124,9 @@ std::vector<long> PickingService::cellsInPolygon(const SelectionController& poly
   if (!grid || polygon.polygon().empty()) return inside;
 
   const vtkIdType numCells = grid->GetNumberOfCells();
-  auto* cellVisibility = grid->GetCellData()->GetArray("CellVisibility");
-  auto* layerVisibility = grid->GetCellData()->GetArray("LayerVisibility");
-  if (cellVisibility && cellVisibility->GetNumberOfTuples() != numCells) cellVisibility = nullptr;
-  if (layerVisibility && layerVisibility->GetNumberOfTuples() != numCells) layerVisibility = nullptr;
+  const VisibleGridIdentity::CellVisibility visibility(grid);
   for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
-    if ((cellVisibility && cellVisibility->GetComponent(cellId, 0) != 1) ||
-        (layerVisibility && layerVisibility->GetComponent(cellId, 0) != 1)) continue;
+    if (!visibility.contains(cellId)) continue;
     vtkCell* cell = grid->GetCell(cellId);
     if (!cell) continue;
 
@@ -165,7 +151,7 @@ std::vector<long> PickingService::cellsInPolygon(const SelectionController& poly
 std::unordered_set<vtkIdType> PickingService::surfaceNodeIds(vtkDataSet* surfaceOutput) {
   std::unordered_set<vtkIdType> ids;
   if (!surfaceOutput) return ids;
-  if (auto origPointIds = nodeIdsOf(surfaceOutput)) {
+  if (auto origPointIds = VisibleGridIdentity::pointIds(surfaceOutput)) {
     for (vtkIdType i = 0; i < origPointIds->GetNumberOfTuples(); ++i) ids.insert(origPointIds->GetValue(i));
   }
   return ids;
@@ -197,9 +183,5 @@ bool PickingService::isNodeOnBoundary(const vtkIdType nodeId, vtkDataSet* grid,
 }
 
 long PickingService::volumeCellOf(vtkDataSet* surfaceOutput, const long surfaceCellId) {
-  if (!surfaceOutput) return surfaceCellId;
-  auto* cd = surfaceOutput->GetCellData();
-  auto ids = cd->GetArray("FullGridCellIds");
-  if (!ids) ids = cd->GetArray("vtkOriginalCellIds");
-  return ids ? static_cast<long>(ids->GetComponent(surfaceCellId, 0)) : surfaceCellId;
+  return VisibleGridIdentity::cellId(surfaceOutput, surfaceCellId);
 }

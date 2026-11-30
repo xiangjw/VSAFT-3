@@ -13,6 +13,45 @@
 class TstPickingService : public QObject {
   Q_OBJECT
 private slots:
+  void intersectedFiltersPreserveCellAndNodeIdentities() {
+    auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
+    auto material = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    material->SetName("CellVisibility");
+    for (const auto value : {1, 0, 1}) material->InsertNextValue(value);
+    grid->GetCellData()->AddArray(material);
+    auto layer = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    layer->SetName("LayerVisibility");
+    for (const auto value : {0, 1, 1}) layer->InsertNextValue(value);
+    grid->GetCellData()->AddArray(layer);
+    auto renderer = vtkSmartPointer<vtkRenderer>::New();
+    GridRenderer display;
+    QVERIFY(display.rebuildWithVisibility(renderer, grid));
+    auto* surface = display.surfaceFilter()->GetOutput();
+    QVERIFY(surface->GetNumberOfCells() > 0);
+    for (vtkIdType face = 0; face < surface->GetNumberOfCells(); ++face)
+      QCOMPARE(PickingService::volumeCellOf(surface, static_cast<long>(face)), 2L);
+    std::unordered_set<vtkIdType> expected;
+    auto* cell = grid->GetCell(2);
+    for (vtkIdType index = 0; index < cell->GetNumberOfPoints(); ++index)
+      expected.insert(cell->GetPointId(index));
+    QVERIFY(PickingService::surfaceNodeIds(surface) == expected);
+
+    auto window = vtkSmartPointer<vtkRenderWindow>::New();
+    window->SetSize(400, 400);
+    window->AddRenderer(renderer);
+    PickingService picking(renderer);
+    SelectionController polygon;
+    polygon.addPoint(-10000, -10000);
+    polygon.addPoint(10000, -10000);
+    polygon.addPoint(10000, 10000);
+    polygon.addPoint(-10000, 10000);
+    const auto cells = picking.cellsInPolygon(polygon, grid);
+    QCOMPARE(cells.size(), size_t(1));
+    QCOMPARE(cells.front(), 2L);
+    const auto nodes = picking.nodesInPolygon(polygon, surface);
+    QVERIFY(std::unordered_set<vtkIdType>(nodes.begin(), nodes.end()) == expected);
+  }
+
   void surfacePicksFollowVisibilityRebuilds() {
     auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
     auto renderer = vtkSmartPointer<vtkRenderer>::New();
