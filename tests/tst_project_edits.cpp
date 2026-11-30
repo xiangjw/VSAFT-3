@@ -556,6 +556,47 @@ private slots:
         }
     }
 
+    void displayedAxisEdit_reportsRejectionsWithoutLosingRedo() {
+        using Module::GridAxisEditStatus;
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.markClean();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->canRedo());
+
+        QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
+        const auto removal = pm.applyDisplayedAxisEdit('X', {1.0, 1.0}, {1, 1});
+        QCOMPARE(removal.status, GridAxisEditStatus::CannotRemoveRefinement);
+        QCOMPARE(removal.row, 0);
+        for (const int level : {-1, Module::ProjectManager::kMaxRefinementLevel + 1, 258}) {
+            const auto invalid = pm.applyDisplayedAxisEdit('X', {1.0, 1.0}, {2, level});
+            QCOMPARE(invalid.status, GridAxisEditStatus::InvalidSubdivision);
+            QCOMPARE(invalid.row, 1);
+        }
+        const auto invalidSize = pm.applyDisplayedAxisEdit('X', {1.0, 0.0}, {2, 1});
+        QCOMPARE(invalidSize.status, GridAxisEditStatus::InvalidSize);
+        QCOMPARE(invalidSize.row, 1);
+        QCOMPARE(pm.applyDisplayedAxisEdit('X', {1.0, 1.0}, {2, 1}).status, GridAxisEditStatus::Unchanged);
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(changed.count(), 0);
+
+        const auto applied = pm.applyDisplayedAxisEdit('X', {3.0, 1.0}, {3, 1});
+        QCOMPARE(applied.status, GridAxisEditStatus::Applied);
+        QVERIFY(applied.spacingChanged);
+        QVERIFY(applied.refinementChanged);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(pm.gridData().refinedNx(), 4);
+        QCOMPARE(pm.gridData().xSpacing()[0], 3.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.gridData().refinedNx(), 3);
+        QCOMPARE(pm.gridData().xSpacing()[0], 1.0);
+        QVERIFY(!pm.isDirty());
+    }
+
     void unchangedGridEdits_neverTouchUndoHistoryOrDirty() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1756,6 +1797,25 @@ private slots:
         pm.undoStack()->undo(); // cell 0 returns to base, which now has the new Kx
         QCOMPARE(materialIdOf(pm, 0), base);
         QCOMPARE(kx(pm, 0), 3.0e-3);
+    }
+
+    void assignMaterialRedo_recapturesAnOverrideEditedAfterUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        const int original = materialIdOf(pm, 0);
+        const int replacement = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0}, replacement));
+        QVERIFY(pm.undoStack()->undo());
+
+        constexpr auto property = Model::HydroProperty::Kx;
+        pm.setCellProperty(0, property, 0.125);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(materialIdOf(pm, 0), replacement);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(materialIdOf(pm, 0), original);
+        QCOMPARE(pm.getCellProperty(0, property), 0.125);
+        QVERIFY(pm.gridData().cellPropertyMask(0).test(static_cast<size_t>(property)));
     }
 
     void refineGrid_recomputesPropertiesOfEveryRefinedCell() {

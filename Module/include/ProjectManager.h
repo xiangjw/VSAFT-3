@@ -27,6 +27,26 @@ namespace Module {
 
 enum class BCEditResult { Changed, Unchanged, Rejected };
 
+enum class GridAxisEditStatus {
+  Applied,
+  Unchanged,
+  InvalidSize,
+  InvalidSubdivision,
+  CannotRemoveRefinement,
+  SizeLimitExceeded,
+  UnrepresentableCoordinates,
+  Failed
+};
+
+struct GridAxisEditResult {
+  GridAxisEditStatus status = GridAxisEditStatus::Failed;
+  int row = -1; // zero-based when the rejection identifies a layer
+  bool spacingChanged = false;
+  bool refinementChanged = false;
+
+  bool accepted() const { return status == GridAxisEditStatus::Applied || status == GridAxisEditStatus::Unchanged; }
+};
+
 // Node-indexed data of a project: BC assignments of every stress (stress id -> node -> bc) and
 // initial-condition overrides.
 struct NodeSnapshot {
@@ -100,6 +120,9 @@ public:
   // One axis spacing plus per-layer refinement levels (1 = leave the layer) as a single undo step, so one
   // Apply can never push more than one command toward kUndoLimit. Emits gridChanged once.
   bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
+  // Grid editor input uses the displayed subdivision count (1 = unrefined).
+  GridAxisEditResult applyDisplayedAxisEdit(char direction, const std::vector<double>& spacing,
+                                           const std::vector<int>& subdivisions);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
   bool rebuildGrid();
   NodeSnapshot nodeSnapshot() const;
@@ -308,8 +331,8 @@ private:
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;
 
-  bool editGridAxis(char direction, const std::vector<double>& spacing,
-                    const std::vector<unsigned char>& levels, bool refinementOnly);
+  GridAxisEditResult editGridAxis(char direction, const std::vector<double>& spacing,
+                                  const std::vector<unsigned char>& levels, bool refinementOnly);
   void notifyGridEdit(bool withCells);
   // Test seam at the commit boundary, after preparation and before publishing anything.
   void (*gridEditCommitProbe_)() = nullptr;

@@ -1,6 +1,5 @@
 ﻿#include "GridPanel.h"
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
@@ -242,7 +241,6 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
 }
 
 // Rows for the current direction from the cached spacing; Refine shows the layer's stored split (1 = none).
-// Applying a shown level again changes nothing, and a split cannot be lowered here.
 void GridPanel::fillSpacingTable() {
   const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
   const auto& grid = Module::ProjectManager::instance().gridData();
@@ -276,70 +274,61 @@ void GridPanel::fillSpacingTable() {
 
 void GridPanel::onApplySpacing() try {
   std::vector<double> newSpacing;
-  std::vector<int> refinementLevels;
-  const auto& grid = Module::ProjectManager::instance().gridData();
-  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
-                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
-  int rowCount = spacingTable_->rowCount();
-
+  std::vector<int> subdivisions;
+  const int rowCount = spacingTable_->rowCount();
+  newSpacing.reserve(rowCount);
+  subdivisions.reserve(rowCount);
   for (int i = 0; i < rowCount; ++i) {
-    // Get size
-    bool ok;
-    double size = spacingTable_->item(i, 1)->text().toDouble(&ok);
-    if (!ok || !std::isfinite(size) || size <= 0.0) {
-      QMessageBox::warning(this, "Invalid Input",
-                           QString("Invalid size value at layer %1").arg(i + 1));
-      return;
-    }
-    newSpacing.push_back(size);
-
-    // Refinement level = number of divisions (1 = none). Checked against the Module's limit here,
-    // before anything is applied: the spacing and refine signals cannot report a rejection.
-    constexpr int maxLevel = Module::ProjectManager::kMaxRefinementLevel;
-    int refLevel = spacingTable_->item(i, 2)->text().toInt(&ok);
-    // A level left as shown is not an edit (a loaded file may hold one above the limit): send 1 = leave the layer.
-    const int stored = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
-    const bool unchanged = ok && refLevel == stored;
-    if (ok && refLevel == 1 && stored > 1) { // the model cannot remove a split: say so instead of silently keeping it
-      QMessageBox::warning(this, "Invalid Input",
-                           QString("Layer %1 is already refined (%2). A refinement cannot be removed here; "
-                                   "keep %2, or enter a different level from 2 to %3.")
-                           .arg(i + 1).arg(stored).arg(maxLevel));
-      return;
-    }
-    if (!ok || refLevel < 1 || (refLevel > maxLevel && !unchanged)) {
-      QMessageBox::warning(this, "Invalid Input",
-                           QString("Invalid refinement level at layer %1. Must be between 1 and %2.")
-                           .arg(i + 1).arg(maxLevel));
-      return;
-    }
-    refinementLevels.push_back(unchanged ? 1 : refLevel);
+    // Failed conversions produce zero or overflow, both invalid for these fields.
+    newSpacing.push_back(spacingTable_->item(i, 1)->text().toDouble());
+    subdivisions.push_back(spacingTable_->item(i, 2)->text().toInt());
   }
 
-  const bool anyRefinement = std::any_of(refinementLevels.begin(), refinementLevels.end(), [](const int level) { return level > 1; });
-  // The refinement level IS the number of divisions (2 = split in two, ...). The panel owns the result message:
-  // on refusal the rejected input stays in the table for correction.
-  if (!Module::ProjectManager::instance().applyAxisEdit(
-          currentDirection_, newSpacing,
-          std::vector<unsigned char>(refinementLevels.begin(), refinementLevels.end()))) {
-    QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit. Layer sizes must give distinct coordinates.");
-    return;
+  using Module::GridAxisEditStatus;
+  const auto result = Module::ProjectManager::instance().applyDisplayedAxisEdit(currentDirection_, newSpacing, subdivisions);
+  switch (result.status) {
+    case GridAxisEditStatus::Applied:
+      break;
+    case GridAxisEditStatus::Unchanged:
+      QMessageBox::information(this, tr("Grid Edit"), tr("No spacing or refinement changes."));
+      return;
+    case GridAxisEditStatus::InvalidSize:
+      QMessageBox::warning(this, tr("Invalid Input"), tr("Invalid size value at layer %1.").arg(result.row + 1));
+      return;
+    case GridAxisEditStatus::InvalidSubdivision:
+      QMessageBox::warning(this, tr("Invalid Input"),
+                           tr("Invalid refinement level at layer %1. New levels must be between 2 and %2.")
+                               .arg(result.row + 1).arg(Module::ProjectManager::kMaxRefinementLevel));
+      return;
+    case GridAxisEditStatus::CannotRemoveRefinement:
+      QMessageBox::warning(this, tr("Invalid Input"),
+                           tr("Refinement cannot be removed from layer %1. "
+                              "Keep its current level or enter a new level from 2 to %2.")
+                               .arg(result.row + 1).arg(Module::ProjectManager::kMaxRefinementLevel));
+      return;
+    case GridAxisEditStatus::SizeLimitExceeded:
+      QMessageBox::warning(this, tr("Grid Edit Failed"),
+                           tr("The refined grid exceeds the size limit. Reduce the requested refinement."));
+      return;
+    case GridAxisEditStatus::UnrepresentableCoordinates:
+      QMessageBox::warning(this, tr("Grid Edit Failed"), tr("Layer sizes must give distinct coordinates."));
+      return;
+    case GridAxisEditStatus::Failed:
+      QMessageBox::warning(this, tr("Grid Edit Failed"), tr("Could not apply the grid edit."));
+      return;
   }
 
   updateGridInfo();
   emit signalAxisEditApplied();
 
-  if (anyRefinement) {
-    QMessageBox::information(this, "Success",
-                             QString("%1-direction spacing and refinement updated successfully.\n"
-                                 "The grid has been rebuilt with the new structure.")
-                             .arg(currentDirection_));
-  } else {
-    QMessageBox::information(this, "Success",
-                             QString("%1-direction spacing updated successfully.").arg(currentDirection_));
+  QString message = tr("%1-direction spacing updated successfully.");
+  if (result.refinementChanged) {
+    message = result.spacingChanged ? tr("%1-direction spacing and refinement updated successfully.")
+                                    : tr("%1-direction refinement updated successfully.");
   }
+  QMessageBox::information(this, tr("Success"), message.arg(currentDirection_));
 } catch (...) {
-  QMessageBox::warning(this, "Grid Edit Failed", "Could not apply the grid edit.");
+  QMessageBox::warning(this, tr("Grid Edit Failed"), tr("Could not apply the grid edit."));
 }
 
 void GridPanel::updateGridInfo() {
