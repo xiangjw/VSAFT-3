@@ -515,11 +515,12 @@ c************************************************************************
 	subroutine InputTomoData(TomoNcelsrc,
      * TomoQcsrc,TomoCcsrc,tomostarttime,tomoendtime,nctimes,
      * nsourc,Tomotracstarttime,tomotracendtime,pulse,max_nsourc)
+      use sle_dims
 	implicit none
 	integer nctimes,nsourc(nctimes),max_nsourc  !yu-li nsourc 2015.11.03
 	real*8 pulse
-	integer maxnd,maxct
-	parameter(maxnd=20000,maxct=10)
+	integer maxct
+	parameter(maxct=10)
 	integer TomoNcelsrc(nctimes,max_nsourc)  ! yu-li change maxct to max_nsourc 2015.10.06
 	real*8 TomoQcsrc(nctimes,max_nsourc)  ! yu-li change maxct to max_nsourc 2015.10.06
       real*8 TomoCcsrc(nctimes,max_nsourc)  ! yu-li change maxct to max_nsourc 2015.10.06
@@ -576,12 +577,11 @@ c************************************************************************
      & nflag,nndata,lndata,vndata,
      & tsflag,ntsdata,ltsdata,tsdata,
      & trflag,ntrdata,ltrdata,trdata)
+      use sle_dims
       use material
       implicit none
       
       character*64 fileFdata
-      integer maxnd
-	parameter (maxnd=20000)
 	
 	integer nnode,Nmat,NodMatMat(nmat,9)
 	real*8 x(nnode),y(nnode),z(nnode)
@@ -1706,14 +1706,14 @@ c---------check if concentration breakthrough output is needed
      &BCHtCenter, 
      &nBCHdata,lBCHdata,BCHdata,BCHdata_In_BCHt,
      &ntBCH,BCHt,tmax)
+      use sle_dims
       !================================================================================!
       ! Read parameter of estimating boundary head.                                    !
       ! Estimate boundary head yuli 2017.10.16                                         !
       !================================================================================!
       IMPLICIT NONE
       
-      integer m,n,i,ii,maxnd
-      parameter(maxnd=20000)
+      integer m,n,i,ii
       
       ! Prior.con
       integer bchflag

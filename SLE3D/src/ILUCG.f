@@ -182,6 +182,7 @@ C--         find the value of Beta
      &                       )
                   WRITE (string,*) 'ERROR =' , err
                   CALL PRINTMESSAGE(string)
+                  !CALL PRINTMESSAGE_5(trim(adjustl(string)))
                   GOTO 100
                 ENDIF
                 GOTO 50

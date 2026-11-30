@@ -1,9 +1,9 @@
-﻿#include "SolverRunner.h"
+#include "SolverRunner.h"
 #include <QDir>
 #include <QLibrary>
 
 namespace {
-// slemain() takes a bare function pointer, so the run in progress has to be
+// The message callback is a bare function pointer, so the run in progress has to be
 // reachable from a static. SLE3D has no threads of its own: the callback
 // always arrives on the thread that called slemain().
 const SolverRunner::Callbacks* activeCallbacks = nullptr;
@@ -31,11 +31,15 @@ bool Sle3dDllRunner::run(const QString& workingDir, const Callbacks& callbacks) 
     return false;
   }
 
-  using SlemainFunc = void (*)(void (*callback)(const char*));
+  // Fortran is built with 64-bit default integers and passes by reference.
+  using SlemainFunc = void (*)(const long long* nprocs, const long long* myrank);
+  using SetCallbackFunc = void (*)(void (*callback)(const char*));
   auto slemain = reinterpret_cast<SlemainFunc>(library.resolve("slemain"));
+  auto setCallback =
+      reinterpret_cast<SetCallbackFunc>(library.resolve("sle_set_message_callback"));
 
-  if (!slemain) {
-    callbacks.onError(QString("Cannot find slemain: %1").arg(library.errorString()));
+  if (!slemain || !setCallback) {
+    callbacks.onError(QString("Cannot find solver entry points: %1").arg(library.errorString()));
     QDir::setCurrent(origDir);
     return false;
   }
@@ -44,7 +48,9 @@ bool Sle3dDllRunner::run(const QString& workingDir, const Callbacks& callbacks) 
   activeCallbacks = &callbacks;
   activeCancelled = &cancelled_;
   try {
-    slemain(onSolverMessage);
+    const long long nprocs = 1, myrank = 0;
+    setCallback(onSolverMessage);
+    slemain(&nprocs, &myrank);
 
     completed = cancelled_.loadRelaxed() == 0;
     if (!completed) {
@@ -53,6 +59,7 @@ bool Sle3dDllRunner::run(const QString& workingDir, const Callbacks& callbacks) 
   } catch (...) {
     callbacks.onError("Exception during simulation");
   }
+  setCallback(nullptr);
   activeCallbacks = nullptr;
   activeCancelled = nullptr;
 

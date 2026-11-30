@@ -5,9 +5,10 @@
 !-----during a pumping event. 
 	subroutine SampleBPC(nnode,nelem,nodmat,pms,hdata,nhwdata,lhdata,
      + porw,hdatait,ndb,nts,pmsic,la,DT,maxnhwdata)
+      use sle_dims
 	implicit none
-	integer maxnd, maxct,nts,nnode,nelem,nhwdata,ndb,maxnhwdata
-      parameter(maxnd=50,maxct=100)
+	integer maxct,nts,nnode,nelem,nhwdata,ndb,maxnhwdata
+      parameter(maxct=100)
       character a
       character*2 porw(maxnhwdata)
 	integer Nodmat(Nelem,9),lhdata(maxnhwdata)
@@ -50,9 +51,10 @@
 !     sample the zeroth and first moments of drawdown during a pumping
 	subroutine SampleMoment(nnode,nelem,nodmat,pms,hdata,nhwdata,
      + lhdata,porw,hdatait,ndb,nts,pmsic,la,dt,rank,maxnhwdata)
+      use sle_dims
 	implicit none
-	integer maxnd, maxct,nts,nnode,nelem,nhwdata,ndb,maxnhwdata
-      parameter(maxnd=50,maxct=100)
+	integer maxct,nts,nnode,nelem,nhwdata,ndb,maxnhwdata
+      parameter(maxct=100)
       character a
       character*2 porw(maxnhwdata)
 	integer Nodmat(Nelem,9),lhdata(maxnhwdata)
@@ -268,6 +270,7 @@
      *         DT, DTMAX ,DTMUL, TMAX,TIMKOD,MAXRED,kprob,
      *         Momflag,npumping,XIF,
      *         TomoDT,tomoTMAX,TomoNcelsrc,TomoQcsrc,kct,nctimes)
+      use sle_dims
 
 	implicit none
 	integer i,nsourc,nctimes
@@ -279,8 +282,8 @@
 	real DT,DTMAX,DTMUL,TMAX,TIMKOD,MAXRED
 	real XIF
 
-	integer maxnd,maxct,kct
-	parameter(maxnd=50,maxct=100)
+	integer maxct,kct
+	parameter(maxct=100)
 	real TomoDT(nctimes),TomoTMAX(nctimes)
 	integer TomoNcelsrc(nctimes,maxct)
 	real TomoQcsrc(nctimes,maxct)
@@ -348,6 +351,7 @@
      * nnode,ihead,
      * XIF,ccsrc,ncelsrc,qcsrc,stime,etime,niter,nts,
      & tracstime,tracetime,tomotracstarttime,tomotracendtime,max_nsourc)
+      use sle_dims
 
 	implicit none
 	integer kct,ndb,nhwdata,nctimes,nde
@@ -358,8 +362,8 @@
       real*8 stime(max_nsourc),etime(max_nsourc)
       real*8 tracstime(max_nsourc),tracetime(max_nsourc)			!! Format change yu-li
 	integer ncelsrc(max_nsourc)
-	integer kprob,maxnd,maxct
-	parameter(maxnd=50,maxct=10)
+	integer kprob,maxct
+	parameter(maxct=10)
 	real*8 TomoDT(nctimes),TomoTMAX(nctimes)
 	integer TomoNcelsrc(nctimes,maxct)
 	real*8 TomoQcsrc(nctimes,maxct)

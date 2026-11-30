@@ -540,6 +540,7 @@
       subroutine printout_f_scatter_plot(niter,nmat,nnode,
      *estimated,flag,ntpump,pumpt,
      &restart_niter,ModDims23)
+      use sle_dims
       !================================================================================!
       ! Printout estimated property scatter plot at each iteration.
       !================================================================================!
@@ -568,8 +569,7 @@
       integer nctimes,nsourc
 	integer TomoNcelsrc
 	real*8 TomoQcsrc,tomostarttime,tomoendtime
-      integer ntpump,maxnd
-      parameter (maxnd=20000)
+      integer ntpump
       real*8 pumpt(maxnd),tmp_pumpt(maxnd+1)
       
       ! Estimate boundary head yuli 2017.10.16
@@ -1031,7 +1031,8 @@
 	dimension TomoNcelsrc(nctimes,max_nsourc)
 	  
 	Integer n,i,j,k
-	Integer AlreadyPrintOutFlag,AlreadyPrintOutWell(1000)
+	Integer AlreadyPrintOutFlag
+	Integer AlreadyPrintOutWell(nctimes*max_nsourc+1)
 	  
 	  
 	open(90,file='O-well.dat')
@@ -1043,7 +1044,7 @@
       if(ids .eq. 1) then
           write(90,'(A)') 'zone T= "Pumping well"'
           k=1
-          AlreadyPrintOutWell(1:100)=-1
+          AlreadyPrintOutWell=-1
           AlreadyPrintOutFlag=0
           do j=1,nctimes
               do n=1,Nsourc(j)
@@ -1147,7 +1148,8 @@
 	dimension TomoNcelsrc(nctimes,max_nsourc)
 	  
 	Integer n,i,j,k
-	Integer AlreadyPrintOutFlag,AlreadyPrintOutWell(1000)
+	Integer AlreadyPrintOutFlag
+	Integer AlreadyPrintOutWell(nctimes*max_nsourc+1)
 	
       
       ! Observation well ! Obv wells are those in obwell.dat. 
@@ -1167,7 +1169,7 @@
       ! Pumping well
       if(ids .eq. 1) then
           k=1
-          AlreadyPrintOutWell(1:100)=-1
+          AlreadyPrintOutWell=-1
           AlreadyPrintOutFlag=0
           do j=1,nctimes
               do n=1,Nsourc(j)
@@ -1204,13 +1206,12 @@
       
       subroutine harddata_tecplot_geometry(lfdata,MatCenter,nfdata,Nmat,
      &              FileID)
+      use sle_dims
       !================================================================================!
       ! Write tecplot format geometry into the file! Added by yu-li 2015.09.29
       !================================================================================! 
       IMPLICIT NONE
       
-      INTEGER maxnd
-      parameter(maxnd=20000)
       
       integer lfdata(maxnd),nfdata,nmat
       real*8 MatCenter(Nmat,4)
@@ -1261,7 +1262,7 @@
      &obvmoisture(Nhead,numt),obvconc(Nhead,numt),
      &obvfx(Nhead,numt),obvfy(Nhead,numt)
       character*40 observationame(Nhead)
-      character*20 nstr
+      CHARACTER*64 nstr
       
       real*8 obvdata(Nhead,numt)
       
@@ -1695,7 +1696,8 @@
 	dimension TomoNcelsrc(nctimes,max_nsourc)
 	  
 	Integer n,i,j,k
-	Integer AlreadyPrintOutFlag,AlreadyPrintOutWell(1000)
+	Integer AlreadyPrintOutFlag
+	Integer AlreadyPrintOutWell(nctimes*max_nsourc+1)
 	
       
       ! Observation well ! Obv wells are those in obwell.dat. 
@@ -1713,7 +1715,7 @@
       ! Pumping well
       if(ids .eq. 1) then
           k=1
-          AlreadyPrintOutWell(1:100)=-1
+          AlreadyPrintOutWell=-1
           AlreadyPrintOutFlag=0
           do j=1,nctimes
               do n=1,Nsourc(j)
@@ -2425,19 +2427,19 @@
      & nflag,Rnh,Rnnr_dia,
      & tsflag,Rtsh,Rtstsr_dia,
      & trflag,Rtrh,Rtrtrr_dia)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
-	integer maxnd,maxnhwdata,nnode,nelem,nts
+	integer maxnhwdata,nnode,nelem,nts
 	integer nus,Nodmat(Nelem,9),iout
       integer i,j,k,kk,m,n
 	integer IDS,MXPRNT
 	real*8 X(NNODE),Y(NNODE)
 	real*8 tmax
 
-      parameter(maxnd=20000)
       
       real*8 hdata(maxnhwdata,2)
       integer lhdata(maxnhwdata)
@@ -2469,7 +2471,7 @@
       real*8 Rph_node(nnode_pump*ntpump,maxnhwdata)
       integer*8 Rppr_size
       real*8 Rppr_node(Rppr_size)
-      character*20 nstr
+      CHARACTER*64 nstr
       integer ntpump
       real*8 pumpt(maxnd),pumptCenter(maxnd),ctp
       integer mm,mmm
@@ -3091,18 +3093,18 @@
      & aflag,Jah,nflag,Jnh,tsflag,Jtsh,trflag,Jtrh,
      * pflag,Jph_node,nnode_pump,ntpump,pumpt,node_to_be_est_pump,
      * bchflag,Joh_node,nnode_BCH,ntBCH,BCHt,node_to_be_est_BCH)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
-	integer maxnd,maxnhwdata,nnode,nelem,
+	integer maxnhwdata,nnode,nelem,
      & ndb,nodmat(nmat,5),ids,nmat
 	real*8 x(NNODE),y(NNODE),tmax,timehdata(maxnhwdata)
       
       integer i,j,k,mm,n,nus
       
-      parameter(maxnd=20000)
       
       integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499),maxnhwdaet   !yu-li changes from 100 to current number. Should be larger than "numtim". 
@@ -3116,7 +3118,7 @@
       ! Estimate pumping yuli 2016.05.17 start
       integer pflag
       real*8 Jph_node(nnode_pump*ntpump,maxnhwdata)
-      character*20 nstr
+      CHARACTER*64 nstr
       integer ntpump,nnode_pump,node_to_be_est_pump(nnode_pump)
       real*8 pumpt(maxnd)
       ! Estimate pumping yuli 2016.05.17 end

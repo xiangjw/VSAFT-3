@@ -24,16 +24,5 @@
       integer ERTflag
       integer,allocatable:: dipole(:,:)
       
-      END MODULE MATERIAL
-      
-      module message
-      implicit none
-      private
-      public ::  message_function
-      abstract interface
-          subroutine message_function(x) 
-              character(*) , intent(in) :: x
-          end subroutine
-      end interface
-      end module message
+	END MODULE MATERIAL
       

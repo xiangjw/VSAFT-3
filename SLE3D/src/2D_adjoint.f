@@ -24,7 +24,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
     
       
       do n=1,nelem

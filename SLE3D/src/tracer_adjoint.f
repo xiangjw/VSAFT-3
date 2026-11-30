@@ -25,16 +25,18 @@
      & Conc,Concp,Concpn,Cs,Solflx,Kodec,Nodel,Iflag,cms,
      & Xic,Epsc,Epsv,PULSE,Angnrm,
      & nx,ny,nz,CompElemCenter2,CompElemCenterValue)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
       integer nts_inv
@@ -44,7 +46,6 @@
       integer i,j,k,m,n,ii
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -79,7 +80,7 @@
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -227,7 +228,8 @@
               if(niter==0) then
                   write(string,*) 'calculating steady state adjoint ',
      &                   'for stress ',kct
-                  CALL PRINTMESSAGE(string)
+                  CALL PRINTMESSAGE(trim(adjustl(string)))
+                  CALL PRINTMESSAGE_5(trim(adjustl(string)))
               endif
           endif
         
@@ -254,7 +256,7 @@
             !write(*,*) time_start
 		  WRITE (string,'("Calculate sensitivity of node ", I6)')
      c			  noloc(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
       
                 
@@ -654,12 +656,12 @@
       ! check paper what those functions are in this subroutine......
       ! Where is the dc/dh???
       ! Does dc/dh=0?
-      if(ModDims23==22) then
+      if(ModDims23==2) then
           ! K*adjc*dc
           CALL INFLUX_tracerAdj(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
      & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
      & Ntotal,C,Pvec,Q,Qvec,Q1,Q2,Rvec,Sang,Svec,X,Xvec,Y,
-     & unconfined,Adj_0,printmessage)
+     & unconfined,Adj_0)
           ! d(K*adjc*dc), x direction
           CALL INFLUX2(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,Kfltyp,Kode,
      & Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,Ntotal,Q1,
@@ -701,7 +703,7 @@
           CALL INFLUX_tracerAdj(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
      & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
      & Ntotal,C,Pvec,Q,Qvec,Q1_tmp2,Q2_tmp2,Rvec,Sang,Svec,X,Xvec,Y,
-     & unconfined,Adj_0,printmessage)
+     & unconfined,Adj_0)
           n=Nodel(lochdata,Locate(lochdata)) ! element number
           n1=nodmat(n,1)
           n2=nodmat(n,2)
@@ -719,7 +721,7 @@
           CALL INFLUX_tracerAdj2(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
      & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
      & Ntotal,C,Pvec,Q,Qvec,Q1,Q2,Rvec,Sang,Svec,X,Xvec,Y,
-     & unconfined,Te,printmessage)
+     & unconfined,Te)
           ! d(adjc)
           CALL INFLUX2(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,Kfltyp,Kode,
      & Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,Ntotal,adj_0,
@@ -750,7 +752,7 @@
      & call adjointTracerSource(nelem,nnode,nodmat,C,Adj_0,B,x,y,z)
       
 		!call SPeCIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-          call SPeCIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+          call SPeCIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
       ! Shallow Water Equation
       do j=1,nnriver
@@ -896,7 +898,7 @@
       !write(*,*) time_end-time_start
       enddo     ! End of do i=1,nobwell
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_Jfh(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime)
          if(sflag==1) call SendInfo_r8_Jfh(nprocs,Jsh,nelem,maxnhwdata,
@@ -909,7 +911,7 @@
      & maxnhwdata,nobwell,notime)
          if(trflag==1) call SendInfo_r8_Jfh(nprocs,Jtrh,nelem,
      & maxnhwdata,nobwell,notime)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
 !************************************************************      
 * end of the nhwdata pressure head data loop for steady state
@@ -919,7 +921,8 @@
           if(niter==0) then
               write(string,*) 'calculating transient state adjoint ',
      &                   'for stress ',kct
-              CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE(trim(adjustl(string)))
+              CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
         endif
         
@@ -945,7 +948,7 @@
             !write(*,*) time_start
 		  WRITE (string,'("Calculate sensitivity of node ", I6)')
      c			  noloc(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
       
 		  do kk=1,notime(i) !!! Unsat. yuli test
@@ -1236,7 +1239,7 @@
           CALL INFLUX_tracerAdj(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
      & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
      & Ntotal,C,Pvec,Q,Qvec,Q1,Q2,Rvec,Sang,Svec,X,Xvec,Y,
-     & unconfined,Adj_0,printmessage)
+     & unconfined,Adj_0)
           ! K*c*d(adjc) ! Li
     !      CALL INFLUX_tracerAdj(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
     ! & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
@@ -1277,7 +1280,7 @@
           CALL INFLUX_tracerAdj2(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,
      & Kfltyp,Kode,Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,
      & Ntotal,C,Pvec,Q,Qvec,Q1,Q2,Rvec,Sang,Svec,X,Xvec,Y,
-     & unconfined,Te,printmessage)
+     & unconfined,Te)
           ! d(adjc)
           CALL INFLUX2(Angnrm,Aq,Bq1,Bq2,Cang,Decomp,Epsv,Kfltyp,Kode,
      & Locate,Mband,Nconct,Ndiag,Nelem,Nnode,Nodmat,Ntotal,adj_0,
@@ -1309,7 +1312,7 @@
      & call adjointTracerSource(nelem,nnode,nodmat,C,Adj_0,B,x,y,z)
       
 		!call SPeCIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-          call SPeCIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+          call SPeCIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
       ! Shallow Water Equation
       do j=1,nnriver
@@ -1455,7 +1458,7 @@
       !write(*,*) time_end-time_start
       enddo     ! End of do i=1,nobwell
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_Jfh(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime)
          if(sflag==1) call SendInfo_r8_Jfh(nprocs,Jsh,nelem,maxnhwdata,
@@ -1468,7 +1471,7 @@
      & maxnhwdata,nobwell,notime)
          if(trflag==1) call SendInfo_r8_Jfh(nprocs,Jtrh,nelem,
      & maxnhwdata,nobwell,notime)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       endif ! End of if for kstdy
       
@@ -2777,7 +2780,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       !&&
 	real*8 ccc(nnode,nts),adjic(nnode,nts_inv)
@@ -2859,7 +2862,7 @@
                      avghead=avghead+pg(j)
                   enddo
                   avghead=avghead/real(nus)
-                  forwardc2=term*Dlong(m)*fun(Kfltyp,cg,adjc,w1,w2)!*d(pg)
+                  forwardc2=term*Dlong(m)*fun(Kfltyp,cg,adjc,w1,w2)!*d(pg) !!! Why missing d(pg) yu-li 2025.11.06
                   
                   !Jfh(n,ne)=Jfh(n,ne)-dt_adj(k)*forwardc2
                   !&&
@@ -2895,7 +2898,7 @@
 	real*8 ppp(nnode,nts),adji(nnode,nts_inv)
 
       integer ne,nn
-	real*8 otime(1499)   !yu-li changes from 100 to current number. Should be larger than "numtim".
+	real*8 otime(maxnhwdata)   !yu-li changes from 100 to current number. Should be larger than "numtim".
       
       !&&
 	real*8 ccc(nnode,nts),adjic(nnode,nts_inv),Te(nnode)
@@ -3057,7 +3060,7 @@
       SUBROUTINE INFLUX_tracerAdj(An,Aq,Bq1,Bq2,Cang,Dec,Eps,
      & Kfltyp,Kode,Loc,Mband,Nc,Nd,Nelem,Nnode,Nodmat,
      & Nt,P,Pvc,Q,Qvc,Q1,Q2,Rvc,Sang,Svc,X,Xvc,Y,
-     & unconfined,adjc,printmessage)
+     & unconfined,adjc)
       use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
@@ -3353,7 +3356,7 @@ C       to the direction of normal vector
       SUBROUTINE INFLUX_tracerAdj2(An,Aq,Bq1,Bq2,Cang,Dec,Eps,
      & Kfltyp,Kode,Loc,Mband,Nc,Nd,Nelem,Nnode,Nodmat,
      & Nt,P,Pvc,Q,Qvc,Q1,Q2,Rvc,Sang,Svc,X,Xvc,Y,
-     & unconfined,Te,printmessage)
+     & unconfined,Te)
       use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
@@ -3893,16 +3896,18 @@ C       to the direction of normal vector
      & Conc,Concp,Concpn,Cs,Solflx,Kodec,Nodel,Iflag,cms,
      & Xic,Epsc,Epsv,PULSE,Angnrm,
      & nx,ny,nz,CompElemCenter2,CompElemCenterValue)
+      use sle_dims
       
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,mband,nelem,nts,nhwdata,
+	integer maxnhwdata,nnode,mband,nelem,nts,nhwdata,
      & kprob,kstdy,iout,its,kfltyp,kode,lump,nconct,ntotal,
      & nvar,ndiag,locate,ndb,nodmat,linearpert,ids,mxprnt
       integer nts_inv
@@ -3912,7 +3917,6 @@ C       to the direction of normal vector
       integer i,j,k,m,n,ii
       integer nus,niter
       
-      parameter(maxnd=20000)
       CHARACTER*10 STORE(2)
 	character*128 string
       character*2 porw(maxnhwdata)
@@ -3947,7 +3951,7 @@ C       to the direction of normal vector
       integer kk,ne,nn,nt
 	integer nobwell,noloc(maxnhwdaet),notime(maxnhwdaet),
      & nob(maxnhwdaet,1499)   !yu-li changes from 100 to current number. Should be larger than "numtim". 
-	real*8 otime(1499)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
+	real*8 otime(maxnhwdata)                             !yu-li changes from 100 to current number. Should be larger than "numtim". 
 	character*2 notype(maxnhwdaet)
       
       real*8 timehdata(maxnhwdata)
@@ -4094,7 +4098,8 @@ C       to the direction of normal vector
           if(niter==0) then
               write(string,*) 'calculating transient state adjoint ',
      &                   'for stress ',kct
-              CALL PRINTMESSAGE(string)
+              CALL PRINTMESSAGE(trim(adjustl(string)))
+              CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
         endif
         
@@ -4120,7 +4125,7 @@ C       to the direction of normal vector
             !write(*,*) time_start
 		  WRITE (string,'("Calculate sensitivity of node ", I6)')
      c			  noloc(i)
-            CALL PRINTMESSAGE(string)
+            CALL PRINTMESSAGE(trim(adjustl(string)))
             endif
       
             
@@ -4132,7 +4137,8 @@ C       to the direction of normal vector
           if(niter==0) then
          write(string,*) 'calculating steady state adjoint ',
      &                   'for stress ',kct
-         CALL PRINTMESSAGE(string)
+         CALL PRINTMESSAGE(trim(adjustl(string)))
+         CALL PRINTMESSAGE_5(trim(adjustl(string)))
           endif
           endif
 c         elapsed=timef()
@@ -4181,7 +4187,7 @@ C---- Generate terms of matrix equation
       
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -4257,7 +4263,7 @@ C---- Generate terms of matrix equation
       
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -4304,7 +4310,7 @@ C---- Generate terms of matrix equation
       
 C---- Incorporating prescribed head boundary conditions
       !CALL SPECIFY_O(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
-      CALL SPECIFY(A,B,0,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
+      CALL SPECIFY(A,B,its,KODE,MBAND,NDIAG,NNODE,NTOTAL,P1)
       
 C---- Solve adjoint state variable spatial distribution
     !  CALL ILUCG(A,DECOMP,B,epsf,LOCATE,MBAND,NCONCT,NDIAG,NNODE,NTOTAL
@@ -4327,10 +4333,10 @@ C---- Solve adjoint state variable spatial distribution
             
          !enddo ! End of do i=1,nhwdata
       
-    !     !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !     CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !     if(fflag==1) call SendInfo_r8_pms(nprocs,Jfh,nelem,
     ! & maxnhwdata,nhwdata)
-    !     !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !     CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
 !************************************************************      
 * end of the nhwdata pressure head data loop for steady state
@@ -5068,7 +5074,7 @@ C---- Solve adjoint state variable spatial distribution
       ! Sum q1, q2
       Jfh(:,:)=Jfh_tmp1(:,:)+Jfh_tmp2(:,:)
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
          if(fflag==1) call SendInfo_r8_Jfh(nprocs,Jfh,nelem,maxnhwdata,
      & nobwell,notime)
          if(sflag==1) call SendInfo_r8_Jfh(nprocs,Jsh,nelem,maxnhwdata,
@@ -5081,7 +5087,7 @@ C---- Solve adjoint state variable spatial distribution
      & maxnhwdata,nobwell,notime)
          if(trflag==1) call SendInfo_r8_Jfh(nprocs,Jtrh,nelem,
      & maxnhwdata,nobwell,notime)
-         !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+         CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       
       endsubroutine
@@ -5416,6 +5422,8 @@ c      print*,avghead,F,dkrdh(avghead,m,1),satk(1,m)
       H3=PG(3)
       H4=PG(4)
       
+      !!! Need to be fixed. Why there's a "k" in the following (dK/dh)*d(adj)*dH integration? yu-li 2025.11.04
+	! int[(dN/dx)*(dN/dx*h)*N]dsdt with s=0-2b, t=0-2a   
 	!if(Kfltyp==2 .or. Kfltyp==3) then ! Should be 1 and 2? yu-li 2016.02.21 ==Need to be check==
 	if(Kfltyp==1 .or. Kfltyp==2) then ! Should be 1 and 2? yu-li 2016.02.21 ==Need to be check==
 	a(1,1)=f*  0.0625*k*w1*((1.*h1)/w1 - (1.*h2)/w1 - 

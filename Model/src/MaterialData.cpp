@@ -381,7 +381,7 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
   emit materialAssignmentsChanged();
 }
 
-bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,
+bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const bool perElement,
                                      std::string& errorMessage) const {
   if (!grid) {
     errorMessage = "Grid not initialized";
@@ -400,24 +400,31 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
     vtkCell* cell = grid->GetCell(cellId);
     vtkIdList* pointIds = cell->GetPointIds();
 
-    // Get material ID (default to 1 if not assigned)
-    int matId = 1;
-    auto it = cellMaterialAssignments_.find(cellId);
-    if (it != cellMaterialAssignments_.end()) {
-      matId = it->second;
-    }
+    // material.dat is indexed by position, so map the material's id to its 1-based row (default: first).
+    const int matId = perElement ? static_cast<int>(cellId) + 1 : materialRow(cellId) + 1;
 
-    // Write 8 node IDs (1-based) + material ID
+    // Solver row: element id, 8 node ids (1-based), material id, then two flags the solver expects (0, 1).
+    out << QString::number(cellId + 1).rightJustified(12);
     for (vtkIdType i = 0; i < 8; ++i) {
-      out << QString::number(pointIds->GetId(i) + 1).rightJustified(8);
+      out << QString::number(pointIds->GetId(i) + 1).rightJustified(12);
     }
-    out << QString::number(matId).rightJustified(8) << "\n";
+    out << QString::number(matId).rightJustified(12) << " 0 1\n";
   }
 
   return true;
 }
 
-bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
+// 0-based material.dat row for a cell (default: first).
+int MaterialData::materialRow(const vtkIdType cellId) const {
+  const auto it = cellMaterialAssignments_.find(cellId);
+  if (it == cellMaterialAssignments_.end()) return 0;
+  for (size_t row = 0; row < materials_.size(); ++row) {
+    if (materials_[row].id() == it->second) return static_cast<int>(row);
+  }
+  return 0;
+}
+
+bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport, const vtkIdType perElementCount,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -426,23 +433,33 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
   }
 
   QTextStream out(&file);
-  out << materials_.size() << "\n";
-
-  for (const auto& mat : materials_) {
-    out << QString::number(mat.Kx(), 'E', 5).rightJustified(15) << "\n";
-    out << QString::number(mat.Ky(), 'E', 5).rightJustified(15) << "\n";
-    out << QString::number(mat.Kz(), 'E', 5).rightJustified(15) << "\n";
-    out << QString::number(mat.specificStorage(), 'E', 5).rightJustified(15) << "\n";
-    out << QString::number(mat.porosity(), 'E', 5).rightJustified(15) << "\n";
+  // The inverse solver estimates one material per element (nmat == nelem), so expand the table.
+  std::vector<const MaterialDefinition*> rows;
+  if (perElementCount > 0) {
+    for (vtkIdType c = 0; c < perElementCount; ++c) rows.push_back(&materials_[materialRow(c)]);
+  } else {
+    for (const auto& m : materials_) rows.push_back(&m);
   }
+  out << rows.size() << "\n";
 
-  // Transport parameters
+  // SLE3D reads the material table as blocks, each with one row per material, in this order.
+  const auto block = [&](const std::vector<HydroProperty>& columns, const char* suffix = "") {
+    for (const auto* matPtr : rows) {
+      const auto& mat = *matPtr;
+      for (const auto property : columns) {
+        out << QString::number(mat.getPropertyValue(property), 'E', 8).rightJustified(16);
+      }
+      out << suffix << "\n";
+    }
+  };
+  using P = HydroProperty;
+  block({P::Kx, P::Ky, P::Kz, P::Porosity, P::Ss});
+  block({P::AlphaX, P::BetaX, P::AlphaY, P::BetaY, P::AlphaZ, P::BetaZ}, "               1"); // idm = 1
+  block({P::AlphaM, P::BetaM, P::SaturatedContent, P::ResidualContent});
+
   if (hasTransport) {
-    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n"; // Partitioning
-    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n"; // Forward Rate
-    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n"; // Backward Rate
-    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n"; // Equilibrium
-    out << QString::number(0.0, 'E', 5).rightJustified(15) << "\n"; // Decay
+    block({P::Longitudinal, P::Transverse, P::Diffusion, P::BulkDensity});
+    out << "0\n0\n0\n0\n0\n"; // particoef, ak1, ak2, ak3, vlamda
   }
 
   return true;

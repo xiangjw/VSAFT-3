@@ -2,11 +2,6 @@ program run
 USE IFPORT
 implicit none
 
-interface
-      subroutine printmessage(message)
-      character*128 message 
-      end subroutine
-end interface
 integer cnt,len, status,i
 character c*80
 
@@ -17,7 +12,7 @@ character c*80
      call get_command_argument (1, c, len, status)
      if (status == 0) then
         if( CHANGEDIRQQ(c)) then
-            call slemain(printmessage)
+            call slemain(1,0)
         else
           write (*,*) 'Set data directory failed!'
         endif
@@ -27,10 +22,3 @@ character c*80
  endif
 end
 
-!print message
-subroutine  printmessage(message)
-implicit none
-character(*) message
-write(*,*) message
-return 
-end subroutine 

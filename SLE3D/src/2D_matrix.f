@@ -1414,17 +1414,20 @@ C*** End of declarations inserted by SPAG
       
       
       pi2 = 2.*3.14159            !axisymmetrical flow JY 11/16/03
-      DO i = 1 , Nnode
-        !Q1(i) = 0.
-        !Q2(i) = 0.
-        Bq1(i) = 0.
-        Bq2(i) = 0.
-      ENDDO
-      DO j = 1 , Mband
-        DO i = 1 , Nnode
-          Aq(i,j) = 0.
-        ENDDO
-      ENDDO
+      !DO i = 1 , Nnode
+      !  !Q1(i) = 0.
+      !  !Q2(i) = 0.
+      !  Bq1(i) = 0.
+      !  Bq2(i) = 0.
+      !ENDDO
+      !DO j = 1 , Mband
+      !  DO i = 1 , Nnode
+      !    Aq(i,j) = 0.
+      !  ENDDO
+      !ENDDO
+      Aq(:,:)=0
+      Bq1(:)=0
+      Bq2(:)=0
       
       DO n = 1 , Nelem
         ! Yu-Li 2016.01.11 Separate material and computational grid start.
@@ -1439,14 +1442,18 @@ C--     EAQ(I,J) array -- AQ element matrix.
         DO i = 1 , nus
 C--       NG is the global node number
           ng(i) = Nodmat(n,i)
-          eb1(i) = 0.
-          eb2(i) = 0.
+          !eb1(i) = 0.
+          !eb2(i) = 0.
         ENDDO
-        DO j = 1 , nus
-          DO i = 1 , nus
-            eaq(i,j) = 0.
-          ENDDO
-        ENDDO
+        !DO j = 1 , nus
+        !  DO i = 1 , nus
+        !    eaq(i,j) = 0.
+        !  ENDDO
+        !ENDDO
+        eb1(:)=0
+        eb2(:)=0
+        eaq(:,:)=0
+        
 C--     determine unsaturated variables for corner nodes
         sin2 = Sang(n)*Sang(n)
         cos2 = Cang(n)*Cang(n)
@@ -1569,6 +1576,7 @@ C--       formulate the Bij matrix and multiply with psi to get B vector
               eb1(i) = eb1(i) + (e1(i,j) + e2(i,j))*P(ng(j))
             ENDDO
           ENDDO
+          
           e1(1,1) = -2.*cb1*cond21
           e1(1,3) = cb1*cond21
           e1(2,1) = e1(1,1)

@@ -177,8 +177,13 @@ public:
    * @param numCells Total number of cells in grid
    */
   void initializeWithDefaultMaterial(int numCells);
-  bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, std::string& errorMessage) const;
-  bool exportMaterialFile(const std::string& filepath, bool hasTransport, std::string& errorMessage) const;
+  // perElement: one material row per cell (required by the inverse solver, nmat == nelem).
+  bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, bool perElement,
+                         std::string& errorMessage) const;
+  // perElementCount > 0 writes one row per cell instead of one per material.
+  bool exportMaterialFile(const std::string& filepath, bool hasTransport, vtkIdType perElementCount,
+                          std::string& errorMessage) const;
+  int materialRow(vtkIdType cellId) const;
 
 signals:
   /**

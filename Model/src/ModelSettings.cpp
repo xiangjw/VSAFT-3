@@ -1,4 +1,5 @@
 ﻿#include "ModelSettings.h"
+#include <algorithm>
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
@@ -300,26 +301,51 @@ bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& 
   }
 
   QTextStream out(&file);
-  out << title_ << "\n";
-  out << static_cast<int>(simulationType_) << "\n";
+  // SLE3D reads: title, mponly (1 = forward), nout, kprob (1-4), kfltyp (2 = 3-D), ihead (1 = total head).
+  out << '"' << QString(title_).replace('"', ' ') << "\"\n";
+  out << (modelType_ == ModelType::Forward ? 1 : 0) << "\n";
+  out << 0 << "\n";
+  out << static_cast<int>(simulationType_) + 1 << "\n";
+  out << 2 << "\n";
+  out << (isPressureHead_ ? 0 : 1) << "\n";
 
   return true;
 }
 
-bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) {
+// sle.con, prior.con and hard.dat, which the solver reads only for an inverse run. No GUI setting
+// exists for them yet, so these are the defaults from the reference 3-D inverse case (Kx and Ky estimated).
+bool ModelSettings::exportInverseFiles(const std::string& directory, std::string& errorMessage) const {
+  const auto write = [&](const char* name, const QString& text) {
+    QFile file(QString::fromStdString(directory + "/" + name));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      errorMessage = std::string("Cannot create ") + name;
+      return false;
+    }
+    QTextStream(&file) << text;
+    return true;
+  };
+  QString prior = "1\n0\n1 1 0 0\n0 0 0 0\n0 0 0 0\n700 700 50 1 6\n700 700 50 1 6\n1 1 0 0 6\n1 1 50 0 6\n";
+  for (int i = 0; i < 12; ++i) prior += "1 1 0 0 6\n";
+  return write("sle.con", "0\n0\n0\n0\n2\n1\n0\n200\n1E-08\n1E-08\n1\n1\n10\n10\n100\n") &&
+         write("prior.con", prior) && write("hard.dat", "0\n");
+}
+
+bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create simulation.dat";
     return false;
   }
 
+  // itschm (1 Picard, 2 Newton), lump (0-2), nvar (0/1), itermx (>=2), xif, xic, tol, epsf, epsv, epsc.
   QTextStream out(&file);
-  // TODO: Add these as member variables when solver settings are implemented
-  out << "0\n"; // Iteration scheme (0=Picard)
-  out << "0\n"; // Storage scheme
-  out << "0\n"; // Conductivity variation
-  out << "100\n"; // Maximum iterations
-  out << "0.00001\n"; // Head tolerance
+  out << (isPicard_ ? 1 : 2) << "\n"
+      << storageScheme_ << "\n"
+      << (isConstantConductivity_ ? 0 : 1) << "\n"
+      << std::max(maxIterations_, 2) << "\n"
+      << "1.0\n1.0\n"
+      << QString::number(headTolerance_, 'g', 10) << "\n"
+      << "1.0e-10\n1.0e-10\n1.0e-10\n";
 
   return true;
 }

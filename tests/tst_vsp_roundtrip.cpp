@@ -870,10 +870,10 @@ private slots:
         QVERIFY2(pm.exportSimulationFiles(dir_.path().toStdString(), error), error.c_str());
         const auto nodes = readAll(dir_.filePath("node.dat")).trimmed().split('\n');
         QCOMPARE(nodes.size(), 36);
-        QCOMPARE(nodes[18].simplified(), QByteArray("1 1 1"));
-        const auto observations = readAll(dir_.filePath("invobs.dat")).trimmed().split('\n');
+        QCOMPARE(nodes[18].simplified(), QByteArray("19 1 1 1 100 0 0"));
+        const auto observations = readAll(dir_.filePath("InvObs.dat")).trimmed().split('\n');
         QCOMPARE(observations.size(), 2);
-        QCOMPARE(observations[0].simplified(), QByteArray("0 1"));
+        QCOMPARE(observations[0].simplified(), QByteArray("1 1"));
         QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
     }
 

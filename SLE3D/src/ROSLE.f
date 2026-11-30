@@ -19,17 +19,18 @@
      & pflag,gp,lamdap,Hph,Rppr_dia,Estp,
      % npdata,lpdata,pdata,nnode_pump,ntpump,
      & nprocs,myrank)
+      use sle_dims
      
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nsolver,
+	integer maxnhwdata,nsolver,
      & nelem,nnode,Nodmat(Nelem,9),iout
-      parameter(maxnd=20000)
       character*2 porw(maxnhwdata)
       real*8 hdata(maxnhwdata,2),hdatait(maxnhwdata)
       real*8 x(nnode),y(nnode)
@@ -183,14 +184,14 @@
      & nprocs,myrank,
      & MethodFlag,a,L,c,
      & nkl,ests,g,lamda,H,Rssr_dia,sdata,nsdata)
+      use sle_dims
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nmat,nnode,maxnhwdata,nsdata
 	real*8 ests(nmat),sdata(maxnd,2),
      & hdata(maxnhwdata,2),hdatait(maxnhwdata),
@@ -286,9 +287,9 @@
       enddo ! End of n=1,nmat
       
       if(allocated(g2)) deallocate (g2)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,ests,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
 *------- Hard data
@@ -309,14 +310,14 @@
      & nprocs,myrank,
      & MethodFlag,a,L,c,
      & nkl,ests,g,lamda,H,Rssr_dia,sdata,nsdata)
+      use sle_dims
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nmat,nnode,maxnhwdata,nsdata
 	real*8 ests(nmat),sdata(maxnd,2),
      & hdata(maxnhwdata,2),hdatait(maxnhwdata),
@@ -412,9 +413,9 @@
       enddo ! End of n=1,nmat
       
       if(allocated(g2)) deallocate (g2)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,ests,nmat)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
 *------- Hard data
@@ -437,6 +438,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -490,9 +492,9 @@
           v(:,n)=wts(:)
       enddo ! End of n=1,nkl
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,v,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
       ! H'v
@@ -506,9 +508,9 @@
               enddo
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,tmp,nkl,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !open(31,file='vh.dat')
       !do i=1,nkl
@@ -586,9 +588,9 @@
               enddo
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,g_new,nmat,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       g(:,:)=g_new(:,:)
       !open(31,file='g_new.dat')
       !do i=1,nmat
@@ -607,9 +609,9 @@
       !    enddo
       !    if(Rffr_dia(n).lt.0.0) Rffr_dia(n)=0.0 ! Necessary? How about g and lamda if var<0?
       !enddo
-      !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !call SendInfo_estf(nprocs,nmat,Rffr_dia)
-      !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       Rffr_dia(:)=0
       do i=1,nkl
           do n=1,nmat
@@ -631,6 +633,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -706,7 +709,7 @@
       if(MethodFlag==4) then
           ! Rhh is singular
           if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           stop
       endif 
       a(:,:)=Rhh(:,:)
@@ -734,6 +737,7 @@
       implicit none
       
       ! MPI
+	include "mpif.h"
       integer nprocs,myrank
       integer istart,iend,ierr
       
@@ -825,6 +829,7 @@
       implicit none
       
       ! MPI
+	include "mpif.h"
       integer nprocs,myrank
       integer istart,iend,ierr
       
@@ -891,6 +896,7 @@
       implicit none
       
       ! MPI
+	include "mpif.h"
       integer nprocs,myrank
       integer istart,iend,ierr
       
@@ -956,10 +962,10 @@
               endif
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rhh,maxnhwdata,
      & maxnhwdata,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine
@@ -968,6 +974,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1004,9 +1011,9 @@
               enddo
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,H,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       do i=1,nkl
           do j=1,maxnhwdata
@@ -1021,6 +1028,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1059,9 +1067,9 @@
                   enddo
               enddo
           enddo
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_pms(nprocs,H,maxnhwdata,nkl,nkl)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr) 
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr) 
           
           do i=1,nkl
               do j=1,nhwdata
@@ -1076,6 +1084,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1233,7 +1242,7 @@
       enddo
       
       ! Calculate variance explained
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       if(myrank==0) then
       avg=0
       do i=1,nmat
@@ -1243,6 +1252,7 @@
       write(string,'(A,I7,A,F5.3,A)') 
      & 'nkl = ',nkl,' explains ',tmp/avg,' of variance.'
       write(*,*) string
+      call printmessage_5(string)
       
           open(31,file='lamda.dat')
           do i=1,nmat
@@ -1250,7 +1260,7 @@
           enddo
           close(31)
       endif
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Calculate eigenvalue and eigenvector
       do m=1,nkl
@@ -1501,6 +1511,7 @@
      & gp,lamdap,Hph,node_to_be_est_pump,nnode_pump)
       USE material
       implicit none
+      include 'mpif.h'
       EXTERNAL :: printmessage
       
       ! MPI
@@ -1811,9 +1822,9 @@
       
       enddo
       if(ForParaFlag==0) then
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Hfh,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       endif
       
       ! Convert to sensivity
@@ -1836,7 +1847,7 @@
     !  enddo
     !  close(777)
     !  endif
-    !  !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+    !  CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       
           ! Restore Backup
@@ -1921,9 +1932,9 @@
       
       !!! Add flux and conc here !!!
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Hsh,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2019,9 +2030,9 @@
       Hah(:,i)=(hdatait(:)-hdatait_back(:))*sqrt(lamdaa(i))/delta(2)
       
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Hah,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2115,9 +2126,9 @@
       Hnh(:,i)=(hdatait(:)-hdatait_back(:))*sqrt(lamdan(i))/delta(2)
       
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Hnh,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2203,9 +2214,9 @@
       
       !!! Add flux and conc here !!!
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Htsh,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2292,9 +2303,9 @@
       
       !!! Add flux and conc here !!!
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Htrh,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2390,9 +2401,9 @@
       
       !!! Add flux and conc here !!!
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Hph,maxnhwdata,nkl,nkl)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
           ! Restore Backup
           hdatait(:)=hdatait_back(:)
@@ -2456,6 +2467,7 @@
      & cc,z,
      & nx,ny,nz,CompElemCenter2,CompElemCenterValue)
       implicit none
+      include 'mpif.h'
       EXTERNAL :: printmessage
       
       ! MPI
@@ -2640,6 +2652,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2684,9 +2697,9 @@
               enddo
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Jfh,nmat,nTotalHdata,nTotalHdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine
@@ -2696,6 +2709,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2741,9 +2755,9 @@
               enddo
           enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rfh,nmat,nTotalHdata,nTotalHdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine
@@ -2806,6 +2820,7 @@
      & gp,lamdap,Hph,node_to_be_est_pump,nnode_pump)
       USE material
       implicit none
+      include 'mpif.h'
       EXTERNAL :: printmessage
       
       ! MPI
@@ -3358,6 +3373,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3435,6 +3451,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3491,16 +3508,16 @@
           if(ModDims23==3) call ReadData_3D(nnode,nmat,x,y,z,MatCenter,
      & nprocs,myrank)
       endif
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
-      !call MPI_BCAST(x,nnode,MPI_DOUBLE_PRECISION,
-   !  & 0,MPI_COMM_WORLD,ierr)
-      !call MPI_BCAST(y,nnode,MPI_DOUBLE_PRECISION,
-   !  & 0,MPI_COMM_WORLD,ierr)
-      !call MPI_BCAST(z,nnode,MPI_DOUBLE_PRECISION,
-    ! & 0,MPI_COMM_WORLD,ierr)
-      !call MPI_BCAST(MatCenter,4*nmat,MPI_DOUBLE_PRECISION,
-    ! & 0,MPI_COMM_WORLD,ierr)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BCAST(x,nnode,MPI_DOUBLE_PRECISION,
+     & 0,MPI_COMM_WORLD,ierr)
+      call MPI_BCAST(y,nnode,MPI_DOUBLE_PRECISION,
+     & 0,MPI_COMM_WORLD,ierr)
+      call MPI_BCAST(z,nnode,MPI_DOUBLE_PRECISION,
+     & 0,MPI_COMM_WORLD,ierr)
+      call MPI_BCAST(MatCenter,4*nmat,MPI_DOUBLE_PRECISION,
+     & 0,MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       ! Calculate mat_keep
       do i=1,nmat_small
@@ -3673,6 +3690,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3712,6 +3730,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3757,6 +3776,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3858,6 +3878,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -3929,6 +3950,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -4018,6 +4040,7 @@
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -4061,9 +4084,9 @@
 			!Rff(j,i)=Rff(i,j)
 		enddo
       enddo
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,Rff,nfdata,nfdata,nfdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine

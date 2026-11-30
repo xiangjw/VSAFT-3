@@ -9,7 +9,7 @@ set(BUILD_SHARED_LIBS ON)
 # Intel oneAPI 2025.x: ifort (ID="Intel") removed; ifx uses ID="IntelLLVM"
 if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel|IntelLLVM")
     set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /names:lowercase /integer-size:64 /real-size:64")
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /auto /Qinit:zero /Qinit:snan /Qinit:arrays /fltconsistency")
+    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /auto /heap-arrays /Qinit:zero /Qinit:snan /Qinit:arrays /fltconsistency")
     
     if(CMAKE_BUILD_TYPE MATCHES "Debug")
         set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /debug:full /dbglibs")
@@ -20,11 +20,12 @@ elseif(CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
 endif()
 
 # Collect Fortran sources
-file(GLOB SLE3D_SOURCES
+file(GLOB SLE3D_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.f90"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.f"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.F90"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.F"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.for"
 )
 
 # Create shared library

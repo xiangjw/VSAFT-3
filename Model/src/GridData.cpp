@@ -654,7 +654,8 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   return true;
 }
 
-bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMessage) const {
+bool GridData::exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
+                              std::string& errorMessage) const {
   if (!grid_) {
     errorMessage = "Grid not initialized";
     return false;
@@ -672,10 +673,15 @@ bool GridData::exportNodeFile(const std::string& filepath, std::string& errorMes
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     double p[3];
     points->GetPoint(i, p);
-    for (double coordinate : p) {
-      const QString value = QString::number(coordinate, 'G', QLocale::FloatingPointShortest);
+    out << QString::number(i + 1).rightJustified(12);
+    const auto field = [&out](const double number) {
+      const QString value = QString::number(number, 'G', QLocale::FloatingPointShortest);
       out << (value.size() >= 15 ? " " + value : value.rightJustified(15));
-    }
+    };
+    for (const double coordinate : p) field(coordinate);
+    field(initial.getNodeHead(i));
+    field(initial.getNodeConcentration(i));
+    field(0.0);
     out << "\n";
   }
 

@@ -2,6 +2,9 @@
 #include <QUndoStack>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QDir>
+#include "ModelSettings.h"
+#include "TimeStepData.h"
 #include <QScopedValueRollback>
 #include <QTextStream>
 #include "ProjectManager.h"
@@ -349,12 +352,16 @@ private slots:
         QVERIFY(pm.createVariableGrid({100000003.9, 0.2}, {1.0}, {1.0}));
         QTemporaryDir dir;
         std::string error;
-        QVERIFY(pm.gridData().exportNodeFile((dir.path() + "/node.dat").toStdString(), error));
+        QVERIFY(pm.gridData().exportNodeFile((dir.path() + "/node.dat").toStdString(), pm.initialConditionData(),
+                                             error));
         QFile file(dir.path() + "/node.dat");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QTextStream stream(&file);
-        double x, y, z, previous, last;
-        stream >> x >> y >> z >> previous >> y >> z >> last >> y >> z;
+        double id, x, previous, last, other;
+        stream >> id >> x >> other >> other >> other >> other >> other;
+        previous = x;
+        stream >> id >> x >> other >> other >> other >> other >> other;
+        stream >> id >> last;
         QVERIFY(previous < last);
     }
 
@@ -369,20 +376,138 @@ private slots:
         QVERIFY(dir.isValid());
         std::string error;
         QVERIFY(pm.gridData().exportGridFile((dir.path() + "/grid.dat").toStdString(), error));
-        QVERIFY(pm.stressData().exportBoundaryFile((dir.path() + "/boundary.dat").toStdString(), error));
+        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
+                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
         QFile grid(dir.path() + "/grid.dat"), boundary(dir.path() + "/boundary.dat");
         QVERIFY(grid.open(QIODevice::ReadOnly));
         QVERIFY(boundary.open(QIODevice::ReadOnly));
         QTextStream g(&grid), b(&boundary);
-        int cells, nodes, stresses, assignments, node, bcId;
+        int cells, nodes, assignments, node, kode;
         g >> cells >> nodes;
-        b >> stresses >> assignments >> node >> bcId;
+        b >> assignments >> node >> kode;
         QCOMPARE(cells, 12);
         QCOMPARE(nodes, 36);
-        QCOMPARE(stresses, 1);
+        QCOMPARE(kode, 1);
         QCOMPARE(assignments, 1);
         QVERIFY(node > 0 && node <= nodes);
         QCOMPARE(node, 36);
+    }
+
+    // Builds a 3x3x3-node model (pumping well at node 14, observation well at node 1) and exports it.
+    static QByteArray solverFile(const QDir& dir, const QString& name) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll().replace("\r\n", "\n") : QByteArray();
+    }
+
+    // problem.dat holds one value per line after the title.
+    static QByteArray problemValues(const QDir& dir) {
+        return solverFile(dir, "problem.dat").split('\n').mid(1, 5).join(' ');
+    }
+
+    static void exportSolverCase(const Model::ModelSettings::SimulationType simulation,
+                                 const Model::ModelSettings::ModelType model, const int stresses,
+                                 const QTemporaryDir& dir) {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::BoundaryCondition head("h", Model::BCType::Head);
+        head.getFlowBC().setConstantValue(100.0);  // matches the default initial head
+        const int bc = pm.bcData().addBC(head);
+        QCOMPARE(pm.assignBCToNodes(bc, {24, 25, 26}), Module::BCEditResult::Changed);  // the solver needs >= 3
+        // The solver requires saturated water content <= porosity + 0.1; the defaults (0.45, 0.3) break that.
+        for (auto& material : pm.materialData().getAllMaterials())
+            material.setProperty(Model::HydroProperty::Porosity, 0.45);
+
+        Model::WellDefinition pumping, observation;
+        pumping.setName("P");
+        pumping.setX(1.0), pumping.setY(1.0), pumping.setZ(1.0);
+        observation.setName("O");
+        const int pumpId = pm.addWell(pumping), obsId = pm.addWell(observation);
+        for (int i = 1; i < stresses; ++i) pm.addStress(Model::Stress());
+
+        const bool inverse = model == Model::ModelSettings::ModelType::Inverse;
+        for (int i = 0; i < stresses; ++i) {
+            const int stressId = pm.stressData().getAllStresses()[i].id;
+            Model::WellStressAssignment pump, watch;
+            pump.setActive(true);
+            pump.setPumpingRates({{0.0, 1e-4 * (1 + i)}, {5.0, 0.0}});
+            watch.setActive(true);
+            watch.setMonitoring(true);
+            if (inverse) watch.setMeasuredHeads({{0.0, 95.0 + i}});  // steady state: one record per well at t = 0
+            pm.assignWellToStress(stressId, pumpId, pump);
+            pm.assignWellToStress(stressId, obsId, watch);
+        }
+
+        auto settings = pm.modelSettings();
+        settings.setSimulationType(simulation);
+        settings.setModelType(model);
+        pm.updateModelSettings(settings);
+        pm.timeStepData().setTotalSimulationTime(10.0);
+        pm.timeStepData().setOutputTimes({5.0, 10.0});
+
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+
+        // Lets the real solver be run on each case: VSAFT_KEEP_EXPORT=<dir> keeps a copy per test.
+        if (const auto keep = qEnvironmentVariable("VSAFT_KEEP_EXPORT"); !keep.isEmpty()) {
+            const QDir target(keep + "/" + QTest::currentTestFunction());
+            QVERIFY(QDir().mkpath(target.path()));
+            for (const auto& name : QDir(dir.path()).entryList(QDir::Files))
+                QVERIFY(QFile::copy(dir.filePath(name), target.filePath(name)));
+        }
+    }
+
+    void exportSteadyStateForward() {
+        QTemporaryDir dir;
+        exportSolverCase(Model::ModelSettings::SimulationType::SteadyStateFlow,
+                         Model::ModelSettings::ModelType::Forward, 1, dir);
+        const QDir d(dir.path());
+        QCOMPARE(problemValues(d), QByteArray("1 0 1 2 0"));  // mponly nout kprob kfltyp ihead
+        QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n').size(), 27);
+        QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n')[26].simplified(), QByteArray("27 2 2 2 100 0 0"));
+        QCOMPARE(solverFile(d, "element.dat").trimmed().split('\n').size(), 8);
+        QCOMPARE(solverFile(d, "boundary.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 1 0 0 0 0"));
+        QCOMPARE(solverFile(d, "bc.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 100 0 0 0"));
+        QVERIFY(solverFile(d, "sources.dat").startsWith("1\n0\n2\n14 0.0001 0 0 5 0 5 \"P\"\n14 0 0 5 10"));
+        QCOMPARE(solverFile(d, "obwell.dat").trimmed().simplified(), QByteArray("1 1 1 \"O\""));
+        QVERIFY(!QFile::exists(d.filePath("sle.con")));
+    }
+
+    void exportTransientForward() {
+        QTemporaryDir dir;
+        exportSolverCase(Model::ModelSettings::SimulationType::TransientFlow,
+                         Model::ModelSettings::ModelType::Forward, 1, dir);
+        const QDir d(dir.path());
+        QVERIFY(problemValues(d).startsWith("1 0 2 2"));
+        const auto time = solverFile(d, "time.dat");
+        QVERIFY(time.contains("-2"));
+        QVERIFY(time.contains("5") && time.contains("10"));
+        QVERIFY(!QFile::exists(d.filePath("InvObs.dat")));
+    }
+
+    void exportInverseOneStress() {
+        QTemporaryDir dir;
+        exportSolverCase(Model::ModelSettings::SimulationType::SteadyStateFlow,
+                         Model::ModelSettings::ModelType::Inverse, 1, dir);
+        const QDir d(dir.path());
+        QVERIFY(problemValues(d).startsWith("0 0 1 2"));
+        QCOMPARE(solverFile(d, "InvObs.dat"), QByteArray("1 1\n1 \"O\" 0 95 0 0 0\n"));
+        QVERIFY(QFile::exists(d.filePath("sle.con")));
+        QVERIFY(QFile::exists(d.filePath("prior.con")));
+        QVERIFY(QFile::exists(d.filePath("hard.dat")));
+    }
+
+    void exportInverseMultiStress() {
+        QTemporaryDir dir;
+        exportSolverCase(Model::ModelSettings::SimulationType::SteadyStateFlow,
+                         Model::ModelSettings::ModelType::Inverse, 3, dir);
+        const QDir d(dir.path());
+        const auto observations = solverFile(d, "InvObs.dat");
+        QVERIFY(observations.contains("1 1\n"));
+        QVERIFY(observations.contains("\n2 1\n"));
+        QVERIFY(observations.contains("\n3 1\n1 \"O\" 0 97 0 0 0\n"));
+        QCOMPARE(solverFile(d, "obwell.dat").trimmed().split('\n').size(), 6);  // 3 stresses x (header + 1 well)
+        QVERIFY(solverFile(d, "sources.dat").startsWith("3\n0\n"));
     }
 
     void unchangedMaterialAssignmentPreservesRedo() {

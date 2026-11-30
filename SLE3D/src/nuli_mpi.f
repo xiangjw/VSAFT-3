@@ -5,6 +5,7 @@
       ! For rectangular matrix
 	Subroutine para_range(n1,n2,nprocs,irank,ista,iend)
 	implicit none
+	include "mpif.h"
       
 	integer  n1, n2, nprocs, irank, ista, iend
 	integer iwork1, iwork2, iwork3
@@ -13,7 +14,7 @@
       
       ! Yu-Li added 2016.11.09 start
       ! This new code enhences the parallel efficiency.
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       iwork2 = mod(n2-n1+1,nprocs)
       iwork3 = (n2-iwork2-n1+1)/nprocs
       
@@ -31,7 +32,7 @@
       ! Yu-Li added 2016.11.09 end
       
       !! Copied from RS/6000 SP: Practical MPI Program(Y. Aoyama, J. Nakano) page55
-      !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 	!iwork1 = (n2-n1+1)/nprocs
 	!iwork2 = mod(n2-n1+1,nprocs)
 	!ista= irank*iwork1+n1+Min(irank,iwork2)
@@ -48,6 +49,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,irank,ierr
       integer ista,iend
       
@@ -56,7 +58,7 @@
 	real*8 tmp,tmp2
       
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       ! To avoid multipling error when the integer is too huge.
       !ista = sqrt(2*(irank-1)*isize/nprocs)-0.5 ! or round? use >0.5 to 1, <0.5 to 0
       !iend = sqrt(2*irank*isize/nprocs)-0.5
@@ -89,6 +91,7 @@
 	Subroutine SendInfo_r8_pms(nprocs,MyData,nelem,
      * maxnhwdata,nhwdata)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -107,8 +110,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!!call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -122,6 +125,7 @@
 	Subroutine SendInfo_r8_pms2(nprocs,MyData,nelem,
      * maxnhwdata,ndb,nhwdata)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -140,8 +144,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
-    ! +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -154,6 +158,7 @@
 	Subroutine SendInfo_i4_pms(nprocs,MyData,nelem,
      * maxnhwdata,nhwdata)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -172,8 +177,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
-    ! +         MPI_INTEGER,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
+     +         MPI_INTEGER,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -186,6 +191,7 @@
 	Subroutine SendInfo_r8_Jfh(nprocs,MyData,nelem,maxnhwdata,
      & nobwell,notime)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer nelem,maxnhwdata,notime(nobwell),nobwell
@@ -213,8 +219,8 @@
 
       do irank=0,nprocs-1
 	  if (jjlen(irank) >0 ) then
-	  !!call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
-    ! +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
+	  call MPI_BCAST(Mydata(1,jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
 
 	  endif
       enddo
@@ -225,6 +231,7 @@
 	Subroutine SendInfo_r8_Jfh2(nprocs,MyData,nelem,maxnhwdata,
      & nobwell,notime,nob,maxnhwdaet)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer nelem,maxnhwdata,notime(nobwell),nobwell,nob(maxnhwdaet,1499),
@@ -242,8 +249,8 @@
           do i=jstart,jend
               do kk=1,notime(i)
                   ne=nob(i,kk)
-                  !!call MPI_BCAST(Mydata(1,ne),nelem,
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
+                  call MPI_BCAST(Mydata(1,ne),nelem,
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
               enddo
           enddo
       enddo
@@ -257,6 +264,7 @@
 	Subroutine SendInfo_r8_hdatait(nprocs,MyData,maxnhwdata,
      & nctimes,nhwdaet)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer maxnhwdata,nhwdaet(nctimes),nctimes
@@ -284,8 +292,8 @@
 
       do irank=0,nprocs-1
 	  if (jjlen(irank) >0 ) then
-	  !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
+	  call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
 
 	  endif
       enddo
@@ -297,6 +305,7 @@
       ! Parallel at nelem.
 	Subroutine SendInfo_i4_estf(nprocs,MyData,nelem)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -315,8 +324,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_INTEGER,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_INTEGER,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -327,6 +336,7 @@
       ! Parallel at nelem.
 	Subroutine SendInfo_r8_estf(nprocs,MyData,nelem)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -345,8 +355,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -356,6 +366,7 @@
       !This subroutine sends real type results between processors
 	Subroutine SendInfo_r8_Rffr(nprocs,MyData,nelem,isize)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer jstart,jend,ierr,irank
@@ -374,8 +385,8 @@
 
       do irank=0,nprocs-1
 	  if(jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -383,6 +394,7 @@
       endSubroutine SendInfo_r8_Rffr
 	Subroutine SendInfo_r8_Rffr2(nprocs,MyData,nelem,isize)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer jstart,jend,ierr,irank
@@ -401,8 +413,8 @@
 
       do irank=0,nprocs-1
 	  if(jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
       
@@ -410,6 +422,7 @@
       endSubroutine SendInfo_r8_Rffr2
 	Subroutine SendInfo_r8_Rffr_dia(nprocs,MyData,nelem,isize)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -429,8 +442,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -441,6 +454,7 @@
       ! Parallel on nelem
 	Subroutine SendInfo_r8_Rffr_fft(nprocs,MyData,nelem,ncompfft)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer jstart,jend,ierr
@@ -459,8 +473,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(1,1,jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(1,1,jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -471,6 +485,7 @@
       Subroutine SendInfo_r8_adj_f_AllObvwell(nprocs,MyData,
      & nnode,y,z,nObvWellAdj)
 	implicit none
+	include "mpif.h"
 
       integer nprocs
 	integer jstart,jend,ierr
@@ -489,8 +504,8 @@
       
       do irank=0,nprocs-1
 	  if (jjlen(irank)>0) then
-	    !!call MPI_BCAST(Mydata(1,1,jjsta(irank)),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
+	    call MPI_BCAST(Mydata(1,1,jjsta(irank)),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr) 
 	  endif
       enddo
 
@@ -501,6 +516,7 @@
       ! Each well may have different amount of obs time.
 	Subroutine SendInfo_r8_LU(nprocs,MyData,nelem,col,rowb,rowe)
 	implicit none
+	include "mpif.h"
 
 	integer nprocs
 	integer nelem,col,rowb,rowe
@@ -520,8 +536,8 @@
 
       do irank=0,nprocs-1
 	  if (jjlen(irank) >0 ) then
-	  !!call MPI_BCAST(Mydata(jjsta(irank),col),jjlen(irank),
-   !  +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
+	  call MPI_BCAST(Mydata(jjsta(irank),col),jjlen(irank),
+     +         MPI_DOUBLE_PRECISION,irank,MPI_COMM_WORLD,ierr)
 
 	  endif
       enddo

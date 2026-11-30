@@ -179,15 +179,15 @@
      &             filsim,filtime,filobwell,filsle,
      &             filprior,filehdata,
      &			 filefdata,filMatElement,path_restart)
-      USE IFPORT
+      USE IFPORT, ONLY: MAKEDIRQQ
       IMPLICIT NONE
 	EXTERNAL :: printmessage
-      integer(4) istat
+      
       CHARACTER*264 filgrid,filout,filprob,filnxy,filncn,
      &filnbndy,filnbc,filnmat,filsource,filsim,filtime,
      &filobwell,filobv,filsle,filebc,filprior,filehdata,
      &filefdata,filesdata,filfout,filsout,filhout,filMatElement
-      LOGICAL(4) result
+      
       integer restart_niter
       logical dirExists
       integer str_length_current,str_length_parent
@@ -196,9 +196,9 @@
       
       CHARACTER*20 nstr
       integer i
-      integer(4) istatus
+      
       ! Get current directory path
-      istat=getcwd(path_current) ! Get current directory path
+      CALL getcwd(path_current) ! Get current directory path
       str_length_current=len(trim(adjustl(path_current)))
       
       ! Get parent directory path
@@ -217,7 +217,7 @@
      & 'Restart-'//path_current(i+1:str_length_current)
       
       ! Change directory
-      istatus=chdir(path_parent)
+      call chdir(path_parent)
       
       ! Check whether new folder exits or not 
       inquire(directory=folder_name_restart,exist=dirExists)
@@ -229,7 +229,7 @@
       else
         write(*,*) 
      &  "Creating new directory: '"//trim(folder_name_restart)//"'"
-        result=MAKEDIRQQ(trim(adjustl(folder_name_restart)))
+        if (MAKEDIRQQ(trim(adjustl(folder_name_restart)))) continue ! result ignored (.false. if dir exists)
       endif
       path_restart=trim(adjustl(path_parent))//
      &'\'//trim(adjustl(folder_name_restart))
@@ -238,78 +238,78 @@
       tmp_nstr='copy "'//trim(adjustl(folder_name_current))//
      &         '.vsaft2" "'//trim(adjustl(path_parent))//
      & '\Restart-'//trim(adjustl(folder_name_current))//'.vsaft2"'
-      result=system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       
-      istatus=chdir(path_current)
+      call chdir(path_current)
       tmp_nstr='copy '//trim(adjustl(filprob))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filgrid))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filMatElement))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filsim))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filsource))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filtime))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filnmat))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filobwell))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filnxy))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filncn))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filnbndy))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filnbc))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filsle))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filprior))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filehdata))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//trim(adjustl(filefdata))//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'time_vary_f_bc.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'time_vary_h_bc.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'time_vary_seepage_f_bc.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'truematerial.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'pumpinput.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'truepumping.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       tmp_nstr='copy '//'validation_control.dat'//
      &         ' "'//trim(adjustl(path_restart))//'"'
-      result= system(trim(adjustl(tmp_nstr)))
+      CALL system(trim(adjustl(tmp_nstr)))
       
       
       return

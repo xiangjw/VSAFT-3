@@ -490,14 +490,14 @@
      &pumptCenter, 
      &npdata,lpdata,pdata,pdata_In_pumpt,
      &ntpump,pumpt,tmax)
+      use sle_dims
       !================================================================================!
       ! Read parameter of estimating pumping location and rate.                        !
       ! Estimate pumping yuli 2016.05.17                                               !
       !================================================================================!
       IMPLICIT NONE
       
-      integer m,n,i,ii,maxnd
-      parameter(maxnd=20000)
+      integer m,n,i,ii
       
       ! Prior.con
       integer pflag

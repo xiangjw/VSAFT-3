@@ -33,7 +33,8 @@ public:
   };
 
   bool exportProblemFile(const std::string& filepath, std::string& errorMessage) const;
-  static bool exportSimulationFile(const std::string& filepath, std::string& errorMessage);
+  bool exportInverseFiles(const std::string& directory, std::string& errorMessage) const;
+  bool exportSimulationFile(const std::string& filepath, std::string& errorMessage) const;
   // Problem Definition
   QString title() const { return title_; }
   SimulationType simulationType() const { return simulationType_; }

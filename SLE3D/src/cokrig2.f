@@ -25,17 +25,18 @@
      * bchflag,Roh_node,Roor_node,Roor_size,estBCH,BCHdata,nBCHdata,
      & BCHdata_In_BCHt,ntBCH,nnode_BCH,node_to_be_est_BCH,Roor_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nsolver,
+	integer maxnhwdata,nsolver,
      & nelem,nnode,Nodmat(Nelem,9),iout
-      parameter(maxnd=20000)
       character*2 porw(maxnhwdata)
       real*8 hdata(maxnhwdata,2),hdatait(maxnhwdata)
       real*8 x(nnode),y(nnode)
@@ -272,15 +273,15 @@
 	subroutine SuccCokrig0(Rhh,Rsh,x,y,nodmat,nelem,nnode,
      c 				nsolver,hdata,hdatait,isize,Rssr,ests,
      c   maxnhwdata,sdata,nsdata,printmessage,nprocs,myrank)
+      use sle_dims
 	implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nelem,nnode,nsolver,maxnhwdata,nsdata
 	integer Nodmat(Nelem,9)
 	real*8 Rhh(maxnhwdata,maxnhwdata),Rsh(nelem,maxnhwdata)
@@ -353,10 +354,10 @@
               if(Rssr(i).lt.0.0) Rssr(i)=0.0
           enddo ! End of n=1,nelem
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,ests,nelem)
           call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       else
           ! Solve inverse A multiple times, no parallel, update Rffr
@@ -437,15 +438,15 @@
      c hdata,hdatait,isize,Rssr_dia,Rssr,ests,
      c maxnhwdata,sdata,nsdata,MethodFlag,L,a,c,
      & printmessage,nprocs,myrank)
+      use sle_dims
 	implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nelem,nnode,maxnhwdata,nsdata,Nodmat(Nelem,9)
 	real*8 Rsh(nelem,maxnhwdata),ests(nelem),sdata(maxnd,2),
      & hdata(maxnhwdata,2),hdatait(maxnhwdata),
@@ -516,9 +517,9 @@
           ests(n)=ests(n)+est
       enddo ! End of n=1,nelem
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,ests,nelem)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
 *------- Hard data
@@ -538,15 +539,15 @@
      c hdata,hdatait,isize,Rssr_dia,Rssr,ests,
      c maxnhwdata,sdata,nsdata,MethodFlag,L,a,c,
      & printmessage,nprocs,myrank)
+      use sle_dims
 	implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nelem,nnode,maxnhwdata,nsdata,Nodmat(Nelem,9)
 	real*8 Rsh(nelem,maxnhwdata),ests(nelem),sdata(maxnd,2),
      & hdata(maxnhwdata,2),hdatait(maxnhwdata),
@@ -617,9 +618,9 @@
           ests(n)=ests(n)+est
       enddo ! End of n=1,nelem
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,ests,nelem)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
 *------- Hard data
@@ -641,6 +642,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -711,12 +713,12 @@
           Rssr_dia(n)=Rssr(i)
       enddo ! End of n=1,nelem
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
       !call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)
       call SendInfo_r8_Rffr2(nprocs,Rssr,nelem,isize)
       !call SendInfo_r8_Rffr_dia(nprocs,Rssr_dia,nelem,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       ! Bugs in SendInfo_r8_Rffr_dia, need to be fixed. yuli 2018.07.23
       do n=1,nelem
           i=n*(n-1)/2+n
@@ -732,6 +734,7 @@
 	implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -819,12 +822,12 @@
           !Rssr_dia(n)=Rssr(i)
       enddo ! End of n=1,nelem
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       !call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
       !call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)
       call SendInfo_r8_Rffr2(nprocs,Rssr,nelem,isize)
       !call SendInfo_r8_Rffr_dia(nprocs,Rssr_dia,nelem,isize)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       ! Bugs in SendInfo_r8_Rffr_dia, need to be fixed. yuli 2018.07.23
       do n=1,nelem
           
@@ -853,15 +856,15 @@
      c nsolver,hdata,hdatait,isize,Rssr_dia,Rssr,ests,
      c maxnhwdata,sdata,nsdata,L,printmessage,nprocs,myrank,
      & MethodFlag,c,d)
+      use sle_dims
 	implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nelem,nnode,nsolver,maxnhwdata,nsdata
 	integer Nodmat(Nelem,9)
 	real*8 Rsh(nelem,maxnhwdata)
@@ -949,11 +952,11 @@
               Rssr_dia(n)=Rssr(i)
           enddo ! End of n=1,nelem
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,ests,nelem)
           call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
           call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       elseif(MethodFlag==2) then
           ! Using LU decomposition
@@ -1005,11 +1008,11 @@
               Rssr_dia(n)=Rssr(i)
           enddo ! End of n=1,nelem
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,ests,nelem)
           call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
           call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       elseif(MethodFlag==1) then
           ! Solve inverse A one time only, parallel, update Rffr
@@ -1055,11 +1058,11 @@
               Rssr_dia(n)=Rssr(i)
           enddo ! End of n=1,nelem
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,ests,nelem)
           call SendInfo_r8_Rffr(nprocs,Rssr,nelem,isize)
           call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       else
           ! Solve inverse A multiple times, no parallel, update Rffr
@@ -1153,15 +1156,15 @@
 	subroutine SuccCokrig_fft(Rhh,Rsh,x,y,nodmat,nelem,nnode,
      c nsolver,hdata,hdatait,Rssr_dia,Rssr_fft,ncompfft,
      c ests,maxnhwdata,sdata,nsdata,printmessage,nprocs,myrank)
+      use sle_dims
 	implicit none
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd
-	parameter(maxnd=20000)
 	integer nelem,nnode,nsolver,maxnhwdata,nsdata
 	integer Nodmat(Nelem,9)
 	real*8 Rhh(maxnhwdata,maxnhwdata),Rsh(nelem,maxnhwdata)
@@ -1247,11 +1250,11 @@
           enddo ! End of n=1,nelem
           close(10)
           
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_estf(nprocs,ests,nelem)
           call SendInfo_r8_Rffr_fft(nprocs,Rssr_fft,nelem,ncompfft)
           call SendInfo_r8_estf(nprocs,Rssr_dia,nelem)    	
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 !**********************************************************************************************
       
 *------- Hard data
@@ -1273,6 +1276,7 @@
 !     added by Yuanyuan Zha, 2014/08/12
       SUBROUTINE MIGS_para(A,N,X,INDX,nprocs,myrank)
       implicit none
+	include 'mpif.h'
 C	
 C Subroutine to invert matrix A(N,N) with the inverse stored
 C in X(N,N) in the output.
@@ -1318,9 +1322,9 @@ C
   190   CONTINUE
   200 CONTINUE
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,X,N,N,N)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
 C
       RETURN
       END
@@ -1404,6 +1408,7 @@ C
       ! during the calculation
       !===========================================================
       implicit none
+	include 'mpif.h'
       
       integer istart,iend,IERR,nprocs,myrank
       
@@ -1469,9 +1474,9 @@ C
         b(k)=0.0
       end do
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,c,N,N,N)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       end subroutine inverse
@@ -1529,6 +1534,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1588,6 +1594,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1743,6 +1750,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1805,9 +1813,9 @@ C
         b(k)=0.0
       end do
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,c,N,N,N)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine CholeskyU
@@ -1823,6 +1831,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -1851,9 +1860,9 @@ C
               enddo
               L(j,i)=L(j,i)/L(i,i)
           enddo
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_LU(nprocs,L,n,i,i+1,n) 
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       ! step 2: prepare matrix U
@@ -1891,9 +1900,9 @@ C
         b(k)=0.0
       end do
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,c,N,N,N)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       return
       endsubroutine CholeskyL_para
@@ -1967,6 +1976,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2017,9 +2027,9 @@ C
               enddo
               L(j,i)=L(j,i)/L(i,i)
           enddo
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_LU(nprocs,L,n,i,i+1,n) 
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       ! step 2: prepare matrix U
@@ -2046,6 +2056,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2099,9 +2110,9 @@ C
               enddo
               L(j,i)=L(j,i)/L(i,i)
           enddo
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_LU(nprocs,L,n,i,i+1,n) 
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       ! step 2: prepare matrix U
@@ -2182,9 +2193,9 @@ C
               enddo
               L(j,i)=L(j,i)/L(i,i)
           enddo
-          !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           !call SendInfo_r8_LU(nprocs,L,n,i,i+1,n) 
-          !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       ! step 2: prepare matrix U
@@ -2226,6 +2237,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2271,9 +2283,9 @@ C
                   a(i,j)=a(i,j)-tau*a(i,k)
               enddo
           enddo
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           call SendInfo_r8_pms2(nprocs,a,n,n,k+1,n)
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       d(n)=a(n,n)
@@ -2356,9 +2368,9 @@ C
                   a(i,j)=a(i,j)-tau*a(i,k)
               enddo
           enddo
-          !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
           !call SendInfo_r8_pms2(nprocs,a,n,n,k+1,n)
-          !!CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          !call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       enddo
       
       d(n)=a(n,n)
@@ -2405,6 +2417,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2441,7 +2454,7 @@ C
       if(MethodFlag==4) then
           ! Rhh is singular
           if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           stop
       endif
 
@@ -2486,12 +2499,12 @@ C
           weights(:,n)=wts(:)
       enddo ! End of n=1,maxnhwdata
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  call SendInfo_r8_estf(nprocs,esth,maxnhwdata)
     !  call SendInfo_r8_estf(nprocs,hdata(:,2),maxnhwdata)
     !  call SendInfo_r8_pms(nprocs,weights,maxnhwdata,maxnhwdata,
     ! & maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !write(112,'(<maxnhwdata>(2XF16.9))') (hdata(i,2),i=1,maxnhwdata)
       
@@ -2509,11 +2522,11 @@ C
           enddo 
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  call SendInfo_r8_pms(nprocs,Rhhr,maxnhwdata,
     ! & maxnhwdata,maxnhwdata)
       !call SendInfo_r8_estf(nprocs,Rhhr_dia,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       Rhhr(:,:)=Rhhr(:,:)-tmp2(:,:)
       do j=1,maxnhwdata
@@ -2535,6 +2548,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2602,12 +2616,12 @@ C
           weights(:,n)=wts(:)
       enddo ! End of n=1,maxnhwdata
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  call SendInfo_r8_estf(nprocs,esth,maxnhwdata)
     !  call SendInfo_r8_estf(nprocs,hdata(:,2),maxnhwdata)
     !  call SendInfo_r8_pms(nprocs,weights,maxnhwdata,maxnhwdata,
     ! & maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !write(112,'(<maxnhwdata>(2XF16.9))') (hdata(i,2),i=1,maxnhwdata)
       
@@ -2625,11 +2639,11 @@ C
           enddo 
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
     !  call SendInfo_r8_pms(nprocs,Rhhr,maxnhwdata,
     ! & maxnhwdata,maxnhwdata)
       !call SendInfo_r8_estf(nprocs,Rhhr_dia,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       Rhhr(:,:)=Rhhr(:,:)-tmp2(:,:)
       do j=1,maxnhwdata
@@ -2651,6 +2665,7 @@ C
       implicit none
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
@@ -2698,7 +2713,7 @@ C
       if(MethodFlag==4) then
           ! Rhh is singular
           if(myrank==0) write(*,*) 'Rhh is singular. Stop'
-          !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+          CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
           stop
       endif
 
@@ -2743,12 +2758,12 @@ C
           weights(:,n)=wts(:)
       enddo ! End of n=1,maxnhwdata
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_estf(nprocs,esth,maxnhwdata)
       call SendInfo_r8_estf(nprocs,hdata(:,2),maxnhwdata)
       call SendInfo_r8_pms(nprocs,weights,maxnhwdata,maxnhwdata,
      & maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       !write(112,'(<maxnhwdata>(2XF16.9))') (hdata(i,2),i=1,maxnhwdata)
       
@@ -2766,11 +2781,11 @@ C
           enddo 
       enddo
       
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       call SendInfo_r8_pms(nprocs,backcovar,maxnhwdata,
      & maxnhwdata,maxnhwdata)
       !call SendInfo_r8_estf(nprocs,Rhhr_dia,maxnhwdata)
-      !CALL MPI_BARRIER(MPI_COMM_WORLD,ierr)
+      call MPI_BARRIER(MPI_COMM_WORLD,ierr)
       
       Rhhr(:,:)=Rhhr(:,:)-backcovar(:,:)
       do j=1,maxnhwdata

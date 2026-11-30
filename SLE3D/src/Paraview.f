@@ -145,11 +145,12 @@
       
       subroutine delete_file(niter,path_current,path_subfolder,
      & folder_name)
-      USE IFPORT
+      USE IFPORT, ONLY: MAKEDIRQQ
       implicit none
+      
       integer niter
       character*100 nstr
-      LOGICAL(4) result
+      
       logical dirExists
       CHARACTER*400 path_current,folder_name
       CHARACTER*400 path_subfolder
@@ -197,7 +198,7 @@
       else
         write(*,*) 
      &  "Creating new directory: '"//trim(path_subfolder)//"'"
-        result=MAKEDIRQQ(trim(adjustl(path_subfolder)))
+        if (MAKEDIRQQ(trim(adjustl(path_subfolder)))) continue ! result ignored (.false. if dir exists)
       endif
       endif
       
@@ -507,6 +508,7 @@ C----------------------end of modification by Yeh-------------------
       subroutine printout_f_scatter_plot_paraview(niter,nmat,nnode,
      *estimated,flag,ntpump,pumpt,
      &restart_niter,ModDims23)
+      use sle_dims
       !================================================================================!
       ! Printout estimated property scatter plot at each iteration.
       !================================================================================!
@@ -535,8 +537,7 @@ C----------------------end of modification by Yeh-------------------
       integer nctimes,nsourc
 	integer TomoNcelsrc
 	real*8 TomoQcsrc,tomostarttime,tomoendtime
-      integer ntpump,maxnd
-      parameter (maxnd=20000)
+      integer ntpump
       real*8 pumpt(maxnd),tmp_pumpt(maxnd+1)
       
       ! Estimate boundary head yuli 2017.10.16
@@ -680,7 +681,7 @@ C----------------------end of modification by Yeh-------------------
      &obvmoisture(Nhead,numt),obvconc(Nhead,numt),
      &obvfx(Nhead,numt),obvfy(Nhead,numt)
       character*40 observationame(Nhead)
-      character*20 nstr
+      character*64 nstr
       
       real*8 obvdata(Nhead,numt)
       

@@ -876,35 +876,33 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
   // 2. Each data class exports itself
   if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage))
     return false;
-  if (!gridData_->exportNodeFile(directory + "/node.dat", errorMessage))
+  if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage))
     return false;
-  if (!materialData_->exportElementFile(directory + "/element.dat", gridData_->grid(), errorMessage))
+  if (!materialData_->exportElementFile(directory + "/element.dat", gridData_->grid(), !isForward, errorMessage))
     return false;
-  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, errorMessage))
+  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport,
+                                         isForward ? 0 : gridData_->grid()->GetNumberOfCells(), errorMessage))
     return false;
   if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
     return false;
   if (!modelSettings_.exportSimulationFile(directory + "/simulation.dat", errorMessage))
     return false;
-  if (!stressData_->exportBoundaryFile(directory + "/boundary.dat", errorMessage))
-    return false;
-  if (!bcData_->exportToFile(directory + "/bc.dat", hasTransport, errorMessage))
-    return false;
-  if (!wellData_->exportToFile(directory + "/wells.dat", errorMessage))
+  if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage))
     return false;
   if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient, errorMessage))
     return false;
-  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, hasTransport, errorMessage))
+  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, hasTransport,
+                                      modelSettings_.tracePulse(), timeStepData_->totalSimulationTime(),
+                                      errorMessage))
+    return false;
+  // The solver reads obwell.dat for both problem types.
+  if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, *gridData_, errorMessage))
     return false;
 
-  // 3. Export observation file based on problem type
-  if (isForward) {
-    // Forward problem: export obwell.dat (monitoring wells)
-    if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, hasTransport, errorMessage))
+  if (!isForward) {
+    if (!modelSettings_.exportInverseFiles(directory, errorMessage))
       return false;
-  } else {
-    // Inverse problem: export invobs.dat (observation data for calibration)
-    if (!stressData_->exportObservationFile(directory + "/invobs.dat", *wellData_, *gridData_, hasTransport,
+    if (!stressData_->exportObservationFile(directory + "/InvObs.dat", *wellData_, *gridData_, hasTransport,
                                             errorMessage))
       return false;
   }

@@ -919,23 +919,24 @@ c	modified by Jianwei xiang for triangle output
      & trflag,Htrh,gtr,lamdatr,Rtrtrr_dia,Jtrh,Rtrh,
      & Hph,gp,lamdap,Rppr_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,nelem,nts
+	integer maxnhwdata,nnode,nelem,nts
 	integer nus,Nodmat(Nelem,9),iout
       integer i,j,k,kk,m,n
 	integer IDS,MXPRNT
 	real*8 X(NNODE),Y(NNODE)
 	real*8 tmax
 
-      parameter(maxnd=20000)
       
       real*8 hdata(maxnhwdata,2)
       integer lhdata(maxnhwdata)
@@ -967,7 +968,7 @@ c	modified by Jianwei xiang for triangle output
       real*8 Rph_node(nnode_pump*ntpump,maxnhwdata)
       integer*8 Rppr_size
       real*8 Rppr_node(Rppr_size)
-      character*20 nstr
+      CHARACTER*64 nstr
       integer ntpump
       real*8 pumpt(maxnd),pumptCenter(maxnd),ctp
       integer mm,mmm
@@ -2017,23 +2018,24 @@ c	modified by Jianwei xiang for triangle output
      & trflag,Htrh,gtr,lamdatr,Rtrtrr_dia,Jtrh,Rtrh,
      & Hph,gp,lamdap,Rppr_dia,
      & nprocs,myrank)
+      use sle_dims
      
 	use material
 	IMPLICIT NONE
       EXTERNAL :: printmessage
       
       ! MPI
+      include 'mpif.h'
       integer nprocs,myrank,ierr
       integer istart,iend
       
-	integer maxnd,maxnhwdata,nnode,nelem,nts
+	integer maxnhwdata,nnode,nelem,nts
 	integer nus,Nodmat(Nelem,9),iout
       integer i,j,k,kk,m,n
 	integer IDS,MXPRNT
 	real*8 X(NNODE),Y(NNODE)
 	real*8 tmax
 
-      parameter(maxnd=20000)
       
       real*8 hdata(maxnhwdata,2)
       integer lhdata(maxnhwdata)
@@ -2065,7 +2067,7 @@ c	modified by Jianwei xiang for triangle output
       real*8 Rph_node(nnode_pump*ntpump,maxnhwdata)
       integer*8 Rppr_size
       real*8 Rppr_node(Rppr_size)
-      character*20 nstr,nstr2
+      character*64 nstr,nstr2
       integer ntpump
       real*8 pumpt(maxnd),pumptCenter(maxnd),ctp
       integer mm,mmm

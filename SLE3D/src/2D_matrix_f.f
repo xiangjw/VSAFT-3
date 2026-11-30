@@ -351,6 +351,8 @@ c      print*,avghead,F,dkrdh(avghead,m,1),satk(1,m)
       H3=PG(3)
       H4=PG(4)
       
+      !!! Need to be fixed. Why there's a "k" in the following (dK/dh)*d(adj)*dH integration? yu-li 2025.11.04
+	! int[(dN/dx)*(dN/dx*h)*N]dsdt with s=0-2b, t=0-2a   
 	!if(Kfltyp==2 .or. Kfltyp==3) then ! Should be 1 and 2? yu-li 2016.02.21 ==Need to be check==
 	if(Kfltyp==1 .or. Kfltyp==2) then ! Should be 1 and 2? yu-li 2016.02.21 ==Need to be check==
 	a(1,1)=f*  0.0625*k*w1*((1.*h1)/w1 - (1.*h2)/w1 - 

@@ -6,6 +6,7 @@
       !============================================================================!
       
       subroutine check_input(InputCheckFlag,printmessage,ModDims23)
+      use sle_dims
       !implicit none
       EXTERNAL :: printmessage
       
@@ -21,15 +22,13 @@
       real*8 moisture
       
       integer ,allocatable :: kode(:),node(:)
-	real*8 Hardxy(2),HardData(17),outtim2(10000)
-	real*8 ,allocatable :: n(:),x(:),y(:),TimeHData(:)
+	real*8 Hardxy(2),HardData(17)
+	real*8 ,allocatable :: n(:),x(:),y(:),TimeHData(:),outtim2(:)
 	real*8 ,allocatable :: tomodt(:),tomotmax(:),tomodtmax(:),
      & tomodtmul(:),tomotimkod(:)
       character*40 ,allocatable :: obvname(:)
       
       ! Estimate pumping rate
-      integer maxnd
-      parameter (maxnd=20000)
       real*8 pumpt(maxnd)
       
       ! Estimate boundary head
@@ -44,7 +43,7 @@
       
       
       WRITE (string,*) 'Start checking input files.' 
-      CALL PRINTMESSAGE(string)
+      CALL PRINTMESSAGE(trim(adjustl(string)))
         
       input_error = 0
       input_warning = 0
@@ -571,6 +570,7 @@
           allocate(tomodt(nctimes),tomotmax(nctimes),
      & tomodtmax(nctimes),tomodtmul(nctimes),
      & tomotimkod(nctimes))
+      tomotimkod=0
       filename=filtime
       
       ! Change format to multiple times
@@ -581,6 +581,9 @@
       read(20,*,iostat=stat,err=999) (tomotimkod(i),i=1,nctimes)
       read(20,*,iostat=stat,err=999) (tomotimkod(i),i=1,nctimes)
       read(20,*,iostat=stat,err=999) (tomotimkod(i),i=1,nctimes)
+      if(allocated(outtim2)) deallocate(outtim2)
+      allocate(outtim2(max(1,int(-minval(tomotimkod)))))
+      outtim2=0
       do i=1,nctimes
           if(tomotimkod(i)<0) then
               read(20,*,iostat=stat,err=999) 
@@ -598,6 +601,11 @@
           read(20,*,iostat=stat,err=999,end=999) maxred
           read(20,*,iostat=stat,err=999,end=999) timkod
           if(mponly==1 .and. timkod<0) then
+              if(size(outtim2)<-timkod) then
+                  deallocate(outtim2)
+                  allocate(outtim2(int(-timkod)))
+                  outtim2=0
+              endif
               do i=1,-timkod
                   read(20,*,iostat=stat,err=999,end=999) outtim2(i)
               enddo
@@ -629,6 +637,11 @@
       read(20,*,iostat=stat,err=999,end=999) (tomotmax(i),i=1,nctimes)
       read(20,*,iostat=stat,err=999,end=999) maxred
       read(20,*,iostat=stat,err=999,end=999) (tomotimkod(i),i=1,nctimes)
+      if(size(outtim2)<-minval(tomotimkod)) then
+          deallocate(outtim2)
+          allocate(outtim2(int(-minval(tomotimkod))))
+          outtim2=0
+      endif
       
       do j=1,nctimes
           dt=tomodt(j)
@@ -1600,19 +1613,22 @@
 998   if(stat>0) then
         WRITE (string,*) 'Input file ',filename,' does not exist.'
         write (92,*) trim(adjustl(string))
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         input_error = 1
       endif      
 999   if(stat>0) then
         WRITE (string,*) 'Input file ',filename,' variables type error.'
         write (92,*) trim(adjustl(string))
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         input_error = 1
       elseif(stat<0) then
         WRITE (string,*) 'Input file ',filename,
      &                   ' does not contain enough data.'
         write (92,*) trim(adjustl(string))
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         input_error = 1
       endif
       
@@ -1622,26 +1638,30 @@
         InputCheckFlag=1
         WRITE (string,*) 'Error in input files. Please check 
      &"error message.dat" for more information.'
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         close(92)
         return
       else
         WRITE (string,*) 'No unreasonable values in input files. 
      &Start running VSAFT2.'
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         call PrintMessage('')
+        call PrintMessage_5('')
         close(92, status='delete')
       endif
       
       if(input_warning == 1) then
         WRITE (string,*) 'Warning in input files. Please check 
      &"warning message.dat" for more information.'
-        CALL PRINTMESSAGE(string)
+        CALL PRINTMESSAGE(trim(adjustl(string)))
+        call PrintMessage_5(trim(adjustl(string)))
         close(93)
       else
     !    WRITE (string,*) 'No unreasonable values in input files. 
     ! &Start running VSAFT2.'
-    !    CALL PRINTMESSAGE(string)
+    !    call PRINTMESSAGE(trim(adjustl(string)))
         close(93, status='delete')
       endif
       
