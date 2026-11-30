@@ -13,40 +13,6 @@ namespace Module {
 
 namespace {
 
-// Undo restores what a command changed, not later material-definition edits. A cell's properties come back
-// as: the current material definition, except the explicitly set or differing properties, which come back
-// as saved. A cell with no material
-// has no definition to follow, so it keeps everything saved.
-PropertyMask manualMask(const Model::HydroPropertySet& saved, const Model::MaterialData& materials,
-                        const bool inverse, const long cellId, const int materialId) {
-  PropertyMask mask;
-  if (materialId == 0) {
-    return mask.set();
-  }
-  const auto derived = materials.getCellProperties(static_cast<int>(cellId), materialId, inverse);
-  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-    const auto& actual = saved.properties[i];
-    const auto& expected = derived.properties[i];
-    mask[i] = actual.mean != expected.mean || !sameProperty(actual, expected);
-  }
-  return mask;
-}
-
-Model::HydroPropertySet restoredProperties(const Model::HydroPropertySet& saved, const PropertyMask& mask,
-                                           const Model::MaterialData& materials, const bool inverse,
-                                           const long cellId, const int materialId) {
-  if (materialId == 0) {
-    return saved;
-  }
-  auto props = materials.getCellProperties(static_cast<int>(cellId), materialId, inverse);
-  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-    if (mask[i]) {
-      props.properties[i] = saved.properties[i];
-    }
-  }
-  return props;
-}
-
 bool isInverse(const ProjectManager& manager) {
   return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
 }
@@ -78,9 +44,10 @@ void AssignMaterialCommand::undo() {
   const BaseCellMap baseCellId(refinement);
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
-    manager_->gridData().setCellProperties(
-        static_cast<int>(cellId),
-        restoredProperties(oldProperties_.at(cellId), oldManual_.at(cellId), materials, inverse, baseCellId(cellId), oldMatId));
+    Model::HydroPropertySet properties;
+    refreshAssignedCellProperties(properties, materials, static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
+    restoreSavedCellProperties(properties, oldProperties_.at(cellId), oldManual_.at(cellId));
+    manager_->gridData().setCellProperties(static_cast<int>(cellId), properties);
     manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
@@ -105,8 +72,8 @@ void AssignMaterialCommand::redo() {
     oldMaterialIds_[cellId] = oldMatId;
     oldProperties_[cellId] = manager_->getCellProperties(cellId);
     oldExplicit_[cellId] = grid.cellPropertyMask(cellId);
-    oldManual_[cellId] = manualMask(oldProperties_[cellId], materials, inverse, baseCellId(cellId), oldMatId)
-        | oldExplicit_[cellId];
+    oldManual_[cellId] = cellPropertiesToRestore(oldProperties_[cellId], oldExplicit_[cellId], materials,
+                                                static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
   }
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);

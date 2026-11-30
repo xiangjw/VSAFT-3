@@ -57,22 +57,14 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
         materialAssignments.push_back({cellId, cellId, materialId});
       }
     }
-    auto baseline = defaults;
-    refreshAssignedCellProperties(baseline, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
     const auto& actual = properties[cellId];
-    PropertyMask manual;
     const auto maskEntry = masks.find(cellId);
     const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
-    bool differs = false;
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      const auto& saved = actual.properties[i];
-      const auto& expected = baseline.properties[i];
-      // Any difference from what the material gives is a hand setting, including a random override that keeps the
-      // material's mean (only variance, seed or correlation differ): restoring only the mean would drop it.
-      manual[i] = explicitMask[i] || materialId == 0 || saved.mean != expected.mean || !sameProperty(saved, expected);
-      // The legacy mask treats even a bit-identical NaN as manual across later material edits.
-      differs |= explicitMask[i] || !sameProperty(saved, expected) || (materialId != 0 && manual[i]);
-    }
+    const auto manual = cellPropertiesToRestore(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
+                                               materialId, inverse);
+    const bool differs = materialId == 0
+        ? explicitMask.any() || !std::ranges::equal(actual.properties, defaults.properties, sameProperty)
+        : manual.any();
     if (differs) {
       cellOverrides.push_back({cellId, manual, explicitMask, actual});
     }
@@ -96,11 +88,7 @@ void GridState::restoreProperties(const ProjectManager& manager, const std::unor
     }
   }
   for (const auto& cell : cellOverrides) {
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      if (cell.manual[i]) {
-        properties[cell.cellId].properties[i] = cell.values.properties[i];
-      }
-    }
+    restoreSavedCellProperties(properties[cell.cellId], cell.values, cell.manual);
   }
 }
 
