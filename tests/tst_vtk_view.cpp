@@ -2,13 +2,17 @@
 #include <QTemporaryDir>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
+#include <vtkCamera.h>
+#include <vtkCell.h>
 #include <vtkCellData.h>
+#include <vtkCommand.h>
 #include <vtkDataSetMapper.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
 #include <vtkPointData.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
+#include <vtkRenderWindowInteractor.h>
 #include "VTKView.h"
 #include "BoundaryConditionData.h"
 #include "StressData.h"
@@ -36,6 +40,30 @@ vtkActor* boundaryActor(vtkRenderer* renderer) {
     if (data && data->GetPointData()->GetArray("Colors")) return actor;
   }
   return nullptr;
+}
+
+void configurePicking(VTKView& view) {
+  auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
+  widget->renderWindow()->SetSize(400, 400);
+  auto* renderer = rendererFor(view);
+  auto* camera = renderer->GetActiveCamera();
+  camera->SetPosition(1.0, 0.5, 10.0);
+  camera->SetFocalPoint(1.0, 0.5, 0.0);
+  camera->SetViewUp(0.0, 1.0, 0.0);
+  camera->ParallelProjectionOn();
+  camera->SetParallelScale(1.5);
+  renderer->ResetCameraClippingRange();
+}
+
+void clickWorld(VTKView& view, double x, double y, double z) {
+  auto* renderer = rendererFor(view);
+  renderer->SetWorldPoint(x, y, z, 1.0);
+  renderer->WorldToDisplay();
+  const auto* position = renderer->GetDisplayPoint();
+  auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
+  widget->interactor()->SetEventPosition(static_cast<int>(position[0]), static_cast<int>(position[1]));
+  widget->interactor()->InvokeEvent(vtkCommand::LeftButtonPressEvent);
+  widget->interactor()->InvokeEvent(vtkCommand::LeftButtonReleaseEvent);
 }
 }
 
@@ -125,6 +153,97 @@ private slots:
     auto* ids = displayed->GetCellData()->GetArray("FullGridCellIds");
     QVERIFY(ids);
     QCOMPARE(ids->GetTuple1(0), 1.0);
+  }
+
+  void filteredPickingAndSelectionInvalidation() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    const int firstMaterial = project.addMaterial(Model::MaterialDefinition(0, "First"));
+    const int material = project.addMaterial(Model::MaterialDefinition(0, "Second"));
+    QVERIFY(firstMaterial >= 0);
+    QVERIFY(material >= 0);
+    QVERIFY(project.assignMaterialToCells({0}, firstMaterial));
+    QVERIFY(project.assignMaterialToCells({1}, material));
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setMaterialVisible(material, false);
+    QTest::qWait(100);
+    configurePicking(view);
+
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 1.0);
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.takeFirst().at(0).toLongLong(), 0LL);
+    clickWorld(view, 1.5, 0.5, 1.0);
+    QCOMPARE(cells.size(), 0);
+
+    view.setMaterialVisible(material, true);
+    QTest::qWait(100);
+    view.setMaterialVisible(firstMaterial, false);
+    QTest::qWait(100);
+    clickWorld(view, 1.5, 0.5, 1.0);
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.takeFirst().at(0).toLongLong(), 1LL);
+
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    view.enableNodePicking();
+    clickWorld(view, 0.2, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 0);
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 1);
+    const auto first = nodes.takeFirst();
+    QVERIFY(first.at(4).toBool());
+    double pickedPoint[3];
+    project.gridData().grid()->GetPoint(first.at(0).toLongLong(), pickedPoint);
+    QCOMPARE(pickedPoint[0], 2.0);
+    QCOMPARE(pickedPoint[1], 1.0);
+    QCOMPARE(pickedPoint[2], 1.0);
+    view.updateGrid(true);
+    configurePicking(view);
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 1);
+    const auto second = nodes.takeFirst();
+    QCOMPARE(second.at(0), first.at(0));
+    QVERIFY(second.at(4).toBool());
+
+    view.enableCellPicking();
+    clickWorld(view, 1.5, 0.5, 1.0);
+    QCOMPARE(cells.size(), 1);
+    const int replacement = project.addMaterial(Model::MaterialDefinition(0, "Replacement"));
+    QVERIFY(replacement >= 0);
+    QVERIFY(view.onAssignMaterialToSelection(replacement));
+    const auto& assignments = project.materialData().getAllCellAssignments();
+    QCOMPARE(assignments.at(0), firstMaterial);
+    QCOMPARE(assignments.at(1), replacement);
+  }
+
+  void layerFilteredPicksUseOriginalIds() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 3, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 2.0);
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.takeFirst().at(0).toLongLong(), 1LL);
+
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    view.enableNodePicking();
+    clickWorld(view, 0.8, 0.8, 2.0);
+    QCOMPARE(nodes.size(), 1);
+    const auto nodeId = nodes.takeFirst().at(0).toLongLong();
+    auto* cell = project.gridData().grid()->GetCell(1);
+    bool belongsToCell = false;
+    for (vtkIdType index = 0; index < cell->GetNumberOfPoints(); ++index)
+      belongsToCell |= cell->GetPointId(index) == nodeId;
+    QVERIFY(belongsToCell);
   }
 
   void gridRefreshFollowsRefinementUndoAndRedo() {
