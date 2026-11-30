@@ -128,6 +128,7 @@ private:
   QAction* actSaveAs_{nullptr};
   QAction* actRun_{nullptr};
   QAction* actPropertyView_{nullptr};
+  QAction* actShowEdges_{nullptr};
   QAction* actUndo_{nullptr}; // ADD
   QAction* actRedo_{nullptr}; // ADD
   QAction* actThemeDefault_{nullptr};

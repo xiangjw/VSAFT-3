@@ -114,6 +114,7 @@ private:
   GridColoring::Scene scene() const;
 
 signals:
+  void cellBoundariesVisibilityChanged(bool visible);
   void signalViewRotated(); // the camera no longer looks along the named view direction
   void signalCellPicked(long cellId, double x, double y, double z);
   void signalCellHovered(long cellId, double x, double y, double z);
@@ -182,7 +183,7 @@ private:
 
   Model::ModelSettings modelSettings_{};
 
-  bool cellBoundariesVisible_{false};
+  bool cellBoundariesVisible_{true};
 
   //std::vector<Model::MaterialDefinition>* materialDefs_;
   static const std::vector<Model::MaterialDefinition>& getMaterials() {

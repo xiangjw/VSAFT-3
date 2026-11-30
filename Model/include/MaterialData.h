@@ -24,6 +24,8 @@ class MODEL_EXPORT MaterialData : public QObject {
   Q_OBJECT
 
 public:
+  static constexpr int kDefaultMaterialId = 1;
+
   void swapData(MaterialData& other) noexcept;
   MaterialData();
   ~MaterialData() override = default;

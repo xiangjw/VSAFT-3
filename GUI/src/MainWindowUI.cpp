@@ -26,6 +26,7 @@
 #include <QToolBar>
 #include <QStatusBar>
 #include <QAction>
+#include <QSignalBlocker>
 #include <QActionGroup>
 #include <QIcon>
 #include <QComboBox>
@@ -445,6 +446,11 @@ void MainWindow::connectViewPanelSignals() {
 
   if (viewPanel_ && vtkView_) {
     connect(viewPanel_, &ViewPanel::signalToggleCellBoundaries, vtkView_, &VTKView::onToggleCellBoundaries);
+    connect(vtkView_, &VTKView::cellBoundariesVisibilityChanged, viewPanel_, &ViewPanel::setShowCellBoundaries);
+    connect(vtkView_, &VTKView::cellBoundariesVisibilityChanged, this, [this](const bool visible) {
+      const QSignalBlocker blocker(actShowEdges_);
+      actShowEdges_->setChecked(visible);
+    });
     connect(viewPanel_, &ViewPanel::signalEnableCellPicking, vtkView_, &VTKView::enableCellPicking);
     connect(viewPanel_, &ViewPanel::signalEnableNodePicking, this, [this] { vtkView_->enableNodePicking(); });
     connect(viewPanel_, &ViewPanel::signalDisablePickingMode, this, [this] { vtkView_->disablePickingMode(); });

@@ -208,11 +208,11 @@ void MainWindow::createMenus() {
     statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
   });
 
-  auto actEdges = viewMenu->addAction("Show &Edges");
-  actEdges->setCheckable(true);
-  actEdges->setChecked(true);
-  actEdges->setStatusTip("Toggle edge visibility");
-  connect(actEdges, &QAction::toggled, this, [this](const bool enabled) {
+  actShowEdges_ = viewMenu->addAction("Show &Edges");
+  actShowEdges_->setCheckable(true);
+  actShowEdges_->setChecked(true);
+  actShowEdges_->setStatusTip("Toggle edge visibility");
+  connect(actShowEdges_, &QAction::toggled, this, [this](const bool enabled) {
     if (vtkView_) {
       vtkView_->onToggleCellBoundaries(enabled);
       statusBar()->showMessage(enabled ? "Edges shown" : "Edges hidden", 2000);

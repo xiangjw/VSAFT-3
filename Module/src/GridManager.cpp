@@ -192,101 +192,87 @@ bool axisRepresentable(const double origin, const std::vector<double>& spacing,
 // ========== Grid Operations ==========
 
 bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
-                                   const double dz) {
-  // Check reasonable limits (prevent memory issues)
+                                   const double dz) try {
+  // Check the dimensions before allocating spacing vectors.
   if (!checkedGridProduct({nx, ny, nz}, kInteractiveGridSizeLimit)) {
     return false;
   }
-
-  if (!validSize(dx) || !validSize(dy) || !validSize(dz)) {
-    return false;
-  }
-
-  const std::vector<double> xSpacing(nx, dx);
-  const std::vector<double> ySpacing(ny, dy);
-  const std::vector<double> zSpacing(nz, dz);
-  if (!axisRepresentable(0.0, xSpacing) || !axisRepresentable(0.0, ySpacing) || !axisRepresentable(0.0, zSpacing)) {
-    return false;
-  }
-
-  // Generate grid using GridBuilder
-  auto grid = GridBuilder::BuildStructuredHexGrid(nx, ny, nz, dx, dy, dz);
-  if (!grid) {
-    return false;
-  }
-
-  replaceGrid(grid, xSpacing, ySpacing, zSpacing, 0.0, 0.0, 0.0);
-  return true;
+  return createVariableGrid(std::vector<double>(nx, dx), std::vector<double>(ny, dy), std::vector<double>(nz, dz));
+} catch (const std::bad_alloc&) {
+  return false;
 }
 
-bool ProjectManager::createVariableGrid(
-    const std::vector<double>& xSpacing,
-    const std::vector<double>& ySpacing,
-    const std::vector<double>& zSpacing,
-    const double originX,
-    const double originY,
-    const double originZ) {
-
-  // Validation
-  if (xSpacing.empty() || ySpacing.empty() || zSpacing.empty()) {
-    return false;
-  }
-
-  for (const auto* axis : {&xSpacing, &ySpacing, &zSpacing}) {
-    if (!std::all_of(axis->begin(), axis->end(), validSize))
-      return false;
-  }
-  // The same base-grid limit as createNewGrid and load: a larger grid would save and then fail to reopen
+bool ProjectManager::createVariableGrid(const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
+                                        const std::vector<double>& zSpacing, const double originX,
+                                        const double originY, const double originZ) try {
+  // Match the load limit so a newly created grid can be reopened.
   if (!checkedGridProduct({std::ssize(xSpacing), std::ssize(ySpacing), std::ssize(zSpacing)}, kInteractiveGridSizeLimit) ||
+      !std::ranges::all_of(xSpacing, validSize) || !std::ranges::all_of(ySpacing, validSize) ||
+      !std::ranges::all_of(zSpacing, validSize) ||
       !axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
       !axisRepresentable(originZ, zSpacing)) {
     return false;
   }
-
-  // Generate grid
   auto grid = GridBuilder::BuildVariableSpacingHexGrid(
       xSpacing, ySpacing, zSpacing, originX, originY, originZ);
-
   if (!grid) {
     return false;
   }
-
   replaceGrid(grid, xSpacing, ySpacing, zSpacing, originX, originY, originZ);
   return true;
+} catch (const std::bad_alloc&) {
+  return false;
 }
+
+namespace {
+
+std::unordered_map<long, int> prepareReplacementProperties(GridData& replacement,
+                                                           const Model::MaterialData& materials, const bool inverse) {
+  std::unordered_map<long, int> assignments;
+  const auto* material = materials.getMaterial(Model::MaterialData::kDefaultMaterialId);
+  if (!material) return assignments;
+
+  // The old random fields describe a different mesh. Every new cell starts at the material means.
+  Model::MaterialData freshMaterials;
+  freshMaterials.directAddMaterial(*material);
+  const auto properties = freshMaterials.getCellProperties(0, material->id(), inverse);
+  assignments.reserve(replacement.totalCells());
+  for (int cellId = 0; cellId < replacement.totalCells(); ++cellId) {
+    assignments.emplace(cellId, material->id());
+    replacement.setCellProperties(cellId, properties);
+  }
+  return assignments;
+}
+
+} // namespace
 
 void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
                                  const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
                                  const std::vector<double>& zSpacing, const double originX, const double originY,
                                  const double originZ) {
-  // History holds snapshots keyed to the old grid. Clear it before installing the replacement.
+  GridData replacement;
+  replacement.initialize(static_cast<int>(xSpacing.size()), static_cast<int>(ySpacing.size()),
+                         static_cast<int>(zSpacing.size()), xSpacing, ySpacing, zSpacing);
+  replacement.setOrigin(originX, originY, originZ);
+  replacement.setGrid(grid);
+  auto assignments = prepareReplacementProperties(
+      replacement, *materialData_, modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+  std::unordered_map<long, Model::State> previousOverrides;
+  if (gridEditCommitProbe_) gridEditCommitProbe_();
+
+  // Publish the history reset only after the entire project describes the replacement.
   const DirtyBatch batch(*this);
+  gridData_->swapData(replacement);
+  materialData_->swapCellAssignments(assignments);
+  materialData_->clearAllRandomFields();
+  stressData_->clearAllBCAssignments();
+  initialConditionData_.swapNodeOverrides(previousOverrides);
+  markDirty();
   undoStack_->clear();
 
-  gridData_->setDimensions(static_cast<int>(xSpacing.size()), static_cast<int>(ySpacing.size()),
-                           static_cast<int>(zSpacing.size()));
-  gridData_->setXSpacing(xSpacing);
-  gridData_->setYSpacing(ySpacing);
-  gridData_->setZSpacing(zSpacing);
-  gridData_->setOrigin(originX, originY, originZ);
-  gridData_->setGrid(grid);
-
-  constexpr int defaultMaterialId = 1;
-  materialData_->clearCellAssignments();
-  const int numCells = gridData_->totalCells();
-  for (int cellId = 0; cellId < numCells; ++cellId) {
-    materialData_->assignMaterialToCell(cellId, defaultMaterialId);
-  }
-  materialData_->clearAllRandomFields();
-  updateCellPropertiesFromMaterials();
-
-  // BC assignments and initial-condition overrides refer to nodes of the old grid.
-  stressData_->clearAllBCAssignments();
-  initialConditionData_.clearAllOverrides();
-
+  if (!previousOverrides.empty()) emit initialConditionData_.initialConditionsChanged();
   emit materialAssignmentsChanged();
   emit bcAssignmentsChanged();
-  markDirty();
 }
 
 namespace {
@@ -692,13 +678,13 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
         const auto override = std::lower_bound(leaving->cellOverrides.begin(), leaving->cellOverrides.end(), sourceId,
             [](const GridState::CellOverride& entry, long id) { return entry.cellId < id; });
         PropertyMask previousMask;
-        if (override != leaving->cellOverrides.end() && override->cellId == sourceId)
-          for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
-            if (override->manual[property]) previous.properties[property] = override->values.properties[property];
-            previousMask[property] = override->explicitMask[property];
-          }
+        if (override != leaving->cellOverrides.end() && override->cellId == sourceId) {
+          restoreSavedCellProperties(previous, override->values, override->manual);
+          previousMask = override->explicitMask;
+        }
         const auto liveMask = grid.cellPropertyMask(sourceId);
-        auto nextMask = edit.masks.contains(targetId) ? edit.masks.at(targetId) : PropertyMask{};
+        const auto targetOverride = edit.masks.find(targetId);
+        auto nextMask = targetOverride == edit.masks.end() ? PropertyMask{} : targetOverride->second;
         for (int property = 0; property < Model::HYDRO_PROPERTY_COUNT; ++property) {
           if (!sameProperty(live[sourceId].properties[property], previous.properties[property]) ||
               liveMask[property] != previousMask[property]) {
