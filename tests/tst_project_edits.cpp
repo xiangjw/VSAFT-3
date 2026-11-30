@@ -363,7 +363,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
-        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QCOMPARE(pm.assignBCToNodes(bc, {26}), Module::BCEditResult::Changed);
         QVERIFY(pm.refineGridCells('X', 0, 0, 2));
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -843,30 +843,80 @@ private slots:
         QCOMPARE(ic.getNodeHead(count - 1), 9.0);
     }
 
-    void removeBCFromUnassignedNode_isNotAnEditAndKeepsRedo() {
+    void materialEditsTrackDirtyStateAcrossSaveAndNoOps() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("materials.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+
+        QCOMPARE(pm.addMaterial(Model::MaterialDefinition(0, "")), -1);
+        QVERIFY(!pm.isDirty());
+        Model::MaterialDefinition material(0, "sand");
+        const int id = pm.addMaterial(material);
+        QVERIFY(id > 0);
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QVERIFY(pm.setGridSpacing('X', {2.0}));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(!pm.isDirty());
+
+        const int historyCount = pm.undoStack()->count();
+        QVERIFY(pm.updateMaterial(id, material));
+        auto invalid = material;
+        invalid.setPorosity(0.0);
+        QVERIFY(!pm.updateMaterial(id, invalid));
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), historyCount);
+        QVERIFY(pm.undoStack()->canRedo());
+
+        material.setKx(2.0e-5);
+        QVERIFY(pm.updateMaterial(id, material));
+        QCOMPARE(kx(pm, 0), 2.0e-5);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), historyCount);
+        QVERIFY(pm.undoStack()->canRedo());
+
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 3.0e-5);
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(pm.updateMaterial(id, material));
+        QCOMPARE(kx(pm, 0), 2.0e-5);
+        QVERIFY(pm.isDirty());
+    }
+
+    void boundaryConditionEditOutcomesPreserveHistoryOnNoOpAndRejection() {
+        using Result = Module::BCEditResult;
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
-        const int stressId = pm.addStress(Model::Stress());
+        const int stressId = pm.stressData().getCurrentStressId();
+        pm.stressData().setCurrentStress(-1);
+        QCOMPARE(pm.assignBCToNodes(bc, {0}), Result::Rejected);
+        QCOMPARE(pm.removeNodeAssignments({0}), Result::Rejected);
         pm.stressData().setCurrentStress(stressId);
-        QVERIFY(pm.assignBCToNodes(bc, {0}));
+        QCOMPARE(pm.assignBCToNodes(bc, {0}), Result::Changed);
         QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
         pm.undoStack()->undo(); // back to the assignment; the spacing edit waits as a redo
         QVERIFY(pm.undoStack()->canRedo());
         const int count = pm.undoStack()->count();
         const bool dirty = pm.isDirty();
 
-        pm.removeNodeAssignments({5}); // no BC on node 5
+        QCOMPARE(pm.removeNodeAssignments({5}), Result::Unchanged);
         QVERIFY(pm.undoStack()->canRedo());
         QCOMPARE(pm.undoStack()->count(), count);
         QCOMPARE(pm.isDirty(), dirty);
 
-        QVERIFY(pm.assignBCToNodes(bc, {0})); // already has this BC
+        QCOMPARE(pm.assignBCToNodes(bc, {0}), Result::Unchanged);
+        QCOMPARE(pm.assignBCToNodes(bc, {9999}), Result::Rejected);
         QVERIFY(pm.undoStack()->canRedo());
         QCOMPARE(pm.undoStack()->count(), count);
+        QCOMPARE(pm.isDirty(), dirty);
 
-        pm.removeNodeAssignments({0}); // a real change still works and ends the redo branch
+        QCOMPARE(pm.removeNodeAssignments({0}), Result::Changed);
         QVERIFY(!pm.undoStack()->canRedo());
         QVERIFY(pm.stressData().getStress(stressId)->nodeBCAssignments.empty());
     }
@@ -1381,9 +1431,9 @@ private slots:
         pm.stressData().setCurrentStress(stressId);
         const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
 
-        QVERIFY(pm.assignBCToNodes(x, {0, 1}));
+        QCOMPARE(pm.assignBCToNodes(x, {0, 1}), Module::BCEditResult::Changed);
         QCOMPARE(pm.undoStack()->count(), 1);
-        QVERIFY(pm.assignBCToNodes(y, {1, 2})); // overwrites node 1
+        QCOMPARE(pm.assignBCToNodes(y, {1, 2}), Module::BCEditResult::Changed); // overwrites node 1
         QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, y}, {2, y}}));
 
         pm.removeNodeAssignments({0});
@@ -1396,7 +1446,7 @@ private slots:
         pm.undoStack()->redo();
         QCOMPARE(nodes, (std::map<long, int>{{0, x}, {1, y}, {2, y}}));
 
-        QVERIFY(!pm.assignBCToNodes(x, {9999}));      // out of range: nothing pushed
+        QCOMPARE(pm.assignBCToNodes(x, {9999}), Module::BCEditResult::Rejected);      // out of range: nothing pushed
         QCOMPARE(pm.undoStack()->count(), 3);
     }
 
@@ -1410,7 +1460,7 @@ private slots:
         const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
 
         QVERIFY(pm.refineGridCells('Z', 0, 0, 2));
-        QVERIFY(pm.assignBCToNodes(bc, {0, 1})); // after the refine, in the new numbering
+        QCOMPARE(pm.assignBCToNodes(bc, {0, 1}), Module::BCEditResult::Changed); // after the refine, in the new numbering
 
         pm.undoStack()->undo(); // the assignment first ...
         QVERIFY(nodes.empty());
@@ -1490,11 +1540,11 @@ private slots:
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
         const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
-        QVERIFY(pm.assignBCToNodes(x, {3}));
+        QCOMPARE(pm.assignBCToNodes(x, {3}), Module::BCEditResult::Changed);
 
         QVERIFY(pm.removeBC(x));
         QVERIFY(nodes.empty());
-        QVERIFY(pm.assignBCToNodes(y, {3})); // a node that used to carry x
+        QCOMPARE(pm.assignBCToNodes(y, {3}), Module::BCEditResult::Changed); // a node that used to carry x
 
         pm.undoStack()->undo(); // the y assignment
         QVERIFY(nodes.empty());
@@ -1622,7 +1672,7 @@ private slots:
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
         const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
-        QVERIFY(pm.assignBCToNodes(bc, {0, 1}));
+        QCOMPARE(pm.assignBCToNodes(bc, {0, 1}), Module::BCEditResult::Changed);
         QVERIFY(pm.removeBC(bc));
 
         // A view refreshing on either signal must already see the final assignments.
@@ -2236,7 +2286,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
-        QVERIFY(pm.assignBCToNodes(bc, {1}));
+        QCOMPARE(pm.assignBCToNodes(bc, {1}), Module::BCEditResult::Changed);
         pm.initialConditionData().setNodeHead(1, 42.0);
         QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1}));
         pm.markClean();

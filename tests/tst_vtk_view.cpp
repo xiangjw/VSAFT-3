@@ -371,6 +371,10 @@ private slots:
     clickWorld(view, 1.8, 0.8, 2.0);
     QVERIFY(view.onAssignBCToSelectionAllLayers(bc, 1, 2));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
+    clickWorld(view, 1.8, 0.8, 2.0);
+    const int edits = project.undoStack()->count();
+    QVERIFY(!view.onAssignBCToSelectionAllLayers(bc, 1, 2));
+    QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->redo());
@@ -470,7 +474,7 @@ private slots:
     const int bc = project.addBC(Model::BoundaryCondition("head", Model::BCType::Head));
     const int stress = project.addStress(Model::Stress());
     project.stressData().setCurrentStress(stress);
-    QVERIFY(project.assignBCToNodes(bc, {1}));
+    QCOMPARE(project.assignBCToNodes(bc, {1}), Module::BCEditResult::Changed);
     Model::WellDefinition well;
     well.setName("Well");
     const int wellId = project.addWell(well);

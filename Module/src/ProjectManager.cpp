@@ -33,6 +33,16 @@ using Model::GridBuilder;
 namespace Module {
 
 namespace {
+bool sameMaterialDefinition(const MaterialDefinition& current, const MaterialDefinition& updated) {
+  return current.name() == updated.name() && current.color() == updated.color() &&
+         current.isHomogeneous() == updated.isHomogeneous() &&
+         current.constitutiveModel() == updated.constitutiveModel() &&
+         current.getEstimationFlags() == updated.getEstimationFlags() &&
+         std::ranges::equal(current.properties(), updated.properties(), [](const auto& left, const auto& right) {
+           return left.first == right.first && sameProperty(left.second, right.second);
+         });
+}
+
 class EditStressCommand final : public QUndoCommand {
 public:
   EditStressCommand(Model::StressData& data, int id, const Model::Stress& before, const Model::Stress& after)
@@ -195,7 +205,8 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
 }
 
 bool ProjectManager::updateMaterial(const int materialId, const MaterialDefinition& material) {
-  if (!material.isValid()) {
+  const auto* current = materialData_->getMaterial(materialId);
+  if (!current || !material.isValid()) {
     return false;
   }
 
@@ -208,9 +219,24 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   if (gridExists) {
     affectedCells = materialData_->getCellsWithMaterial(materialId);
     const long slotCount = gridData_->cellPropertyCount(); // not "slots": Qt macro
-    if (std::any_of(affectedCells.begin(), affectedCells.end(), [slotCount](const long id) { return id >= slotCount; })) {
+    if (std::ranges::any_of(affectedCells, [slotCount](const long id) { return id < 0 || id >= slotCount; })) {
       return false;
     }
+  }
+
+  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
+                                                  gridData_->zRefinement()};
+  const BaseCellMap baseCellId(refinement);
+  const auto assignedProperties = [&](const long cellId) {
+    return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
+  };
+  if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
+        if (gridData_->cellPropertyMask(cellId).any()) return false;
+        const auto& actual = gridData_->cellProperties()[cellId];
+        const auto assigned = assignedProperties(cellId);
+        return std::ranges::equal(actual.properties, assigned.properties, sameProperty);
+      })) {
+    return true;
   }
 
   // ✅ Extract BASE grid parameters (ignoring refinement)
@@ -243,12 +269,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                uniformDx, uniformDy, uniformDz);
 
   if (success && gridExists) {
-    const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                    gridData_->zRefinement()};
-    const BaseCellMap baseCellId(refinement);
     for (const long cellId : affectedCells) {
-      gridData_->setCellProperties(static_cast<int>(cellId),
-          materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem));
+      gridData_->setCellProperties(static_cast<int>(cellId), assignedProperties(cellId));
       gridData_->setCellPropertyMask(cellId, {});
     }
     emit gridData_->cellPropertiesChanged();
@@ -321,23 +343,23 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
 }
 
 
-bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& nodeIds) {
+BCEditResult ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& nodeIds) {
   // Check if BC exists
   if (!bcData_->getBC(bcId)) {
-    return false;
+    return BCEditResult::Rejected;
   }
 
   // Get current stress
   auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
-    return false; // No active stress
+    return BCEditResult::Rejected;
   }
 
   // Validate node IDs
   int totalNodes = gridData_->totalRefinedNodes();
   for (long nodeId : nodeIds) {
     if (nodeId < 0 || nodeId >= totalNodes) {
-      return false;
+      return BCEditResult::Rejected;
     }
   }
 
@@ -351,19 +373,19 @@ bool ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& no
     }
   }
   if (changing.empty()) {
-    return true;
+    return BCEditResult::Unchanged;
   }
 
   // Undoable: grid-edit and BC-delete snapshots rely on every node assignment being in the history.
   undoStack_->push(new NodeBCEditCommand(currentStress->id, changing, bcId, this));
-  return true;
+  return BCEditResult::Changed;
 }
 
-void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
+BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
   // Get current stress
   const auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
-    return; // No active stress
+    return BCEditResult::Rejected;
   }
 
   std::vector<long> assigned; // clearing a node with no BC changes nothing: no undo step, no redo dropped
@@ -372,9 +394,10 @@ void ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
       assigned.push_back(nodeId);
     }
   }
-  if (!assigned.empty()) {
-    undoStack_->push(new NodeBCEditCommand(currentStress->id, assigned, -1, this));
-  }
+  if (assigned.empty()) return BCEditResult::Unchanged;
+
+  undoStack_->push(new NodeBCEditCommand(currentStress->id, assigned, -1, this));
+  return BCEditResult::Changed;
 }
 
 // ========== Time Step Operations ==========

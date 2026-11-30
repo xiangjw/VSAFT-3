@@ -25,6 +25,8 @@ class TstProjectEdits;
 
 namespace Module {
 
+enum class BCEditResult { Changed, Unchanged, Rejected };
+
 // Node-indexed data of a project: BC assignments of every stress (stress id -> node -> bc) and
 // initial-condition overrides.
 struct NodeSnapshot {
@@ -147,8 +149,8 @@ public:
   bool removeBC(int bcId);
   // Distinct nodes assigned to the BC across all stresses (what removeBC would unassign).
   int bcAssignedNodeCount(int bcId) const;
-  bool assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
-  void removeNodeAssignments(const std::vector<long>& nodeIds);
+  BCEditResult assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
+  BCEditResult removeNodeAssignments(const std::vector<long>& nodeIds);
 
   // ========== Time Step Operations ==========
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,

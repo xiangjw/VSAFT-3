@@ -1,6 +1,9 @@
 #include <QtTest/QtTest>
+#include <QDialogButtonBox>
+#include <QInputDialog>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTimer>
 #include "MaterialsPanel.h"
 #include "ProjectManager.h"
 
@@ -20,6 +23,59 @@ class TstMaterialsPanel : public QObject {
     }
 
 private slots:
+    void addSelectsMaterialAndDirtiesProject() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(!pm.isDirty());
+        MaterialsPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        auto* add = button(panel, "Add");
+        QVERIFY(table && add);
+        connect(&pm.materialData(), &Model::MaterialData::materialsChanged, &panel, &MaterialsPanel::updateMaterialsList);
+        panel.updateMaterialsList();
+        const int originalRows = table->rowCount();
+
+        QTimer::singleShot(0, &panel, [&panel] {
+            auto* dialog = panel.findChild<QInputDialog*>();
+            QVERIFY(dialog);
+            dialog->setTextValue("Sand");
+            dialog->accept();
+        });
+        add->click();
+
+        QCOMPARE(table->rowCount(), originalRows + 1);
+        QVERIFY(!table->selectedItems().isEmpty());
+        QCOMPARE(table->item(table->currentRow(), 0)->text(), QString("Sand"));
+        QVERIFY(pm.isDirty());
+        QVERIFY(!pm.undoStack()->canUndo());
+    }
+
+    void acceptingUnchangedMaterialKeepsProjectClean() {
+        auto& project = Module::ProjectManager::instance();
+        project.newProject();
+        Model::MaterialDefinition material(0, "Sand");
+        material.setKx(1.23456789e-5);
+        const int id = project.addMaterial(material);
+        QVERIFY(id > 0);
+        project.markClean();
+        MaterialsPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        auto* edit = button(panel, "Edit");
+        QVERIFY(table && edit);
+        select(table, id);
+        QVERIFY(edit->isEnabled());
+
+        QTimer::singleShot(0, &panel, [&panel] {
+            auto* buttons = panel.findChild<QDialogButtonBox*>();
+            QVERIFY(buttons);
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        edit->click();
+
+        QCOMPARE(project.materialData().getMaterial(id)->Kx(), material.Kx());
+        QVERIFY(!project.isDirty());
+    }
+
     void undoOfDeletion_keepsDeleteInStepWithSelection() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

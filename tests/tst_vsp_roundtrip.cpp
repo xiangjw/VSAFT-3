@@ -1191,7 +1191,51 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    // The reader rejects a view block that starts with the ICND tag, so the writer must refuse it up front.
+    void optionalSectionsRoundTripInOrderAndRejectReorderedTail() {
+        auto& project = Module::ProjectManager::instance();
+        setUpInitialConditions();
+        Model::MaterialDefinition material(0, "sand");
+        const int id = project.addMaterial(material);
+        QVERIFY(id > 0);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(project.updateMaterial(id, material));
+        QVERIFY(project.materialData().setCachedRandomFields({
+            {id, Model::HydroProperty::Kx, {0.0, std::log(2.0)}}}));
+        QVERIFY(project.assignMaterialToCells({0, 1}, id));
+        project.setCellProperty(0, Model::HydroProperty::Kx, 0.01);
+        Model::HardDataPoint point;
+        point.x = 1.25;
+        point.porosity = 0.25;
+        project.hardData().addDataPoint(point);
+
+        const QByteArray bytes = savedBytes(false);
+        const auto initialAt = bytes.lastIndexOf("ICND");
+        const auto randomAt = bytes.lastIndexOf("RFLD");
+        const auto cellsAt = bytes.lastIndexOf("CELL");
+        const auto hardAt = bytes.lastIndexOf("HARD");
+        QVERIFY(initialAt > Module::kProjectHeaderBytes);
+        QVERIFY(initialAt < randomAt && randomAt < cellsAt && cellsAt < hardAt);
+
+        project.newProject();
+        QVERIFY(loadBytes(bytes).ok());
+        verifyInitialConditions();
+        QCOMPARE(project.gridData().getCellProperty(0, Model::HydroProperty::Kx), 0.01);
+        QCOMPARE(project.materialData().cachedRandomFields().size(), size_t(1));
+        QCOMPARE(project.hardData().count(), 1);
+        QCOMPARE(savedBytes(false), bytes);
+
+        project.initialConditionData().setUniformHead(9.0);
+        const QByteArray reordered = bytes.left(cellsAt) + bytes.mid(hardAt) + bytes.mid(cellsAt, hardAt - cellsAt);
+        for (const auto& damaged : {reordered, bytes + "HARD", bytes + "HA"}) {
+            QCOMPARE(loadBytes(damaged).error, Err::BadBody);
+            QCOMPARE(project.initialConditionData().uniformHead(), 9.0);
+            QVERIFY(project.isDirty());
+        }
+    }
+
     void viewBlockWithReservedTag_failsAndKeepsExistingFileAndDirtyState() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject(); // earlier cases leave deliberately invalid data behind
@@ -1200,7 +1244,7 @@ private slots:
         const QByteArray before = readAll(path);
         pm.markDirty();
 
-        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("CELL"), QByteArray("RFLD")}) {
+        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("RFLD"), QByteArray("CELL"), QByteArray("HARD")}) {
             const auto saved = Module::saveProjectFile(path, tag);
             QCOMPARE(saved.error, SaveErr::BadViewBlock);
             QCOMPARE(readAll(path), before);
@@ -1218,7 +1262,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
 
-        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("CELL"), QByteArray("RFLD")}) {
+        for (const QByteArray& tag : {QByteArray("ICND"), QByteArray("RFLD"), QByteArray("CELL"), QByteArray("HARD")}) {
             QByteArray damaged = valid;
             damaged.replace(damaged.size() - 4, 4, tag);
             const auto result = loadBytes(damaged);

@@ -13,6 +13,7 @@
 #include <QColorDialog>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QIcon>
@@ -212,9 +213,8 @@ void MaterialsPanel::onMaterialSelectionChanged() {
 void MaterialsPanel::onAddMaterial() {
   bool ok;
 
-  // ✅ CHANGED: Get materials from Module to count them
-  auto& materialData = Module::ProjectManager::instance().materialData();
-  const auto& materials = materialData.getAllMaterials();
+  auto& project = Module::ProjectManager::instance();
+  const auto& materials = project.materialData().getAllMaterials();
 
   int userMaterialCount = 0;
   for (const auto& mat : materials) {
@@ -240,9 +240,8 @@ void MaterialsPanel::onAddMaterial() {
     newMat.setHomogeneous(true);
     newMat.setConstitutiveModel(Model::ConstitutiveModel::VanGenuchten);
 
-    // ✅ Use Module API
-    int assignedId = materialData.addMaterial(newMat);
-    Module::ProjectManager::instance().markDirty(); // not undoable
+    const int assignedId = project.addMaterial(newMat);
+    if (assignedId < 0) return;
 
     // Select the newly added material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {
@@ -396,5 +395,9 @@ void MaterialsPanel::onMaterialNameChanged(QTableWidgetItem* item) {
   // ✅ FIXED: Create copy, modify, update
   Model::MaterialDefinition materialCopy = *originalMat;
   materialCopy.setName(newName.toStdString());
+  if (item->text() != newName) {
+    const QSignalBlocker blocker(tblMaterials_);
+    item->setText(newName);
+  }
   Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
 }

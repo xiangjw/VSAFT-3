@@ -34,11 +34,11 @@ private slots:
                 if (label->text().contains("boundary-condition nodes assigned")) return label->text();
             return QString();
         };
-        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QCOMPARE(pm.assignBCToNodes(bc, {26}), Module::BCEditResult::Changed);
         QVERIFY(summary().contains("1 boundary-condition"));
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         QVERIFY(summary().contains("0 boundary-condition"));
-        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QCOMPARE(pm.assignBCToNodes(bc, {26}), Module::BCEditResult::Changed);
         QVERIFY(summary().contains("1 boundary-condition"));
         QVERIFY(pm.createVariableGrid({1.0, 1.0}, {1.0, 1.0}, {1.0, 1.0}));
         QVERIFY(summary().contains("0 boundary-condition"));
@@ -49,7 +49,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         StressPanel panel;
-        QVERIFY(pm.assignBCToNodes(bc, {26}));
+        QCOMPARE(pm.assignBCToNodes(bc, {26}), Module::BCEditResult::Changed);
         panel.refreshTable(); // selection refreshes the count before undo
         auto summary = [&panel] {
             for (auto* label : panel.findChildren<QLabel*>())
