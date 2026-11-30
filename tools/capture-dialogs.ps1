@@ -1,5 +1,5 @@
 # Screenshot the main dialogs of the built app: tools\capture-dialogs.ps1 [-Themes default,dark,blue] [-OutDir tools\out]
-# Needs agent-desktop (see AGENTS.md). Loads tests\data\test1.vsp. Restores the clipboard and sets the theme back to default.
+# Needs agent-desktop (see docs/AGENT_DESKTOP.md). Loads tests\data\test1.vsp. Restores the clipboard and sets the theme back to default.
 param([string[]]$Themes = @('default', 'dark', 'blue'), [string]$OutDir = (Join-Path $PSScriptRoot 'out'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing

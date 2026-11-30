@@ -1,22 +1,22 @@
-# Manual smoke test
+# GUI smoke test
 
 Run after every refactor step that touches GUI, Module or Model code.
 Automated tests (`ctest`) cover the `.vsp` round trip, the solver run logic (against a fake), layer propagation and selection logic. This checklist covers the rest.
 
-Build first: `binaries/Release/VSaft3.exe` must exist (see the build steps in the plan).
+Use the [Cua Driver guide](CUA_DRIVER.md) to build and launch VSAFT, capture its windows, and send background input. Confirm each action from the resulting application state.
 
 ## 1. Open and save
 
-1. Start `VSaft3.exe`.
-2. **File > Open...** and pick `tests/data/test1.vsp`. It loads with no error dialog.
+1. Start the Release build of `VSaft3.exe`.
+2. Click the toolbar **Open** button and open a scratch copy of `tests/data/test1.vsp`. It loads with no error dialog.
 3. The 3D view shows the grid and the model tree is populated.
 4. **File > Save As...** to a scratch folder, close, reopen the saved file. The view looks the same.
-5. Repeat steps 2-3 with `tests/data/test2.vsp`.
+5. Repeat steps 2–3 with a scratch copy of `tests/data/test2.vsp`.
 
 ## 2. View
 
 1. **View > Wireframe** (a stub: only sets a status message) and **Show Edges** toggle without crashing.
-2. **View > Set View** > Top, Bottom, Front, Back, Left, Right each reorient the camera.
+2. Under **View > Set View**, each of Top, Bottom, Front, Back, Left, and Right shows the corresponding status message. Check camera movement separately with the **Camera > View** picker in step 6.
 3. **View > Theme** > Default, Dark, Blue each restyle the window. Restart and the last theme is kept.
 
 ## 3. Edit
@@ -36,16 +36,16 @@ Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 
 
 1. **File > Exit** with unsaved changes asks to save. Choose Discard and the app closes with no crash.
 
-## 6. Phase 3 batch (3D view)
+## 6. 3D view
 
-Covers everything the Partial rows for steps 3.2 to 3.5k left unverified. Open `tests/data/test1.vsp` first. Needs real mouse input in the 3D view, so it is run by hand or with `--headed` (ask first).
+Open a scratch copy of `tests/data/test1.vsp`. Start viewport actions with Cua Driver's background delivery. Use `test2.vsp` for well checks and to reproduce the top-view polygon test in the result log.
 
 ### Picking and selection (3.2, 3.3, 3.4c, 3.5a, 3.5h)
 
 1. Node Picking: click a surface node. A sphere appears; click it again and it goes. The status bar names the mode.
 2. Cell Picking: click a cell. Its outline appears; click again to remove it.
 3. Polygon (in Node mode, then Cell mode): click 4 points, click near the first point to close. The nodes or cells inside are picked. Repeat, finishing with a double click. Right click removes the last point. Esc leaves the mode.
-4. Polygon with no Node or Cell mode active: it does not refuse. The status bar shows "Polygon selection enabled" and the checkbox reads checked, but nothing draws.
+4. With picking inactive, the **Polygon** button is disabled. **Tools > Polygon Selection** shows "Polygon needs Node or Cell picking first".
 5. Select Layers and Clear Selection pick and clear as expected.
 
 ### Assign and remove (3.4c, 3.5g, 3.5j)
@@ -64,7 +64,7 @@ Covers everything the Partial rows for steps 3.2 to 3.5k left unverified. Open `
 
 1. Camera Top, Bottom, Front, Back, Left, Right each reorient. Reset Camera works.
 2. Show Cell Boundaries toggles edges.
-3. Layer range slider in each view direction, then back to all layers. Colours stay right in Material and Property view.
+3. Change the layer range in each view direction, then return to all layers. Colours stay right in Material and Property view.
 4. Hide and show a material in the legend: hidden cells disappear and the camera stays put.
 5. Axes: the corner marker is visible at startup. The small, muted model axes appear after loading a grid and stay visible after a layer change.
 
@@ -133,3 +133,4 @@ Record one row in the result log.
 | 2026-11-27 | Context-sensitive picking and viewport framing | Pass (changed paths, Default theme) | Release build and CTest 4/4. Headless agent-desktop loaded test1.vsp through the native Open dialog. General, Settings and Control fit at 1400 × 900 and at the computed minimum without clipped controls or visible sidebar scrollbars. The saved custom camera frames the whole model at both sizes. Cell and node picking show the associated assignment controls. Polygon keeps its target, toggles back to node picking, and Clear exits picking. Toggled cell edges off and back on. Verified the linked Stress summary and loaded grid node count. Real viewport clicks, drag and assignment execution were outside this headless run. Clipboard and saved geometry restored. |
 | 2026-11-28 | Gridless Property View review fix | Pass (changed path) | Headless agent-desktop, Release build. Property View was disabled on startup. Opened test1.vsp and selected Property View, then opened a temporary gridless project. The action and property selector were disabled and trying the action left the window open. Both controls re-enabled when test1.vsp reopened. Closed without a save prompt, restored the clipboard, and removed the temporary project. |
 | 2026-11-29 | 0881d34 + Grid Information refined counts (round 32 refinement undo/redo) | Partial | Headed, Release build of VSaft3. Opened Examples/test1.vsp (10x10x5), set Refine to 2 on one X layer, Apply: the viewport shows the extra column, undo is enabled and redo disabled. Undo: the viewport returns to the uniform grid, undo disabled and redo enabled. Redo: the extra column returns, undo enabled and redo disabled. Grid Information stayed at 500 cells in all three states because it read the base grid; fixed afterwards to show the refined dimensions, cell count and cell sizes and rechecked headed on the rebuilt exe: Apply 11x10x5 / 550 cells / min cell 0.50, undo 10x10x5 / 500 / 1.00, redo 11x10x5 / 550 / 0.50. The Refine column keeps the applied level: layer 1 Refine 2 stays 2 after Apply, undo shows 1 (10x10x5 / 500), redo shows 2 (11x10x5 / 550), rechecked headed. Not verified: Edit menu and keyboard shortcuts, invalid spacing warning, custom log Kx range, split with hand-edited cell and node assignments. Closed the app without saving. The clipboard was overwritten with a file path in the first run and restored in the recheck. |
+| 2026-11-30 | c9887f3 | Pass (Cua Driver pilot) | Cua Driver 0.69.1, Windows at 150% scaling, background delivery. Toolbar Open by window coordinates, filename entry by UI Automation, and dialog confirmation loaded a scratch copy of test2.vsp. The initial element-token click stalled with the modal open. View > Set View > Front and Top produced status messages. VTK picked cell 463 and highlighted the same six polygon-selected cells twice. The repeat left VSAFT unfocused and preserved the real cursor. App and daemon closed, VSAFT settings restored, and the fixture hash matched. |
