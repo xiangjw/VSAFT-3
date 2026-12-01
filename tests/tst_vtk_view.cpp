@@ -452,6 +452,66 @@ private slots:
     verifyBothPaths(4);
   }
 
+  void materialVisibilityFollowsAssignmentsAndGridReplacement() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    const int first = project.addMaterial(Model::MaterialDefinition(0, "First"));
+    const int second = project.addMaterial(Model::MaterialDefinition(0, "Second"));
+    QVERIFY(project.assignMaterialToCells({0}, first));
+    QVERIFY(project.assignMaterialToCells({1}, second));
+
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, true);
+    const auto volume = [&]() -> vtkDataSetMapper* {
+      auto* actors = rendererFor(view)->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) return mapper;
+      }
+      return nullptr;
+    };
+    const auto verifyDisplay = [&](vtkIdType count, double minX) {
+      auto* mapper = volume();
+      QVERIFY(mapper);
+      mapper->Update();
+      QCOMPARE(mapper->GetInput()->GetNumberOfCells(), count);
+      if (count > 0) QCOMPARE(mapper->GetInput()->GetBounds()[0], minX);
+      QVERIFY(mapper->GetScalarVisibility());
+      QCOMPARE(QByteArray(mapper->GetArrayName()), QByteArray("Kx"));
+      QCOMPARE(view.getCurrentPropertyMin(), 0.1);
+      QCOMPARE(view.getCurrentPropertyMax(), 0.8);
+    };
+
+    view.setMaterialVisible(first, false);
+    QTest::qWait(100);
+    verifyDisplay(1, 1.0);
+
+    view.setMaterialVisibilityStates({{second, false}});
+    verifyDisplay(1, 0.0);
+    QVERIFY(project.assignMaterialToCells({0}, second));
+    view.onMaterialAssignmentsModified();
+    verifyDisplay(0, 0.0);
+
+    view.setMaterialVisible(second, true);
+    view.setMaterialVisible(first, false);
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(project.assignMaterialToCells({1}, first));
+    QVERIFY(project.assignMaterialToCells({0}, second));
+    view.updateGrid(true);
+    verifyDisplay(1, 0.0);
+    vtkSmartPointer<vtkDataSetMapper> refreshedMapper = volume();
+    QTest::qWait(100);
+    verifyDisplay(1, 0.0);
+    QCOMPARE(volume(), refreshedMapper.GetPointer());
+
+    view.setMaterialVisible(first, true);
+    QTest::qWait(100);
+    verifyDisplay(2, 0.0);
+  }
+
   void layerFilterDisplaysOriginalCell() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

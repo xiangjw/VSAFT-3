@@ -17,7 +17,6 @@
 #include <QVector3D>
 #include <QApplication>
 #include <QVTKOpenGLNativeWidget.h>
-#include <QTimer>
 #include <vtkUnsignedIntArray.h>
 #include <vtkIdTypeArray.h>
 #include <vtkGenericOpenGLRenderWindow.h>
@@ -103,6 +102,13 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   axes_.create(vtkWidget_->interactor());
   installInteractorStyle();
   vtkWidget_->installEventFilter(this);
+
+  materialVisibilityTimer_.setSingleShot(true);
+  materialVisibilityTimer_.setInterval(50);
+  connect(&materialVisibilityTimer_, &QTimer::timeout, this, [this] {
+    if (!grid_ || grid_.GetPointer() != Module::ProjectManager::instance().gridData().grid()) return;
+    if (reconcileMaterialVisibility()) rebuildActorsWithVisibilityFilter();
+  });
 }
 
 // CRITICAL: Define destructor in .cpp where WellVisualizer is fully defined
@@ -357,6 +363,7 @@ bool VTKView::loadProjectMesh() {
     return true;
   }
   if (grid_) {
+    materialVisibilityTimer_.stop();
     grid_ = nullptr;
     modelSurfaceNodesValid_ = false;
     picks_.clearNodes();
@@ -379,11 +386,13 @@ void VTKView::rebuildGridPresentation(const bool replaceScene) {
     overlays_.forgetCells();
     renderer_->RemoveAllViewProps();
   }
+  reconcileMaterialVisibility();
   display_.rebuild(renderer_, grid_);
+  materialVisibilityTimer_.stop();
   updateNodeSelectionOverlay();
   updateCellOverlay();
   ensureHeadArray();
-  ensureMaterialArrays();
+  syncMaterialColoring();
   axes_.fitTo(bounds_);
   axes_.show(renderer_);
   emptyHint_->hide();
@@ -452,10 +461,8 @@ void VTKView::onMaterialsModified() {
 }
 
 void VTKView::onMaterialAssignmentsModified() {
-  // A grid being replaced or restored signals before the view is rebuilt: colouring the old cells
-  // would be wrong, and gridChanged / buildGrid recolour the new ones.
-  const auto& gridData = Module::ProjectManager::instance().gridData();
-  if (!grid_ || grid_->GetNumberOfCells() != gridData.getTotalCellsWithRefinement()) {
+  // Grid replacement signals can arrive before the view has loaded the new mesh.
+  if (!grid_ || grid_.GetPointer() != Module::ProjectManager::instance().gridData().grid()) {
     return;
   }
   ensureMaterialArrays();
@@ -609,8 +616,12 @@ void VTKView::onWellsModified() {
 }
 
 void VTKView::ensureMaterialArrays() {
-  if (!grid_) return;
+  if (reconcileMaterialVisibility()) rebuildActorsWithVisibilityFilter();
+  else materialVisibilityTimer_.stop();
+  syncMaterialColoring();
+}
 
+bool VTKView::reconcileMaterialVisibility() const {
   // CellVisibility is derived from the legend's hidden set and the current ids, so an assignment, an undo or a
   // replaced grid (which has no such array) can never leave a hidden material drawn or a shown one missing.
   // With nothing hidden and no array there is no filter to keep.
@@ -621,8 +632,10 @@ void VTKView::ensureMaterialArrays() {
   if (anyHidden || grid_->GetCellData()->GetArray("CellVisibility")) {
     GridRenderer::setMaterialVisibility(grid_, materialVisibility_, &visibilityChanged);
   }
-  if (visibilityChanged) rebuildActorsWithVisibilityFilter();
+  return visibilityChanged;
+}
 
+void VTKView::syncMaterialColoring() {
   coloring_.syncMaterials(scene(), Module::ProjectManager::instance().materialData(), getMaterials());
   restoreColoring();  // syncMaterials points the mappers at MaterialIndex
 }
@@ -760,8 +773,7 @@ void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {
   materialVisibility_.clear();
   for (auto it = states.constBegin(); it != states.constEnd(); ++it) materialVisibility_[it.key()] = it.value();
   // A grid being replaced signals before the view is rebuilt; buildGrid then applies the map itself.
-  const auto& gridData = Module::ProjectManager::instance().gridData();
-  if (grid_ && grid_->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) ensureMaterialArrays();
+  if (grid_ && grid_.GetPointer() == Module::ProjectManager::instance().gridData().grid()) ensureMaterialArrays();
 }
 
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
@@ -773,16 +785,7 @@ void VTKView::setMaterialVisible(const int materialId, const bool visible) {
   // Track visibility state
   materialVisibility_[materialId] = visible;
 
-  // Get cell data from grid
-  GridRenderer::setMaterialVisibility(grid_, materialVisibility_);
-  // ✅ DEBOUNCE: Only rebuild if not already scheduled
-  if (!rebuildScheduled_) {
-    rebuildScheduled_ = true;
-    QTimer::singleShot(50, this, [this] {
-      rebuildActorsWithVisibilityFilter();
-      rebuildScheduled_ = false;
-    });
-  }
+  if (!materialVisibilityTimer_.isActive()) materialVisibilityTimer_.start();
 
   qDebug() << "Material" << materialId << (visible ? "shown" : "hidden");
 }
@@ -889,7 +892,8 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   grid_->Modified();
 
   // The renderer composes this with the legend's material visibility and tags full-grid ids for picking
-  refreshVisibleGrid(true);
+  reconcileMaterialVisibility();
+  refreshVisibleGrid();
 
   vtkWidget_->renderWindow()->Render();
   qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
@@ -1002,9 +1006,9 @@ void VTKView::rebuildActorsWithVisibilityFilter() {
   qDebug() << "Actors rebuilt with visibility filter";
 }
 
-bool VTKView::refreshVisibleGrid(const bool syncMaterials) {
+bool VTKView::refreshVisibleGrid() {
   if (!display_.rebuildWithVisibility(renderer_, grid_)) return false;
-  if (syncMaterials) syncMaterialIdsFromProject();
+  materialVisibilityTimer_.stop();
   if (display_.volumeActor() && display_.surfaceActor()) restoreColoring();
   display_.setEdges(cellBoundariesVisible_);
   axes_.show(renderer_);

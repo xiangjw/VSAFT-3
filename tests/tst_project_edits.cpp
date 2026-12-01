@@ -779,6 +779,57 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    void displayedAxisEdit_keepsLoadedSubdivisionAboveEditingLimit() {
+        using Module::GridAxisEditStatus;
+        auto& pm = Module::ProjectManager::instance();
+        constexpr int legacyCount = Module::ProjectManager::kMaxRefinementLevel + 1;
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.gridData().refineCellsInDirection('X', 0, 0, legacyCount);
+        QVERIFY(pm.rebuildGrid());
+        pm.gridData().resizeCellProperties(legacyCount + 1);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("legacy.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        const auto storedSplits = pm.gridData().xRefinement();
+        QCOMPARE(int(storedSplits[0]), legacyCount);
+
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(pm.undoStack()->undo());
+        auto* originalMesh = pm.gridData().grid();
+        const auto invalid = pm.applyDisplayedAxisEdit('X', {0.0, 1.0}, {legacyCount, legacyCount});
+        QCOMPARE(invalid.status, GridAxisEditStatus::InvalidSubdivision);
+        QCOMPARE(invalid.row, 1);
+        const auto removal = pm.applyDisplayedAxisEdit('X', {0.0, 1.0}, {1, legacyCount});
+        QCOMPARE(removal.status, GridAxisEditStatus::CannotRemoveRefinement);
+        QCOMPARE(removal.row, 0);
+        const auto badSpacing = pm.applyDisplayedAxisEdit('X', {0.0, 1.0}, {legacyCount, 1});
+        QCOMPARE(badSpacing.status, GridAxisEditStatus::InvalidSize);
+        QCOMPARE(badSpacing.row, 0);
+        QCOMPARE(pm.applyDisplayedAxisEdit('X', {1.0, 1.0}, {legacyCount, 1}).status, GridAxisEditStatus::Unchanged);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 1.0}));
+        QCOMPARE(pm.gridData().xRefinement(), storedSplits);
+        QCOMPARE(pm.gridData().grid(), originalMesh);
+        QVERIFY(pm.undoStack()->canRedo());
+
+        const auto applied = pm.applyDisplayedAxisEdit('X', {3.0, 1.0}, {legacyCount, 1});
+        QCOMPARE(applied.status, GridAxisEditStatus::Applied);
+        QVERIFY(applied.spacingChanged);
+        QVERIFY(!applied.refinementChanged);
+        QCOMPARE(pm.gridData().xRefinement(), storedSplits);
+        QCOMPARE(pm.gridData().grid()->GetPoint(legacyCount)[0], 3.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.gridData().xSpacing()[0], 1.0);
+        QCOMPARE(pm.gridData().xRefinement(), storedSplits);
+        QCOMPARE(pm.undoStack()->index(), 0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(pm.gridData().xSpacing()[0], 3.0);
+        QCOMPARE(pm.gridData().xRefinement(), storedSplits);
+    }
+
     void unchangedGridEdits_neverTouchUndoHistoryOrDirty() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

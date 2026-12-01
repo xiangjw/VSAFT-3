@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <QColor>
 #include <QMap>
+#include <QTimer>
 #include <functional>
 #include <map>
 #include <memory>
@@ -198,9 +199,9 @@ private:
   bool eventFilter(QObject* watched, QEvent* event) override;
   double viewportFramingScale_{1.0};
   void ensureHeadArray() const;
-  /// Material ids, CellVisibility (from the legend's hidden set), actors and colours follow the project. The one
-  /// place that runs after assignments change and after the grid is rebuilt or replaced.
   void ensureMaterialArrays();
+  bool reconcileMaterialVisibility() const;
+  void syncMaterialColoring();
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;
@@ -246,7 +247,7 @@ private:
   void displayGrid(bool replaceScene, bool preservePropertyScale);
   bool loadProjectMesh();
   void rebuildGridPresentation(bool replaceScene);
-  bool refreshVisibleGrid(bool syncMaterials = false);
+  bool refreshVisibleGrid();
   GridLayers::Dims layerDims() const; // grid size from the project
   void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
@@ -277,7 +278,7 @@ private:
   //ADD: Track material visibility state
   std::unordered_map<int, bool> materialVisibility_;
   bool isRebuildingActors_{false};
-  bool rebuildScheduled_{false}; // ✅ ADD THIS
+  QTimer materialVisibilityTimer_;
   //ADD: Rebuild actors with visibility filtering
   void rebuildActorsWithVisibilityFilter();
   // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move

@@ -339,8 +339,9 @@ private:
   void replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
                    const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
                    const std::vector<double>& zSpacing, double originX, double originY, double originZ);
+  enum class AxisEditRequest { Direct, Displayed, RefinementOnly };
   GridAxisEditResult editGridAxis(char direction, const std::vector<double>& spacing,
-                                  const std::vector<unsigned char>& levels, bool refinementOnly);
+                                  const std::vector<int>& subdivisions, AxisEditRequest request);
   void notifyGridEdit(bool withCells);
   // Test seam at the commit boundary, after preparation and before publishing anything.
   void (*gridEditCommitProbe_)() = nullptr;
