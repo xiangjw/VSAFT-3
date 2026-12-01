@@ -41,7 +41,7 @@ struct MODULE_API GridState {
   void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
                     const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks);
   void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
-                         std::span<Model::HydroPropertySet> properties) const;
+                         std::span<Model::HydroPropertySet> properties, Model::CellPropertyMasks& masks) const;
   // leavingNodes: the live node data; on return, only its entries that have no node in this state.
   void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving = nullptr) const;
 };

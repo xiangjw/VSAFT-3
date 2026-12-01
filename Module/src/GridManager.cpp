@@ -78,19 +78,30 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
   }
 }
 
+static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const Model::MaterialData& materials,
+                                         int baseCellId, int materialId, bool inverse,
+                                         const GridState::CellOverride* saved) {
+  if (materialId != 0) refreshAssignedCellProperties(values, materials, baseCellId, materialId, inverse);
+  if (!saved) return {};
+  restoreSavedCellProperties(values, saved->values, saved->manual);
+  return saved->explicitMask;
+}
+
 void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
-                                  const std::span<Model::HydroPropertySet> properties) const {
+                                  const std::span<Model::HydroPropertySet> properties,
+                                  Model::CellPropertyMasks& masks) const {
   const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
   const BaseCellMap baseCellId(refinement);
+  auto saved = cellOverrides.begin();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
     const auto assigned = assignments.find(cellId);
-    if (assigned != assignments.end()) {
-      refreshAssignedCellProperties(properties[cellId], manager.materialData(), static_cast<int>(baseCellId(cellId)),
-                                    assigned->second, inverse);
-    }
-  }
-  for (const auto& cell : cellOverrides) {
-    restoreSavedCellProperties(properties[cell.cellId], cell.values, cell.manual);
+    const int materialId = assigned == assignments.end() ? 0 : assigned->second;
+    const auto* override = saved != cellOverrides.end() && saved->cellId == cellId ? &*saved++ : nullptr;
+    if (materialId == 0 && !override) continue;
+    const auto mask = reconstructSavedCell(properties[cellId], manager.materialData(),
+                                           materialId == 0 ? 0 : static_cast<int>(baseCellId(cellId)),
+                                           materialId, inverse, override);
+    if (mask.any()) masks.emplace(cellId, mask);
   }
 }
 
@@ -649,10 +660,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       }
     }
     edit.properties.resize(cellCount); // default values for cells without a material
-    restoreProperties(manager, edit.assignments, edit.properties);
-    for (const auto& cell : cellOverrides) {
-      if (cell.explicitMask.any()) edit.masks.emplace(cell.cellId, cell.explicitMask);
-    }
+    restoreProperties(manager, edit.assignments, edit.properties, edit.masks);
     if (leaving && leaving->withCells) {
       AxisMap axes[3];
       makeEditMaps(grid, *leaving, *this, axes);
@@ -664,16 +672,14 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
       forEachMappedCell(axes, [&](long targetId, long sourceId) {
         Model::HydroPropertySet previous;
-        if (const auto assigned = oldAssignments.find(sourceId); assigned != oldAssignments.end())
-          refreshAssignedCellProperties(previous, manager.materialData(), static_cast<int>(baseCellId(sourceId)),
-                                        assigned->second, inverse);
+        const auto assigned = oldAssignments.find(sourceId);
+        const int materialId = assigned == oldAssignments.end() ? 0 : assigned->second;
         const auto override = std::lower_bound(leaving->cellOverrides.begin(), leaving->cellOverrides.end(), sourceId,
             [](const GridState::CellOverride& entry, long id) { return entry.cellId < id; });
-        PropertyMask previousMask;
-        if (override != leaving->cellOverrides.end() && override->cellId == sourceId) {
-          restoreSavedCellProperties(previous, override->values, override->manual);
-          previousMask = override->explicitMask;
-        }
+        const auto previousMask = reconstructSavedCell(
+            previous, manager.materialData(), materialId == 0 ? 0 : static_cast<int>(baseCellId(sourceId)),
+            materialId, inverse,
+            override != leaving->cellOverrides.end() && override->cellId == sourceId ? &*override : nullptr);
         const auto liveMask = grid.cellPropertyMask(sourceId);
         const auto targetOverride = edit.masks.find(targetId);
         auto nextMask = targetOverride == edit.masks.end() ? PropertyMask{} : targetOverride->second;

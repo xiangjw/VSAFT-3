@@ -249,16 +249,45 @@ private slots:
   void missingStressReportsFailureForAssignmentAndRemoval() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
+    QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
+    const int stressId = project.stressData().getCurrentStressId();
     VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+    view.enableNodePicking();
+    QSignalSpy picks(&view, &VTKView::signalNodePicked);
+    clickWorld(view, 0.1, 1.1, 2.0);
+    QCOMPARE(picks.size(), 1);
+    const long node = picks.last().at(0).toLongLong();
+    QVERIFY(project.assignBCToNodes(bc, {node}) == Module::BCEditResult::Changed);
     project.stressData().setCurrentStress(-1);
     project.markClean();
-    for (const int bc : {1, -1}) {
-      QTimer::singleShot(0, [] {
-        if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    const auto checkWarning = [&](int id, bool allLayers) {
+      QString warningTitle;
+      QTimer::singleShot(0, [&] {
+        if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+          warningTitle = dialog->windowTitle();
+          dialog->accept();
+        }
       });
-      QVERIFY(SelectionAssign::boundaryCondition(&view, bc, false, &view).message.isEmpty());
+      QVERIFY(SelectionAssign::boundaryCondition(&view, id, allLayers, &view).message.isEmpty());
+      QCOMPARE(warningTitle, QString("No Active Stress"));
       QVERIFY(!project.isDirty());
+    };
+    for (const int id : {bc, -1}) {
+      for (const bool allLayers : {false, true}) checkWarning(id, allLayers);
     }
+    project.stressData().setCurrentStress(stressId);
+    QVERIFY(project.stressData().getCurrentStress());
+    QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
+    QCOMPARE(SelectionAssign::boundaryCondition(&view, -1, false, &view).message,
+             QString("Removed boundary condition from 1 node"));
+    project.stressData().setCurrentStress(-1);
+    project.markClean();
+    checkWarning(bc, false);
+    checkWarning(-1, false);
   }
 
   void cancelledReplacementKeepsOpenProject() {

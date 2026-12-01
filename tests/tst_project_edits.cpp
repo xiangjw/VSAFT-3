@@ -125,6 +125,29 @@ private slots:
         QCOMPARE(kx(pm, 1), 1.0);
     }
 
+    void laterMatchingOverrideSurvivesRefinementUndoRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "material");
+        material.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int materialId = pm.addMaterial(material);
+        QVERIFY(pm.assignMaterialToCells({0}, materialId));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        const auto checkCell = [&](long cellId) {
+            QCOMPARE(kx(pm, cellId), 1.0);
+            const auto mask = pm.gridData().cellPropertyMask(cellId);
+            QVERIFY(mask[static_cast<int>(Model::HydroProperty::Kx)]);
+            QVERIFY(!mask[static_cast<int>(Model::HydroProperty::Ky)]);
+        };
+        QVERIFY(pm.undoStack()->undo());
+        checkCell(0);
+        QVERIFY(pm.undoStack()->redo());
+        checkCell(0);
+        checkCell(1);
+    }
+
     void explicitMatchingValueSurvivesProjectReload() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

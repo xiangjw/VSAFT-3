@@ -683,23 +683,27 @@ void VTKView::restoreColoring() {
 }
 
 
-bool VTKView::hasActiveStress() const {
-  return Module::ProjectManager::instance().stressData().getCurrentStress() != nullptr;
-}
-
-int VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers) {
-  if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC edit";
-    return 0;
+int VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers,
+                                         const std::function<void()>& reportMissingStress) {
+  auto& pm = Module::ProjectManager::instance();
+  const bool removing = bcId == -1;
+  if (!pm.stressData().getCurrentStress()) {
+    if (reportMissingStress) {
+      reportMissingStress();
+      return 0;
+    }
+    if (!picks_.nodes().empty()) {
+      qDebug() << "Error: No active stress period";
+      if (removing || allLayers) {
+        picks_.clearNodes();
+        updateNodeSelectionOverlay();
+      }
+      return 0;
+    }
   }
 
-  const bool removing = bcId == -1;
-  if (!hasActiveStress()) {
-    qDebug() << "Error: No active stress period";
-    if (removing || allLayers) {
-      picks_.clearNodes();
-      updateNodeSelectionOverlay();
-    }
+  if (picks_.nodes().empty()) {
+    qDebug() << "No nodes selected for BC edit";
     return 0;
   }
 
@@ -708,7 +712,6 @@ int VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers) {
   const auto& targets = allLayers ? propagated : picks_.nodes();
   if (targets.empty()) return 0;
 
-  auto& pm = Module::ProjectManager::instance();
   int changedCount = 0;
   if (removing) {
     pm.removeNodeAssignments(std::vector<long>(targets.begin(), targets.end()), &changedCount);
