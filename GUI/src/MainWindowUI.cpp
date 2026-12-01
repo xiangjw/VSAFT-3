@@ -2,7 +2,6 @@
 #include "ProjectStatusBar.h"
 #include "ThemeLoader.h"
 #include "TecplotLauncher.h"
-#include "WorkflowGuide.h"
 #include <QVBoxLayout>
 #include "VTKView.h"
 #include "SelectionAssign.h"
@@ -57,8 +56,8 @@ void MainWindow::createStatusBar() {
 
 QTabWidget* MainWindow::createLeftTabs() {
   auto leftTabs = new QTabWidget(this);
-  leftTabs->setMaximumWidth(338);
-  leftTabs->setMinimumWidth(330);
+  leftTabs->setMaximumWidth(400);
+  leftTabs->setMinimumWidth(380);
 
   // ========== TAB 1: GENERAL (with scrollable area) ==========
   auto generalWidget = new QWidget(leftTabs);
@@ -133,7 +132,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::onProjectEdited);  // a settings edit makes the last run stale
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -167,8 +165,6 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
-  connect(controlPanel_, &ControlPanel::simulationFinished, this,
-          [this](const bool success) { workflowGuide_->setRunSucceeded(success); });
 
   // Add tabs
   leftTabs->addTab(generalWidget, "General");
@@ -201,8 +197,6 @@ void MainWindow::createLayout() {
   auto* leftColumnLayout = new QVBoxLayout(leftColumn);
   leftColumnLayout->setContentsMargins(sidebarMargins);
   leftColumnLayout->setSpacing(8);
-  workflowGuide_ = new WorkflowGuide(leftTabs, leftColumn);
-  leftColumnLayout->addWidget(workflowGuide_);
   leftColumnLayout->addWidget(leftTabs);
   leftColumn->setMaximumWidth(leftTabs->maximumWidth() + 2 * Theme::sidebarInset);
 
@@ -210,7 +204,17 @@ void MainWindow::createLayout() {
   auto* rightColumnLayout = new QVBoxLayout(rightColumn);
   rightColumnLayout->setContentsMargins(sidebarMargins);
   rightScrollArea_ = createRightDock();
-  rightColumnLayout->addWidget(rightScrollArea_);
+  rightColumnLayout->addWidget(rightScrollArea_, 1);
+
+  // Inspect: its own pane, always visible at the bottom of the right column
+  auto* infoGroup = new QGroupBox(tr("Inspect"), rightColumn);
+  infoGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+  auto* infoGroupLayout = new QVBoxLayout(infoGroup);
+  infoGroupLayout->setContentsMargins(0, 0, 0, 0);
+  infoPanel_ = new InfoPanel(infoGroup);
+  infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  infoGroupLayout->addWidget(infoPanel_);
+  rightColumnLayout->addWidget(infoGroup);
   rightColumn->setMaximumWidth(268);
 
   splitter->addWidget(leftColumn);
@@ -223,7 +227,7 @@ void MainWindow::createLayout() {
 
   // Optimized initial sizes for 1920x1080 (total width ~1920)
   QList<int> sizes;
-  sizes << 280 << 1380 << 260; // Total: 1920px
+  sizes << 400 << 1260 << 260; // Total: 1920px
   splitter->setSizes(sizes);
 
   setCentralWidget(splitter);
@@ -255,14 +259,6 @@ QScrollArea* MainWindow::createRightDock() {
   viewPanel_ = new ViewPanel(rightWidget);
   viewPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   rightLayout->addWidget(viewPanel_);
-
-  auto infoGroup = new QGroupBox(tr("Inspect"), rightWidget);
-  infoGroup->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  auto infoGroupLayout = new QVBoxLayout(infoGroup);
-  infoGroupLayout->setContentsMargins(0, 0, 0, 0);
-  infoPanel_ = new InfoPanel(infoGroup);
-  infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  infoGroupLayout->addWidget(infoPanel_);
 
   auto* assignment = new QStackedWidget(rightWidget);
   assignment->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -327,8 +323,6 @@ QScrollArea* MainWindow::createRightDock() {
     else assignment->setCurrentWidget(assignmentHint);
     viewPanel_->showPickingMode(vtkView_->getPickingMode(), target);
   });
-
-  rightLayout->addWidget(infoGroup);
 
   for (auto* g : rightWidget->findChildren<QGroupBox*>()) {
     if (!g->title().isEmpty()) Theme::makeCollapsible(g);
@@ -471,14 +465,12 @@ void MainWindow::connectModelSignals() {
     for (const auto& mat : materials) {
       materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
     }
-    onProjectEdited();
     statusBar()->showMessage("Materials updated", 2000);
   });
 
   // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this](const bool spacingOnly) {
-    onProjectEdited();
     if (gridPanel_) {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
     }
@@ -497,14 +489,12 @@ void MainWindow::connectModelSignals() {
     auto& matData = Module::ProjectManager::instance().materialData();
     auto cellAssignments = matData.getAllCellAssignments();
     materialsPanel_->updateMaterialUsage(cellAssignments);
-    onProjectEdited();
     statusBar()->showMessage("Material assignments updated", 2000);
   });
   // Assign, and its undo/redo, signal on the manager: refresh the usage table and the viewport.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
     materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
     vtkView_->onMaterialAssignmentsModified();
-    onProjectEdited(); // an undo/redo of an assignment also invalidates the last run
   });
   connect(viewPanel_, &ViewPanel::signalEnablePolygonSelection, this, [this] {
     if (!vtkView_->enablePolygonSelection()) {
@@ -542,7 +532,6 @@ void MainWindow::connectModelSignals() {
     }
     vtkView_->onBoundaryConditionsModified();
     updateBCComboBox();
-    onProjectEdited();
     statusBar()->showMessage("Boundary conditions updated", 2000);
   });
   // Refresh BC usage and the node markers whenever assignments change (assign/remove, undo/redo)
@@ -554,7 +543,6 @@ void MainWindow::connectModelSignals() {
       bcPanel_->refreshBCList();
     }
     vtkView_->onBoundaryConditionsModified();
-    onProjectEdited();
   });
   // StressData signal connections
   auto& stressData = Module::ProjectManager::instance().stressData();
@@ -562,7 +550,6 @@ void MainWindow::connectModelSignals() {
     if (controlPanel_) controlPanel_->refreshWells();
     if (vtkView_) vtkView_->updateWellsVisualization();
     if (legendPanel_) legendPanel_->refreshWellCounts();
-    onProjectEdited();
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
@@ -574,14 +561,12 @@ void MainWindow::connectModelSignals() {
     if (hardDataPanel_) {
       hardDataPanel_->refreshTable();
     }
-    onProjectEdited();
     statusBar()->showMessage("Hard data updated", 2000);
   });
 
   // InitialConditionData signal connections
   auto& initialConditionData = Module::ProjectManager::instance().initialConditionData();
   connect(&initialConditionData, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    onProjectEdited();
     statusBar()->showMessage("Initial conditions updated", 2000);
   });
 
@@ -594,7 +579,6 @@ void MainWindow::connectModelSignals() {
     if (legendPanel_) {
       legendPanel_->refreshWellCounts();
     }
-    onProjectEdited();
     statusBar()->showMessage("Wells updated", 2000);
   });
 }

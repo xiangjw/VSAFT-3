@@ -1,5 +1,4 @@
 ﻿#include "MainWindow.h"
-#include "WorkflowGuide.h"
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
@@ -244,7 +243,6 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
-    workflowGuide_->setRunSucceeded(false);  // a loaded project has not been run
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);

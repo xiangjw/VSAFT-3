@@ -25,7 +25,6 @@ class WellPanel;
 class StressPanel;
 class HardDataPanel;
 class ControlPanel;
-class WorkflowGuide;
 class QComboBox;
 class QTabWidget;
 class QScrollArea;
@@ -101,7 +100,6 @@ private:
   void updateSaveState() const;
   void updateBCLegend() const;
   void updateBCComboBox() const;
-  void onProjectEdited(); // a model change (also undo/redo): the last run is stale, the workflow guide recounts
 
   // UI Components
   VTKView* vtkView_{nullptr};
@@ -116,7 +114,6 @@ private:
   StressPanel* stressPanel_{nullptr};
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
-  WorkflowGuide* workflowGuide_{nullptr};
   QScrollArea* rightScrollArea_{nullptr};
 
   // Quick assignment combos

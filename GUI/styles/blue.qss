@@ -150,18 +150,12 @@ QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); 
 AboutDialog { background: none; }
 
 /* Workflow checklist rows */
-QPushButton[role="workflowStep"], QPushButton[role="workflowDone"] { border-radius: 11px; padding: 1px 3px; }
-QPushButton[role="workflowDone"]:!hover { background: #25463a; border-color: #83b7a2; color: #e1f5eb; }
-QPushButton[role="workflowNext"] { background: #285a96; border-color: #679de0; color: #fff; }
-QPushButton[role="workflowNext"]:hover, QPushButton[role="workflowNext"]:focus { background: #224779; border-color: #a1cbff; }
 QLabel[role="pickingHint"] { background: rgba(31, 41, 51, 224); color: #fff; border-left: 3px solid #60a5fa; border-radius: 12px; padding: 5px 10px; }
 
-/* Collapsible sections, current workflow step, empty viewport message */
+/* Collapsible sections, empty viewport message */
 QGroupBox[role="sidebarSection"] { margin-top: 10px; padding: 6px 4px 0 20px; border: none; border-top: 1px solid #34507a; border-radius: 0; }
 QGroupBox::indicator:checked { image: url(:/icons/chevron_down.png); }
 QGroupBox::indicator:unchecked { image: url(:/icons/chevron_right.png); }
-QPushButton[role="workflowCurrent"] { border-radius: 11px; padding: 1px 3px; background: #24365a; border: 1px solid #4a90e2; color: #a1cbff; }
-QPushButton[role="workflowCurrent"]:hover { background: #2d4470; }
 QLabel[role="emptyState"] { background: rgba(255, 255, 255, 14); color: #b8c4d6; border: 1px dashed #4a90e2; border-radius: 10px; padding: 14px 22px; font-size: 11pt; }
 QPushButton[role="cameraReset"] { qproperty-icon: url(:/icons/expand_light.png); }
 

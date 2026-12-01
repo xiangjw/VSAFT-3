@@ -7,7 +7,6 @@ set(GUI_SOURCES
     src/MainWindow.cpp
     src/MainWindowUI.cpp
     src/ProjectStatusBar.cpp
-    src/WorkflowGuide.cpp
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
@@ -62,7 +61,6 @@ set(GUI_SOURCES
 set(GUI_HEADERS
     include/MainWindow.h
     include/ProjectStatusBar.h
-    include/WorkflowGuide.h
     include/VTKView.h
     include/GridLayers.h
     include/WellClassifier.h

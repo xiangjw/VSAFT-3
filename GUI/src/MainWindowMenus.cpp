@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <QSignalBlocker>
 #include "TecplotLauncher.h"
 #include "VTKView.h"
 #include "BCManagerPanel.h"
@@ -470,6 +471,8 @@ void MainWindow::createToolbar() {
   propertyCombo_ = new QComboBox(this);
   Theme::setRole(propertyCombo_, "viewProperty");
 
+  constexpr int kMaterialItem = -1;  // not a HydroProperty: colour cells by material
+  propertyCombo_->addItem("Material", kMaterialItem);
   // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
   propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
   propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
@@ -511,8 +514,9 @@ void MainWindow::onViewModeChanged(QAction* action) const {
   QString mode = action->data().toString();
 
   if (mode == "material") {
-    // Material view mode
-    propertyCombo_->setEnabled(false);
+    // Material view mode; the combo follows, picking a property switches back to Property view
+    const QSignalBlocker blocker(propertyCombo_);
+    propertyCombo_->setCurrentIndex(0);
     if (vtkView_) {
       vtkView_->setViewMode(VTKView::ViewMode::Material);
     }
@@ -521,7 +525,10 @@ void MainWindow::onViewModeChanged(QAction* action) const {
 
   } else if (mode == "property") {
     // Property view mode
-    propertyCombo_->setEnabled(true);
+    if (propertyCombo_->currentIndex() == 0) {  // "Material" is not a property: start with the first real one
+      const QSignalBlocker blocker(propertyCombo_);
+      propertyCombo_->setCurrentIndex(1);
+    }
     if (vtkView_) {
       auto property = static_cast<Model::HydroProperty>(propertyCombo_->currentData().toInt());
       vtkView_->setViewMode(VTKView::ViewMode::Property, property);
@@ -533,6 +540,17 @@ void MainWindow::onViewModeChanged(QAction* action) const {
 
 void MainWindow::onPropertySelectionChanged(const int index) const {
   if (index < 0 || !propertyCombo_->isEnabled()) {
+    return;
+  }
+  // Keep the toolbar mode buttons in step with the combo: item 0 is Material, the rest are properties.
+  const bool material = index == 0;
+  QAction* target = material ? actPropertyView_->actionGroup()->actions().first() : actPropertyView_;
+  if (!target->isChecked()) {
+    target->trigger(); // onViewModeChanged applies the mode
+    statusBar()->showMessage(QString("Viewing: %1").arg(propertyCombo_->currentText()));
+    return;
+  }
+  if (material) {
     return;
   }
 

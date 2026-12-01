@@ -1,6 +1,5 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
-#include "WorkflowGuide.h"
 #include "ProjectViewState.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
@@ -113,25 +112,16 @@ void MainWindow::readSettings() {
 }
 
 void MainWindow::updateSidebarMinimumSize() {
-  // Include the content hidden behind each tab's scroll area in the window minimum.
+  // Include the content hidden in the right scroll area in the window minimum.
+  // The left tabs scroll vertically instead, so Inspect stays visible below them.
   ensurePolished();
-  auto* tabs = centralWidget()->findChild<QTabWidget*>();
-  QList<QScrollArea*> areas{rightScrollArea_};
-  for (int i = 0; i < tabs->count(); ++i)
-    areas.append(tabs->widget(i)->findChild<QScrollArea*>(QString(), Qt::FindDirectChildrenOnly));
-
-  for (auto* area : areas) {
-    auto* content = area->widget();
-    if (area == rightScrollArea_) {
-      legendPanel_->updateGeometry();
-      content->layout()->invalidate();
-    }
-    const int frame = 2 * area->frameWidth();
-    const int width = area == rightScrollArea_ ? area->minimumWidth() - frame
-        : tabs->minimumWidth() - 2 * tabs->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, tabs) - frame;
-    const int height = std::max(content->minimumSizeHint().height(), content->heightForWidth(width));
-    area->setMinimumHeight(height + frame);
-  }
+  auto* content = rightScrollArea_->widget();
+  legendPanel_->updateGeometry();
+  content->layout()->invalidate();
+  const int frame = 2 * rightScrollArea_->frameWidth();
+  const int width = rightScrollArea_->minimumWidth() - frame;
+  const int height = std::max(content->minimumSizeHint().height(), content->heightForWidth(width));
+  rightScrollArea_->setMinimumHeight(height + frame);
 }
 
 void MainWindow::writeSettings() const {
@@ -170,12 +160,6 @@ void MainWindow::writeSettings() const {
 }
 
 
-void MainWindow::onProjectEdited() {
-  if (workflowGuide_) {
-    workflowGuide_->setRunSucceeded(false);  // an edit makes the last run stale; also refreshes
-  }
-}
-
 void MainWindow::updateMenuState() const {
   if (actSave_) {
     actSave_->setEnabled(Module::ProjectManager::instance().isDirty() && !currentFile_.isEmpty());
@@ -196,7 +180,7 @@ void MainWindow::updateSaveState() const {
   }
   if (actPropertyView_) {
     actPropertyView_->setEnabled(hasGrid);
-    propertyCombo_->setEnabled(hasGrid && actPropertyView_->isChecked());
+    propertyCombo_->setEnabled(hasGrid);
   }
 }
 
