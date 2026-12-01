@@ -130,6 +130,7 @@ public:
                                            const std::vector<int>& subdivisions);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
   bool rebuildGrid();
+  vtkUnstructuredGrid* meshForDisplay();
   NodeSnapshot nodeSnapshot() const;
 
   // ========== Material Operations ==========

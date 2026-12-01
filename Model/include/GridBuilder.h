@@ -13,6 +13,12 @@ namespace Model {
  */
 class MODEL_EXPORT GridBuilder {
 public:
+  // Assemble hex cells directly from precomputed axes. Callers supply validated coordinates.
+  static vtkSmartPointer<vtkUnstructuredGrid> BuildHexGridFromCoordinates(
+      const std::vector<double>& xCoords,
+      const std::vector<double>& yCoords,
+      const std::vector<double>& zCoords);
+
   /**
      * @brief Build a structured hexahedral grid with uniform spacing
      * @param nx Number of cells in X direction

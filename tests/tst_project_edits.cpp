@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
 class TstProjectEdits : public QObject {
@@ -63,6 +64,37 @@ private:
     }
 
 private slots:
+    void meshForDisplay_data() {
+        QTest::addColumn<int>("cachedCellCount");
+        QTest::newRow("matching") << 3;
+        QTest::newRow("missing") << -1;
+        QTest::newRow("wrong-size") << 1;
+    }
+
+    void meshForDisplay() {
+        QFETCH(int, cachedCellCount);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        vtkSmartPointer<vtkUnstructuredGrid> coarse = pm.gridData().grid();
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 3));
+        if (cachedCellCount == -1) pm.gridData().setGrid(nullptr);
+        if (cachedCellCount == 1) pm.gridData().setGrid(coarse);
+        vtkSmartPointer<vtkUnstructuredGrid> cached = pm.gridData().grid();
+
+        auto* mesh = pm.meshForDisplay();
+
+        QVERIFY(mesh);
+        QCOMPARE(mesh->GetNumberOfCells(), vtkIdType{3});
+        if (cachedCellCount == 3) {
+            QCOMPARE(mesh, cached.GetPointer());
+        } else {
+            QVERIFY(mesh != cached.GetPointer());
+        }
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.meshForDisplay(), mesh);
+    }
+
     void singleNodeInitialStateCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1993,7 +2025,17 @@ private slots:
         QCOMPARE(dirty.count(), 0);
         QVERIFY(!pm.isDirty());
 
-        QVERIFY(pm.applyAxisEdit('X', {1e6, 0.001}, {1, 1})); // plain double precision keeps these apart
+        const std::vector<double> edited{1e6, 0.001};
+        QVERIFY(pm.applyAxisEdit('X', edited, {1, 1})); // plain double precision keeps these apart
+        const vtkSmartPointer<vtkUnstructuredGrid> editedMesh = pm.gridData().grid();
+        QVERIFY(!pm.applyAxisEdit('X', {1e16, 1.0}, {1, 1}));
+        QVERIFY(!pm.createVariableGrid({1e16, 1.0}, {1.0}, {1.0}));
+        QCOMPARE(pm.gridData().xSpacing(), edited);
+        QCOMPARE(pm.gridData().grid(), editedMesh.GetPointer());
+        QCOMPARE(pm.undoStack()->count(), 1);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.gridData().xSpacing(), original);
+        QVERIFY(!pm.isDirty());
     }
 
     void removeBC_assignNewerThenUndoBoth() {
@@ -3019,6 +3061,42 @@ private slots:
         QVERIFY(replaceGrid());
         QCOMPARE(spy.count(), 1);
         QVERIFY(spy.last().at(0).toBool());
+    }
+
+    void replacementAndRebuild_keepUnevenGridCoordinatesAtNonzeroOrigin() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.createVariableGrid({6.0, 5.0}, {8.0, 3.0}, {9.0, 4.0}, 10.0, -20.0, 30.0));
+
+        const auto replacement = pm.gridData().grid();
+        QCOMPARE(replacement->GetNumberOfCells(), vtkIdType(8));
+        QCOMPARE(replacement->GetPoint(13)[0], 16.0);
+        QCOMPARE(replacement->GetPoint(13)[1], -12.0);
+        QCOMPARE(replacement->GetPoint(13)[2], 39.0);
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        QVERIFY(pm.refineGridCells('Y', 0, 0, 2));
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 3));
+        const vtkSmartPointer<vtkUnstructuredGrid> refined = pm.gridData().grid();
+        QVERIFY(pm.rebuildGrid());
+
+        const auto rebuilt = pm.gridData().grid();
+        QVERIFY(rebuilt);
+        QVERIFY(rebuilt != refined.GetPointer());
+        QCOMPARE(rebuilt->GetNumberOfCells(), vtkIdType(48));
+        // X varies fastest, with five points per row and twenty per layer.
+        for (const auto& [id, x, y, z] : std::array<std::tuple<vtkIdType, double, double, double>, 4>{{
+                 {0, 10.0, -20.0, 30.0},
+                 {26, 12.0, -16.0, 33.0},
+                 {73, 16.0, -12.0, 39.0},
+                 {99, 21.0, -9.0, 43.0},
+             }}) {
+            const double* point = rebuilt->GetPoint(id);
+            QCOMPARE(point[0], x);
+            QCOMPARE(point[1], y);
+            QCOMPARE(point[2], z);
+        }
     }
 
     // One coordinate generator serves validation and construction: what createNewGrid accepts is what gets built.

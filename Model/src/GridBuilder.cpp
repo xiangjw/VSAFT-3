@@ -6,11 +6,11 @@
 #include <vtkPoints.h>
 
 namespace Model {
-namespace {
 
-vtkSmartPointer<vtkUnstructuredGrid> assembleHexGrid(const std::vector<double>& xCoords,
-                                                    const std::vector<double>& yCoords,
-                                                    const std::vector<double>& zCoords) {
+vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildHexGridFromCoordinates(
+    const std::vector<double>& xCoords,
+    const std::vector<double>& yCoords,
+    const std::vector<double>& zCoords) {
   auto grid = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto points = vtkSmartPointer<vtkPoints>::New();
   points->SetDataTypeToDouble();
@@ -51,13 +51,11 @@ vtkSmartPointer<vtkUnstructuredGrid> assembleHexGrid(const std::vector<double>& 
   return grid;
 }
 
-} // namespace
-
 vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildStructuredHexGrid(
     const int nx, const int ny, const int nz, const double dx, const double dy, const double dz) {
-  return assembleHexGrid(axisCoordinates(0.0, std::vector<double>(nx, dx)),
-                         axisCoordinates(0.0, std::vector<double>(ny, dy)),
-                         axisCoordinates(0.0, std::vector<double>(nz, dz)));
+  return BuildHexGridFromCoordinates(axisCoordinates(0.0, std::vector<double>(nx, dx)),
+                                     axisCoordinates(0.0, std::vector<double>(ny, dy)),
+                                     axisCoordinates(0.0, std::vector<double>(nz, dz)));
 }
 
 vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
@@ -65,8 +63,8 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildVariableSpacingHexGrid(
     const std::vector<double>& ySpacing,
     const std::vector<double>& zSpacing,
     const double originX, const double originY, const double originZ) {
-  return assembleHexGrid(axisCoordinates(originX, xSpacing), axisCoordinates(originY, ySpacing),
-                         axisCoordinates(originZ, zSpacing));
+  return BuildHexGridFromCoordinates(axisCoordinates(originX, xSpacing), axisCoordinates(originY, ySpacing),
+                                     axisCoordinates(originZ, zSpacing));
 }
 
 vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
@@ -77,9 +75,9 @@ vtkSmartPointer<vtkUnstructuredGrid> GridBuilder::BuildRefinedGrid(
     const std::vector<unsigned char>& yRefinement,
     const std::vector<unsigned char>& zRefinement,
     const double originX, const double originY, const double originZ) {
-  return assembleHexGrid(axisCoordinates(originX, xSpacing, xRefinement),
-                         axisCoordinates(originY, ySpacing, yRefinement),
-                         axisCoordinates(originZ, zSpacing, zRefinement));
+  return BuildHexGridFromCoordinates(axisCoordinates(originX, xSpacing, xRefinement),
+                                     axisCoordinates(originY, ySpacing, yRefinement),
+                                     axisCoordinates(originZ, zSpacing, zRefinement));
 }
 
 } // namespace Model
