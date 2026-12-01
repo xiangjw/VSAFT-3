@@ -491,17 +491,13 @@ QStringList ProjectManager::simulationInputWarnings() const {
     return warnings;
   }
   const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  std::unordered_set<int> assignedMaterials;
-  if (inverse) {
-    for (const auto cell : mesh.cells()) {
-      assignedMaterials.insert(materialData_->getCellMaterialId(cell));
-    }
-  }
+  const auto materialRows = materialData_->simulationMaterialRows(mesh, inverse);
+  const std::unordered_set<const Model::MaterialDefinition*> representedMaterials(
+      materialRows.rows.begin(), materialRows.rows.end());
 
   using Property = Model::HydroProperty;
   for (const auto& material : materials) {
-    if (material.id() == 0) continue;
-    if (inverse && !assignedMaterials.contains(material.id())) continue;
+    if (!representedMaterials.contains(&material)) continue;
     const auto saturated = material.getPropertyValue(Property::SaturatedContent);
     const auto residual = material.getPropertyValue(Property::ResidualContent);
     const auto maximum = std::min(1.0, material.getPropertyValue(Property::Porosity) + 0.1);
@@ -940,9 +936,10 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
     return false;
   if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage, &mesh))
     return false;
-  if (!materialData_->exportElementFile(directory + "/element.dat", grid, mesh, !isForward, errorMessage))
+  const auto materialRows = materialData_->simulationMaterialRows(mesh, !isForward);
+  if (!materialData_->exportElementFile(directory + "/element.dat", grid, mesh, materialRows, errorMessage))
     return false;
-  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, mesh, !isForward, errorMessage))
+  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, materialRows, errorMessage))
     return false;
   if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
     return false;
