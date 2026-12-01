@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include <vtkCell.h>
 #include <vtkCellData.h>
 #include <vtkPolyData.h>
 #include <vtkRenderWindow.h>
@@ -10,9 +11,63 @@
 #include "PickingService.h"
 #include "SelectionController.h"
 
+namespace {
+void verifyMesh(vtkUnstructuredGrid* grid, double originX, double originY, double originZ) {
+  QCOMPARE(grid->GetNumberOfPoints(), vtkIdType{12});
+  QCOMPARE(grid->GetNumberOfCells(), vtkIdType{2});
+  QCOMPARE(grid->GetPoints()->GetDataType(), VTK_DOUBLE);
+  const double expectedX[] = {originX, originX + 1.0, originX + 2.0};
+  for (vtkIdType point = 0; point < 12; ++point) {
+    const auto* coordinates = grid->GetPoint(point);
+    QCOMPARE(coordinates[0], expectedX[point % 3]);
+    QCOMPARE(coordinates[1], originY + (point / 3) % 2);
+    QCOMPARE(coordinates[2], originZ + point / 6);
+  }
+  const vtkIdType corners[][8] = {{0, 1, 4, 3, 6, 7, 10, 9}, {1, 2, 5, 4, 7, 8, 11, 10}};
+  auto* materials = grid->GetCellData()->GetArray("MaterialId");
+  QVERIFY(materials);
+  QCOMPARE(materials->GetNumberOfTuples(), vtkIdType{2});
+  for (vtkIdType cell = 0; cell < 2; ++cell) {
+    QCOMPARE(grid->GetCellType(cell), static_cast<int>(VTK_HEXAHEDRON));
+    for (int corner = 0; corner < 8; ++corner) {
+      QCOMPARE(grid->GetCell(cell)->GetPointId(corner), corners[cell][corner]);
+    }
+    QCOMPARE(materials->GetTuple1(cell), 0.0);
+  }
+}
+}
+
 class TstPickingService : public QObject {
   Q_OBJECT
 private slots:
+  void buildersPreserveMeshGeometryAndIdentity() {
+    using Model::GridBuilder;
+    verifyMesh(GridBuilder::BuildStructuredHexGrid(2, 1, 1, 1.0, 1.0, 1.0), 0.0, 0.0, 0.0);
+    verifyMesh(GridBuilder::BuildVariableSpacingHexGrid({1, 1}, {1}, {1}, 0, 0, 0), 0, 0, 0);
+    verifyMesh(GridBuilder::BuildRefinedGrid({1, 1}, {1}, {1}, {1, 1}, {1}, {1}, 0, 0, 0), 0, 0, 0);
+  }
+
+  void unevenRefinementMatchesExplicitSpacing() {
+    using Model::GridBuilder;
+    const auto refined = GridBuilder::BuildRefinedGrid({2, 3}, {1}, {1}, {2, 1}, {1}, {1}, 10, -2, 5);
+    const auto explicitGrid = GridBuilder::BuildVariableSpacingHexGrid({1, 1, 3}, {1}, {1}, 10, -2, 5);
+    QCOMPARE(refined->GetNumberOfPoints(), vtkIdType{16});
+    QCOMPARE(refined->GetNumberOfCells(), vtkIdType{3});
+    QCOMPARE(refined->GetPoint(3)[0], 15.0);
+    for (vtkIdType point = 0; point < 16; ++point) {
+      double coordinates[3];
+      refined->GetPoint(point, coordinates);
+      for (int axis = 0; axis < 3; ++axis) {
+        QCOMPARE(coordinates[axis], explicitGrid->GetPoint(point)[axis]);
+      }
+    }
+    for (vtkIdType cell = 0; cell < 3; ++cell) {
+      for (int corner = 0; corner < 8; ++corner) {
+        QCOMPARE(refined->GetCell(cell)->GetPointId(corner), explicitGrid->GetCell(cell)->GetPointId(corner));
+      }
+    }
+  }
+
   void intersectedFiltersPreserveCellAndNodeIdentities() {
     auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
     auto material = vtkSmartPointer<vtkUnsignedCharArray>::New();
