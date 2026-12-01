@@ -8,4 +8,6 @@ For local tickets, record the integration branch, commit, latest check and resul
 
 Link fixes to their issues in the pull request. Treat a fix as merged only after the pull request merges; close a fixed issue after merge, unless the user explicitly directs otherwise. An obsolete feature may be closed as not planned when that decision is authorized.
 
+After a pull request merges, update each local ticket to merged and record the pull request and merge commit in the progress record. Replace the next action with any remaining verification or cleanup.
+
 Run checks against the actual commit proposed for merging. If the working tree contains unrelated edits, use a clean checkout or clearly report that the check included them.

@@ -30,6 +30,8 @@ $session = "vsaft-smoke-$($vsaft.Id)"
 
 Repeat `list_windows` after the splash screen closes if the main window is missing. If the executable exits at launch, check that [the Release runtime was staged](CI.md#local-verification).
 
+If the window disappears from driver results, confirm the launched PID is still running, then rerun `cua-driver status`, `cua-driver doctor`, and `list_windows` for that PID. Start a fresh snapshot and use the currently reported window ID; modal dialogs have their own IDs. If the window or its controls remain unavailable in background mode, record the last successful step and mark the affected checks unverified. Foreground input still requires explicit approval.
+
 ## Snapshot and act
 
 1. Copy the main window ID from `list_windows` into `$windowId` below. Read the accessibility tree and PNG together with `get_window_state`. Reuse the same session label for snapshots and actions.

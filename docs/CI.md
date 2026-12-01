@@ -16,6 +16,8 @@ The workflow checks out the event commit, configures a fresh workspace, and runs
 
 After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. For a focused run, pass the CMake build target and a CTest name regex. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
 
+Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. Qt tests also need the Qt, VTK, Intel TBB and MKL runtime directories on `PATH`, and `QT_QPA_PLATFORM=offscreen` for headless runs.
+
 ```powershell
 .\check.bat tst_project_edits '^project_edits$'
 ```
