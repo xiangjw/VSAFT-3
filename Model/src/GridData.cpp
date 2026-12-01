@@ -1,5 +1,6 @@
 ﻿#include "GridData.h"
 #include "BaseCellMap.h"
+#include "SimulationMesh.h"
 #include <QLocale>
 #include <vtkCellData.h>
 #include <vtkPoints.h>
@@ -641,7 +642,8 @@ void GridData::invalidateCache() const {
 
 // ========== Export ==========
 
-bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage) const {
+bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage,
+                              const SimulationMesh* mesh) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create grid.dat";
@@ -649,14 +651,18 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   }
 
   QTextStream out(&file);
-  out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
-  out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
+  if (mesh) {
+    out << mesh->cells().size() << "\n" << mesh->nodes().size() << "\n";
+  } else {
+    out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
+    out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
+  }
 
   return true;
 }
 
 bool GridData::exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                              std::string& errorMessage) const {
+                              std::string& errorMessage, const SimulationMesh* mesh) const {
   if (!grid_) {
     errorMessage = "Grid not initialized";
     return false;
@@ -671,17 +677,19 @@ bool GridData::exportNodeFile(const std::string& filepath, const InitialConditio
   QTextStream out(&file);
   vtkPoints* points = grid_->GetPoints();
 
-  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
+  const auto count = mesh ? static_cast<vtkIdType>(mesh->nodes().size()) : points->GetNumberOfPoints();
+  for (vtkIdType row = 0; row < count; ++row) {
+    const auto node = mesh ? mesh->nodes()[row] : row;
     double p[3];
-    points->GetPoint(i, p);
-    out << QString::number(i + 1).rightJustified(12);
+    points->GetPoint(node, p);
+    out << QString::number(row + 1).rightJustified(12);
     const auto field = [&out](const double number) {
       const QString value = QString::number(number, 'G', QLocale::FloatingPointShortest);
       out << (value.size() >= 15 ? " " + value : value.rightJustified(15));
     };
     for (const double coordinate : p) field(coordinate);
-    field(initial.getNodeHead(i));
-    field(initial.getNodeConcentration(i));
+    field(initial.getNodeHead(node));
+    field(initial.getNodeConcentration(node));
     field(0.0);
     out << "\n";
   }

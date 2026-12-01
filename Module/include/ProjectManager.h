@@ -20,6 +20,7 @@
 #include <QObject>
 #include <QUndoStack>
 #include <QDataStream>
+#include <QStringList>
 
 class TstProjectEdits;
 
@@ -189,6 +190,7 @@ public:
   // ========== Validation ==========
   bool validateProject(std::string& errorMessage) const;
   bool canRunSimulation() const;
+  QStringList simulationInputWarnings() const;
 
   // ========== Project Operations ==========
   void newProject();

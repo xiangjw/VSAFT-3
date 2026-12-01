@@ -9,6 +9,7 @@ set(CMAKE_AUTOMOC ON)
 # Model library sources
 set(MODEL_SOURCES
     src/GridData.cpp
+    src/SimulationMesh.cpp
     src/MaterialData.cpp
     src/BoundaryConditionData.cpp
     src/GridBuilder.cpp
@@ -32,6 +33,7 @@ set(MODEL_SOURCES
 set(MODEL_HEADERS
     include/ModelExport.h
     include/GridData.h
+    include/SimulationMesh.h
     include/BaseCellMap.h
     include/GridBuilder.h
     include/AxisCoordinates.h

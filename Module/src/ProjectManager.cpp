@@ -4,6 +4,7 @@
 #include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
 #include "GridData.h"
+#include "SimulationMesh.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
@@ -479,6 +480,48 @@ bool ProjectManager::canRunSimulation() const {
   return gridData_->isValid() && materialData_->materialCount() > 0;
 }
 
+QStringList ProjectManager::simulationInputWarnings() const {
+  QStringList warnings;
+  if (!canRunSimulation()) return warnings;
+
+  const auto& materials = materialData_->getAllMaterials();
+  const Model::SimulationMesh mesh(gridData_->grid(), *materialData_);
+  if (mesh.cells().empty()) {
+    warnings.append(tr("The Grid has no Cells assigned to a simulation Material."));
+    return warnings;
+  }
+  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  std::unordered_set<int> assignedMaterials;
+  if (inverse) {
+    for (const auto cell : mesh.cells()) {
+      assignedMaterials.insert(materialData_->getCellMaterialId(cell));
+    }
+  }
+
+  using Property = Model::HydroProperty;
+  for (const auto& material : materials) {
+    if (material.id() == 0) continue;
+    if (inverse && !assignedMaterials.contains(material.id())) continue;
+    const auto saturated = material.getPropertyValue(Property::SaturatedContent);
+    const auto residual = material.getPropertyValue(Property::ResidualContent);
+    const auto maximum = std::min(1.0, material.getPropertyValue(Property::Porosity) + 0.1);
+    if (!std::isfinite(saturated) || !std::isfinite(residual) ||
+        residual < 0 || saturated <= residual || saturated > maximum) {
+      warnings.append(tr("Material \"%1\" has saturated water content %2 and residual water content %3. "
+                         "Use 0 ≤ residual < saturated ≤ %4 (porosity plus 0.10, capped at 1).")
+                          .arg(QString::fromStdString(material.name()))
+                          .arg(saturated).arg(residual).arg(maximum));
+    }
+  }
+
+  const auto boundaryCount = stressData_->exportBoundaryNodeCount(&mesh);
+  if (boundaryCount < 3) {
+    warnings.append(tr("The first Stress has %1 boundary-condition Nodes. "
+                       "Assign boundary conditions to at least 3 Nodes connected to simulation Cells.").arg(boundaryCount));
+  }
+  return warnings;
+}
+
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
@@ -867,6 +910,12 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
     errorMessage = "Project validation failed";
     return false;
   }
+  auto* grid = gridData_->grid();
+  const Model::SimulationMesh mesh(grid, *materialData_);
+  if (mesh.cells().empty()) {
+    errorMessage = tr("The Grid has no Cells assigned to a simulation Material.").toStdString();
+    return false;
+  }
 
   const bool isForward = modelSettings_.modelType() == Model::ModelSettings::ModelType::Forward;
   const bool hasTransport = modelSettings_.hasTransport();
@@ -887,35 +936,34 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
   }
 
   // 2. Each data class exports itself
-  if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage))
+  if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage, &mesh))
     return false;
-  if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage))
+  if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage, &mesh))
     return false;
-  if (!materialData_->exportElementFile(directory + "/element.dat", gridData_->grid(), !isForward, errorMessage))
+  if (!materialData_->exportElementFile(directory + "/element.dat", grid, mesh, !isForward, errorMessage))
     return false;
-  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport,
-                                         isForward ? 0 : gridData_->grid()->GetNumberOfCells(), errorMessage))
+  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, mesh, !isForward, errorMessage))
     return false;
   if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
     return false;
   if (!modelSettings_.exportSimulationFile(directory + "/simulation.dat", errorMessage))
     return false;
-  if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage))
+  if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage, &mesh))
     return false;
   if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient, errorMessage))
     return false;
-  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, hasTransport,
+  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, mesh, hasTransport,
                                       modelSettings_.tracePulse(), timeStepData_->totalSimulationTime(),
                                       errorMessage))
     return false;
   // The solver reads obwell.dat for both problem types.
-  if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, *gridData_, errorMessage))
+  if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, *gridData_, mesh, errorMessage))
     return false;
 
   if (!isForward) {
     if (!modelSettings_.exportInverseFiles(directory, errorMessage))
       return false;
-    if (!stressData_->exportObservationFile(directory + "/InvObs.dat", *wellData_, *gridData_, hasTransport,
+    if (!stressData_->exportObservationFile(directory + "/InvObs.dat", *wellData_, *gridData_, mesh, hasTransport,
                                             errorMessage))
       return false;
   }
