@@ -1,6 +1,6 @@
 ﻿# VSAFT3 - Groundwater FEA Application
 
-A **finite element analysis (FEA) GUI application** for 3D groundwater numerical simulation with inverse modeling capabilities. Built with **Qt6**, **VTK 9.5**, and **Intel MKL (FFTW3)** on Windows/MSVC, using hexahedral elements.
+A **finite element analysis (FEA) GUI application** for 3D groundwater numerical simulation with inverse modeling capabilities. Built with **Qt6**, **VTK 9.6**, and **Intel MKL** (FFT, PARDISO sparse solver, LAPACK) on Windows/MSVC, using hexahedral elements.
 
 ---
 
@@ -83,7 +83,7 @@ This project follows a **three-layer architecture** for maintainability and test
 
 ### Technology Stack
 - **Qt 6.12.1** - GUI framework
-- **VTK 9.5** - 3D visualization and data processing
+- **VTK 9.6** - 3D visualization and data processing
 - **C++20** - Modern C++ standard
 - **CMake 3.24+** - Build system
 - **Ninja** - Build generator
@@ -96,22 +96,21 @@ This project follows a **three-layer architecture** for maintainability and test
 - **Visual Studio 2022** with MSVC compiler
 - **CMake 3.24+**
 - **Qt 6.12.1** (MSVC 2022 64-bit kit, expected at `../Qt/6.12.1/msvc2022_64`)
-- **VTK 9.5** (built with Qt6 support and OpenGL backend)
-- **Intel MKL** (FFT and linear algebra routines)
+- **VTK 9.6** (built with Qt6 support and OpenGL backend)
+- **Intel oneAPI** (MKL, including the ILP64 threaded libraries; the compiler `lib` folder must be on `LIB`)
 
 ### Build Steps
 
-1. **Clone the repository**:
-2. **Configure CMake**: 
-3. **Build**:
-4. **Run**:
+1. **Clone the repository**.
+2. **Check the build**: run `check.bat` from the repository root. It builds every target with the `win-intel-release` configuration in `build\`, runs `ctest` and runs `tools\lint-ui.ps1`. The script loads the Visual Studio x64 environment and the oneAPI `lib` folder from fixed paths; edit those two lines if your installation differs.
+3. **Run**: start `binaries\Release\VSaft3.exe`. Qt tests run headless with `QT_QPA_PLATFORM=offscreen`.
 
 
 ### CMake Configuration Notes
 - **Vulkan Support**: Disabled by default (uses OpenGL2 rendering)
 - **Qt Auto Tools**: `CMAKE_AUTOMOC`, `CMAKE_AUTOUIC`, `CMAKE_AUTORCC` enabled
 - **Qt6Components**: `Widgets`, `OpenGL`, `Charts`
-- **VTK 9.5 Components**:
+- **VTK 9.6 Components**:
 - Core: `CommonCore`, `CommonDataModel`
 - Filters: `FiltersCore`, `FiltersGeometry`, `FiltersModeling`, `FiltersExtraction`, `FiltersGeneral`
 - Interaction: `InteractionStyle`, `InteractionWidgets`
@@ -126,6 +125,34 @@ This project follows a **three-layer architecture** for maintainability and test
 - Thread safety: All VTK rendering calls are restricted to the main thread
 - Observer pattern minimizes unnecessary UI updates
 - Intel MKL provides optimized routines for linear algebra and FFT
+
+## 🧮 Solver
+
+The flow solver is `SLE3D.dll`, loaded in-process by the GUI. Choose the matrix solver in **Control tab → SLE Control → Solver**:
+
+| Option | Backend |
+|---|---|
+| LINPACK DGEFS | Original Fortran code |
+| Numerical Receipt dsvdcmp | Original Fortran code (dense inverse) |
+| **Intel Math Kernel Library** (default) | MKL: PARDISO for the sparse solves, LAPACK `dpotrf` for dense Cholesky, all physical cores |
+
+The choice is remembered between sessions. MKL runs with all cores by default; set `MKL_NUM_THREADS` to limit it. If PARDISO reports an error, the solver falls back to the original code for that solve.
+
+Measured on a 4-core machine (forward and inverse cases from the vendor test set):
+- Vendor inverse case: 0.60 h to 0.04 h, about 17x faster.
+- Forward grid of 50,000 nodes: 15 s to 5 s.
+- Forward grid of 200,000 nodes: 77 s to 43 s. With one thread, MKL is slower than the original code at this size.
+
+## 📂 Example Projects
+
+Two examples ship in `Examples/` (installed under the application folder). Both use a 10 x 10 x 5 grid of unit cells and one material (Kx = Ky = 1e-5, Kz = 1e-6, Ss = 1e-5, porosity 0.3), with an initial head of 100.
+
+| Example | Simulation | Boundary conditions and stresses |
+|---|---|---|
+| `test1.vsp` | Steady-state flow | Head 100 on the x = 0 face and head 200 on the x = 10 face (66 nodes each); a second material (`Material2`) covers 45 cells; no wells |
+| `test2.vsp` | Transient flow, total time 100 (initial step 0.01, maximum 5, multiplier 1.01) | Head 100 on the four lateral faces (240 nodes); pumping well `Well1` at (5, 5, 3), rate -1 |
+
+See `Install/INSTALL.md` for the full description of each example and how to run it.
 
 ## 📐 Architecture Overview
 
@@ -221,7 +248,7 @@ This project follows a **three-layer architecture** for maintainability and test
 ## 🧪 Known Limitations
 
 - **Grid Type**: Currently supports only structured hexahedral meshes
-- **Solver**: External solver required (VSAFT3 integration pending)
+- **Solver**: the exporter does not write `function.dat`, which the solver needs; copy it into an exported case by hand before running it outside the GUI
 - **Performance**: Large grids (>500k cells) may experience slower rendering
 - **File Formats**: Limited to custom formats and VTK legacy
 - **Platform**: Windows/MSVC only (cross-platform support planned)
