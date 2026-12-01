@@ -47,7 +47,6 @@
 #include <vtkLine.h>
 #include <vtkProperty2D.h>
 #include <vtkPolyDataMapper2D.h>
-#include <vtkUnsignedCharArray.h>
 #include <algorithm>
 #include <numeric>
 #include <unordered_map>
@@ -868,35 +867,18 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
 
   // The axis to filter follows the view direction
   const auto layers = GridLayers::forView(currentViewDirection_, dims);
-  const int maxLayers = layers.maxCellLayers;
-
   // Both ends inside [1, layer count]: a saved 0-0 would otherwise hide every cell
-  const auto range = GridLayers::clampRange(minLayer, maxLayer, maxLayers);
-  minLayer = visibleMinLayer_ = range.min;
-  maxLayer = visibleMaxLayer_ = range.max;
-
-  auto cd = grid_->GetCellData();
-  if (minLayer == 1 && maxLayer == maxLayers) {
-    cd->RemoveArray("LayerVisibility"); // showing all layers: no layer filter
-  } else {
-    // Mark cells as visible by their layer index in the viewing direction
-    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
-    visibility->SetName("LayerVisibility");
-    visibility->SetNumberOfTuples(grid_->GetNumberOfCells());
-    for (vtkIdType cellId = 0; cellId < grid_->GetNumberOfCells(); ++cellId) {
-      const int layer = GridLayers::cellLayer(cellId, layers.axis, dims);
-      visibility->SetValue(cellId, layer >= minLayer && layer <= maxLayer ? 1 : 0);
-    }
-    cd->AddArray(visibility);
-  }
-  grid_->Modified();
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, layers.maxCellLayers);
+  visibleMinLayer_ = range.min;
+  visibleMaxLayer_ = range.max;
+  GridRenderer::setLayerVisibility(grid_, dims, layers, range);
 
   // The renderer composes this with the legend's material visibility and tags full-grid ids for picking
   reconcileMaterialVisibility();
   refreshVisibleGrid();
 
   vtkWidget_->renderWindow()->Render();
-  qDebug() << "Layer range changed to:" << minLayer << "-" << maxLayer;
+  qDebug() << "Layer range changed to:" << range.min << "-" << range.max;
 }
 void VTKView::getCameraProperties(QVector3D& position, QVector3D& focalPoint, QVector3D& viewUp,
                                   double& distance) const {
