@@ -44,6 +44,7 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.refinement[0] = grid.xRefinement();
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
+  state.randomFields = manager.materialData().saveRandomFields();
   if (withCells) {
     state.nodes = manager.nodeSnapshot();
     state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
@@ -146,6 +147,7 @@ void GridEditCommand::restore(const bool forward) {
   auto& leaving = forward ? before_ : after_;
   const auto& target = forward ? after_ : before_;
   // Off-history node edits can add data that only exists on the side being left.
+  leaving.randomFields = manager_->materialData().saveRandomFields(); // the edit's own fields, not the pre-edit ones
   auto nodes = leaving.withCells ? manager_->nodeSnapshot() : NodeSnapshot{};
   target.restoreTo(*manager_, nodes, &leaving);
   leaving.nodes.bc.swap(nodes.bc);
@@ -525,7 +527,10 @@ struct PreparedGridEdit {
     }
   }
 
-  void prepareRandomFields(ProjectManager& manager, const bool withCells) {
+  // saved: the fields the target state had (undo/redo); they replace regeneration from seeds, which cannot
+  // reproduce imported or edited fields.
+  void prepareRandomFields(ProjectManager& manager, const bool withCells,
+                           const Model::MaterialData::RandomFieldState* saved = nullptr) {
     const auto& grid = manager.gridData();
     if (spacing[0][0] == grid.xSpacing()[0] && spacing[1][0] == grid.ySpacing()[0] &&
         spacing[2][0] == grid.zSpacing()[0]) return;
@@ -534,9 +539,13 @@ struct PreparedGridEdit {
     Model::MaterialData regenerated;
     regenerated.clearMaterials();
     bool hasFields = false;
+    if (saved) {
+      regenerated.restoreRandomFields(*saved);
+      hasFields = true;
+    }
     for (const auto& material : materials.getAllMaterials()) {
       regenerated.directAddMaterial(material);
-      if (material.isHomogeneous()) continue;
+      if (saved || material.isHomogeneous()) continue;
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         const auto property = static_cast<Model::HydroProperty>(index);
         const auto& value = material.getProperty(property);
@@ -708,7 +717,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       });
     }
   }
-  edit.prepareRandomFields(manager, withCells);
+  edit.prepareRandomFields(manager, withCells, randomFields ? &*randomFields : nullptr);
   if (manager.gridEditCommitProbe_) manager.gridEditCommitProbe_();
   edit.commit(manager, withCells);
 }

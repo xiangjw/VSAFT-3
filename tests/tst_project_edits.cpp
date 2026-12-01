@@ -3211,6 +3211,72 @@ private slots:
         QVERIFY(pm.undoStack()->redo());
     }
 
+    // Every member of the replaceable state is populated, then two grid edits are undone and redone: each member
+    // must come back exactly. The imported random field is not regenerable from its seed, so a snapshot that does
+    // not carry the fields loses it.
+    void gridEditUndoRedo_restoresEveryReplaceableMember() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, sandId));
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}}));
+        pm.setCellProperty(2, kxProperty, 42.0);
+        const int firstStress = pm.stressData().getAllStresses().front().id;
+        const int secondStress = pm.addStress(Model::Stress());
+        const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
+        for (const int stress : {firstStress, secondStress}) {
+            pm.stressData().setCurrentStress(stress);
+            QCOMPARE(pm.assignBCToNodes(bc, {stress == firstStress ? 1L : 2L}), Module::BCEditResult::Changed);
+        }
+        QVERIFY(pm.initialConditionData().setNodeHead(3, 52.0));
+
+        struct Observed {
+            std::vector<Model::HydroPropertySet> properties;
+            Model::CellPropertyMasks masks;
+            std::unordered_map<long, int> assignments;
+            std::vector<double> kxField;
+            std::map<int, std::map<long, int>> bc;
+            double head3;
+        };
+        const auto observe = [&] {
+            Observed seen{pm.gridData().cellProperties(), pm.gridData().cellPropertyMasks(),
+                          pm.materialData().getAllCellAssignments(), {}, pm.nodeSnapshot().bc, 0.0};
+            for (const auto& field : pm.materialData().cachedRandomFields()) {
+                if (field.materialId == sandId && field.property == kxProperty) seen.kxField = field.values;
+            }
+            seen.head3 = pm.initialConditionData().getNodeHead(3);
+            return seen;
+        };
+        const auto check = [&](const Observed& expected) {
+            const auto actual = observe();
+            compareCellProperties(pm, expected.properties);
+            QVERIFY(actual.masks == expected.masks);
+            QVERIFY(actual.assignments == expected.assignments);
+            QCOMPARE(actual.kxField, expected.kxField);
+            QVERIFY(actual.bc == expected.bc);
+            QCOMPARE(actual.head3, expected.head3);
+        };
+
+        const auto original = observe();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        QVERIFY(observe().kxField != original.kxField);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        const auto edited = observe();
+
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo());
+        check(original);
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.undoStack()->redo());
+        check(edited);
+    }
+
     void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

@@ -2,6 +2,8 @@
 
 #include "ProjectManager.h"
 #include "UndoCommands.h"
+#include "MaterialData.h"
+#include <optional>
 #include <span>
 #include <unordered_map>
 
@@ -36,6 +38,8 @@ struct MODULE_API GridState {
   // Node-indexed data in this state's numbering that has no node in the other state of its command (what a remap
   // to the other side drops). Empty unless withCells (spacing keeps node ids).
   NodeSnapshot nodes;
+  // The generated random fields in this state; not counted by retainedSnapshotBytes (budget policy unchanged).
+  std::optional<Model::MaterialData::RandomFieldState> randomFields;
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
   void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
