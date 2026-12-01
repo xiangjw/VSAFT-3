@@ -12,6 +12,7 @@
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
 #include <vtkPointData.h>
+#include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
 #include <vtkRenderWindowInteractor.h>
@@ -210,6 +211,94 @@ private slots:
     view.setPropertyToVisualize(Model::HydroProperty::Kx);
     QCOMPARE(view.getCurrentPropertyMin(), 2.0);
     QCOMPARE(view.getCurrentPropertyMax(), 6.0);
+  }
+
+  void visibilityIntersectionSurvivesGridRebuild() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 2, 1.0, 1.0, 1.0));
+    const int hidden = project.addMaterial(Model::MaterialDefinition(0, "Hidden"));
+    const int visible = project.addMaterial(Model::MaterialDefinition(0, "Visible"));
+    QVERIFY(hidden >= 0);
+    QVERIFY(visible >= 0);
+    QVERIFY(project.assignMaterialToCells({0, 2}, hidden));
+    QVERIFY(project.assignMaterialToCells({1, 3}, visible));
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, true);
+    view.onToggleCellBoundaries(true);
+    view.setMaterialVisible(hidden, false);
+    view.setVisibleLayerRange(2, 2);
+
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    auto* renderer = rendererFor(view);
+    QVERIFY(renderer);
+
+    const auto verifyDisplay = [&](int count) {
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      vtkActor* volume = nullptr;
+      while (auto* actor = actors->GetNextActor()) {
+        if (vtkDataSetMapper::SafeDownCast(actor->GetMapper())) volume = actor;
+      }
+      QVERIFY(volume);
+      auto* mapper = vtkDataSetMapper::SafeDownCast(volume->GetMapper());
+      mapper->Update();
+      QCOMPARE(mapper->GetInput()->GetNumberOfCells(), static_cast<vtkIdType>(count));
+      QVERIFY(volume->GetProperty()->GetEdgeVisibility());
+      QVERIFY(mapper->GetScalarVisibility());
+      QCOMPARE(view.getCurrentViewMode(), VTKView::ViewMode::Property);
+      QCOMPARE(view.getCurrentPropertyMin(), 0.1);
+      QCOMPARE(view.getCurrentPropertyMax(), 0.8);
+    };
+
+    const auto verifyPicks = [&](bool expectCell, bool expectLeftCell) {
+      view.enableCellPicking();
+      clickWorld(view, 0.5, 0.5, 2.0);
+      QCOMPARE(cells.size(), expectLeftCell ? 1 : 0);
+      if (expectLeftCell) QCOMPARE(cells.takeFirst().at(0).toLongLong(), 2LL);
+      clickWorld(view, 1.5, 0.5, 2.0);
+      QCOMPARE(cells.size(), expectCell ? 1 : 0);
+      if (expectCell) QCOMPARE(cells.takeFirst().at(0).toLongLong(), 3LL);
+
+      view.enableNodePicking();
+      clickWorld(view, 1.8, 0.8, 2.0);
+      QCOMPARE(nodes.size(), expectCell ? 1 : 0);
+      if (expectCell) QCOMPARE(nodes.takeFirst().at(0).toLongLong(), 17LL);
+    };
+    const auto verifyClipping = [&] {
+      auto* camera = renderer->GetActiveCamera();
+      const double* clipping = camera->GetClippingRange();
+      const double* position = camera->GetPosition();
+      const double* direction = camera->GetDirectionOfProjection();
+      const double depth = (1.5 - position[0]) * direction[0] +
+                           (0.5 - position[1]) * direction[1] +
+                           (2.0 - position[2]) * direction[2];
+      QVERIFY(clipping[0] > 0.0);
+      QVERIFY(clipping[0] < depth && depth < clipping[1]);
+    };
+    const auto verifyBothPaths = [&](int cellCount) {
+      verifyDisplay(cellCount);
+      if (cellCount > 0) verifyClipping();
+      verifyPicks(cellCount > 0, cellCount == 4);
+      view.updateGrid(true);
+      verifyDisplay(cellCount);
+      if (cellCount > 0) verifyClipping();
+      configurePicking(view);
+      verifyPicks(cellCount > 0, cellCount == 4);
+    };
+
+    verifyBothPaths(1);
+    view.setMaterialVisible(visible, false);
+    QTest::qWait(100);
+    verifyBothPaths(0);
+    view.setMaterialVisible(hidden, true);
+    view.setMaterialVisible(visible, true);
+    view.setVisibleLayerRange(1, 2);
+    verifyBothPaths(4);
   }
 
   void layerFilterDisplaysOriginalCell() {

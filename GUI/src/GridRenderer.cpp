@@ -57,7 +57,11 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
-  if (!filtered(grid)) VisibleGridIdentity::untag(grid);  // else the filter path below tags
+  if (filtered(grid)) {
+    rebuildWithVisibility(renderer, grid);
+    return;
+  }
+  VisibleGridIdentity::untag(grid);
   rebuildSurfaceFilter(grid);
   removeActors(renderer);
 
@@ -70,9 +74,6 @@ void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
   volume->SetScalarVisibility(false);
 
   installActors(renderer, surface, volume);
-
-  // Legend/layer filters hide cells: draw the intersection, not the unfiltered grid
-  if (filtered(grid)) rebuildWithVisibility(renderer, grid);
 }
 
 void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output) {
@@ -124,8 +125,6 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
     camera->GetViewUp(camViewUp);
   }
 
-  removeActors(renderer);
-
   // One live pipeline: material threshold -> layer threshold -> surface
   vtkAlgorithmOutput* out = nullptr;
   vtkSmartPointer<vtkThreshold> last;
@@ -149,6 +148,7 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
 
   if (last) {
     if (!last->GetOutput()) {
+      removeActors(renderer);
       qDebug() << "ERROR: Threshold output is null";
       return false;
     }
