@@ -207,6 +207,24 @@ bool GridRenderer::setMaterialVisibility(vtkDataSet* grid, const std::unordered_
   return true;
 }
 
+void GridRenderer::setLayerVisibility(vtkDataSet* grid, GridLayers::Dims dims, GridLayers::Propagation layers,
+                                      GridLayers::LayerRange range) {
+  auto* cellData = grid->GetCellData();
+  if (range.min == 1 && range.max == layers.maxCellLayers) {
+    cellData->RemoveArray("LayerVisibility");
+  } else {
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("LayerVisibility");
+    visibility->SetNumberOfTuples(grid->GetNumberOfCells());
+    for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
+      const int layer = GridLayers::cellLayer(cellId, layers.axis, dims);
+      visibility->SetValue(cellId, layer >= range.min && layer <= range.max ? 1 : 0);
+    }
+    cellData->AddArray(visibility);
+  }
+  grid->Modified();
+}
+
 void GridRenderer::removeActors(vtkRenderer* renderer) {
   if (surfaceActor_) renderer->RemoveActor(surfaceActor_);
   if (volumeActor_) renderer->RemoveActor(volumeActor_);

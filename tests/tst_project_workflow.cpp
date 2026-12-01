@@ -422,6 +422,8 @@ private slots:
     QVERIFY(direction);
     direction->setCurrentIndex(direction->findData(static_cast<int>(ViewDirection::Left)));
     verify(1, 2, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+    panel->setLayerRange(2, 2);
+    verify(2, 2, {1, 3, 5, 7, 9});
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {
@@ -488,7 +490,10 @@ private slots:
     load->trigger();
     QVERIFY(hasLabel(window, QString::fromUtf8("2 × 1 × 3")));
     QCOMPARE(hardDataTable->rowCount(), 0);
-    QCOMPARE(window.findChild<VTKView*>()->maxLayerCount(), 2);
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    QCOMPARE(view->maxLayerCount(), 2);
+    QCOMPARE(visibleCellIds(*view), (QList<vtkIdType>{1, 3, 5}));
     auto* panel = window.findChild<ViewPanel*>();
     QVERIFY(panel);
     QCOMPARE(panel->getMinLayer(), 2);

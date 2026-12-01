@@ -11,6 +11,7 @@
 #include <vtkCommand.h>
 #include <vtkDataSetMapper.h>
 #include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkIdTypeArray.h>
 #include <vtkMapper.h>
 #include <vtkPointData.h>
 #include <vtkProperty.h>
@@ -512,30 +513,51 @@ private slots:
     verifyDisplay(2, 0.0);
   }
 
-  void layerFilterDisplaysOriginalCell() {
+  void layerAndMaterialFiltersKeepOriginalCellIds() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
-    QVERIFY(project.createNewGrid(1, 1, 3, 1.0, 1.0, 1.0));
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    const int hidden = project.addMaterial(Model::MaterialDefinition(0, "Hidden"));
+    QVERIFY(hidden >= 0);
+    QVERIFY(project.assignMaterialToCells({0, 2, 4}, hidden));
     VTKView view(nullptr);
     view.buildGrid();
+    view.setMaterialVisible(hidden, false);
+    QTest::qWait(100);
     view.setVisibleLayerRange(2, 2);
 
     auto* renderer = rendererFor(view);
     QVERIFY(renderer);
-    auto* actors = renderer->GetActors();
-    actors->InitTraversal();
-    vtkDataSet* displayed = nullptr;
-    while (auto* actor = actors->GetNextActor()) {
-      if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) {
+    const auto verifyVisibleIds = [&](const QList<vtkIdType>& expected) {
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper());
+        if (!mapper) continue;
         mapper->Update();
-        displayed = mapper->GetInput();
+        auto* ids = vtkIdTypeArray::SafeDownCast(mapper->GetInput()->GetCellData()->GetArray("FullGridCellIds"));
+        QVERIFY(ids);
+        QList<vtkIdType> actual;
+        for (vtkIdType index = 0; index < ids->GetNumberOfTuples(); ++index)
+          actual.append(ids->GetValue(index));
+        QCOMPARE(actual, expected);
+        return;
       }
-    }
-    QVERIFY(displayed);
-    QCOMPARE(displayed->GetNumberOfCells(), 1);
-    auto* ids = displayed->GetCellData()->GetArray("FullGridCellIds");
-    QVERIFY(ids);
-    QCOMPARE(ids->GetTuple1(0), 1.0);
+      QFAIL("No grid mapper");
+    };
+    verifyVisibleIds({3});
+
+    configurePicking(view);
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 2.0);
+    QCOMPARE(cells.size(), 0);
+    clickWorld(view, 1.5, 0.5, 2.0);
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.takeFirst().at(0).toLongLong(), 3LL);
+
+    view.setVisibleLayerRange(1, view.maxLayerCount());
+    verifyVisibleIds({1, 3, 5});
   }
 
   void filteredPickingAndSelectionInvalidation() {

@@ -7,6 +7,7 @@
 #include <vtkUnsignedCharArray.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridBuilder.h"
+#include "GridLayers.h"
 #include "GridRenderer.h"
 #include "PickingService.h"
 #include "SelectionController.h"
@@ -111,17 +112,12 @@ private slots:
     auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
     auto renderer = vtkSmartPointer<vtkRenderer>::New();
     GridRenderer display;
-    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
-    visibility->SetName("LayerVisibility");
-    visibility->InsertNextValue(0);
-    visibility->InsertNextValue(0);
-    visibility->InsertNextValue(1);
-    grid->GetCellData()->AddArray(visibility);
+    const GridLayers::Dims dims{3, 1, 1};
+    const auto layers = GridLayers::forView(ViewDirection::Left, dims);
 
     for (int visibleCell : {2, 1, 0}) {
-      for (int cell = 0; cell < 3; ++cell) visibility->SetValue(cell, cell == visibleCell);
-      visibility->Modified();
-      grid->Modified();
+      const int layer = visibleCell + 1;
+      GridRenderer::setLayerVisibility(grid, dims, layers, {layer, layer});
       QVERIFY(display.rebuildWithVisibility(renderer, grid));
       auto* surface = display.surfaceFilter()->GetOutput();
       QVERIFY(surface->GetNumberOfCells() > 0);
@@ -129,9 +125,10 @@ private slots:
         QCOMPARE(PickingService::volumeCellOf(surface, static_cast<long>(face)), static_cast<long>(visibleCell));
     }
 
-    grid->GetCellData()->RemoveArray("LayerVisibility");
+    GridRenderer::setLayerVisibility(grid, dims, layers, {1, 3});
     QVERIFY(display.rebuildWithVisibility(renderer, grid));
     auto* surface = display.surfaceFilter()->GetOutput();
+    QVERIFY(!surface->GetCellData()->HasArray("FullGridCellIds"));
     std::unordered_set<long> cells;
     for (vtkIdType face = 0; face < surface->GetNumberOfCells(); ++face)
       cells.insert(PickingService::volumeCellOf(surface, static_cast<long>(face)));

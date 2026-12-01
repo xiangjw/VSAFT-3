@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QTemporaryDir>
+#include <cmath>
 #include <limits>
 #include "ProjectFile.h"
 #include "ProjectManager.h"
@@ -444,6 +445,59 @@ private slots:
         for (int cell = 0; cell < 8; ++cell) {
             QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), samples[cell]);
         }
+    }
+
+    void unevenGridSamplesFollowMaterialAndGridHistoryThroughReopen() {
+        auto& pm = Module::ProjectManager::instance();
+        using Model::HydroProperty;
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(HydroProperty::Kx,
+            Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.refineGridCells('Y', 1, 1, 3));
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 4));
+        QVERIFY(pm.materialData().setCachedRandomFields({
+            {id, HydroProperty::Kx, {0.0, std::log(2.0), std::log(3.0), std::log(4.0),
+                                    std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
+        const auto kx = [&](long cell) { return pm.getCellProperty(cell, HydroProperty::Kx); };
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 11, 47, 48, 59}, id));
+        QCOMPARE(kx(0), 1.0);
+        QCOMPARE(kx(1), 1.0);
+        QCOMPARE(kx(2), 2.0);
+        QCOMPARE(kx(11), 4.0);
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(48), 5.0);
+        QCOMPARE(kx(59), 8.0);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(59), 8.0);
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(79), 8.0);
+        pm.setCellProperty(79, HydroProperty::Kx, 42.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(59), 42.0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(79), 42.0);
+
+        const QString path = dir_.filePath("uneven-grid-samples.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(kx(3), 2.0);
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(64), 5.0);
+        QCOMPARE(kx(79), 42.0);
     }
 
     void failedSaveLeavesPreviousFileIntact() {

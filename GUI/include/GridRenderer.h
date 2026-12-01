@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GridLayers.h"
 #include <vtkActor.h>
 #include <vtkDataSet.h>
 #include <vtkDataSetSurfaceFilter.h>
@@ -47,6 +48,10 @@ public:
    */
   static bool setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible,
                                     bool* changed = nullptr);
+
+  /** Applies a resolved one-based Layer range. A full range removes the Layer visibility mask. */
+  static void setLayerVisibility(vtkDataSet* grid, GridLayers::Dims dims, GridLayers::Propagation layers,
+                                 GridLayers::LayerRange range);
 
   /** Removes both actors and forgets them. */
   void removeActors(vtkRenderer* renderer);
