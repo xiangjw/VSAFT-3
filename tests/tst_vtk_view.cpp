@@ -248,6 +248,86 @@ private slots:
     QCOMPARE(view.maxLayerCount(), 3);
   }
 
+  void gridRebuildPreservesPickingPolicy_data() {
+    QTest::addColumn<bool>("initialDisplay");
+    QTest::addColumn<bool>("nodes");
+    QTest::addColumn<bool>("polygon");
+    for (const bool initial : {false, true}) {
+      for (const bool node : {false, true}) {
+        for (const bool poly : {false, true}) {
+          const QByteArray name = QByteArray(initial ? "initial" : "refresh") +
+                                  (node ? "-node" : "-cell") + (poly ? "-polygon" : "-ordinary");
+          QTest::newRow(name.constData()) << initial << node << poly;
+        }
+      }
+    }
+  }
+
+  void gridRebuildPreservesPickingPolicy() {
+    QFETCH(bool, initialDisplay);
+    QFETCH(bool, nodes);
+    QFETCH(bool, polygon);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    if (nodes) view.enableNodePicking();
+    else view.enableCellPicking();
+    auto* renderer = rendererFor(view);
+    const int baseline = renderer->GetActors2D()->GetNumberOfItems();
+    if (polygon) {
+      QVERIFY(view.enablePolygonSelection());
+      clickWorld(view, 0.2, 0.2, 1.0);
+      clickWorld(view, 0.8, 0.2, 1.0);
+      QCOMPARE(renderer->GetActors2D()->GetNumberOfItems(), baseline + 1);
+    }
+
+    if (initialDisplay) view.buildGrid();
+    else view.updateGrid();
+
+    QCOMPARE(view.getPickingMode(), polygon ? SelectionMode::None : (nodes ? SelectionMode::Node : SelectionMode::Cell));
+    QCOMPARE(renderer->GetActors2D()->GetNumberOfItems(), initialDisplay ? 0 : baseline);
+    if (!polygon) {
+      configurePicking(view);
+      QSignalSpy nodePicks(&view, &VTKView::signalNodePicked);
+      QSignalSpy cellPicks(&view, &VTKView::signalCellPicked);
+      clickWorld(view, nodes ? 1.8 : 0.5, nodes ? 0.8 : 0.5, 1.0);
+      QCOMPARE(nodes ? nodePicks.size() : cellPicks.size(), 1);
+    }
+  }
+
+  void gridRebuildPropertyScaleAndScene_data() {
+    QTest::addColumn<int>("operation");
+    QTest::newRow("initial") << 0;
+    QTest::newRow("refresh-reset") << 1;
+    QTest::newRow("refresh-preserve") << 2;
+  }
+
+  void gridRebuildPropertyScaleAndScene() {
+    QFETCH(int, operation);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    project.setCellProperty(0, Model::HydroProperty::Kx, 2.0);
+    project.setCellProperty(1, Model::HydroProperty::Kx, 6.0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, true);
+    auto* renderer = rendererFor(view);
+    auto extra = vtkSmartPointer<vtkActor>::New();
+    renderer->AddActor(extra);
+
+    if (operation == 0) view.buildGrid();
+    else view.updateGrid(operation == 2);
+
+    QCOMPARE(view.getCurrentPropertyMin(), operation == 2 ? 0.1 : 2.0);
+    QCOMPARE(view.getCurrentPropertyMax(), operation == 2 ? 0.8 : 6.0);
+    QCOMPARE(renderer->HasViewProp(extra), operation == 0 ? 0 : 1);
+  }
+
   void visibilityRefreshPreservesPropertyRangeAndCamera() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
