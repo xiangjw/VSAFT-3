@@ -1,7 +1,7 @@
 #include "ProjectManager.h"
 #include "ProjectSection.h"
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "GridBuilder.h"
 #include "GridCounts.h"
 #include "GridData.h"
@@ -330,19 +330,15 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
-  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(modelSettings_);
   auto visitCellOverrides = [&](const auto& visit) {
-    const Model::HydroPropertySet defaults;
     for (int cell = 0; cell < gridData_->cellPropertyCount(); ++cell) {
-      auto baseline = defaults;
-      const int materialId = materialData_->getCellMaterialId(cell);
-      refreshAssignedCellProperties(baseline, *materialData_, static_cast<int>(baseCellId(cell)), materialId, inverse);
+      const auto baseline = baseProperties(*materialData_, static_cast<int>(baseCellId(cell)),
+                                           materialData_->getCellMaterialId(cell), inverse);
       const auto& actual = gridData_->cellProperties()[cell];
-      const auto manual = gridData_->cellPropertyMask(cell);
+      const auto overridden = overriddenProperties(actual, gridData_->cellPropertyMask(cell), baseline);
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-        if (manual[index] || !sameProperty(actual.properties[index], baseline.properties[index])) {
-          visit(cell, index, actual.properties[index]);
-        }
+        if (overridden[index]) visit(cell, index, actual.properties[index]);
       }
     }
   };

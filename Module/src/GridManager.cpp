@@ -5,7 +5,7 @@
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "ModelSettings.h"
 #include "StressData.h"
 #include "GridEditLifecycle.h"
@@ -55,10 +55,9 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
 void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
                              const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
   cellCount = static_cast<int>(properties.size());
-  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(manager.modelSettings());
   const Model::BaseCellMap baseCellId(refinement);
   const auto& materials = manager.materialData();
-  const Model::HydroPropertySet defaults;
   for (int cellId = 0; cellId < cellCount; ++cellId) {
     const auto assigned = assignments.find(cellId);
     const int materialId = assigned == assignments.end() ? 0 : assigned->second;
@@ -73,10 +72,10 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
     const auto& actual = properties[cellId];
     const auto maskEntry = masks.find(cellId);
     const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
-    const auto manual = cellPropertiesToRestore(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
-                                               materialId, inverse);
+    const auto manual = overriddenProperties(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
+                                             materialId, inverse);
     const bool differs = materialId == 0
-        ? explicitMask.any() || !std::ranges::equal(actual.properties, defaults.properties, sameProperty)
+        ? explicitMask.any() || !sameProperties(actual, Model::HydroPropertySet{})
         : manual.any();
     if (differs) {
       cellOverrides.push_back({cellId, manual, explicitMask, actual});
@@ -92,16 +91,16 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
 static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const Model::MaterialData& materials,
                                          int baseCellId, int materialId, bool inverse,
                                          const GridState::CellOverride* saved) {
-  if (materialId != 0) refreshAssignedCellProperties(values, materials, baseCellId, materialId, inverse);
+  applyBaseProperties(values, materials, baseCellId, materialId, inverse);
   if (!saved) return {};
-  restoreSavedCellProperties(values, saved->values, saved->manual);
+  restoreOverrides(values, saved->values, saved->manual);
   return saved->explicitMask;
 }
 
 void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
                                   const std::span<Model::HydroPropertySet> properties,
                                   Model::CellPropertyMasks& masks) const {
-  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(manager.modelSettings());
   const Model::BaseCellMap baseCellId(refinement);
   auto saved = cellOverrides.begin();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
@@ -274,7 +273,7 @@ void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& gri
   replacement.setOrigin(originX, originY, originZ);
   replacement.setGrid(grid);
   auto assignments = prepareReplacementProperties(
-      replacement, *materialData_, modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
+      replacement, *materialData_, isInverseModel(modelSettings_));
   std::unordered_map<long, Model::State> previousOverrides;
   if (gridEditCommitProbe_) gridEditCommitProbe_();
 
@@ -555,7 +554,7 @@ struct PreparedGridEdit {
     if (!withCells) properties = grid.cellProperties();
     const auto& currentAssignments = withCells ? assignments : materials.getAllCellAssignments();
     const Model::BaseCellMap baseCellId(refinement);
-    const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+    const bool inverse = isInverseModel(manager.modelSettings());
     for (size_t cellId = 0; cellId < properties.size(); ++cellId) {
       const auto assignment = currentAssignments.find(static_cast<long>(cellId));
       if (assignment == currentAssignments.end()) continue;
@@ -567,8 +566,7 @@ struct PreparedGridEdit {
           : grid.cellPropertyMask(static_cast<long>(cellId));
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         auto& actual = properties[cellId].properties[index];
-        if (!manual[index] && !actual.isRandom && actual.mean == previous.properties[index].mean &&
-            sameProperty(actual, previous.properties[index])) {
+        if (!manual[index] && !actual.isRandom && sameProperty(actual, previous.properties[index])) {
           actual = next.properties[index];
         }
       }
@@ -684,7 +682,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       });
       const auto& live = grid.cellProperties();
       const Model::BaseCellMap baseCellId(leaving->refinement);
-      const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+      const bool inverse = isInverseModel(manager.modelSettings());
       forEachMappedCell(axes, [&](long targetId, long sourceId) {
         Model::HydroPropertySet previous;
         const auto assigned = oldAssignments.find(sourceId);

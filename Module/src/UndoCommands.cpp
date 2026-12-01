@@ -1,6 +1,6 @@
 #include <algorithm>
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "UndoCommands.h"
 #include "ProjectManager.h"
 #include "MaterialDefinition.h"
@@ -11,14 +11,6 @@
 #include "GridData.h"
 
 namespace Module {
-
-namespace {
-
-bool isInverse(const ProjectManager& manager) {
-  return manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
-}
-
-} // namespace
 
 // ============================================================================
 // AssignMaterialCommand
@@ -39,15 +31,15 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
 void AssignMaterialCommand::undo() {
   // Restore old assignments; the per-cell call does not signal, one signal is emitted below
   auto& materials = manager_->materialData();
-  const bool inverse = isInverse(*manager_);
+  const bool inverse = isInverseModel(manager_->modelSettings());
   const auto& grid = manager_->gridData();
   const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
     Model::HydroPropertySet properties;
-    refreshAssignedCellProperties(properties, materials, static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
-    restoreSavedCellProperties(properties, oldProperties_.at(cellId), oldManual_.at(cellId));
+    applyBaseProperties(properties, materials, static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
+    restoreOverrides(properties, oldProperties_.at(cellId), oldManual_.at(cellId));
     manager_->gridData().setCellProperties(static_cast<int>(cellId), properties);
     manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
   }
@@ -58,7 +50,7 @@ void AssignMaterialCommand::redo() {
   // Captured here, not at construction: cell properties can be edited by hand between an undo and this redo,
   // and the next undo must restore what this redo actually overwrites.
   auto& materials = manager_->materialData();
-  const bool inverse = isInverse(*manager_);
+  const bool inverse = isInverseModel(manager_->modelSettings());
   const auto& grid = manager_->gridData();
   const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
@@ -73,8 +65,8 @@ void AssignMaterialCommand::redo() {
     oldMaterialIds_[cellId] = oldMatId;
     oldProperties_[cellId] = manager_->getCellProperties(cellId);
     oldExplicit_[cellId] = grid.cellPropertyMask(cellId);
-    oldManual_[cellId] = cellPropertiesToRestore(oldProperties_[cellId], oldExplicit_[cellId], materials,
-                                                static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
+    oldManual_[cellId] = overriddenProperties(oldProperties_[cellId], oldExplicit_[cellId], materials,
+                                              static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
   }
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);

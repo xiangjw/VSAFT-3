@@ -225,6 +225,63 @@ private slots:
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
+    // One NaN rule: a cell value bit-identical to its Material default is inherited, NaN or not, in every path.
+    void nanMaterialDefaultStaysInheritedThroughGridUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "nan");
+        material.setProperty(Model::HydroProperty::Kx, std::numeric_limits<double>::quiet_NaN());
+        const int id = pm.addMaterial(material);
+        QVERIFY(id > 0);
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        material.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 0), 2.0);
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+    }
+
+    void nanMaterialDefaultStaysInheritedThroughSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "nan");
+        material.setProperty(Model::HydroProperty::Kx, std::numeric_limits<double>::quiet_NaN());
+        const int id = pm.addMaterial(material);
+        QVERIFY(pm.assignMaterialToCells({0}, id));
+        QTemporaryDir directory;
+        const auto path = directory.filePath("nan.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+        material.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(id, material));
+        QCOMPARE(kx(pm, 0), 2.0);
+    }
+
+    void materialEditUpdatesInheritedCellsAndKeepsOverridesThroughSaveAndLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "material");
+        material.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int id = pm.addMaterial(material);
+        QVERIFY(pm.assignMaterialToCells({0, 1}, id));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 5.0);
+        QTemporaryDir directory;
+        const auto path = directory.filePath("override.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        QVERIFY(Module::loadProjectFile(path).ok());
+        material.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(id, material));
+        QCOMPARE(kx(pm, 0), 5.0);
+        QCOMPARE(kx(pm, 1), 2.0);
+        QVERIFY(pm.gridData().cellPropertyMask(0)[static_cast<int>(Model::HydroProperty::Kx)]);
+        QVERIFY(pm.gridData().cellPropertyMask(1).none());
+    }
+
     void gridPropertyUpdateUsesBaseRandomSamplesForRefinedCells() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1487,9 +1544,9 @@ private slots:
 
         pm.setCellProperty(0, Model::HydroProperty::Kx, 3.0e-5);
         QVERIFY(Module::saveProjectFile(path, {}).ok());
-        QVERIFY(pm.updateMaterial(id, material));
-        QCOMPARE(kx(pm, 0), 2.0e-5);
-        QVERIFY(pm.isDirty());
+        QVERIFY(pm.updateMaterial(id, material)); // unchanged Material: the explicit override stays, nothing to save
+        QCOMPARE(kx(pm, 0), 3.0e-5);
+        QVERIFY(!pm.isDirty());
     }
 
     void boundaryConditionEditOutcomesPreserveHistoryOnNoOpAndRejection() {
