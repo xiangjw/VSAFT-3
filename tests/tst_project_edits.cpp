@@ -1554,6 +1554,35 @@ private slots:
         QCOMPARE(dirtyChanged.count(), 0);
     }
 
+    void gridHistory_restoresMaterialRunsAndTransfersLaterEdits() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "sand");
+        material.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int sand = pm.addMaterial(material);
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2}, sand));
+        const long outside = std::numeric_limits<long>::max();
+        pm.materialData().assignMaterialToCell(outside, sand);
+
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        for (long cell = 0; cell < 4; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
+        QCOMPARE(materialIdOf(pm, outside), 0);
+        QVERIFY(pm.undoStack()->undo());
+        for (long cell = 0; cell < 3; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
+        QCOMPARE(materialIdOf(pm, outside), sand);
+
+        pm.setCellProperty(2, Model::HydroProperty::Kx, 4.0);
+        QVERIFY(pm.undoStack()->redo());
+        for (long cell = 0; cell < 4; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
+        QCOMPARE(materialIdOf(pm, outside), 0);
+        QCOMPARE(kx(pm, 3), 4.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(materialIdOf(pm, outside), sand);
+        QCOMPARE(materialIdOf(pm, 2), sand);
+        QCOMPARE(kx(pm, 2), 4.0);
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
