@@ -39,8 +39,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
   `MainWindowFile.cpp`, `MainWindowUI.cpp`, `MainWindowSlots.cpp`) keeps docks,
   menus, toolbars and wiring. Panel behaviour lives in the panels
   (`GridPanel`, `MaterialsPanel`, `BCManagerPanel`, `WellPanel`, `StressPanel`,
-  ...). `WorkflowGuide` is the Grid, Materials, BCs, Wells, Run checklist above
-  the left tabs.
+  ...).
 - `VTKView` is a coordinator over modules, described in
   [ADR 002](adr/002-split-vtkview.md): `GridLayers` and `SelectionController`
   (plain C++, unit tested), `PickingService`, `PointerTool`, `GridRenderer`,

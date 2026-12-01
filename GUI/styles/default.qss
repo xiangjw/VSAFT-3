@@ -85,7 +85,7 @@ QStatusBar { background-color: #fff; border-top: 1px solid #d5dbe3; color: #5260
 QStatusBar::item { border: none; }
 
 /* Roles, set with Theme::setRole() */
-/* Selected = tinted + outlined; solid blue is reserved for the one primary action (workflowNext) */
+/* Selected = tinted + outlined; solid blue is reserved for the one primary action */
 QToolButton[role="viewMode"]:checked,
 QPushButton[role="pickMode"]:checked {
     background-color: #d6e4ff; border: 1px solid #2563eb; color: #163b7a; font-weight: bold;
@@ -127,11 +127,4 @@ QPushButton[role="about"] { background-color: rgba(255, 255, 255, 200); color: #
 QPushButton[role="about"]:hover { background-color: rgba(255, 255, 255, 255); border: 2px solid #4682B4; }
 QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); }
 
-QPushButton[role="workflowStep"], QPushButton[role="workflowCurrent"], QPushButton[role="workflowDone"] { border-radius: 11px; padding: 1px 3px; }
-QPushButton[role="workflowCurrent"] { background: #eaf1ff; border: 1px solid #2563eb; color: #1746a2; }
-QPushButton[role="workflowCurrent"]:hover { background: #dbe8ff; }
-QPushButton[role="workflowDone"] { background: #e4f2eb; border-color: #a9cebc; color: #19563d; }
-QPushButton[role="workflowDone"]:hover, QPushButton[role="workflowDone"]:focus { border-color: #19563d; }
-QPushButton[role="workflowNext"] { background: #2563eb; border-color: #2557c1; color: #fff; }
-QPushButton[role="workflowNext"]:hover, QPushButton[role="workflowNext"]:focus { background: #194cc2; border-color: #123887; }
 QLabel[role="pickingHint"] { background: rgba(31, 41, 51, 224); color: #fff; border-left: 3px solid #60a5fa; border-radius: 12px; padding: 5px 10px; }

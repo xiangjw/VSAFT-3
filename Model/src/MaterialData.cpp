@@ -405,7 +405,10 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
 
     // Solver row: element id, 8 node ids (1-based), material id, then two flags the solver expects (0, 1).
     out << QString::number(cellId + 1).rightJustified(12);
-    for (vtkIdType i = 0; i < 8; ++i) {
+    // The solver measures W2 = y(5) - y(1) and W3 = z(4) - z(1), so it wants the x-z face first, then the y offset;
+    // that is VTK hexahedron points 0 1 5 4 3 2 6 7 (a VTK order gives volume 0 and a NaN matrix).
+    static constexpr int kSolverOrder[8] = {0, 1, 5, 4, 3, 2, 6, 7};
+    for (const int i : kSolverOrder) {
       out << QString::number(pointIds->GetId(i) + 1).rightJustified(12);
     }
     out << QString::number(matId).rightJustified(12) << " 0 1\n";

@@ -466,6 +466,8 @@ private slots:
         QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n').size(), 27);
         QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n')[26].simplified(), QByteArray("27 2 2 2 100 0 0"));
         QCOMPARE(solverFile(d, "element.dat").trimmed().split('\n').size(), 8);
+        // The solver takes W3 = z(node 4) - z(node 1) and W2 = y(node 5) - y(node 1): x-z face first, then y offset.
+        QCOMPARE(solverFile(d, "element.dat").split('\n')[0].simplified(), QByteArray("1 1 2 11 10 4 5 14 13 2 0 1"));
         QCOMPARE(solverFile(d, "boundary.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 1 0 0 0 0"));
         QCOMPARE(solverFile(d, "bc.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 100 0 0 0"));
         QVERIFY(solverFile(d, "sources.dat").startsWith("1\n0\n2\n14 0.0001 0 0 5 0 5 \"P\"\n14 0 0 5 10"));

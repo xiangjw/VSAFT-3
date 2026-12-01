@@ -1,5 +1,4 @@
 ﻿#include "MainWindow.h"
-#include "WorkflowGuide.h"
 #include "ProjectManager.h"
 #include "VTKView.h"
 #include "LegendPanel.h"
@@ -36,7 +35,6 @@ void MainWindow::onNewProject() {
     vtkView_->updateGrid(); // the empty project clears the old mesh even if the grid dialog is cancelled
   }
   setCurrentFile(QString());
-  workflowGuide_->setRunSucceeded(false);
 
   if (actRun_) {
     actRun_->setEnabled(false);

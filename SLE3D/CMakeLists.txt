@@ -56,3 +56,23 @@ endif()
 
 # ✅ Create alias target (THIS IS CRITICAL)
 add_library(SLE3D::SLE3D ALIAS SLE3D)
+
+# Intel MKL, static, ILP64 (matches /integer-size:64), threaded.
+# Algorithm chosen at run time by SLE_SOLVER=mkl (see src/sle_solver.f90).
+if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel|IntelLLVM")
+    if(NOT DEFINED ENV{MKLROOT} OR NOT DEFINED ENV{ONEAPI_ROOT})
+        message(FATAL_ERROR "MKLROOT and ONEAPI_ROOT must be set (run the oneAPI setvars script)")
+    endif()
+    set(MKL_LIB_DIR "$ENV{MKLROOT}/lib")
+    set(OMP_LIB_DIR "$ENV{ONEAPI_ROOT}/compiler/latest/lib")
+    set(OMP_BIN_DIR "$ENV{ONEAPI_ROOT}/compiler/latest/bin")
+    target_link_libraries(SLE3D PRIVATE
+        "${MKL_LIB_DIR}/mkl_intel_ilp64.lib"
+        "${MKL_LIB_DIR}/mkl_intel_thread.lib"
+        "${MKL_LIB_DIR}/mkl_core.lib"
+        "${OMP_LIB_DIR}/libiomp5md.lib")
+    # Ship the OpenMP runtime next to the DLL.
+    add_custom_command(TARGET SLE3D POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${OMP_BIN_DIR}/libiomp5md.dll" $<TARGET_FILE_DIR:SLE3D>)
+endif()
