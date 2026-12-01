@@ -85,6 +85,7 @@ Record one row in the result log.
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-01 | Ticket 02 on 5e55dd3 | Partial | Cua Driver 0.69.1 background smoke found the Release window. The accessibility snapshot exposed only the window and the driver subsequently lost the window, so visual Material visibility was unverified. Both test processes were stopped and the VSAFT settings export matched the baseline. |
 | 2026-12-01 | d6c0b9c | Blocked | Cua Driver 0.69.1 background smoke: the Release process launched hidden but exposed no window to the driver, so the viewport and interaction checks were not verified. The test process was stopped and the VSAFT settings export matched the baseline. |
 | 2026-11-26 | dfef06f | Partial | Pass: open/save-as/reopen test1.vsp, Run Simulation (baseline error), Show Edges, exit prompt Cancel/Discard. Not verified: test2.vsp, Set View, Theme, Edit/Tools dialogs (menu popups not drivable by agent-desktop). Wireframe is a stub (onToggleWireframe only sets a status message). Grid Information panel shows "No grid" after load (baseline not checked). Title bar has no unsaved mark; dirty state only gates Save and the exit prompt. |
 | 2026-11-26 | phase 2.3 | Pass (section 4 only) | Run Simulation on test1.vsp, old exe vs new exe: identical dialog text (baseline "problem.dat does not contain enough data") and 16 byte-identical exported files. Other sections not rerun; only the solver path changed. |
