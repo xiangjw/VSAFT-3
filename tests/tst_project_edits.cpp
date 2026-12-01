@@ -1419,6 +1419,64 @@ private slots:
         QVERIFY(kx(pm, 0) != 17.0);
     }
 
+    void mixedMaterialAssignmentPreservesMatchingExplicitOverrides() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const int material = pm.materialData().getCellMaterialId(0);
+        const int other = pm.addMaterial(Model::MaterialDefinition(0, "Sand"));
+        QVERIFY(other != material);
+        QVERIFY(pm.assignMaterialToCells({1}, other));
+        constexpr auto property = Model::HydroProperty::Kx;
+        const double matching = kx(pm, 0);
+        const double previous = kx(pm, 1);
+        pm.setCellProperty(0, property, matching);
+        pm.setCellProperty(2, property, 42.0);
+        const auto matchingMask = pm.gridData().cellPropertyMask(0);
+        QVERIFY(matchingMask.test(static_cast<size_t>(property)));
+        pm.markClean();
+
+        int changed = -1;
+        QVERIFY(pm.assignMaterialToCells({0}, material, &changed));
+        QCOMPARE(changed, 0);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(!pm.assignMaterialToCells({1, 3}, material, &changed));
+        QCOMPARE(changed, 0);
+        QCOMPARE(pm.materialData().getCellMaterialId(1), other);
+        QVERIFY(!pm.isDirty());
+
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2}, material, &changed));
+        QVERIFY(pm.gridData().cellPropertyMask(0) == matchingMask);
+        QCOMPARE(changed, 2);
+        QCOMPARE(pm.materialData().getCellMaterialId(1), material);
+        QCOMPARE(kx(pm, 2), matching);
+        QVERIFY(pm.gridData().cellPropertyMask(2).none());
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(pm.materialData().getCellMaterialId(1), other);
+        QCOMPARE(kx(pm, 1), previous);
+        QCOMPARE(kx(pm, 2), 42.0);
+        QVERIFY(pm.gridData().cellPropertyMask(2).test(static_cast<size_t>(property)));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.assignMaterialToCells({0, 0}, material, &changed));
+        QCOMPARE(changed, 0);
+        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.isDirty());
+
+        pm.setCellProperty(1, property, 17.0);
+        const auto interveningMask = pm.gridData().cellPropertyMask(1);
+        QVERIFY(interveningMask.test(static_cast<size_t>(property)));
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(pm, 1), matching);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(pm, 1), 17.0);
+        QVERIFY(pm.gridData().cellPropertyMask(1) == interveningMask);
+        QCOMPARE(kx(pm, 0), matching);
+        QVERIFY(pm.gridData().cellPropertyMask(0) == matchingMask);
+
+        QVERIFY(pm.assignMaterialToCells({1, 1}, material, &changed));
+        QCOMPARE(changed, 1);
+    }
+
     void gridReplacement_failureKeepsGridAndHistory() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

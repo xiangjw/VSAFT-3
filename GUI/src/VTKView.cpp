@@ -683,69 +683,52 @@ void VTKView::restoreColoring() {
 }
 
 
-void VTKView::finishBCEdit() {
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
-}
-
 bool VTKView::hasActiveStress() const {
   return Module::ProjectManager::instance().stressData().getCurrentStress() != nullptr;
 }
 
-int VTKView::onAssignBCToSelection(const int bcId) {
+int VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers) {
   if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC assignment";
-    return false;
+    qDebug() << "No nodes selected for BC edit";
+    return 0;
   }
 
-  // Filter to only boundary nodes
-  const std::vector<vtkIdType>& boundaryNodes = filterBoundaryNodes(picks_.nodes());
-
-  if (boundaryNodes.empty()) {
-    qDebug() << "Warning: None of the selected nodes are on the boundary";
-    return false;
-  }
-
-  auto& pm = Module::ProjectManager::instance();
-
-  // Check if there's a current stress
-  if (!hasActiveStress()) {
-    qDebug() << "Error: No active stress period. Please create a stress first.";
-    return false;
-  }
-
-  int changedCount = 0;
-  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()), &changedCount);
-  if (result == Module::BCEditResult::Rejected) {
-    QMessageBox::warning(this, tr("Assign Boundary Condition"),
-                         tr("Could not assign the boundary condition to the selected nodes."));
-    return false;
-  }
-
-  finishBCEdit();
-  return changedCount;
-}
-
-int VTKView::onRemoveBCFromSelection() {
-  if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC removal";
-    return false;
-  }
-
-  auto& pm = Module::ProjectManager::instance();
-
+  const bool removing = bcId == -1;
   if (!hasActiveStress()) {
     qDebug() << "Error: No active stress period";
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return false;
+    if (removing || allLayers) {
+      picks_.clearNodes();
+      updateNodeSelectionOverlay();
+    }
+    return 0;
   }
 
-  int changedCount = 0;
-  pm.removeNodeAssignments(std::vector<long>(picks_.nodes().begin(), picks_.nodes().end()), &changedCount);
+  std::unordered_set<vtkIdType> propagated;
+  if (allLayers) propagated = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, layerDims());
+  const auto& targets = allLayers ? propagated : picks_.nodes();
+  if (targets.empty()) return 0;
 
-  finishBCEdit();
+  auto& pm = Module::ProjectManager::instance();
+  int changedCount = 0;
+  if (removing) {
+    pm.removeNodeAssignments(std::vector<long>(targets.begin(), targets.end()), &changedCount);
+  } else {
+    const auto boundaryNodes = filterBoundaryNodes(targets);
+    if (boundaryNodes.empty()) {
+      qDebug() << "Warning: None of the targeted nodes are on the boundary";
+      return 0;
+    }
+    const std::vector<long> nodeIds(boundaryNodes.begin(), boundaryNodes.end());
+    if (pm.assignBCToNodes(bcId, nodeIds, &changedCount) == Module::BCEditResult::Rejected) {
+      QMessageBox::warning(this, tr("Assign Boundary Condition"),
+                           tr("Could not assign the boundary condition to the selected nodes."));
+      return 0;
+    }
+  }
+
+  picks_.clearNodes();
+  updateNodeSelectionOverlay();
+  updateBCNodeOverlay();
   return changedCount;
 }
 
@@ -813,60 +796,6 @@ void VTKView::applyPropertyColoring(Model::HydroProperty property) {
   if (coloring_.applyProperty(scene(), Module::ProjectManager::instance().gridData(), property)) {
     vtkWidget_->renderWindow()->Render();
   }
-}
-
-std::unordered_set<long long> VTKView::pickedNodesAllLayers(const char* noStressMessage) {
-  if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC edit";
-    return {};
-  }
-
-  if (!hasActiveStress()) {
-    qDebug() << noStressMessage;
-    picks_.clearNodes();
-    updateNodeSelectionOverlay();
-    return {};
-  }
-
-  // Propagate the picked nodes away from the viewer
-  return GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, layerDims());
-}
-
-int VTKView::onAssignBCToSelectionAllLayers(const int bcId) {
-  const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period. Please create a stress first.");
-  if (allLayerNodes.empty()) return false;
-
-  // Filter to only boundary nodes
-  const std::vector<vtkIdType> boundaryNodes = filterBoundaryNodes(allLayerNodes);
-  qDebug() << "Propagated nodes:" << allLayerNodes.size() << "boundary nodes:" << boundaryNodes.size();
-
-  if (boundaryNodes.empty()) {
-    qDebug() << "Warning: None of the propagated nodes are on the boundary";
-    return false;
-  }
-
-  auto& pm = Module::ProjectManager::instance();
-  int changedCount = 0;
-  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()), &changedCount);
-  if (result == Module::BCEditResult::Rejected) {
-    QMessageBox::warning(this, tr("Assign Boundary Condition"),
-                         tr("Could not assign the boundary condition to the selected nodes."));
-    return false;
-  }
-  finishBCEdit();
-  return changedCount;
-}
-
-int VTKView::onRemoveBCFromSelectionAllLayers() {
-  const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period");
-  if (allLayerNodes.empty()) return false;
-
-  // Removing does not filter to boundary nodes (ADR 002)
-  int changedCount = 0;
-  Module::ProjectManager::instance().removeNodeAssignments(
-      std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()), &changedCount);
-  finishBCEdit();
-  return changedCount;
 }
 
 void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {

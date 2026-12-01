@@ -20,15 +20,13 @@ Result boundaryCondition(VTKView* view, const int bcId, const bool allLayers, QW
     return {};
   }
 
+  const int count = view->editPickedBoundaryCondition(bcId, allLayers);
+  if (count == 0) return {};
   if (bcId == -1) {
-    const int count = allLayers ? view->onRemoveBCFromSelectionAllLayers() : view->onRemoveBCFromSelection();
-    if (count == 0) return {};
     return {count == 1 ? QString("Removed boundary condition from 1 node")
                        : QString("Removed boundary condition from %1 nodes").arg(count),
             2000};
   }
-  const int count = allLayers ? view->onAssignBCToSelectionAllLayers(bcId) : view->onAssignBCToSelection(bcId);
-  if (count == 0) return {};
   return {count == 1 ? QString("Assigned boundary condition to 1 node")
                      : QString("Assigned boundary condition to %1 nodes").arg(count),
           3000};
