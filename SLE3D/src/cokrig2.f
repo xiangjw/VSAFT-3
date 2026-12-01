@@ -1909,6 +1909,7 @@ C
 **************************************************************************
 **************************************************************************
       subroutine CholeskyL_para2(a,n,L,U,nprocs,myrank)
+      use sle_solver
       !===========================================================
       ! Method: Cholesky LU factorization for A matrix
       ! A should be a Hermitian, positive-definite matrix.
@@ -1984,9 +1985,17 @@ C
       real*8 a(n,n),L(n,n),U(n,n)
       integer i,j,k
       real*8 tmp1(n),tmp2(n)
+      integer mkl_info
       
       
       ! step 1: prepare matrix L
+      if(use_mkl()) then
+          call chol_mkl(a,n,L,mkl_info)
+          if(mkl_info==0) then
+              call chol_store_u(U,n,L)
+              return
+          endif
+      endif
       L=0.0
       do i=1,n
           L(i,i)=a(i,i)
@@ -2045,6 +2054,7 @@ C
 **************************************************************************
 **************************************************************************
       subroutine CholeskyL_para3(a,n,L,nprocs,myrank,MethodFlag)
+      use sle_solver
       !===========================================================
       ! Method: Cholesky LU factorization for A matrix
       ! A should be a Hermitian, positive-definite matrix.
@@ -2064,12 +2074,22 @@ C
       real*8 a(n,n),L(n,n)
       integer i,j,k
       real*8 tmp1(n),tmp2(n)
+      integer mkl_info
       
       ! Check whether A is a positive definite matrix.
       integer MethodFlag
       
       
       ! step 1: prepare matrix L
+      ! MKL; on failure (not positive definite, or NaN) fall through to the
+      ! legacy code so the outcome is unchanged.
+      if(use_mkl()) then
+          call chol_mkl(a,n,L,mkl_info)
+          if(mkl_info==0) then
+              call chol_store_u(a,n,L)
+              return
+          endif
+      endif
       L=0.0
       do i=1,n
           L(i,i)=a(i,i)
@@ -2128,6 +2148,7 @@ C
 **************************************************************************
 **************************************************************************
       subroutine CholeskyL(a,n,L,MethodFlag)
+      use sle_solver
       !===========================================================
       ! Method: Cholesky LU factorization for A matrix
       ! A should be a Hermitian, positive-definite matrix.
@@ -2147,12 +2168,22 @@ C
       real*8 a(n,n),L(n,n)
       integer i,j,k
       real*8 tmp1(n),tmp2(n)
+      integer mkl_info
       
       ! Check whether A is a positive definite matrix.
       integer MethodFlag
       
       
       ! step 1: prepare matrix L
+      ! MKL; on failure (not positive definite, or NaN) fall through to the
+      ! legacy code so the outcome is unchanged.
+      if(use_mkl()) then
+          call chol_mkl(a,n,L,mkl_info)
+          if(mkl_info==0) then
+              call chol_store_u(a,n,L)
+              return
+          endif
+      endif
       L=0.0
       do i=1,n
           L(i,i)=a(i,i)

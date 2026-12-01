@@ -30,17 +30,11 @@
     </StandardDirectory>
     
 
-    <!-- Add the merge module for Microsoft Visual C++ 14.3 Runtime -->
-    <StandardDirectory Id="TARGETDIR">
-      <Merge Id="VCRedist" SourceFile="Microsoft_VC143_CRT_x64.msm" DiskId="1" Language="1033" />
-    </StandardDirectory>
-
     <!-- Define features -->
     <Feature Id="Complete" Title="VSAFT3" Description="The complete package" Display="expand" Level="1">
       <ComponentGroupRef Id="DynamicFiles" />
       <!-- Reference the ComponentGroup -->
       <ComponentRef Id="VSAFT3Shortcut" />
-      <MergeRef Id="VCRedist" />
     </Feature>
     <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable  Id="WixUILicenseRtf"  Value="Copyright.rtf"  />
@@ -48,11 +42,8 @@
   
   <!-- Move the ComponentGroup definition outside the Directory element -->
   <Fragment>
-    <ComponentGroup Id="DynamicFiles">
-      <Files Include="..\binaries\release\**">
-        <Exclude Files="..\binaries\release\*.lib" />
-        <Exclude Files="..\binaries\release\*.exp" />
-      </Files>
+    <ComponentGroup Id="DynamicFiles" Directory="INSTALLFOLDER">
+      <Files Include="obj\stage\**" />
     </ComponentGroup>
   </Fragment>
  

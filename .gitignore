@@ -45,6 +45,9 @@ Install/HeatWaveConvert.log
 /fftw/.vs
 /out
 /Examples
+!/Examples/
+/Examples/*
+!/Examples/*.vsp
 
 *.aps
 

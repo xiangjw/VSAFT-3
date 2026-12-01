@@ -6,6 +6,7 @@ C***********************************************************************
  
        SUBROUTINE ILUCG(A,Aa,B,Eps,loc,Mb,Nc,Nd,Nn,Nt,P,Q,R,S,X,Xinit,
      *   printmessage)
+      use sle_solver
 
       IMPLICIT NONE
       EXTERNAL :: printmessage
@@ -17,6 +18,7 @@ C*** End of declarations inserted by SPAG
  
 
       LOGICAL retlog
+      integer mkl_info
       REAL*8 A , Aa , B , P , Q , R , S , X
       CHARACTER*128 string
       DIMENSION A(Nn,Mb) , Aa(Nn,Mb) , B(Nn) , Il(Nn) , Nc(Nn,Mb) ,
@@ -24,6 +26,10 @@ C*** End of declarations inserted by SPAG
      &          X(Nn) , Xinit(Nn)
  !	Modified By Jianwei Xiang, Define small number as 0
 	REAL(8), PARAMETER :: dalta = 1.d-10
+      if(use_mkl()) then
+        call pardiso_solve(A,B,Mb,Nc,Nt,Nn,mkl_info)
+        if(mkl_info==0) return
+      endif
       kount = 0
       itmax = 1.1*Nn
 C--   store the coefficient matrix in a new location for LU
@@ -256,6 +262,7 @@ C---- this subroutine solves sparse asymmetric system of equations.
 c	----implemented by YYZ. 2013
 C**********************************************************************
 	SUBROUTINE ILUCG901(RT,GT,EPS,IADN1,MAXNB,IADT,IADD,NN,IADN,C)
+	use sle_solver
 	IMPLICIT REAL*8 (A-H,O-Z)
 	DIMENSION R(MAXNB,NN),IAD(MAXNB,NN),IADN(NN),IADD(NN),
      !                     B(MAXNB,NN)
@@ -269,6 +276,14 @@ c	ALLOCATE(RT(NN,MAXNB),IADT(NN,MAXNB),
 c     C		R(MAXNB,NN),IAD(MAXNB,NN),B(MAXNB,NN))
 	DIMENSION RT(NN,MAXNB),IADT(NN,MAXNB)
 C	IADN1=IADN
+	integer mkl_info
+	if(use_mkl()) then
+		call pardiso_solve(RT,GT,MAXNB,IADT,IADN,NN,mkl_info)
+		if(mkl_info==0) then
+			C(1:NN)=GT(1:NN)
+			return
+		endif
+	endif
 	!TRANSPORT
 	DO I=1, MAXNB
 		DO J=1,NN

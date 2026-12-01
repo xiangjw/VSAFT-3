@@ -5,6 +5,8 @@
 #include "ProjectManager.h"
 #include "SimulationRunner.h"
 #include <QApplication>
+#include <QCoreApplication>
+#include <QSettings>
 #include <QDir>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -30,7 +32,6 @@ const QStringList ControlPanel::OutputOptions = {
 const QStringList ControlPanel::SolverOptions = {
     "LINPACK DGEFS",
     "Numerical Receipt dsvdcmp",
-    "Orthomin",
     "Intel Math Kernel Library"
 };
 
@@ -71,6 +72,10 @@ void ControlPanel::runSimulation() {
 
   QApplication::restoreOverrideCursor();
   emit statusMessage("Simulation files generated", 2000);
+
+  // The solver DLL reads this per call: MKL (PARDISO and LAPACK, all cores by default) or the original code.
+  if (cmbSolver_->currentText() == SolverOptions.last()) qputenv("SLE_SOLVER", "mkl");
+  else qunsetenv("SLE_SOLVER");
 
   SimulationRunner runner(simulationDirectory_, top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
@@ -208,6 +213,12 @@ void ControlPanel::setupUI() {
 
   cmbSolver_ = new QComboBox(this);
   cmbSolver_->addItems(SolverOptions);
+  // Default is MKL (the last entry); the choice is remembered between sessions.
+  cmbSolver_->setCurrentText(QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName())
+                                 .value("Solver", SolverOptions.last()).toString());
+  connect(cmbSolver_, &QComboBox::currentTextChanged, this, [](const QString& text) {
+    QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).setValue("Solver", text);
+  });
   sleLayout->addRow("Solver:", cmbSolver_);
   Theme::alignSidebarForm(sleLayout);
 
