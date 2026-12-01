@@ -222,6 +222,17 @@ private:
   const SimulationMesh& mesh_;
 };
 
+template <typename Visitor>
+void visitMonitoringWells(const Stress& stress, const WellData& wellData, const WellNodes& nodes,
+                          Visitor visit) {
+  for (const auto& [wellId, assignment] : stress.wellAssignments) {
+    const auto* well = wellData.getWell(wellId);
+    if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
+    const auto node = nodes(*well);
+    if (node != 0) visit(node, *well, assignment);
+  }
+}
+
 QString quoted(const std::string& name) {
   return '"' + QString::fromStdString(name).replace('"', "\"\"") + '"';
 }
@@ -357,14 +368,11 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
     QString rows;
     QTextStream rowStream(&rows);
     qsizetype count = 0;
-    for (const auto& [wellId, assignment] : stress.wellAssignments) {
-      const auto* well = wellData.getWell(wellId);
-      if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
-      const auto node = nodes(*well);
-      if (node == 0) continue;
-      rowStream << node << ' ' << quoted(well->name()) << '\n';
+    visitMonitoringWells(stress, wellData, nodes, [&](qsizetype node, const WellDefinition& well,
+                                                    const WellStressAssignment&) {
+      rowStream << node << ' ' << quoted(well.name()) << '\n';
       ++count;
-    }
+    });
     out << ++stressNumber << ' ' << count << '\n' << rows;
   }
 
@@ -392,12 +400,8 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     rows.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
     qsizetype count = 0;
 
-    for (const auto& [wellId, assignment] : stress.wellAssignments) {
-      const auto* well = wellData.getWell(wellId);
-      if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
-      const auto nodeId = nodes(*well);
-      if (nodeId == 0) continue;
-
+    visitMonitoringWells(stress, wellData, nodes, [&](qsizetype node, const WellDefinition& well,
+                                                    const WellStressAssignment& assignment) {
       std::map<double, std::array<double, 5>> measurements;
       const auto collect = [&](const std::vector<TimeValue>& series, const size_t column) {
         for (const auto& tv : series) measurements[tv.time][column] = tv.value;
@@ -410,13 +414,13 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
 
       for (const auto& [time, values] : measurements) {
         const auto& [head, fluxX, fluxY, moisture, concentration] = values;
-        rows << nodeId << ' ' << quoted(well->name()) << ' ' << time << ' ' << head << ' ' << fluxX << ' '
+        rows << node << ' ' << quoted(well.name()) << ' ' << time << ' ' << head << ' ' << fluxX << ' '
              << fluxY << ' ' << moisture;
         if (hasTransport) rows << ' ' << concentration;
         rows << '\n';
         ++count;
       }
-    }
+    });
 
     out << ++stressNumber << ' ' << count << '\n' << records;
   }
