@@ -191,13 +191,6 @@ bool ProjectUndoStack::step(const bool forward) {
 namespace {
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
-
-// Validates exactly the coordinates GridBuilder builds (Model::axisCoordinates): finite and strictly increasing,
-// so no width is lost to rounding (1e16 then 1) and no base boundary moves. `subdivisions` as in axisCoordinates.
-bool axisRepresentable(const double origin, const std::vector<double>& spacing,
-                       const std::vector<unsigned char>& subdivisions = {}) {
-  return Model::axisRepresentable(Model::axisCoordinates(origin, spacing, subdivisions));
-}
 } // namespace
 
 // ========== Grid Operations ==========
@@ -337,15 +330,12 @@ AxisMap reverseNodeMap(const AxisMap& forward) {
 // Decided per base layer: a layer whose two endpoints keep their exact coordinate pairs its nodes by generated
 // coordinate, so a node that coincides with another after rounding (1e16 + 2 in a 3- and a 4-split) still follows,
 // whatever happens to the other layers. A layer whose endpoints moved pairs by subdivision fraction instead.
-// `oldSpacing` is the base before the edit, `newSpacing` after; identical for a pure refinement.
-AxisMap makeRefinementNodeMap(const double origin, const std::vector<double>& oldSpacing,
-                              const std::vector<double>& newSpacing, const std::vector<unsigned char>& from,
+AxisMap makeRefinementNodeMap(const std::vector<double>& oldCoords, const std::vector<double>& newCoords,
+                              const std::vector<unsigned char>& from,
                               const std::vector<unsigned char>& to) {
   const auto oldCounts = layerCounts(from);
   const auto newCounts = layerCounts(to);
   AxisMap map = makeAxisMap(oldCounts, newCounts);
-  const auto oldCoords = Model::axisCoordinates(origin, oldSpacing, from);
-  const auto newCoords = Model::axisCoordinates(origin, newSpacing, to);
   if (oldCoords.size() != static_cast<size_t>(map.oldCells) + 1 || newCoords.size() != map.node.size()) {
     return map;
   }
@@ -499,9 +489,16 @@ const std::vector<double>& currentSpacing(const Model::GridData& grid, const int
   return axis == 0 ? grid.xSpacing() : axis == 1 ? grid.ySpacing() : grid.zSpacing();
 }
 
-void makeEditMaps(const Model::GridData& grid, const GridState& from, const GridState& to, AxisMap axes[3]) {
+using GridCoordinates = std::array<std::vector<double>, 3>;
+
+std::vector<double> coordinatesForAxis(const Model::GridData& grid, const GridState& state, const int axis) {
+  return Model::axisCoordinates(currentOrigin(grid, axis), state.spacing[axis], state.refinement[axis]);
+}
+
+void makeEditMaps(const Model::GridData& grid, const GridState& from, const GridState& to,
+                  const GridCoordinates& targetCoords, AxisMap axes[3]) {
   for (int axis = 0; axis < 3; ++axis) {
-    axes[axis] = makeRefinementNodeMap(currentOrigin(grid, axis), from.spacing[axis], to.spacing[axis],
+    axes[axis] = makeRefinementNodeMap(coordinatesForAxis(grid, from, axis), targetCoords[axis],
                                       from.refinement[axis], to.refinement[axis]);
   }
 }
@@ -509,11 +506,10 @@ void makeEditMaps(const Model::GridData& grid, const GridState& from, const Grid
 } // namespace
 
 struct PreparedGridEdit {
-  explicit PreparedGridEdit(const Model::GridData& grid, const GridState& target)
+  PreparedGridEdit(const GridState& target, const GridCoordinates& coords)
     : spacing{target.spacing[0], target.spacing[1], target.spacing[2]},
       refinement{target.refinement[0], target.refinement[1], target.refinement[2]},
-      mesh(GridBuilder::BuildRefinedGrid(spacing[0], spacing[1], spacing[2], refinement[0], refinement[1],
-                                        refinement[2], grid.originX(), grid.originY(), grid.originZ())) {
+      mesh(GridBuilder::BuildHexGridFromCoordinates(coords[0], coords[1], coords[2])) {
     if (!mesh) {
       throw std::runtime_error("Could not rebuild the grid");
     }
@@ -650,7 +646,9 @@ bool ProjectManager::rebuildGrid() {
 
 void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving) const {
   const auto& grid = manager.gridData();
-  PreparedGridEdit edit(grid, *this);
+  const GridCoordinates targetCoords{coordinatesForAxis(grid, *this, 0), coordinatesForAxis(grid, *this, 1),
+                                     coordinatesForAxis(grid, *this, 2)};
+  PreparedGridEdit edit(*this, targetCoords);
   if (withCells) {
     const auto current = GridState::capture(manager, false);
     if (std::equal(std::begin(current.refinement), std::end(current.refinement), std::begin(refinement))) {
@@ -658,7 +656,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       leavingNodes = {}; // every entry carries over: nothing to keep
     } else {
       AxisMap axes[3];
-      makeEditMaps(grid, current, *this, axes);
+      makeEditMaps(grid, current, *this, targetCoords, axes);
       edit.nodes = transferNodeHistory(leavingNodes, nodes, axes);
     }
     for (const auto& run : materialAssignments) {
@@ -671,7 +669,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
     restoreProperties(manager, edit.assignments, edit.properties, edit.masks);
     if (leaving && leaving->withCells) {
       AxisMap axes[3];
-      makeEditMaps(grid, *leaving, *this, axes);
+      makeEditMaps(grid, *leaving, *this, targetCoords, axes);
       std::unordered_map<long, int> oldAssignments;
       for (const auto& run : leaving->materialAssignments)
         for (long id = run.firstCell; id <= run.lastCell; ++id) oldAssignments.emplace(id, run.materialId);
@@ -818,7 +816,9 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
     }
     count = counts->cells;
   }
-  if (!axisRepresentable(currentOrigin(grid, axis), spacing, splits)) {
+  GridCoordinates targetCoords;
+  targetCoords[axis] = Model::axisCoordinates(currentOrigin(grid, axis), spacing, splits);
+  if (!Model::axisRepresentable(targetCoords[axis])) {
     return {GridAxisEditStatus::UnrepresentableCoordinates};
   }
   const bool spacingChanged = spacing != currentSpacing(grid, axis);
@@ -829,10 +829,13 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
   auto before = GridState::capture(*this, refines);
   after.spacing[axis] = spacing;
   after.withCells = refines;
-  PreparedGridEdit edit(grid, after);
+  for (int other = 0; other < 3; ++other) {
+    if (other != axis) targetCoords[other] = coordinatesForAxis(grid, after, other);
+  }
+  PreparedGridEdit edit(after, targetCoords);
   if (refines) {
     AxisMap axes[3];
-    makeEditMaps(grid, before, after, axes);
+    makeEditMaps(grid, before, after, targetCoords, axes);
     if (edit.mesh->GetNumberOfCells() != count) {
       return {};
     }

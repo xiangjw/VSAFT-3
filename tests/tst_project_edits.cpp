@@ -3235,21 +3235,29 @@ private slots:
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
-        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}};
+        pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}, {3, bc}};
         auto& ic = pm.initialConditionData();
         ic.setNodeHead(1, 33.0);
 
-        const auto expectKept = [&] {
-            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{1, bc}}));
+        const auto expectGrid = [&](const std::vector<double>& offsets, const long layerBoundary) {
+            auto* mesh = pm.gridData().grid();
+            QCOMPARE(mesh->GetNumberOfPoints(), static_cast<vtkIdType>(4 * offsets.size()));
+            for (size_t i = 0; i < offsets.size(); ++i) {
+                QVERIFY(mesh->GetPoint(static_cast<vtkIdType>(i))[0] - 1e16 == offsets[i]);
+            }
+            QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments,
+                     (std::map<long, int>{{1, bc}, {layerBoundary, bc}}));
             QVERIFY(ic.hasNodeOverride(1));
             QCOMPARE(ic.getNodeHead(1), 33.0);
+            QCOMPARE(ic.overrideCount(), 1);
         };
+        expectGrid({0, 2, 6, 8, 16}, 3);
         QVERIFY(pm.applyAxisEdit('X', {8.0, 10.0}, {4, 1})); // 1e16 + 2 exists in the 4-split too
-        expectKept();
-        pm.undoStack()->undo();
-        expectKept();
-        pm.undoStack()->redo();
-        expectKept();
+        expectGrid({0, 2, 4, 6, 8, 18}, 4);
+        QVERIFY(pm.undoStack()->undo());
+        expectGrid({0, 2, 6, 8, 16}, 3);
+        QVERIFY(pm.undoStack()->redo());
+        expectGrid({0, 2, 4, 6, 8, 18}, 4);
     }
 
     // A layer whose width changes has no coordinate to match: its nodes follow by subdivision fraction.
