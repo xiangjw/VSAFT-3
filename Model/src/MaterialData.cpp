@@ -7,6 +7,7 @@
 #include <Qdebug>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 #include <vtkCell.h>
 #include <vtkIdList.h>
@@ -408,16 +409,20 @@ MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
   result.cellRowNumbers.reserve(mesh.cells().size());
   if (perElement) {
     result.rows.reserve(mesh.cells().size());
+    std::unordered_map<int, const MaterialDefinition*> represented;
+    for (const auto* material : representedSimulationMaterials(mesh, true))
+      represented.emplace(material->id(), material);
     for (const auto cell : mesh.cells()) {
-      result.rows.push_back(getMaterial(getCellMaterialId(cell)));
+      const int id = getCellMaterialId(cell);
+      const auto found = represented.find(id);
+      result.rows.push_back(found == represented.end() ? getMaterial(id) : found->second);
       result.cellRowNumbers.push_back(static_cast<vtkIdType>(result.rows.size()));
     }
   } else {
     std::unordered_map<int, vtkIdType> materialNumbers;
-    for (const auto& material : materials_) {
-      if (material.id() == 0) continue;
-      result.rows.push_back(&material);
-      materialNumbers.emplace(material.id(), static_cast<vtkIdType>(result.rows.size()));
+    for (const auto* material : representedSimulationMaterials(mesh, false)) {
+      result.rows.push_back(material);
+      materialNumbers.emplace(material->id(), static_cast<vtkIdType>(result.rows.size()));
     }
     for (const auto cell : mesh.cells()) {
       result.cellRowNumbers.push_back(materialNumbers.at(getCellMaterialId(cell)));
@@ -461,7 +466,7 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
     out << QString::number(matId).rightJustified(12) << " 0 1\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
@@ -497,7 +502,7 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
     out << "0\n0\n0\n0\n0\n"; // particoef, ak1, ak2, ak3, vlamda
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // ✅ NEW: Generate random field for a SINGLE property of a SINGLE material

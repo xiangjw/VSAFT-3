@@ -10,6 +10,7 @@
 #include <map>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -304,7 +305,11 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
     boundaryOut << node << ' ' << kode << " 0 0 0 0\n";
     bcOut << node << ' ' << flow << ' ' << concentration << " 0 0\n";
   }
-  return true;
+  const bool boundaryOk = finishSimulationFile(boundaryOut, boundary, errorMessage);
+  std::string bcError;
+  const bool bcOk = finishSimulationFile(bcOut, bc, bcError);
+  if (boundaryOk && !bcOk) errorMessage = bcError;
+  return boundaryOk && bcOk;
 }
 
 // One row per pumping-rate entry, each lasting until the next entry (the last until `endTime`).
@@ -348,7 +353,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     out << count << '\n' << rows;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // obwell.dat: per stress, "stress-number count" then "node name" for each monitoring well.
@@ -376,7 +381,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
     out << ++stressNumber << ' ' << count << '\n' << rows;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // InvObs.dat: per stress, "stress-number count" then one row per node and time:
@@ -425,7 +430,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     out << ++stressNumber << ' ' << count << '\n' << records;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

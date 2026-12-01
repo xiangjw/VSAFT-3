@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -143,7 +144,7 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransi
     }
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

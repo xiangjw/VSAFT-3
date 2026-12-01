@@ -76,6 +76,11 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    input files (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`,
    `material.dat`, ...). `GUI` (`SimulationRunner`) or `RUNSLE3D` then runs
    `SLE3D` on that folder.
+   Export first writes to a temporary directory inside the destination. A write
+   failure there leaves existing inputs untouched. Completed files are then
+   replaced individually; a failure during this final step can leave a mixture
+   of old and new inputs and is reported to the caller. Temporary files are
+   cleaned up on normal exit.
 
 ## Known gaps
 
