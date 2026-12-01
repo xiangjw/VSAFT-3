@@ -336,11 +336,17 @@ void VTKView::updateNodeSelectionOverlay() {
   vtkWidget_->renderWindow()->Render();
 }
 void VTKView::buildGrid() {
-  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
-  coloring_.resetCustomScale();
-  if (!loadProjectMesh()) return;
-  rebuildGridPresentation(true);
+  displayGrid(true, false);
+}
 
+void VTKView::displayGrid(const bool replaceScene, const bool preservePropertyScale) {
+  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
+  if (!preservePropertyScale) coloring_.resetCustomScale();
+  if (!loadProjectMesh()) return;
+
+  const auto savedMode = pointer_->mode();
+  rebuildGridPresentation(replaceScene);
+  if (!replaceScene) pointer_->setMode(savedMode);
   resetCamera();
   vtkWidget_->renderWindow()->Render();
 }
@@ -547,22 +553,7 @@ void VTKView::onToggleCellBoundaries(const bool on) {
 }
 
 void VTKView::updateGrid(const bool preservePropertyScale) {
-  // Screen-space vertices no longer describe the mesh after a rebuild and camera reset.
-  if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
-  if (!preservePropertyScale) coloring_.resetCustomScale();
-  if (!loadProjectMesh()) return;
-
-  // Save current selection state
-  const auto savedMode = pointer_->mode();
-
-  rebuildGridPresentation(false);
-
-  // Restore selection mode
-  pointer_->setMode(savedMode);
-
-  // Update the display
-  resetCamera();
-  vtkWidget_->renderWindow()->Render();
+  displayGrid(false, preservePropertyScale);
 }
 
 void VTKView::setView(const ViewDirection direction) {

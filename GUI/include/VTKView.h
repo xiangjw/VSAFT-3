@@ -243,6 +243,7 @@ private:
   Overlays overlays_;  // picked cells and nodes, BC nodes, polygon outline
 
   void updateCellOverlay();
+  void displayGrid(bool replaceScene, bool preservePropertyScale);
   bool loadProjectMesh();
   void rebuildGridPresentation(bool replaceScene);
   bool refreshVisibleGrid(bool syncMaterials = false);

@@ -23,6 +23,16 @@ using Model::GridBuilder;
 
 namespace Module {
 
+template <typename Visit>
+static void forEachMaterialAssignment(const std::vector<GridState::MaterialRun>& runs, Visit visit) {
+  for (const auto& run : runs) {
+    for (long id = run.firstCell;; ++id) {
+      visit(id, run.materialId);
+      if (id == run.lastCell) break;
+    }
+  }
+}
+
 GridState GridState::capture(const ProjectManager& manager, const bool withCells) {
   GridState state;
   state.withCells = withCells;
@@ -659,20 +669,18 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       makeEditMaps(grid, current, *this, targetCoords, axes);
       edit.nodes = transferNodeHistory(leavingNodes, nodes, axes);
     }
-    for (const auto& run : materialAssignments) {
-      for (long id = run.firstCell;; ++id) {
-        edit.assignments.emplace(id, run.materialId);
-        if (id == run.lastCell) break;
-      }
-    }
+    forEachMaterialAssignment(materialAssignments, [&](long id, int materialId) {
+      edit.assignments.emplace(id, materialId);
+    });
     edit.properties.resize(cellCount); // default values for cells without a material
     restoreProperties(manager, edit.assignments, edit.properties, edit.masks);
     if (leaving && leaving->withCells) {
       AxisMap axes[3];
       makeEditMaps(grid, *leaving, *this, targetCoords, axes);
       std::unordered_map<long, int> oldAssignments;
-      for (const auto& run : leaving->materialAssignments)
-        for (long id = run.firstCell; id <= run.lastCell; ++id) oldAssignments.emplace(id, run.materialId);
+      forEachMaterialAssignment(leaving->materialAssignments, [&](long id, int materialId) {
+        oldAssignments.emplace(id, materialId);
+      });
       const auto& live = grid.cellProperties();
       const BaseCellMap baseCellId(leaving->refinement);
       const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
