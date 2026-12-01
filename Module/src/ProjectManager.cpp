@@ -1,5 +1,6 @@
 ﻿#include "ProjectManager.h"
 #include "ProjectFile.h"
+#include "BaseCellMap.h"
 #include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
 #include "GridData.h"
@@ -172,7 +173,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   const auto cellChanges = [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
     const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
@@ -234,7 +235,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   const auto assignedProperties = [&](const long cellId) {
     return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
   };
@@ -935,7 +936,7 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   const int slotCount = gridData_->cellPropertyCount();
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
       Model::HydroPropertySet properties;

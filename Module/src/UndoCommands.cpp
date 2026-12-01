@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "BaseCellMap.h"
 #include "CellPropertyRefresh.h"
 #include "UndoCommands.h"
 #include "ProjectManager.h"
@@ -41,7 +42,7 @@ void AssignMaterialCommand::undo() {
   const bool inverse = isInverse(*manager_);
   const auto& grid = manager_->gridData();
   const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
     Model::HydroPropertySet properties;
@@ -60,7 +61,7 @@ void AssignMaterialCommand::redo() {
   const bool inverse = isInverse(*manager_);
   const auto& grid = manager_->gridData();
   const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   const auto& allAssignments = materials.getAllCellAssignments();
   oldMaterialIds_.clear();
   oldProperties_.clear();

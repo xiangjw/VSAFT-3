@@ -1,4 +1,5 @@
 ﻿#include "GridData.h"
+#include "BaseCellMap.h"
 #include <QLocale>
 #include <vtkCellData.h>
 #include <vtkPoints.h>
@@ -756,23 +757,12 @@ CellRange GridData::cellsWithMaterial(const int materialId) {
 
 void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
                                         const MaterialData& materialData, const bool isInverseProblem) {
-  const auto baseIndices = [](const std::vector<unsigned char>& refinement) {
-    std::vector<int> indices;
-    for (size_t layer = 0; layer < refinement.size(); ++layer)
-      indices.insert(indices.end(), std::max<int>(1, refinement[layer]), static_cast<int>(layer));
-    return indices;
-  };
-  const auto x = baseIndices(xRefinement_);
-  const auto y = baseIndices(yRefinement_);
-  const auto z = baseIndices(zRefinement_);
+  const BaseCellMap baseCellId(xRefinement_, yRefinement_, zRefinement_);
   for (long cellId : cellIds) {
-    if (cellId < 0 || cellId >= cellPropertyCount() || x.empty() || y.empty() || z.empty())
+    if (cellId >= cellPropertyCount() || !baseCellId.contains(cellId))
       throw std::out_of_range("Cell index out of range");
-    const auto index = static_cast<size_t>(cellId);
-    const size_t plane = x.size() * y.size();
-    if (index / plane >= z.size()) throw std::out_of_range("Cell index out of range");
-    const int baseId = x[index % x.size()] + nx_ * (y[index / x.size() % y.size()] + ny_ * z[index / plane]);
-    HydroPropertySet props = materialData.getCellProperties(baseId, materialId, isInverseProblem);
+    HydroPropertySet props = materialData.getCellProperties(static_cast<int>(baseCellId(cellId)), materialId,
+                                                           isInverseProblem);
     setCellProperties(static_cast<int>(cellId), props);
   }
 

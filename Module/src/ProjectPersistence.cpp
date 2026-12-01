@@ -1,5 +1,6 @@
 #include "ProjectManager.h"
 #include "ProjectSection.h"
+#include "BaseCellMap.h"
 #include "CellPropertyRefresh.h"
 #include "GridBuilder.h"
 #include "GridCounts.h"
@@ -328,7 +329,7 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   }
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const Model::BaseCellMap baseCellId(refinement);
   const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
   auto visitCellOverrides = [&](const auto& visit) {
     const Model::HydroPropertySet defaults;

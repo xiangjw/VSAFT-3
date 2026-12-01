@@ -32,6 +32,7 @@ set(MODEL_SOURCES
 set(MODEL_HEADERS
     include/ModelExport.h
     include/GridData.h
+    include/BaseCellMap.h
     include/GridBuilder.h
     include/AxisCoordinates.h
     include/MaterialDefinition.h
