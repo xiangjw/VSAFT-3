@@ -325,17 +325,7 @@ void VTKView::updateCellOverlay() {
   overlays_.setCells(renderer_, grid_, picks_.cells());
 }
 void VTKView::onClearCellSelection() {
-  // Clear all selections
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-
-  picks_.clearCells();
-  updateCellOverlay();
-
-  // Also disable picking mode
   disablePickingMode();
-
-  vtkWidget_->renderWindow()->Render();
 }
 
 void VTKView::updateNodeSelectionOverlay() {

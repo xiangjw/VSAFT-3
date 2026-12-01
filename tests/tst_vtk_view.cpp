@@ -4,6 +4,7 @@
 #include <QDataStream>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
+#include <vtkActor2DCollection.h>
 #include <vtkCamera.h>
 #include <vtkCell.h>
 #include <vtkCellData.h>
@@ -158,6 +159,76 @@ private slots:
     QCOMPARE(project.gridData().grid(), originalGrid);
     QCOMPARE(project.getCellProperty(1, Model::HydroProperty::Kx), 0.125);
     QCOMPARE(view.maxLayerCount(), 1);
+  }
+
+  void clearSelectionRemovesNodePickAndHighlight() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.enableNodePicking();
+    auto* renderer = rendererFor(view);
+    const int baseline = renderer->GetActors()->GetNumberOfItems();
+
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline + 1);
+
+    view.onClearCellSelection();
+
+    QCOMPARE(view.getPickingMode(), SelectionMode::None);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline);
+    view.enableNodePicking();
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline + 1);
+  }
+
+  void clearSelectionRemovesCellPickAndHighlight() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.enableCellPicking();
+    auto* renderer = rendererFor(view);
+    const int baseline = renderer->GetActors()->GetNumberOfItems();
+
+    clickWorld(view, 0.5, 0.5, 1.0);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline + 1);
+
+    view.onClearCellSelection();
+
+    QCOMPARE(view.getPickingMode(), SelectionMode::None);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 1.0);
+    QCOMPARE(renderer->GetActors()->GetNumberOfItems(), baseline + 1);
+  }
+
+  void clearSelectionDiscardsUnfinishedPolygon() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    view.enableCellPicking();
+    QVERIFY(view.enablePolygonSelection());
+    auto* renderer = rendererFor(view);
+    const int baseline = renderer->GetActors2D()->GetNumberOfItems();
+
+    clickWorld(view, 0.2, 0.2, 1.0);
+    clickWorld(view, 0.8, 0.2, 1.0);
+    QCOMPARE(renderer->GetActors2D()->GetNumberOfItems(), baseline + 1);
+
+    view.onClearCellSelection();
+
+    QCOMPARE(view.getPickingMode(), SelectionMode::None);
+    QCOMPARE(renderer->GetActors2D()->GetNumberOfItems(), baseline);
+    clickWorld(view, 0.8, 0.8, 1.0);
+    QCOMPARE(renderer->GetActors2D()->GetNumberOfItems(), baseline);
   }
 
   void replacingGridCancelsPolygonAndShowsNewLayers() {
