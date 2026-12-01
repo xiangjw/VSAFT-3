@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <QSpinBox>
+#include "GridLayers.h"
 #include "Types.h"
 
 
@@ -35,6 +36,7 @@ public:
 
   // NEW: Set layer range programmatically
   void setLayerRange(int minLayer, int maxLayer);
+  void setLayerRange(int minLayer, int maxLayer, int layerCount);
 
   // Display settings
   bool getShowCellBoundaries() const;
@@ -75,9 +77,9 @@ private:
   QSpinBox* spinMinLayer_{nullptr};
   QSpinBox* spinMaxLayer_{nullptr};
   bool fullRange_{true};  ///< The user chose every layer; set by user/reset actions only, never inferred from clamped values
-  int requestedMinLayer_{1};
-  int requestedMaxLayer_{1};
+  GridLayers::LayerRange requestedRange_{1, 1};
   void refreshFullRange();
+  void displayLayerRange(GridLayers::LayerRange range, int layerCount);
 
   QGroupBox* selectionGroup_{nullptr};
   QPushButton* btnPickNode_{nullptr};

@@ -466,22 +466,26 @@ void VTKView::onMaterialAssignmentsModified() {
   updatePropertyVisualization();
 }
 
-bool VTKView::onAssignMaterialToSelection(const int materialId) {
-  if (!grid_) return false;
+int VTKView::onAssignMaterialToSelection(const int materialId, const bool allLayers) {
+  if (!grid_) return 0;
   const auto& pickedCells = picks_.cells();
   if (pickedCells.empty()) {
     QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
-    return false;
+    return 0;
   }
   auto& pm = Module::ProjectManager::instance();
-  if (!pm.assignMaterialToCells(std::vector<long>(pickedCells.begin(), pickedCells.end()), materialId)) {
+  const auto targets = allLayers
+      ? GridLayers::propagateCells(pickedCells, currentViewDirection_, layerDims())
+      : std::vector<long>(pickedCells.begin(), pickedCells.end());
+  int changedCount = 0;
+  if (!pm.assignMaterialToCells(targets, materialId, &changedCount)) {
     QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
-    return false;
+    return 0;
   }
   picks_.clearCells();
   updateCellOverlay();
   vtkWidget_->renderWindow()->Render();
-  return true;
+  return changedCount;
 }
 
 void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {
@@ -678,36 +682,6 @@ void VTKView::restoreColoring() {
   }
 }
 
-bool VTKView::onAssignMaterialToSelectionAllLayers(const int materialId, int minLayer, int maxLayer) {
-  if (!grid_)
-    return false;
-
-  auto selectedCells = picks_.cells();
-  const auto dims = layerDims();
-  const int maxCellLayers = GridLayers::forView(currentViewDirection_, dims).maxCellLayers;
-
-  // Validate layer range
-  minLayer = std::max(minLayer, 1);
-  maxLayer = std::min(maxLayer, maxCellLayers);
-  minLayer = std::min(minLayer, maxLayer);
-
-  // Propagate the picked cells away from the viewer
-  const std::vector<long> allTargetCellIds = GridLayers::propagateCells(selectedCells, currentViewDirection_, dims);
-  if (allTargetCellIds.empty()) {
-    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
-    return false;
-  }
-
-  auto& pm = Module::ProjectManager::instance();
-  if (!pm.assignMaterialToCells(allTargetCellIds, materialId)) {
-    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
-    return false;
-  }
-  picks_.clearCells();
-  updateCellOverlay();
-  vtkWidget_->renderWindow()->Render();
-  return true;
-}
 
 void VTKView::finishBCEdit() {
   picks_.clearNodes();
@@ -719,7 +693,7 @@ bool VTKView::hasActiveStress() const {
   return Module::ProjectManager::instance().stressData().getCurrentStress() != nullptr;
 }
 
-bool VTKView::onAssignBCToSelection(const int bcId) {
+int VTKView::onAssignBCToSelection(const int bcId) {
   if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC assignment";
     return false;
@@ -741,7 +715,8 @@ bool VTKView::onAssignBCToSelection(const int bcId) {
     return false;
   }
 
-  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
+  int changedCount = 0;
+  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()), &changedCount);
   if (result == Module::BCEditResult::Rejected) {
     QMessageBox::warning(this, tr("Assign Boundary Condition"),
                          tr("Could not assign the boundary condition to the selected nodes."));
@@ -749,10 +724,10 @@ bool VTKView::onAssignBCToSelection(const int bcId) {
   }
 
   finishBCEdit();
-  return result == Module::BCEditResult::Changed;
+  return changedCount;
 }
 
-bool VTKView::onRemoveBCFromSelection() {
+int VTKView::onRemoveBCFromSelection() {
   if (picks_.nodes().empty()) {
     qDebug() << "No nodes selected for BC removal";
     return false;
@@ -767,10 +742,11 @@ bool VTKView::onRemoveBCFromSelection() {
     return false;
   }
 
-  const auto result = pm.removeNodeAssignments(std::vector<long>(picks_.nodes().begin(), picks_.nodes().end()));
+  int changedCount = 0;
+  pm.removeNodeAssignments(std::vector<long>(picks_.nodes().begin(), picks_.nodes().end()), &changedCount);
 
   finishBCEdit();
-  return result == Module::BCEditResult::Changed;
+  return changedCount;
 }
 
 
@@ -856,8 +832,7 @@ std::unordered_set<long long> VTKView::pickedNodesAllLayers(const char* noStress
   return GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, layerDims());
 }
 
-// minLayer and maxLayer are unused on purpose (ADR 002): propagation always runs to the far side.
-bool VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, int /*maxLayer*/) {
+int VTKView::onAssignBCToSelectionAllLayers(const int bcId) {
   const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period. Please create a stress first.");
   if (allLayerNodes.empty()) return false;
 
@@ -871,25 +846,27 @@ bool VTKView::onAssignBCToSelectionAllLayers(const int bcId, int /*minLayer*/, i
   }
 
   auto& pm = Module::ProjectManager::instance();
-  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()));
+  int changedCount = 0;
+  const auto result = pm.assignBCToNodes(bcId, std::vector<long>(boundaryNodes.begin(), boundaryNodes.end()), &changedCount);
   if (result == Module::BCEditResult::Rejected) {
     QMessageBox::warning(this, tr("Assign Boundary Condition"),
                          tr("Could not assign the boundary condition to the selected nodes."));
     return false;
   }
   finishBCEdit();
-  return result == Module::BCEditResult::Changed;
+  return changedCount;
 }
 
-bool VTKView::onRemoveBCFromSelectionAllLayers(int /*minLayer*/, int /*maxLayer*/) {
+int VTKView::onRemoveBCFromSelectionAllLayers() {
   const auto allLayerNodes = pickedNodesAllLayers("Error: No active stress period");
   if (allLayerNodes.empty()) return false;
 
   // Removing does not filter to boundary nodes (ADR 002)
-  const auto result = Module::ProjectManager::instance().removeNodeAssignments(
-      std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()));
+  int changedCount = 0;
+  Module::ProjectManager::instance().removeNodeAssignments(
+      std::vector<long>(allLayerNodes.begin(), allLayerNodes.end()), &changedCount);
   finishBCEdit();
-  return result == Module::BCEditResult::Changed;
+  return changedCount;
 }
 
 void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {

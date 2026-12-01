@@ -92,6 +92,8 @@ std::vector<long> propagateCells(const std::unordered_set<long>& cells, const Vi
   for (const long cell : cells) {
     walk<long>(cell, p, dims.nx, dims.ny, p.maxCellLayers, total, [&](long id) { result.push_back(id); });
   }
+  std::sort(result.begin(), result.end());
+  result.erase(std::unique(result.begin(), result.end()), result.end());
   return result;
 }
 

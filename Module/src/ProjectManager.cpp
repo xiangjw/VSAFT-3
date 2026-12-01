@@ -149,7 +149,8 @@ ProjectManager::ProjectManager()
 
 // ========== Material Operations ==========
 
-bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, const int materialId) {
+bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, const int materialId, int* changedCount) {
+  if (changedCount) *changedCount = 0;
   // Validate material exists (0 is valid for "Not Used")
   if (materialId != 0 && !materialData_->getMaterial(materialId)) {
     return false;
@@ -171,7 +172,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
   const BaseCellMap baseCellId(refinement);
-  const bool changes = std::any_of(cellIds.begin(), cellIds.end(), [&](const long cellId) {
+  const auto cellChanges = [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
     const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
     const auto assigned = materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, inverse);
@@ -184,7 +185,11 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
           a.property != b.property) return true;
     }
     return false;
-  });
+  };
+  if (changedCount) {
+    *changedCount = static_cast<int>(std::count_if(cellIds.begin(), cellIds.end(), cellChanges));
+  }
+  const bool changes = changedCount ? *changedCount > 0 : std::any_of(cellIds.begin(), cellIds.end(), cellChanges);
   if (!changes) return true;
 
   // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
@@ -343,7 +348,8 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
 }
 
 
-BCEditResult ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& nodeIds) {
+BCEditResult ProjectManager::assignBCToNodes(const int bcId, const std::vector<long>& nodeIds, int* changedCount) {
+  if (changedCount) *changedCount = 0;
   // Check if BC exists
   if (!bcData_->getBC(bcId)) {
     return BCEditResult::Rejected;
@@ -378,10 +384,12 @@ BCEditResult ProjectManager::assignBCToNodes(const int bcId, const std::vector<l
 
   // Undoable: grid-edit and BC-delete snapshots rely on every node assignment being in the history.
   undoStack_->push(new NodeBCEditCommand(currentStress->id, changing, bcId, this));
+  if (changedCount) *changedCount = static_cast<int>(changing.size());
   return BCEditResult::Changed;
 }
 
-BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds) {
+BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& nodeIds, int* changedCount) {
+  if (changedCount) *changedCount = 0;
   // Get current stress
   const auto* currentStress = stressData_->getCurrentStress();
   if (!currentStress) {
@@ -397,6 +405,7 @@ BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& node
   if (assigned.empty()) return BCEditResult::Unchanged;
 
   undoStack_->push(new NodeBCEditCommand(currentStress->id, assigned, -1, this));
+  if (changedCount) *changedCount = static_cast<int>(assigned.size());
   return BCEditResult::Changed;
 }
 
