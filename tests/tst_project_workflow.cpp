@@ -2,6 +2,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QLabel>
 #include <QMessageBox>
@@ -12,12 +13,16 @@
 #include <QTimer>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
+#include <vtkCamera.h>
 #include <vtkCellData.h>
+#include <vtkCommand.h>
 #include <vtkDataSetMapper.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkRendererCollection.h>
+#include <vtkRenderWindowInteractor.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridData.h"
+#include "BoundaryConditionData.h"
 #include "HardData.h"
 #include "HardDataPanel.h"
 #include "MainWindow.h"
@@ -36,6 +41,51 @@ QStringList layerApplications;
 void captureLayerApplications(QtMsgType type, const QMessageLogContext&, const QString& message) {
   if (type == QtDebugMsg && message.startsWith("Layer range changed to:"))
     layerApplications.append(message);
+}
+
+void configurePicking(VTKView& view) {
+  auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
+  widget->renderWindow()->SetSize(400, 400);
+  auto* renderer = widget->renderWindow()->GetRenderers()->GetFirstRenderer();
+  auto* camera = renderer->GetActiveCamera();
+  camera->SetPosition(1.0, 0.5, 10.0);
+  camera->SetFocalPoint(1.0, 0.5, 0.0);
+  camera->SetViewUp(0.0, 1.0, 0.0);
+  camera->ParallelProjectionOn();
+  camera->SetParallelScale(1.5);
+  renderer->ResetCameraClippingRange();
+}
+
+void clickWorld(VTKView& view, double x, double y, double z) {
+  auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
+  auto* renderer = widget->renderWindow()->GetRenderers()->GetFirstRenderer();
+  renderer->SetWorldPoint(x, y, z, 1.0);
+  renderer->WorldToDisplay();
+  const auto* position = renderer->GetDisplayPoint();
+  auto* interactor = widget->interactor();
+  interactor->SetEventPosition(static_cast<int>(position[0]), static_cast<int>(position[1]));
+  interactor->InvokeEvent(vtkCommand::LeftButtonPressEvent);
+  interactor->InvokeEvent(vtkCommand::LeftButtonReleaseEvent);
+}
+
+QList<vtkIdType> visibleCellIds(VTKView& view) {
+  auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
+  auto* renderer = widget->renderWindow()->GetRenderers()->GetFirstRenderer();
+  auto* actors = renderer->GetActors();
+  actors->InitTraversal();
+  while (auto* actor = actors->GetNextActor()) {
+    auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper());
+    if (!mapper) continue;
+    mapper->Update();
+    auto* input = mapper->GetInput();
+    auto* ids = input ? input->GetCellData()->GetArray("FullGridCellIds") : nullptr;
+    if (!vtkUnstructuredGrid::SafeDownCast(input)) continue;
+    QList<vtkIdType> result;
+    for (vtkIdType cell = 0; cell < input->GetNumberOfCells(); ++cell)
+      result.append(ids ? static_cast<vtkIdType>(ids->GetTuple1(cell)) : cell);
+    return result;
+  }
+  return {};
 }
 }
 
@@ -57,6 +107,83 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
+  void materialFeedbackCountsEditedCellsOutsideVisibleRange() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    const int material = project.addMaterial(Model::MaterialDefinition(0, "Sand"));
+    QVERIFY(material > 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+    view.enableCellPicking();
+    clickWorld(view, 1.5, 0.5, 2.0);
+    const auto result = SelectionAssign::material(&view, material, true);
+    const auto& assignments = project.materialData().getAllCellAssignments();
+    for (int cell = 0; cell < 6; ++cell)
+      QCOMPARE(assignments.at(cell) == material, cell == 1 || cell == 3);
+    QCOMPARE(result.message, QString("Assigned material to 2 cells"));
+
+    QVERIFY(project.undoStack()->undo());
+    clickWorld(view, 1.5, 0.5, 2.0);
+    view.setVisibleLayerRange(1, 1);
+    clickWorld(view, 1.5, 0.5, 1.0);
+    QCOMPARE(SelectionAssign::material(&view, material, true).message, QString("Assigned material to 2 cells"));
+
+    QVERIFY(project.undoStack()->undo());
+    clickWorld(view, 1.5, 0.5, 1.0);
+    QCOMPARE(SelectionAssign::material(&view, material, false).message, QString("Assigned material to 1 cell"));
+    QCOMPARE(assignments.at(1), material);
+    QVERIFY(assignments.at(3) != material);
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    QVERIFY(SelectionAssign::material(&view, material, false).message.isEmpty());
+  }
+
+  void boundaryFeedbackCountsEditedNodesOutsideVisibleRange() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
+    QVERIFY(bc > 0);
+    const int originalStress = project.stressData().getCurrentStressId();
+    const int otherStress = project.addStress(Model::Stress());
+    project.stressData().setCurrentStress(otherStress);
+    QVERIFY(project.assignBCToNodes(bc, {5}) == Module::BCEditResult::Changed);
+    project.stressData().setCurrentStress(originalStress);
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+    view.enableNodePicking();
+    clickWorld(view, 1.8, 0.8, 2.0);
+    const auto assigned = SelectionAssign::boundaryCondition(&view, bc, true, &view);
+    const auto& assignments = project.stressData().getCurrentStress()->nodeBCAssignments;
+    QCOMPARE(assignments.size(), 3);
+    for (const long node : {5, 11, 17})
+      QCOMPARE(assignments.at(node), bc);
+    clickWorld(view, 1.8, 0.8, 2.0);
+    const auto removed = SelectionAssign::boundaryCondition(&view, -1, true, &view);
+    QVERIFY(assignments.empty());
+    QCOMPARE(assigned.message, QString("Assigned boundary condition to 3 nodes"));
+    QCOMPARE(removed.message, QString("Removed boundary condition from 3 nodes"));
+    QCOMPARE(project.stressData().getStress(otherStress)->nodeBCAssignments.size(), 1);
+    QCOMPARE(project.stressData().getStress(otherStress)->nodeBCAssignments.at(5), bc);
+
+    clickWorld(view, 1.8, 0.8, 2.0);
+    view.setVisibleLayerRange(1, 1);
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(SelectionAssign::boundaryCondition(&view, bc, true, &view).message,
+             QString("Assigned boundary condition to 3 nodes"));
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(SelectionAssign::boundaryCondition(&view, -1, false, &view).message,
+             QString("Removed boundary condition from 1 node"));
+    QCOMPARE(assignments.size(), 2);
+    QVERIFY(!assignments.contains(11));
+  }
+
   void removingBoundaryConditionsWithoutSelectionHasNoSuccessMessage() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -169,25 +296,7 @@ private slots:
     const auto verifyVisible = [&] {
       QCOMPARE(panel->getMinLayer(), 2);
       QCOMPARE(panel->getMaxLayer(), 3);
-      auto* widget = view->findChild<QVTKOpenGLNativeWidget*>();
-      QVERIFY(widget);
-      auto* renderer = widget->renderWindow()->GetRenderers()->GetFirstRenderer();
-      QVERIFY(renderer);
-      auto* actors = renderer->GetActors();
-      actors->InitTraversal();
-      vtkDataSet* displayed = nullptr;
-      while (auto* actor = actors->GetNextActor()) {
-        if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) {
-          mapper->Update();
-          displayed = mapper->GetInput();
-        }
-      }
-      QVERIFY(displayed);
-      auto* ids = displayed->GetCellData()->GetArray("FullGridCellIds");
-      QVERIFY(ids);
-      QCOMPARE(displayed->GetNumberOfCells(), 2);
-      QCOMPARE(ids->GetTuple1(0), 1.0);
-      QCOMPARE(ids->GetTuple1(1), 2.0);
+      QCOMPARE(visibleCellIds(*view), (QList<vtkIdType>{1, 2}));
     };
     layerApplications.clear();
     const auto previousHandler = qInstallMessageHandler(captureLayerApplications);
@@ -201,6 +310,39 @@ private slots:
     QVERIFY(load);
     load->trigger();
     verifyVisible();
+  }
+
+  void visibleLayerRangeFollowsGridEditsAndViewDirection() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(view && panel);
+    view->buildGrid();
+    panel->updateLayerRange(view->maxLayerCount());
+    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    const auto verify = [&](int min, int max, const QList<vtkIdType>& ids) {
+      QCOMPARE(panel->getMinLayer(), min);
+      QCOMPARE(panel->getMaxLayer(), max);
+      QCOMPARE(visibleCellIds(*view), ids);
+    };
+    verify(1, 5, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+    panel->setLayerRange(2, 4);
+    verify(2, 4, {2, 3, 4, 5, 6, 7});
+    QVERIFY(project.undoStack()->undo());
+    verify(2, 3, {2, 3, 4, 5});
+    QVERIFY(project.undoStack()->redo());
+    verify(2, 4, {2, 3, 4, 5, 6, 7});
+    QVERIFY(project.undoStack()->undo());
+    panel->setLayerRange(1, 2);
+    QVERIFY(project.undoStack()->redo());
+    verify(1, 2, {0, 1, 2, 3});
+    auto* direction = panel->findChild<QComboBox*>();
+    QVERIFY(direction);
+    direction->setCurrentIndex(direction->findData(static_cast<int>(ViewDirection::Left)));
+    verify(1, 2, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {

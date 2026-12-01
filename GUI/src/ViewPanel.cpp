@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QSpinBox>
+#include <QSignalBlocker>
 #include <algorithm>
 
 ViewPanel::ViewPanel(QWidget* parent) : QWidget(parent) {
@@ -224,58 +225,28 @@ void ViewPanel::onMaxLayerChanged(const int value) {
 
 void ViewPanel::refreshFullRange() {
   fullRange_ = spinMinLayer_->value() <= 1 && spinMaxLayer_->value() >= spinMaxLayer_->maximum();
-  requestedMinLayer_ = spinMinLayer_->value();
-  requestedMaxLayer_ = spinMaxLayer_->value();
+  requestedRange_ = {spinMinLayer_->value(), spinMaxLayer_->value()};
 }
 
 void ViewPanel::updateLayerRange(const int maxLayers) {
-  if (!spinMinLayer_ || !spinMaxLayer_)
-    return;
-
-  // Block signals to prevent triggering while updating
-  spinMinLayer_->blockSignals(true);
-  spinMaxLayer_->blockSignals(true);
-
-  // Store current values
-  //int currentMin = spinMinLayer_->value();
-  //int currentMax = spinMaxLayer_->value();
-
-  // Update ranges
-  spinMinLayer_->setMinimum(1);
-  spinMinLayer_->setMaximum(maxLayers);
-  spinMaxLayer_->setMinimum(1);
-  spinMaxLayer_->setMaximum(maxLayers);
-
-  // Reset to full range when view direction changes
-  spinMinLayer_->setValue(1);
-  spinMaxLayer_->setValue(maxLayers);
-
-  // Unblock signals
-  spinMinLayer_->blockSignals(false);
-  spinMaxLayer_->blockSignals(false);
-  fullRange_ = true;
-  requestedMinLayer_ = 1;
-  requestedMaxLayer_ = maxLayers;
-
-  // Emit the change
-  emit signalLayerRangeChanged(1, maxLayers);
+  setLayerRange(1, maxLayers, maxLayers);
 }
 
 void ViewPanel::keepLayerRange(const int maxLayers) {
   if (!spinMinLayer_ || !spinMaxLayer_)
     return;
-  const auto range = GridLayers::rangeAfterEdit(requestedMinLayer_, requestedMaxLayer_, fullRange_, maxLayers);
-  spinMinLayer_->blockSignals(true);
-  spinMaxLayer_->blockSignals(true);
-  spinMinLayer_->setMinimum(1);
-  spinMinLayer_->setMaximum(range.max);
-  spinMaxLayer_->setMinimum(range.min);
-  spinMaxLayer_->setMaximum(maxLayers);
+  const auto range = GridLayers::rangeAfterEdit(requestedRange_.min, requestedRange_.max, fullRange_, maxLayers);
+  displayLayerRange(range, maxLayers);
+  emit signalLayerRangeChanged(range.min, range.max);
+}
+
+void ViewPanel::displayLayerRange(const GridLayers::LayerRange range, const int layerCount) {
+  const QSignalBlocker blockMin(spinMinLayer_);
+  const QSignalBlocker blockMax(spinMaxLayer_);
+  spinMinLayer_->setRange(1, range.max);
+  spinMaxLayer_->setRange(range.min, std::max(1, layerCount));
   spinMinLayer_->setValue(range.min);
   spinMaxLayer_->setValue(range.max);
-  spinMinLayer_->blockSignals(false);
-  spinMaxLayer_->blockSignals(false);
-  emit signalLayerRangeChanged(range.min, range.max);
 }
 
 void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const int monitoring, const int both) const {
@@ -317,32 +288,17 @@ void ViewPanel::setViewDirection(const ViewDirection direction) const {
 }
 
 void ViewPanel::setLayerRange(int minLayer, int maxLayer) {
+  if (spinMaxLayer_)
+    setLayerRange(minLayer, maxLayer, spinMaxLayer_->maximum());
+}
+
+void ViewPanel::setLayerRange(int minLayer, int maxLayer, int layerCount) {
   if (!spinMinLayer_ || !spinMaxLayer_)
     return;
-
-  // Block signals during update
-  spinMinLayer_->blockSignals(true);
-  spinMaxLayer_->blockSignals(true);
-
-  // Both ends inside [1, layer count], the same rule the viewport applies. The layer count is the max
-  // spin's upper bound; the min spin's own maximum follows the current max value, so it is not used.
-  const auto range = GridLayers::clampRange(minLayer, maxLayer, spinMaxLayer_->maximum());
-  minLayer = range.min;
-  maxLayer = range.max;
-
-  // Re-open the bounds the two boxes limit each other with, then set the values
-  spinMinLayer_->setMaximum(maxLayer);
-  spinMaxLayer_->setMinimum(minLayer);
-  spinMinLayer_->setValue(minLayer);
-  spinMaxLayer_->setValue(maxLayer);
-
-  // Unblock signals
-  spinMinLayer_->blockSignals(false);
-  spinMaxLayer_->blockSignals(false);
+  const auto range = GridLayers::clampRange(minLayer, maxLayer, layerCount);
+  displayLayerRange(range, layerCount);
   refreshFullRange();
-
-  // Emit change signal
-  emit signalLayerRangeChanged(minLayer, maxLayer);
+  emit signalLayerRangeChanged(range.min, range.max);
 }
 
 bool ViewPanel::getShowCellBoundaries() const {

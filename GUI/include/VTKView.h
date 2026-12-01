@@ -143,18 +143,17 @@ public slots:
   void onMaterialsModified();
   // Cell assignments changed outside the picking flow (undo/redo): recolour from the model.
   void onMaterialAssignmentsModified();
-  bool onAssignMaterialToSelection(int materialId);
-  bool onAssignMaterialToSelectionAllLayers(int materialId, int minLayer, int maxLayer);
+  int onAssignMaterialToSelection(int materialId, bool allLayers = false);
 
   // Well
   void onWellsModified();
 
   // NEW: BC assignment methods
-  bool onAssignBCToSelection(int bcId);
+  int onAssignBCToSelection(int bcId);
   bool hasActiveStress() const;
-  bool onRemoveBCFromSelection();
-  bool onAssignBCToSelectionAllLayers(int bcId, int minLayer, int maxLayer); // NEW
-  bool onRemoveBCFromSelectionAllLayers(int minLayer, int maxLayer); // NEW
+  int onRemoveBCFromSelection();
+  int onAssignBCToSelectionAllLayers(int bcId);
+  int onRemoveBCFromSelectionAllLayers();
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control

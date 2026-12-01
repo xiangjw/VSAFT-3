@@ -47,8 +47,9 @@ void apply(VTKView* view, ViewPanel* viewPanel, LegendPanel* legend, const Proje
     {
       const QSignalBlocker blocker(viewPanel);
       if (view)
-        viewPanel->updateLayerRange(view->maxLayerCount());
-      viewPanel->setLayerRange(state.minLayer, state.maxLayer);
+        viewPanel->setLayerRange(state.minLayer, state.maxLayer, view->maxLayerCount());
+      else
+        viewPanel->setLayerRange(state.minLayer, state.maxLayer);
     }
     viewPanel->setShowCellBoundaries(state.showEdges != 0);
   }

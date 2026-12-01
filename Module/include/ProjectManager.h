@@ -133,7 +133,7 @@ public:
   NodeSnapshot nodeSnapshot() const;
 
   // ========== Material Operations ==========
-  bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId);
+  bool assignMaterialToCells(const std::vector<long>& cellIds, int materialId, int* changedCount = nullptr);
   int addMaterial(const Model::MaterialDefinition& material);
   bool updateMaterial(int materialId, const Model::MaterialDefinition& material);
   // Cells currently assigned to the material (the in-use rule's usage)
@@ -177,8 +177,8 @@ public:
   bool removeBC(int bcId);
   // Distinct nodes assigned to the BC across all stresses (what removeBC would unassign).
   int bcAssignedNodeCount(int bcId) const;
-  BCEditResult assignBCToNodes(int bcId, const std::vector<long>& nodeIds);
-  BCEditResult removeNodeAssignments(const std::vector<long>& nodeIds);
+  BCEditResult assignBCToNodes(int bcId, const std::vector<long>& nodeIds, int* changedCount = nullptr);
+  BCEditResult removeNodeAssignments(const std::vector<long>& nodeIds, int* changedCount = nullptr);
 
   // ========== Time Step Operations ==========
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
