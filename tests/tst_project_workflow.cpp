@@ -196,6 +196,56 @@ private slots:
     QVERIFY(!project.isDirty());
   }
 
+  void pickedBoundaryConditionEditsPreserveEligibilityAndSelection() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
+    constexpr long interior = 37;
+    QVERIFY(project.assignBCToNodes(bc, {interior}) == Module::BCEditResult::Changed);
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setVisibleLayerRange(2, 2);
+    configurePicking(view);
+    view.enableNodePicking();
+    QSignalSpy picks(&view, &VTKView::signalNodePicked);
+    const auto edit = [&](int id, bool allLayers = false) {
+      return SelectionAssign::boundaryCondition(&view, id, allLayers, &view).message;
+    };
+    const auto& assignments = project.stressData().getCurrentStress()->nodeBCAssignments;
+    clickWorld(view, 1.1, 1.1, 2.0);
+    QCOMPARE(picks.size(), 1);
+    QCOMPARE(picks.last().at(0).toLongLong(), interior);
+    QVERIFY(edit(bc).isEmpty());
+    QCOMPARE(assignments.size(), 1);
+    QCOMPARE(edit(-1), QString("Removed boundary condition from 1 node"));
+    QVERIFY(assignments.empty());
+    QVERIFY(edit(-1).isEmpty());
+
+    clickWorld(view, 0.1, 1.1, 2.0);
+    const long boundary = picks.last().at(0).toLongLong();
+    QString warningTitle;
+    QTimer::singleShot(0, [&] {
+      if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        warningTitle = dialog->windowTitle();
+        dialog->accept();
+      }
+    });
+    QVERIFY(edit(0).isEmpty());
+    QCOMPARE(warningTitle, QString("Assign Boundary Condition"));
+    QVERIFY(assignments.empty());
+    QCOMPARE(edit(bc), QString("Assigned boundary condition to 1 node"));
+    QCOMPARE(assignments.size(), 1);
+    QCOMPARE(assignments.at(boundary), bc);
+    clickWorld(view, 0.1, 1.1, 2.0);
+    QVERIFY(picks.last().at(4).toBool());
+    project.markClean();
+    QVERIFY(edit(bc).isEmpty());
+    QVERIFY(edit(-1).isEmpty());
+    QCOMPARE(assignments.at(boundary), bc);
+    QVERIFY(!project.isDirty());
+  }
+
   void missingStressReportsFailureForAssignmentAndRemoval() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

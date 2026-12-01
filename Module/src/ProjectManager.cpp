@@ -21,6 +21,7 @@
 #include <new>
 #include <optional>
 #include <set>
+#include <unordered_set>
 #include <vtkUnstructuredGrid.h>
 using Model::GridData;
 using Model::MaterialData;
@@ -186,14 +187,16 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
     return false;
   };
-  if (changedCount) {
-    *changedCount = static_cast<int>(std::count_if(cellIds.begin(), cellIds.end(), cellChanges));
+  std::unordered_set<long> seen;
+  std::vector<long> changedCells;
+  for (const long cellId : cellIds) {
+    if (seen.insert(cellId).second && cellChanges(cellId)) changedCells.push_back(cellId);
   }
-  const bool changes = changedCount ? *changedCount > 0 : std::any_of(cellIds.begin(), cellIds.end(), cellChanges);
-  if (!changes) return true;
+  if (changedCells.empty()) return true;
 
   // The command applies ids and hydraulic properties (push runs redo()); undo/redo restore both.
-  undoStack_->push(new AssignMaterialCommand(cellIds, materialId, this));
+  undoStack_->push(new AssignMaterialCommand(changedCells, materialId, this));
+  if (changedCount) *changedCount = static_cast<int>(changedCells.size());
 
   return true;
 }

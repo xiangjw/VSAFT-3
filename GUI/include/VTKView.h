@@ -148,12 +148,8 @@ public slots:
   // Well
   void onWellsModified();
 
-  // NEW: BC assignment methods
-  int onAssignBCToSelection(int bcId);
+  int editPickedBoundaryCondition(int bcId, bool allLayers);
   bool hasActiveStress() const;
-  int onRemoveBCFromSelection();
-  int onAssignBCToSelectionAllLayers(int bcId);
-  int onRemoveBCFromSelectionAllLayers();
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control
@@ -275,10 +271,6 @@ private:
   // BC node visualization
   std::map<int, bool> bcVisibility_; // tracks which BCs are visible
   void updateBCNodeOverlay(); // NEW: Visualize BC-assigned nodes
-  /** Ends a BC assign or remove: clears the node picks and redraws the node and BC overlays. */
-  void finishBCEdit();
-  /** Picked nodes propagated across layers; empty (and the picks cleared when no stress) if there is nothing to edit. */
-  std::unordered_set<long long> pickedNodesAllLayers(const char* noStressMessage);
   //ADD: Track material visibility state
   std::unordered_map<int, bool> materialVisibility_;
   bool isRebuildingActors_{false};

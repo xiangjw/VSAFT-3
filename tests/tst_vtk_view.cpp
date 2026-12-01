@@ -344,7 +344,7 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     const long node = nodes.takeFirst().at(0).toLongLong();
     project.markClean();
-    QVERIFY(view.onAssignBCToSelection(bc));
+    QVERIFY(view.editPickedBoundaryCondition(bc, false));
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(!project.stressData().getCurrentStress()->nodeBCAssignments.contains(node));
@@ -352,11 +352,11 @@ private slots:
     project.markClean();
     const int edits = project.undoStack()->count();
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(!view.onAssignBCToSelection(bc));
+    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(view.onRemoveBCFromSelection());
+    QVERIFY(view.editPickedBoundaryCondition(-1, false));
     QVERIFY(project.undoStack()->undo());
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
   }
@@ -375,21 +375,21 @@ private slots:
     const int stressId = project.stressData().getCurrentStressId();
     project.stressData().setCurrentStress(-1);
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(!view.onAssignBCToSelectionAllLayers(bc));
+    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
     QVERIFY(!project.isDirty());
     project.stressData().setCurrentStress(stressId);
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.onAssignBCToSelectionAllLayers(bc));
+    QVERIFY(view.editPickedBoundaryCondition(bc, true));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
     clickWorld(view, 1.8, 0.8, 2.0);
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.onAssignBCToSelectionAllLayers(bc));
+    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->redo());
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.onRemoveBCFromSelectionAllLayers());
+    QVERIFY(view.editPickedBoundaryCondition(-1, true));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
@@ -411,7 +411,7 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     project.markClean();
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.onAssignBCToSelection(bc));
+    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
