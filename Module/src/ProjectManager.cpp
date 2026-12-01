@@ -484,20 +484,15 @@ QStringList ProjectManager::simulationInputWarnings() const {
   QStringList warnings;
   if (!canRunSimulation()) return warnings;
 
-  const auto& materials = materialData_->getAllMaterials();
   const Model::SimulationMesh mesh(gridData_->grid(), *materialData_);
   if (mesh.cells().empty()) {
     warnings.append(tr("The Grid has no Cells assigned to a simulation Material."));
     return warnings;
   }
   const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  const auto materialRows = materialData_->simulationMaterialRows(mesh, inverse);
-  const std::unordered_set<const Model::MaterialDefinition*> representedMaterials(
-      materialRows.rows.begin(), materialRows.rows.end());
-
   using Property = Model::HydroProperty;
-  for (const auto& material : materials) {
-    if (!representedMaterials.contains(&material)) continue;
+  for (const auto* definition : materialData_->representedSimulationMaterials(mesh, inverse)) {
+    const auto& material = *definition;
     const auto saturated = material.getPropertyValue(Property::SaturatedContent);
     const auto residual = material.getPropertyValue(Property::ResidualContent);
     const auto maximum = std::min(1.0, material.getPropertyValue(Property::Porosity) + 0.1);

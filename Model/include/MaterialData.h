@@ -179,6 +179,11 @@ public:
    * @param numCells Total number of cells in grid
    */
   void initializeWithDefaultMaterial(int numCells);
+
+  // Distinct definitions in Material order for Simulation input validation.
+  std::vector<const MaterialDefinition*> representedSimulationMaterials(const SimulationMesh& mesh,
+                                                                         bool inverse) const;
+
   struct SimulationMaterialRows {
     std::vector<const MaterialDefinition*> rows;
     std::vector<vtkIdType> cellRowNumbers;

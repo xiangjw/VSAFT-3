@@ -3,6 +3,7 @@
 #include "SimulationMesh.h"
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 #include <Qdebug>
 #include <QFile>
 #include <QTextStream>
@@ -380,6 +381,25 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
   }
   emit materialsChanged();
   emit materialAssignmentsChanged();
+}
+
+std::vector<const MaterialDefinition*> MaterialData::representedSimulationMaterials(
+    const SimulationMesh& mesh, const bool inverse) const {
+  std::unordered_set<int> activeMaterialIds;
+  if (inverse) {
+    for (const auto cell : mesh.cells()) {
+      activeMaterialIds.insert(getCellMaterialId(cell));
+    }
+  }
+
+  std::vector<const MaterialDefinition*> result;
+  for (const auto& material : materials_) {
+    if (material.id() == 0) continue;
+    // Inverse export resolves each ID to its first definition through getMaterial().
+    if (inverse && activeMaterialIds.erase(material.id()) == 0) continue;
+    result.push_back(&material);
+  }
+  return result;
 }
 
 MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(

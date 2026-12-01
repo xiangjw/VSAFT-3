@@ -530,12 +530,68 @@ private slots:
         QVERIFY(QDir(empty.path()).isEmpty());
     }
 
+    void exportMonitoringWellsAndMeasurementsByStress() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, 0));
+        QVERIFY(pm.refineGridCells('X', 2, 2, 2));
+
+        const int firstStress = pm.stressData().getCurrentStressId();
+        const int secondStress = pm.addStress(Model::Stress());
+        pm.moveStress(secondStress, 0);
+        const auto addWell = [&](const char* name, double x) {
+            Model::WellDefinition well;
+            well.setName(name);
+            well.setX(x);
+            return pm.addWell(well);
+        };
+        const int measured = addWell("Measured", 2.6);
+        const int unmeasured = addWell("Unmeasured", 3.0);
+        const int excluded = addWell("Excluded", 1.0);
+
+        Model::WellStressAssignment monitoring;
+        monitoring.setActive(true);
+        monitoring.setMonitoring(true);
+        pm.assignWellToStress(firstStress, unmeasured, monitoring);
+        pm.assignWellToStress(secondStress, unmeasured, monitoring);
+
+        monitoring.setMeasuredHeads({{0.0, 95.0}, {5.0, 90.0}});
+        monitoring.setMeasuredFluxX({{5.0, 2.0}});
+        monitoring.setMeasuredConcentrations({{5.0, 3.0}});
+        pm.assignWellToStress(firstStress, measured, monitoring);
+        pm.assignWellToStress(firstStress, excluded, monitoring);
+        monitoring.setActive(false);
+        pm.assignWellToStress(secondStress, measured, monitoring);
+
+        auto settings = pm.modelSettings();
+        settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+        settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+        pm.updateModelSettings(settings);
+        pm.timeStepData().setTotalSimulationTime(10.0);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+        const QDir output(dir.path());
+        const auto nodes = solverFile(output, "node.dat").trimmed().split('\n');
+        QCOMPARE(nodes.size(), 12);
+        QCOMPARE(nodes[1].simplified().split(' ').mid(0, 4).join(' '), QByteArray("2 2.5 0 0"));
+        QCOMPARE(nodes[2].simplified().split(' ').mid(0, 4).join(' '), QByteArray("3 3 0 0"));
+        QCOMPARE(solverFile(output, "obwell.dat"),
+                 QByteArray("1 1\n3 \"Unmeasured\"\n2 2\n2 \"Measured\"\n3 \"Unmeasured\"\n"));
+        QCOMPARE(solverFile(output, "InvObs.dat"),
+                 QByteArray("1 0\n2 2\n2 \"Measured\" 0 95 0 0 0 0\n2 \"Measured\" 5 90 2 0 0 3\n"));
+    }
+
     void exportMaterialRowsMatchCellReferencesAndWarnings() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
         auto& materials = pm.materialData();
         using Property = Model::HydroProperty;
+        materials.getMaterial(1)->setProperty(Property::SaturatedContent, 2.0);
         auto addMaterial = [&](int id, const char* name, double kx) {
             auto material = *materials.getMaterial(1);
             material.setProperty(Property::Kx, kx);
@@ -555,8 +611,11 @@ private slots:
                                           : Model::ModelSettings::ModelType::Forward);
             pm.updateModelSettings(settings);
             const auto warnings = pm.simulationInputWarnings();
-            QCOMPARE(warnings.filter(QStringLiteral("\"Shared\"")).size(), 1);
-            QCOMPARE(warnings.filter(QStringLiteral("\"Unused\"")).size(), inverse ? 0 : 1);
+            QCOMPARE(warnings.size(), inverse ? 3 : 4);
+            QVERIFY(warnings[0].startsWith(QStringLiteral("Material \"Material1\"")));
+            QVERIFY(warnings[1].startsWith(QStringLiteral("Material \"Shared\"")));
+            if (!inverse) QVERIFY(warnings[2].startsWith(QStringLiteral("Material \"Unused\"")));
+            QVERIFY(warnings.back().startsWith(QStringLiteral("The first Stress has 0 boundary-condition Nodes.")));
             QTemporaryDir dir;
             QVERIFY(dir.isValid());
             std::string error;
