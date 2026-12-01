@@ -591,6 +591,7 @@ private slots:
         QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
         auto& materials = pm.materialData();
         using Property = Model::HydroProperty;
+        materials.getMaterial(1)->setProperty(Property::SaturatedContent, 2.0);
         auto addMaterial = [&](int id, const char* name, double kx) {
             auto material = *materials.getMaterial(1);
             material.setProperty(Property::Kx, kx);
@@ -610,8 +611,11 @@ private slots:
                                           : Model::ModelSettings::ModelType::Forward);
             pm.updateModelSettings(settings);
             const auto warnings = pm.simulationInputWarnings();
-            QCOMPARE(warnings.filter(QStringLiteral("\"Shared\"")).size(), 1);
-            QCOMPARE(warnings.filter(QStringLiteral("\"Unused\"")).size(), inverse ? 0 : 1);
+            QCOMPARE(warnings.size(), inverse ? 3 : 4);
+            QVERIFY(warnings[0].startsWith(QStringLiteral("Material \"Material1\"")));
+            QVERIFY(warnings[1].startsWith(QStringLiteral("Material \"Shared\"")));
+            if (!inverse) QVERIFY(warnings[2].startsWith(QStringLiteral("Material \"Unused\"")));
+            QVERIFY(warnings.back().startsWith(QStringLiteral("The first Stress has 0 boundary-condition Nodes.")));
             QTemporaryDir dir;
             QVERIFY(dir.isValid());
             std::string error;
