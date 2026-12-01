@@ -382,8 +382,32 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
   emit materialAssignmentsChanged();
 }
 
+MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
+    const SimulationMesh& mesh, const bool perElement) const {
+  SimulationMaterialRows result;
+  result.cellRowNumbers.reserve(mesh.cells().size());
+  if (perElement) {
+    result.rows.reserve(mesh.cells().size());
+    for (const auto cell : mesh.cells()) {
+      result.rows.push_back(getMaterial(getCellMaterialId(cell)));
+      result.cellRowNumbers.push_back(static_cast<vtkIdType>(result.rows.size()));
+    }
+  } else {
+    std::unordered_map<int, vtkIdType> materialNumbers;
+    for (const auto& material : materials_) {
+      if (material.id() == 0) continue;
+      result.rows.push_back(&material);
+      materialNumbers.emplace(material.id(), static_cast<vtkIdType>(result.rows.size()));
+    }
+    for (const auto cell : mesh.cells()) {
+      result.cellRowNumbers.push_back(materialNumbers.at(getCellMaterialId(cell)));
+    }
+  }
+  return result;
+}
+
 bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,
-                                     const SimulationMesh& mesh, const bool perElement,
+                                     const SimulationMesh& mesh, const SimulationMaterialRows& materials,
                                      std::string& errorMessage) const {
   if (!grid) {
     errorMessage = "Grid not initialized";
@@ -398,21 +422,13 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
 
   QTextStream out(&file);
 
-  std::unordered_map<int, vtkIdType> materialNumbers;
-  if (!perElement) {
-    for (const auto& material : materials_) {
-      if (material.id() == 0) continue;
-      const auto row = static_cast<vtkIdType>(materialNumbers.size()) + 1;
-      materialNumbers.emplace(material.id(), row);
-    }
-  }
   vtkIdType elementNumber = 0;
   for (const auto cellId : mesh.cells()) {
     vtkCell* cell = grid->GetCell(cellId);
     vtkIdList* pointIds = cell->GetPointIds();
 
+    const auto matId = materials.cellRowNumbers[elementNumber];
     ++elementNumber;
-    const auto matId = perElement ? elementNumber : materialNumbers.at(getCellMaterialId(cellId));
 
     // Solver row: element id, 8 node ids (1-based), material id, then two flags the solver expects (0, 1).
     out << QString::number(elementNumber).rightJustified(12);
@@ -429,7 +445,7 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
 }
 
 bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
-                                      const SimulationMesh& mesh, const bool perElement,
+                                      const SimulationMaterialRows& materials,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -438,15 +454,7 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
   }
 
   QTextStream out(&file);
-  // The inverse solver estimates one material per element (nmat == nelem), so expand the table.
-  std::vector<const MaterialDefinition*> rows;
-  if (perElement) {
-    for (const auto cell : mesh.cells()) rows.push_back(getMaterial(getCellMaterialId(cell)));
-  } else {
-    for (const auto& material : materials_) {
-      if (material.id() != 0) rows.push_back(&material);
-    }
-  }
+  const auto& rows = materials.rows;
   out << rows.size() << "\n";
 
   // SLE3D reads the material table as blocks, each with one row per material, in this order.

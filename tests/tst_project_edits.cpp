@@ -530,6 +530,104 @@ private slots:
         QVERIFY(QDir(empty.path()).isEmpty());
     }
 
+    void exportMaterialRowsMatchCellReferencesAndWarnings() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        auto& materials = pm.materialData();
+        using Property = Model::HydroProperty;
+        auto addMaterial = [&](int id, const char* name, double kx) {
+            auto material = *materials.getMaterial(1);
+            material.setProperty(Property::Kx, kx);
+            material.setProperty(Property::SaturatedContent, 2.0);
+            material.setId(id);
+            material.setName(name);
+            materials.getAllMaterials().push_back(material);
+        };
+        addMaterial(7, "Shared", 7.0);
+        addMaterial(19, "Unused", 19.0);
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QVERIFY(pm.assignMaterialToCells({1, 3}, 7));
+
+        for (bool inverse : {false, true}) {
+            auto settings = pm.modelSettings();
+            settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
+                                          : Model::ModelSettings::ModelType::Forward);
+            pm.updateModelSettings(settings);
+            const auto warnings = pm.simulationInputWarnings();
+            QCOMPARE(warnings.filter(QStringLiteral("\"Shared\"")).size(), 1);
+            QCOMPARE(warnings.filter(QStringLiteral("\"Unused\"")).size(), inverse ? 0 : 1);
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            std::string error;
+            QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+            const QDir output(dir.path());
+            const auto elements = solverFile(output, "element.dat").trimmed().split('\n');
+            const auto rows = solverFile(output, "material.dat").split('\n');
+            QCOMPARE(elements.size(), 3);
+            QCOMPARE(rows.front(), QByteArray("3"));
+            const QList<int> expectedRows = inverse ? QList<int>{1, 2, 3} : QList<int>{2, 1, 2};
+            for (qsizetype index = 0; index < elements.size(); ++index) {
+                const auto fields = elements[index].simplified().split(' ');
+                QCOMPARE(fields.size(), 12);
+                const int row = fields[9].toInt();
+                QCOMPARE(row, expectedRows[index]);
+                const double kx = rows[row].simplified().split(' ').front().toDouble();
+                QCOMPARE(kx, index == 1 ? materials.getMaterial(1)->getPropertyValue(Property::Kx) : 7.0);
+            }
+            if (!inverse) QCOMPARE(rows[3].simplified().split(' ').front().toDouble(), 19.0);
+        }
+    }
+
+    void exportBoundaryRecordsMatchFirstStressAndWarnings() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        const int firstStress = pm.stressData().getCurrentStressId();
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QCOMPARE(pm.assignBCToNodes(bc, {0, 1, 2}), Module::BCEditResult::Changed);
+        const int secondStress = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(secondStress);
+        QCOMPARE(pm.assignBCToNodes(bc, {4}), Module::BCEditResult::Changed);
+
+        for (const int expectedCount : {2, 3}) {
+            if (expectedCount == 3) {
+                pm.stressData().setCurrentStress(firstStress);
+                QCOMPARE(pm.assignBCToNodes(bc, {5}), Module::BCEditResult::Changed);
+                pm.stressData().setCurrentStress(secondStress);
+            }
+            const auto warnings = pm.simulationInputWarnings().filter(QStringLiteral("boundary-condition Nodes"));
+            QCOMPARE(warnings.size(), expectedCount == 2 ? 1 : 0);
+            if (expectedCount == 2) QVERIFY(warnings.front().contains(QStringLiteral("2 boundary-condition Nodes")));
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            std::string error;
+            QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+            const QDir output(dir.path());
+            const auto nodes = solverFile(output, "node.dat").trimmed().split('\n');
+            QCOMPARE(nodes.size(), 8);
+            QCOMPARE(nodes[0].simplified().split(' ').mid(0, 4).join(' '), QByteArray("1 1 0 0"));
+            QCOMPARE(nodes[1].simplified().split(' ').mid(0, 4).join(' '), QByteArray("2 2 0 0"));
+            QCOMPARE(nodes[3].simplified().split(' ').mid(0, 4).join(' '), QByteArray("4 2 1 0"));
+            const auto boundary = solverFile(output, "boundary.dat").trimmed().split('\n');
+            const auto values = solverFile(output, "bc.dat").trimmed().split('\n');
+            QCOMPARE(boundary.size(), expectedCount + 1);
+            QCOMPARE(values.size(), expectedCount + 1);
+            QCOMPARE(boundary.front(), QByteArray::number(expectedCount));
+            QCOMPARE(values.front(), boundary.front());
+            QList<int> exportedNodes;
+            for (int index = 1; index <= expectedCount; ++index) {
+                const auto node = boundary[index].split(' ').front();
+                QCOMPARE(values[index].split(' ').front(), node);
+                exportedNodes.append(node.toInt());
+            }
+            std::ranges::sort(exportedNodes);
+            const QList<int> expectedNodes = expectedCount == 2 ? QList<int>{1, 2} : QList<int>{1, 2, 4};
+            QCOMPARE(exportedNodes, expectedNodes);
+        }
+    }
+
     static void exportSolverCase(const Model::ModelSettings::SimulationType simulation,
                                  const Model::ModelSettings::ModelType model, const int stresses,
                                  const QTemporaryDir& dir) {

@@ -236,15 +236,22 @@ double valueAt(const std::vector<TimeValue>& series, const double time) {
   return value;
 }
 
+template <typename Visitor>
+void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationMesh* mesh,
+                          Visitor visit) {
+  if (stresses.empty()) return;
+  for (const auto& [nodeId, bcId] : stresses.front().nodeBCAssignments) {
+    const auto node = mesh ? mesh->nodeNumber(nodeId) : static_cast<vtkIdType>(nodeId) + 1;
+    if (node != 0) visit(node, bcId);
+  }
+}
+
 } // namespace
 
 size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
-  if (stresses_.empty()) return 0;
-  const auto& assignments = stresses_.front().nodeBCAssignments;
-  if (!mesh) return assignments.size();
-  return std::ranges::count_if(assignments, [mesh](const auto& entry) {
-    return mesh->nodeNumber(entry.first) != 0;
-  });
+  size_t count = 0;
+  visitBoundaryRecords(stresses_, mesh, [&](vtkIdType, int) { ++count; });
+  return count;
 }
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
@@ -266,14 +273,14 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
   QTextStream boundaryOut(&boundary), bcOut(&bc);
   boundaryOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   bcOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
-  const auto count = exportBoundaryNodeCount(mesh);
-  boundaryOut << count << '\n';
-  bcOut << count << '\n';
-  if (stresses_.empty()) return true;
+  std::vector<std::pair<vtkIdType, int>> records;
+  visitBoundaryRecords(stresses_, mesh, [&](vtkIdType node, int bcId) {
+    records.emplace_back(node, bcId);
+  });
+  boundaryOut << records.size() << '\n';
+  bcOut << records.size() << '\n';
 
-  for (const auto& [nodeId, bcId] : stresses_.front().nodeBCAssignments) {
-    const auto node = mesh ? mesh->nodeNumber(nodeId) : nodeId + 1;
-    if (node == 0) continue;
+  for (const auto& [node, bcId] : records) {
     int kode = 0;
     double flow = 0.0, concentration = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
