@@ -219,13 +219,16 @@ bool ProjectManager::createVariableGrid(const std::vector<double>& xSpacing, con
   // Match the load limit so a newly created grid can be reopened.
   if (!checkedGridProduct({std::ssize(xSpacing), std::ssize(ySpacing), std::ssize(zSpacing)}, kInteractiveGridSizeLimit) ||
       !std::ranges::all_of(xSpacing, validSize) || !std::ranges::all_of(ySpacing, validSize) ||
-      !std::ranges::all_of(zSpacing, validSize) ||
-      !axisRepresentable(originX, xSpacing) || !axisRepresentable(originY, ySpacing) ||
-      !axisRepresentable(originZ, zSpacing)) {
+      !std::ranges::all_of(zSpacing, validSize)) {
     return false;
   }
-  auto grid = GridBuilder::BuildVariableSpacingHexGrid(
-      xSpacing, ySpacing, zSpacing, originX, originY, originZ);
+  const auto x = Model::axisCoordinates(originX, xSpacing);
+  const auto y = Model::axisCoordinates(originY, ySpacing);
+  const auto z = Model::axisCoordinates(originZ, zSpacing);
+  if (!Model::axisRepresentable(x) || !Model::axisRepresentable(y) || !Model::axisRepresentable(z)) {
+    return false;
+  }
+  auto grid = GridBuilder::BuildHexGridFromCoordinates(x, y, z);
   if (!grid) {
     return false;
   }
@@ -624,15 +627,13 @@ void ProjectUndoStack::recordGridEdit(std::unique_ptr<GridEditCommand> editComma
 }
 
 bool ProjectManager::rebuildGrid() {
-  if (!axisRepresentable(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement()) ||
-      !axisRepresentable(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement()) ||
-      !axisRepresentable(gridData_->originZ(), gridData_->zSpacing(), gridData_->zRefinement())) {
+  const auto x = Model::axisCoordinates(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement());
+  const auto y = Model::axisCoordinates(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement());
+  const auto z = Model::axisCoordinates(gridData_->originZ(), gridData_->zSpacing(), gridData_->zRefinement());
+  if (!Model::axisRepresentable(x) || !Model::axisRepresentable(y) || !Model::axisRepresentable(z)) {
     return false;
   }
-  auto grid = GridBuilder::BuildRefinedGrid(
-      gridData_->xSpacing(), gridData_->ySpacing(), gridData_->zSpacing(),
-      gridData_->xRefinement(), gridData_->yRefinement(), gridData_->zRefinement(),
-      gridData_->originX(), gridData_->originY(), gridData_->originZ());
+  auto grid = GridBuilder::BuildHexGridFromCoordinates(x, y, z);
   if (!grid) {
     return false;
   }
