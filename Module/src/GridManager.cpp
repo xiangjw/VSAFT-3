@@ -744,9 +744,9 @@ bool ProjectManager::refineGridCells(const char direction, const int start, cons
   if (start < 0 || end >= static_cast<int>(spacing.size()) || start > end) {
     return false;
   }
-  std::vector<unsigned char> levels(spacing.size(), 1);
+  std::vector<int> levels(spacing.size(), 1);
   std::fill(levels.begin() + start, levels.begin() + end + 1, level);
-  return editGridAxis(direction, spacing, levels, true).accepted();
+  return editGridAxis(direction, spacing, levels, AxisEditRequest::RefinementOnly).accepted();
 } catch (...) {
   return false;
 }
@@ -759,62 +759,61 @@ bool ProjectManager::setGridSpacing(const char direction, const std::vector<doub
 
 bool ProjectManager::applyAxisEdit(const char direction, const std::vector<double>& spacing,
                                    const std::vector<unsigned char>& levels) try {
-  return editGridAxis(direction, spacing, levels, false).accepted();
+  return editGridAxis(direction, spacing, {levels.begin(), levels.end()}, AxisEditRequest::Direct).accepted();
 } catch (...) {
   return false;
 }
 
 GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, const std::vector<double>& spacing,
                                                          const std::vector<int>& subdivisions) try {
-  const int axis = gridAxisIndex(direction);
-  if (!gridData_->isInitialized() || axis < 0 || subdivisions.size() != spacing.size() ||
-      spacing.size() != currentSpacing(*gridData_, axis).size()) {
-    return {};
-  }
-  const auto& splits = currentRefinement(*gridData_, axis);
-  std::vector<unsigned char> levels(subdivisions.size(), 1);
-  for (size_t layer = 0; layer < subdivisions.size(); ++layer) {
-    const int requested = subdivisions[layer];
-    const int stored = layer < splits.size() ? std::max<int>(1, splits[layer]) : 1;
-    // Loaded projects can have subdivisions above the current editing limit.
-    if (requested == stored) continue;
-    if (requested == 1) {
-      return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
-    }
-    if (requested < 2 || requested > kMaxRefinementLevel) {
-      return {GridAxisEditStatus::InvalidSubdivision, static_cast<int>(layer)};
-    }
-    levels[layer] = static_cast<unsigned char>(requested);
-  }
-  return editGridAxis(direction, spacing, levels, false);
+  return editGridAxis(direction, spacing, subdivisions, AxisEditRequest::Displayed);
 } catch (...) {
   return {};
 }
 
 GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std::vector<double>& spacing,
-                                                const std::vector<unsigned char>& levels, const bool refinementOnly) {
+                                                const std::vector<int>& subdivisions, const AxisEditRequest request) {
   const int axis = gridAxisIndex(direction);
   const auto& grid = *gridData_;
   const std::array<int, 3> cells{grid.nx(), grid.ny(), grid.nz()};
   if (!grid.isInitialized() || axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) ||
-      levels.size() != spacing.size()) {
+      subdivisions.size() != spacing.size()) {
     return {};
   }
+  const bool displayed = request == AxisEditRequest::Displayed;
+  const auto& storedSplits = currentRefinement(grid, axis);
+  auto targetSplits = storedSplits;
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
-    if (!validSize(spacing[layer])) {
+    if (!displayed && !validSize(spacing[layer])) {
       return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
     }
-    if (levels[layer] < 1 || levels[layer] > kMaxRefinementLevel) {
+    const int requested = subdivisions[layer];
+    if (displayed) {
+      // An unchanged loaded count may exceed the interactive editing limit.
+      if (requested == std::max<int>(1, storedSplits[layer])) continue;
+      if (requested == 1) {
+        return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
+      }
+    } else if (requested == 1) {
+      continue;
+    }
+    if (requested < 2 || requested > kMaxRefinementLevel) {
       return {GridAxisEditStatus::InvalidSubdivision, static_cast<int>(layer)};
+    }
+    targetSplits[layer] = static_cast<unsigned char>(requested);
+  }
+  if (displayed) {
+    // The editor reports subdivision errors before checking any spacing.
+    for (size_t layer = 0; layer < spacing.size(); ++layer) {
+      if (!validSize(spacing[layer])) {
+        return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
+      }
     }
   }
 
   auto after = GridState::capture(*this, false);
-  auto& splits = after.refinement[axis];
-  for (size_t layer = 0; layer < levels.size(); ++layer) {
-    if (levels[layer] > 1) splits[layer] = levels[layer];
-  }
-  const bool refines = splits != currentRefinement(grid, axis);
+  const bool refines = targetSplits != storedSplits;
+  after.refinement[axis] = std::move(targetSplits);
   std::int64_t count = 0;
   if (refines) {
     const auto counts = checkedRefinedGridCounts(
@@ -825,7 +824,7 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
     count = counts->cells;
   }
   GridCoordinates targetCoords;
-  targetCoords[axis] = Model::axisCoordinates(currentOrigin(grid, axis), spacing, splits);
+  targetCoords[axis] = Model::axisCoordinates(currentOrigin(grid, axis), spacing, after.refinement[axis]);
   if (!Model::axisRepresentable(targetCoords[axis])) {
     return {GridAxisEditStatus::UnrepresentableCoordinates};
   }
@@ -856,7 +855,7 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
   }
   edit.prepareRandomFields(*this, refines);
 
-  const auto title = refinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
+  const auto title = request == AxisEditRequest::RefinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
   auto command = std::make_unique<GridEditCommand>(title.arg(direction), std::move(before), std::move(after), this);
   if (gridEditCommitProbe_) gridEditCommitProbe_();
   undoStack_->recordGridEdit(std::move(command), edit, undoByteBudget_);
