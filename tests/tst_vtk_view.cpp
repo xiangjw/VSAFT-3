@@ -554,6 +554,74 @@ private slots:
     QCOMPARE(view.maxLayerCount(), 2);
   }
 
+  void displayRecoversMissingMesh_data() {
+    QTest::addColumn<bool>("initialDisplay");
+    QTest::newRow("initial") << true;
+    QTest::newRow("refresh") << false;
+  }
+
+  void displayRecoversMissingMesh() {
+    QFETCH(bool, initialDisplay);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    VTKView view(nullptr);
+    if (!initialDisplay) {
+      view.buildGrid();
+      QCOMPARE(view.maxLayerCount(), 1);
+    }
+    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    project.gridData().setGrid(nullptr);
+
+    if (initialDisplay) view.buildGrid();
+    else view.updateGrid();
+
+    QVERIFY(project.gridData().grid());
+    QCOMPARE(view.maxLayerCount(), 3);
+    configurePicking(view);
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 1.0);
+    QCOMPARE(cells.size(), 1);
+  }
+
+  void failedMeshRecoveryClearsDisplayedGeometryAndPick_data() {
+    displayRecoversMissingMesh_data();
+  }
+
+  void failedMeshRecoveryClearsDisplayedGeometryAndPick() {
+    QFETCH(bool, initialDisplay);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("head", Model::BCType::Head));
+    const int stress = project.addStress(Model::Stress());
+    project.stressData().setCurrentStress(stress);
+    VTKView view(nullptr);
+    view.buildGrid();
+    configurePicking(view);
+    QSignalSpy nodes(&view, &VTKView::signalNodePicked);
+    view.enableNodePicking();
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 1);
+    const auto picked = nodes.takeFirst();
+    QVERIFY(picked.at(4).toBool());
+    const auto node = static_cast<long>(picked.at(0).toLongLong());
+    QCOMPARE(project.assignBCToNodes(bc, {node}), Module::BCEditResult::Changed);
+
+    project.gridData().setGrid(nullptr);
+    project.gridData().setOrigin(1e16, 0.0, 0.0);
+    QVERIFY(project.gridData().isValid());
+    if (initialDisplay) view.buildGrid();
+    else view.updateGrid();
+
+    QVERIFY(!project.gridData().grid());
+    QCOMPARE(rendererFor(view)->GetActors()->GetNumberOfItems(), 0);
+    QCOMPARE(view.editPickedBoundaryCondition(-1, false), 0);
+    clickWorld(view, 1.8, 0.8, 1.0);
+    QCOMPARE(nodes.size(), 0);
+  }
+
   void clearingGridRemovesDisplayedGeometry() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

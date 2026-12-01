@@ -626,6 +626,13 @@ void ProjectUndoStack::recordGridEdit(std::unique_ptr<GridEditCommand> editComma
   publishGridStep(manager, withCells, wasClean);
 }
 
+vtkUnstructuredGrid* ProjectManager::meshForDisplay() {
+  if (!gridData_->isValid()) return nullptr;
+  auto* mesh = gridData_->grid();
+  if (mesh && mesh->GetNumberOfCells() == gridData_->getTotalCellsWithRefinement()) return mesh;
+  return rebuildGrid() ? gridData_->grid() : nullptr;
+}
+
 bool ProjectManager::rebuildGrid() {
   const auto x = Model::axisCoordinates(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement());
   const auto y = Model::axisCoordinates(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement());

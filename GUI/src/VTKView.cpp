@@ -6,7 +6,6 @@
 #include <vtkNew.h>
 #include <vtkSelection.h>
 #include <vtkSelectionNode.h>
-#include "GridBuilder.h"
 #include "GridData.h"
 #include "WellVisualizer.h"
 #include "ProjectManager.h"
@@ -62,21 +61,6 @@
 #include "WorldAxes.h"
 
 
-namespace {
-// Builds the grid of `gd`: refined when any cell in any direction has a refinement level, uniform otherwise.
-vtkSmartPointer<vtkUnstructuredGrid> buildVariableGrid(const Model::GridData& gd) {
-  const auto anyRefined = [](const auto& levels) {
-    return std::any_of(levels.begin(), levels.end(), [](auto level) { return level > 0; });
-  };
-  if (anyRefined(gd.xRefinement()) || anyRefined(gd.yRefinement()) || anyRefined(gd.zRefinement())) {
-    return Model::GridBuilder::BuildRefinedGrid(gd.xSpacing(), gd.ySpacing(), gd.zSpacing(), gd.xRefinement(),
-                                                gd.yRefinement(), gd.zRefinement(), gd.originX(), gd.originY(),
-                                                gd.originZ());
-  }
-  return Model::GridBuilder::BuildVariableSpacingHexGrid(gd.xSpacing(), gd.ySpacing(), gd.zSpacing(), gd.originX(),
-                                                         gd.originY(), gd.originZ());
-}
-}  // namespace
 VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* sharedMaterials, QWidget* parent)
   : QWidget(parent) {
 
@@ -364,13 +348,30 @@ void VTKView::updateNodeSelectionOverlay() {
 void VTKView::buildGrid() {
   if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
   coloring_.resetCustomScale();
-  auto& gridData = Module::ProjectManager::instance().gridData();
-  if (!gridData.grid()) return;
-  grid_ = gridData.grid();
+  if (!loadProjectMesh()) return;
   rebuildGridPresentation(true);
 
   resetCamera();
   vtkWidget_->renderWindow()->Render();
+}
+
+bool VTKView::loadProjectMesh() {
+  if (auto* mesh = Module::ProjectManager::instance().meshForDisplay()) {
+    grid_ = mesh;
+    return true;
+  }
+  if (grid_) {
+    grid_ = nullptr;
+    modelSurfaceNodesValid_ = false;
+    picks_.clearNodes();
+    picks_.clearCells();
+    renderer_->RemoveAllViewProps();
+    display_ = GridRenderer();
+    overlays_ = {};
+    emptyHint_->show();
+    updateWellsVisualization();
+  }
+  return false;
 }
 
 void VTKView::rebuildGridPresentation(const bool replaceScene) {
@@ -559,34 +560,7 @@ void VTKView::updateGrid(const bool preservePropertyScale) {
   // Screen-space vertices no longer describe the mesh after a rebuild and camera reset.
   if (pointer_->mode() == SelectionMode::Polygon) disablePickingMode();
   if (!preservePropertyScale) coloring_.resetCustomScale();
-  // This method is called after grid refinement or structure changes
-  // Fetch the updated grid from ProjectManager
-
-  auto& gridData = Module::ProjectManager::instance().gridData();
-
-  if (!gridData.isValid()) {
-    if (!grid_) return;
-    grid_ = nullptr;
-    modelSurfaceNodesValid_ = false;
-    picks_.clearNodes();
-    picks_.clearCells();
-    renderer_->RemoveAllViewProps();
-    display_ = GridRenderer();
-    overlays_ = {};
-    emptyHint_->show();
-    updateWellsVisualization();
-    return;
-  }
-
-  // The Module builds the mesh with every grid edit, undo/redo and load: show that one instead of building it
-  // again. Fall back to building when it is missing or does not match the grid data.
-  vtkUnstructuredGrid* built = gridData.grid();
-  if (built && built->GetNumberOfCells() == gridData.getTotalCellsWithRefinement()) {
-    if (built != grid_.Get()) grid_ = built;
-  } else {
-    grid_ = buildVariableGrid(gridData);
-    gridData.setGrid(grid_);
-  }
+  if (!loadProjectMesh()) return;
 
   // Save current selection state
   const auto savedMode = pointer_->mode();

@@ -64,6 +64,37 @@ private:
     }
 
 private slots:
+    void meshForDisplay_data() {
+        QTest::addColumn<int>("cachedCellCount");
+        QTest::newRow("matching") << 3;
+        QTest::newRow("missing") << -1;
+        QTest::newRow("wrong-size") << 1;
+    }
+
+    void meshForDisplay() {
+        QFETCH(int, cachedCellCount);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        vtkSmartPointer<vtkUnstructuredGrid> coarse = pm.gridData().grid();
+        QVERIFY(pm.refineGridCells('Z', 0, 0, 3));
+        if (cachedCellCount == -1) pm.gridData().setGrid(nullptr);
+        if (cachedCellCount == 1) pm.gridData().setGrid(coarse);
+        vtkSmartPointer<vtkUnstructuredGrid> cached = pm.gridData().grid();
+
+        auto* mesh = pm.meshForDisplay();
+
+        QVERIFY(mesh);
+        QCOMPARE(mesh->GetNumberOfCells(), vtkIdType{3});
+        if (cachedCellCount == 3) {
+            QCOMPARE(mesh, cached.GetPointer());
+        } else {
+            QVERIFY(mesh != cached.GetPointer());
+        }
+        QCOMPARE(pm.gridData().grid(), mesh);
+        QCOMPARE(pm.meshForDisplay(), mesh);
+    }
+
     void singleNodeInitialStateCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
