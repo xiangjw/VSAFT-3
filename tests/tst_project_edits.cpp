@@ -1583,6 +1583,23 @@ private slots:
         QCOMPARE(kx(pm, 2), 4.0);
     }
 
+    void gridHistory_newMaterialAssignmentAfterUndoDiscardsRedo() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        const int original = materialIdOf(pm, 0);
+        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->canRedo());
+
+        QVERIFY(pm.assignMaterialToCells({0}, sand));
+        QCOMPARE(materialIdOf(pm, 0), sand);
+        QVERIFY(!pm.undoStack()->canRedo());
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(materialIdOf(pm, 0), original);
+    }
+
     void refineGrid_remapsMaterialsAndNodes_undoRedo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
