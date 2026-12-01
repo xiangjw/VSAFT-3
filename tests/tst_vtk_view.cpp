@@ -417,6 +417,36 @@ private slots:
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
   }
 
+  void missingStressPreservesDirectEditSelectionRules() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
+    const int bc = project.addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
+    const int stressId = project.stressData().getCurrentStressId();
+    project.stressData().setCurrentStress(-1);
+    project.markClean();
+    for (const int id : {bc, -1}) {
+      for (const bool allLayers : {false, true}) {
+        VTKView view(nullptr);
+        view.buildGrid();
+        view.setVisibleLayerRange(2, 2);
+        configurePicking(view);
+        view.enableNodePicking();
+        QSignalSpy picks(&view, &VTKView::signalNodePicked);
+        clickWorld(view, 0.1, 1.1, 2.0);
+        QCOMPARE(picks.size(), 1);
+        QVERIFY(picks.last().at(4).toBool());
+        QCOMPARE(view.editPickedBoundaryCondition(id, allLayers), 0);
+        clickWorld(view, 0.1, 1.1, 2.0);
+        QCOMPARE(picks.size(), 2);
+        QCOMPARE(picks.last().at(4).toBool(), id == -1 || allLayers);
+        QVERIFY(!project.isDirty());
+      }
+    }
+    project.stressData().setCurrentStress(stressId);
+    QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
+  }
+
   void gridRefreshFollowsRefinementUndoAndRedo() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

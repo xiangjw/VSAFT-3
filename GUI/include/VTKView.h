@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <QColor>
 #include <QMap>
+#include <functional>
 #include <map>
 #include <memory>
 #include <vtkSmartPointer.h>
@@ -148,8 +149,8 @@ public slots:
   // Well
   void onWellsModified();
 
-  int editPickedBoundaryCondition(int bcId, bool allLayers);
-  bool hasActiveStress() const;
+  int editPickedBoundaryCondition(int bcId, bool allLayers,
+                                  const std::function<void()>& reportMissingStress = {});
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control
