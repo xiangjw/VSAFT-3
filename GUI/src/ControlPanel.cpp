@@ -43,6 +43,14 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
 void ControlPanel::runSimulation() {
   // Dialogs keep the main window as parent, as before the move into this panel
   QWidget* top = window();
+  const auto warnings = Module::ProjectManager::instance().simulationInputWarnings();
+  if (!warnings.isEmpty() &&
+      QMessageBox::warning(top, tr("Simulation Input Warning"),
+                           warnings.join("\n\n") + tr("\n\nContinue to Run anyway?"),
+                           QMessageBox::Ignore | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ignore) {
+    emit statusMessage("Simulation cancelled", 3000);
+    return;
+  }
 
   QString dir = QFileDialog::getExistingDirectory(
       top, "Select Simulation Directory",

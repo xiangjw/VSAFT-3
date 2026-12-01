@@ -256,6 +256,14 @@ bool MainWindow::loadFile(const QString& fileName) {
 }
 
 bool MainWindow::saveFile(const QString& fileName) {
+  auto& project = Module::ProjectManager::instance();
+  const auto warnings = project.simulationInputWarnings();
+  if (!warnings.isEmpty() &&
+      QMessageBox::warning(this, tr("Simulation Input Warning"),
+                           warnings.join("\n\n") + tr("\n\nSave the Project as a draft?"),
+                           QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Save) != QMessageBox::Save) {
+    return false;
+  }
   try {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Saving project...");
@@ -271,7 +279,7 @@ bool MainWindow::saveFile(const QString& fileName) {
       return false;
     }
 
-    Module::ProjectManager::instance().setProjectFilename(fileName.toStdString());
+    project.setProjectFilename(fileName.toStdString());
     statusBar()->showMessage("Project saved", 2000);
     return true;
   } catch (const std::exception& e) {

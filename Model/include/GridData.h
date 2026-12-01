@@ -13,6 +13,8 @@
 
 namespace Model {
 
+class SimulationMesh;
+
 using CellPropertyMask = std::bitset<HYDRO_PROPERTY_COUNT>;
 using CellPropertyMasks = std::unordered_map<long, CellPropertyMask>;
 
@@ -332,10 +334,11 @@ public:
   int totalRefinedNodes() const; // nodes of the refined grid: the ids node-indexed data (BC, IC) can use
 
   // ========== Export ==========
-  bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
+  bool exportGridFile(const std::string& filepath, std::string& errorMessage,
+                      const SimulationMesh* mesh = nullptr) const;
   // One row per node: id x y z initialHead initialConcentration 0 (the solver's node.dat).
   bool exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                      std::string& errorMessage) const;
+                      std::string& errorMessage, const SimulationMesh* mesh = nullptr) const;
 
   // ========== Spatial Queries ==========
   int getCellID(double x, double y, double z) const;

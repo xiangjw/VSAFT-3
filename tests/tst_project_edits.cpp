@@ -475,6 +475,61 @@ private slots:
         return solverFile(dir, "problem.dat").split('\n').mid(1, 5).join(' ');
     }
 
+    void exportExcludesNotUsedCells() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, 0));
+        pm.initialConditionData().setNodeHead(2, 77.0);
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QCOMPARE(pm.assignBCToNodes(bc, {0, 2}), Module::BCEditResult::Changed);
+
+        for (const int x : {0, 2}) {
+            Model::WellDefinition well;
+            well.setName(x == 0 ? "Excluded" : "Retained");
+            well.setX(x);
+            Model::WellStressAssignment assignment;
+            assignment.setActive(true);
+            assignment.setMonitoring(true);
+            assignment.setPumpingRates({{0.0, 1.0}});
+            assignment.setMeasuredHeads({{0.0, 95.0}});
+            pm.assignWellToStress(pm.stressData().getCurrentStressId(), pm.addWell(well), assignment);
+        }
+
+        for (const auto mode : {Model::ModelSettings::ModelType::Forward,
+                                Model::ModelSettings::ModelType::Inverse}) {
+            auto settings = pm.modelSettings();
+            settings.setModelType(mode);
+            pm.updateModelSettings(settings);
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            const QDir output(dir.path());
+            std::string error;
+            QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+            QCOMPARE(solverFile(output, "grid.dat"), QByteArray("1\n8\n"));
+            QCOMPARE(solverFile(output, "element.dat").simplified(), QByteArray("1 1 2 6 5 3 4 8 7 1 0 1"));
+            const auto nodes = solverFile(output, "node.dat").trimmed().split('\n');
+            QCOMPARE(nodes.size(), 8);
+            QCOMPARE(nodes.front().simplified(), QByteArray("1 2 0 0 77 0 0"));
+            QCOMPARE(solverFile(output, "material.dat").split('\n').front(), QByteArray("1"));
+            QCOMPARE(solverFile(output, "boundary.dat"), QByteArray("1\n1 1 0 0 0 0\n"));
+            QCOMPARE(solverFile(output, "bc.dat").split('\n').front(), QByteArray("1"));
+            QCOMPARE(solverFile(output, "obwell.dat"), QByteArray("1 1\n1 \"Retained\"\n"));
+            const auto sources = solverFile(output, "sources.dat");
+            QVERIFY(sources.startsWith("1\n0\n1\n1 "));
+            QVERIFY(sources.contains("\"Retained\""));
+            QVERIFY(!sources.contains("\"Excluded\""));
+            if (mode == Model::ModelSettings::ModelType::Inverse)
+                QCOMPARE(solverFile(output, "InvObs.dat"), QByteArray("1 1\n1 \"Retained\" 0 95 0 0 0\n"));
+        }
+        QVERIFY(pm.assignMaterialToCells({2}, 0));
+        QTemporaryDir empty;
+        QVERIFY(empty.isValid());
+        std::string error;
+        QVERIFY(!pm.exportSimulationFiles(empty.path().toStdString(), error));
+        QVERIFY(QDir(empty.path()).isEmpty());
+    }
+
     static void exportSolverCase(const Model::ModelSettings::SimulationType simulation,
                                  const Model::ModelSettings::ModelType model, const int stresses,
                                  const QTemporaryDir& dir) {
@@ -538,7 +593,7 @@ private slots:
         QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n')[26].simplified(), QByteArray("27 2 2 2 100 0 0"));
         QCOMPARE(solverFile(d, "element.dat").trimmed().split('\n').size(), 8);
         // The solver takes W3 = z(node 4) - z(node 1) and W2 = y(node 5) - y(node 1): x-z face first, then y offset.
-        QCOMPARE(solverFile(d, "element.dat").split('\n')[0].simplified(), QByteArray("1 1 2 11 10 4 5 14 13 2 0 1"));
+        QCOMPARE(solverFile(d, "element.dat").split('\n')[0].simplified(), QByteArray("1 1 2 11 10 4 5 14 13 1 0 1"));
         QCOMPARE(solverFile(d, "boundary.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 1 0 0 0 0"));
         QCOMPARE(solverFile(d, "bc.dat").trimmed().split('\n')[1].simplified(), QByteArray("25 100 0 0 0"));
         QVERIFY(solverFile(d, "sources.dat").startsWith("1\n0\n2\n14 0.0001 0 0 5 0 5 \"P\"\n14 0 0 5 10"));

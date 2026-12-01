@@ -1,5 +1,6 @@
 ﻿#include "MaterialData.h"
 #include "HydroProperties.h"
+#include "SimulationMesh.h"
 #include <algorithm>
 #include <cmath>
 #include <Qdebug>
@@ -381,7 +382,8 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
   emit materialAssignmentsChanged();
 }
 
-bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const bool perElement,
+bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,
+                                     const SimulationMesh& mesh, const bool perElement,
                                      std::string& errorMessage) const {
   if (!grid) {
     errorMessage = "Grid not initialized";
@@ -396,20 +398,29 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
 
   QTextStream out(&file);
 
-  for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
+  std::unordered_map<int, vtkIdType> materialNumbers;
+  if (!perElement) {
+    for (const auto& material : materials_) {
+      if (material.id() == 0) continue;
+      const auto row = static_cast<vtkIdType>(materialNumbers.size()) + 1;
+      materialNumbers.emplace(material.id(), row);
+    }
+  }
+  vtkIdType elementNumber = 0;
+  for (const auto cellId : mesh.cells()) {
     vtkCell* cell = grid->GetCell(cellId);
     vtkIdList* pointIds = cell->GetPointIds();
 
-    // material.dat is indexed by position, so map the material's id to its 1-based row (default: first).
-    const int matId = perElement ? static_cast<int>(cellId) + 1 : materialRow(cellId) + 1;
+    ++elementNumber;
+    const auto matId = perElement ? elementNumber : materialNumbers.at(getCellMaterialId(cellId));
 
     // Solver row: element id, 8 node ids (1-based), material id, then two flags the solver expects (0, 1).
-    out << QString::number(cellId + 1).rightJustified(12);
+    out << QString::number(elementNumber).rightJustified(12);
     // The solver measures W2 = y(5) - y(1) and W3 = z(4) - z(1), so it wants the x-z face first, then the y offset;
     // that is VTK hexahedron points 0 1 5 4 3 2 6 7 (a VTK order gives volume 0 and a NaN matrix).
     static constexpr int kSolverOrder[8] = {0, 1, 5, 4, 3, 2, 6, 7};
     for (const int i : kSolverOrder) {
-      out << QString::number(pointIds->GetId(i) + 1).rightJustified(12);
+      out << QString::number(mesh.nodeNumber(pointIds->GetId(i))).rightJustified(12);
     }
     out << QString::number(matId).rightJustified(12) << " 0 1\n";
   }
@@ -417,17 +428,8 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
   return true;
 }
 
-// 0-based material.dat row for a cell (default: first).
-int MaterialData::materialRow(const vtkIdType cellId) const {
-  const auto it = cellMaterialAssignments_.find(cellId);
-  if (it == cellMaterialAssignments_.end()) return 0;
-  for (size_t row = 0; row < materials_.size(); ++row) {
-    if (materials_[row].id() == it->second) return static_cast<int>(row);
-  }
-  return 0;
-}
-
-bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport, const vtkIdType perElementCount,
+bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
+                                      const SimulationMesh& mesh, const bool perElement,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -438,10 +440,12 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
   QTextStream out(&file);
   // The inverse solver estimates one material per element (nmat == nelem), so expand the table.
   std::vector<const MaterialDefinition*> rows;
-  if (perElementCount > 0) {
-    for (vtkIdType c = 0; c < perElementCount; ++c) rows.push_back(&materials_[materialRow(c)]);
+  if (perElement) {
+    for (const auto cell : mesh.cells()) rows.push_back(getMaterial(getCellMaterialId(cell)));
   } else {
-    for (const auto& m : materials_) rows.push_back(&m);
+    for (const auto& material : materials_) {
+      if (material.id() != 0) rows.push_back(&material);
+    }
   }
   out << rows.size() << "\n";
 

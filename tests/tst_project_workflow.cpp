@@ -107,6 +107,55 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
+  void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("draft.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    for (auto& material : project.materialData().getAllMaterials()) {
+      material.setProperty(Model::HydroProperty::Porosity, 0.30);
+      material.setProperty(Model::HydroProperty::SaturatedContent, 0.45);
+    }
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{path});
+    settings.sync();
+    MainWindow window;
+    auto* load = recentAction(window, path);
+    QVERIFY(load);
+    load->trigger();
+
+    QString warning;
+    const auto capture = [&](const QMessageBox::StandardButton button) {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        if (auto* message = qobject_cast<QMessageBox*>(dialog)) {
+          warning = message->text();
+          if (auto* choice = message->button(button)) {
+            choice->click();
+            return;
+          }
+        }
+        dialog->reject();
+      }
+    };
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Cancel); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRunSimulation"));
+    QVERIFY(warning.contains("\"Material1\" has saturated water content"));
+    QVERIFY(!warning.contains("Not_Used"));
+    QVERIFY(warning.contains("0 boundary"));
+
+    warning.clear();
+    project.setProjectFilename({});
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
+    QVERIFY(warning.contains("\"Material1\" has saturated water content"));
+    QVERIFY(!warning.contains("Not_Used"));
+    QVERIFY(warning.contains("0 boundary"));
+    QCOMPARE(project.projectFilename(), path.toStdString());
+  }
+
   void materialFeedbackCountsEditedCellsOutsideVisibleRange() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

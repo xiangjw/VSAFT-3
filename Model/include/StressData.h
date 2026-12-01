@@ -12,6 +12,7 @@ namespace Model {
 // Forward declaration
 class GridData;
 class BoundaryConditionData;
+class SimulationMesh;
 
 /**
  * @brief Container for stress scenario management
@@ -39,13 +40,16 @@ public:
 
   // boundary.dat and bc.dat from the first stress (the solver reads a single boundary set).
   bool exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
-                           const BoundaryConditionData& bcData, std::string& errorMessage) const;
+                           const BoundaryConditionData& bcData, std::string& errorMessage,
+                           const SimulationMesh* mesh = nullptr) const;
+  size_t exportBoundaryNodeCount(const SimulationMesh* mesh) const;
   bool exportSourcesFile(const std::string& filepath, const WellData& wellData, const GridData& gridData,
-                         bool hasTransport, bool pulse, double endTime, std::string& errorMessage) const;
+                         const SimulationMesh& mesh, bool hasTransport, bool pulse, double endTime,
+                         std::string& errorMessage) const;
   bool exportMonitoringFile(const std::string& filepath, const WellData& wellData, const GridData& gridData,
-                            std::string& errorMessage) const;
+                            const SimulationMesh& mesh, std::string& errorMessage) const;
   bool exportObservationFile(const std::string& filepath, const WellData& wellData,
-                             const GridData& gridData, bool hasTransport,
+                             const GridData& gridData, const SimulationMesh& mesh, bool hasTransport,
                              std::string& errorMessage) const;
   // Get stress by ID
   const Stress* getStress(int stressId) const;

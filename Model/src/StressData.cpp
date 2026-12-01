@@ -1,6 +1,7 @@
 ﻿#include "StressData.h"
 #include "AxisCoordinates.h"
 #include "GridData.h"
+#include "SimulationMesh.h"
 #include "BoundaryConditionData.h"
 #include <algorithm>
 #include <array>
@@ -196,10 +197,10 @@ namespace {
 // The solver's node for a well: the nearest node of the refined grid, X changing fastest, 1-based.
 class WellNodes {
 public:
-  explicit WellNodes(const GridData& grid)
+  WellNodes(const GridData& grid, const SimulationMesh& mesh)
       : xs_(axisCoordinates(grid.originX(), grid.xSpacing(), grid.xRefinement())),
         ys_(axisCoordinates(grid.originY(), grid.ySpacing(), grid.yRefinement())),
-        zs_(axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement())) {}
+        zs_(axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement())), mesh_(mesh) {}
 
   // 0 when the well lies outside the grid.
   qsizetype operator()(const WellDefinition& well) const {
@@ -207,7 +208,7 @@ public:
     const auto j = nearest(ys_, well.y());
     const auto k = nearest(zs_, well.z());
     if (i < 0 || j < 0 || k < 0) return 0;
-    return 1 + i + std::ssize(xs_) * (j + std::ssize(ys_) * k);
+    return mesh_.nodeNumber(i + std::ssize(xs_) * (j + std::ssize(ys_) * k));
   }
 
 private:
@@ -218,6 +219,7 @@ private:
     return hi - coords.begin();
   }
   std::vector<double> xs_, ys_, zs_;
+  const SimulationMesh& mesh_;
 };
 
 QString quoted(const std::string& name) {
@@ -236,10 +238,20 @@ double valueAt(const std::vector<TimeValue>& series, const double time) {
 
 } // namespace
 
+size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
+  if (stresses_.empty()) return 0;
+  const auto& assignments = stresses_.front().nodeBCAssignments;
+  if (!mesh) return assignments.size();
+  return std::ranges::count_if(assignments, [mesh](const auto& entry) {
+    return mesh->nodeNumber(entry.first) != 0;
+  });
+}
+
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
 // kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, then the concentration.
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
-                                     const BoundaryConditionData& bcData, std::string& errorMessage) const {
+                                     const BoundaryConditionData& bcData, std::string& errorMessage,
+                                     const SimulationMesh* mesh) const {
   QFile boundary(QString::fromStdString(boundaryPath));
   QFile bc(QString::fromStdString(bcPath));
   if (!boundary.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -254,12 +266,14 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
   QTextStream boundaryOut(&boundary), bcOut(&bc);
   boundaryOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   bcOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
-  const auto count = stresses_.empty() ? 0 : stresses_.front().nodeBCAssignments.size();
+  const auto count = exportBoundaryNodeCount(mesh);
   boundaryOut << count << '\n';
   bcOut << count << '\n';
   if (stresses_.empty()) return true;
 
   for (const auto& [nodeId, bcId] : stresses_.front().nodeBCAssignments) {
+    const auto node = mesh ? mesh->nodeNumber(nodeId) : nodeId + 1;
+    if (node == 0) continue;
     int kode = 0;
     double flow = 0.0, concentration = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
@@ -269,15 +283,15 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
       if (kode != 0) flow = condition->getFlowBC().getValueAtTime(0.0);
       concentration = condition->getTransportBC().getValueAtTime(0.0);
     }
-    boundaryOut << nodeId + 1 << ' ' << kode << " 0 0 0 0\n";
-    bcOut << nodeId + 1 << ' ' << flow << ' ' << concentration << " 0 0\n";
+    boundaryOut << node << ' ' << kode << " 0 0 0 0\n";
+    bcOut << node << ' ' << flow << ' ' << concentration << " 0 0\n";
   }
   return true;
 }
 
 // One row per pumping-rate entry, each lasting until the next entry (the last until `endTime`).
 bool StressData::exportSourcesFile(const std::string& filepath, const WellData& wellData, const GridData& gridData,
-                                   const bool hasTransport, const bool pulse, const double endTime,
+                                   const SimulationMesh& mesh, const bool hasTransport, const bool pulse, const double endTime,
                                    std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -285,7 +299,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   out.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   out << stresses_.size() << '\n' << (pulse ? 1 : 0) << '\n';
@@ -321,14 +335,15 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
 
 // obwell.dat: per stress, "stress-number count" then "node name" for each monitoring well.
 bool StressData::exportMonitoringFile(const std::string& filepath, const WellData& wellData,
-                                      const GridData& gridData, std::string& errorMessage) const {
+                                      const GridData& gridData, const SimulationMesh& mesh,
+                                      std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create obwell.dat";
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
   for (const auto& stress : stresses_) {
@@ -352,7 +367,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
 // InvObs.dat: per stress, "stress-number count" then one row per node and time:
 // node name time head fluxX fluxY moisture [concentration].
 bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData,
-                                       const GridData& gridData, const bool hasTransport,
+                                       const GridData& gridData, const SimulationMesh& mesh, const bool hasTransport,
                                        std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -360,7 +375,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
 
