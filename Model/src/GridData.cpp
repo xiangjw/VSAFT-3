@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -658,7 +659,7 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
     out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 bool GridData::exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
@@ -694,7 +695,7 @@ bool GridData::exportNodeFile(const std::string& filepath, const InitialConditio
     out << "\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 int GridData::findIndexInDirection(const double coord, const double origin, const std::vector<double>& spacing) {

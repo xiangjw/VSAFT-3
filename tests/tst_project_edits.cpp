@@ -26,6 +26,9 @@
 #include <limits>
 #include <stdexcept>
 #include <tuple>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
 class TstProjectEdits : public QObject {
@@ -475,6 +478,57 @@ private slots:
         return solverFile(dir, "problem.dat").split('\n').mid(1, 5).join(' ');
     }
 
+    void failedExportPreservesExistingInput() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile existing(dir.filePath("vsaft3.con"));
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("previous input"), qint64(14));
+        existing.close();
+        QVERIFY(QDir(dir.path()).mkdir("grid.dat"));
+        std::string error;
+        QVERIFY(!pm.exportSimulationFiles(dir.path().toStdString(), error));
+        QVERIFY(!error.empty());
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(), QByteArray("previous input"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 2);
+        QVERIFY(!pm.exportSimulationFiles(dir.filePath("missing").toStdString(), error));
+        QVERIFY(!error.empty());
+    }
+
+#ifdef Q_OS_WIN
+    void failedPublicationReportsEarlierReplacements() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile first(dir.filePath("bc.dat"));
+        QVERIFY(first.open(QIODevice::WriteOnly));
+        QCOMPARE(first.write("old boundary"), qint64(12));
+        first.close();
+        QFile blocked(dir.filePath("problem.dat"));
+        QVERIFY(blocked.open(QIODevice::WriteOnly));
+        QCOMPARE(blocked.write("old problem"), qint64(11));
+        blocked.close();
+        const HANDLE lock = CreateFileW(reinterpret_cast<LPCWSTR>(dir.filePath("problem.dat").utf16()),
+                                        GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(lock != INVALID_HANDLE_VALUE);
+        std::string error;
+        const bool exported = pm.exportSimulationFiles(dir.path().toStdString(), error);
+        CloseHandle(lock);
+        QVERIFY(!exported);
+        QVERIFY(QString::fromStdString(error).contains("earlier files may already have been replaced"));
+        QVERIFY(first.open(QIODevice::ReadOnly));
+        QVERIFY(first.readAll() != QByteArray("old boundary"));
+        QVERIFY(blocked.open(QIODevice::ReadOnly));
+        QCOMPARE(blocked.readAll(), QByteArray("old problem"));
+    }
+#endif
+
     void exportExcludesNotUsedCells() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -602,6 +656,7 @@ private slots:
         };
         addMaterial(7, "Shared", 7.0);
         addMaterial(19, "Unused", 19.0);
+        addMaterial(7, "Duplicate", 70.0);
         QVERIFY(pm.assignMaterialToCells({0}, 0));
         QVERIFY(pm.assignMaterialToCells({1, 3}, 7));
 
@@ -611,10 +666,11 @@ private slots:
                                           : Model::ModelSettings::ModelType::Forward);
             pm.updateModelSettings(settings);
             const auto warnings = pm.simulationInputWarnings();
-            QCOMPARE(warnings.size(), inverse ? 3 : 4);
+            QCOMPARE(warnings.size(), inverse ? 3 : 5);
             QVERIFY(warnings[0].startsWith(QStringLiteral("Material \"Material1\"")));
             QVERIFY(warnings[1].startsWith(QStringLiteral("Material \"Shared\"")));
             if (!inverse) QVERIFY(warnings[2].startsWith(QStringLiteral("Material \"Unused\"")));
+            if (!inverse) QVERIFY(warnings[3].startsWith(QStringLiteral("Material \"Duplicate\"")));
             QVERIFY(warnings.back().startsWith(QStringLiteral("The first Stress has 0 boundary-condition Nodes.")));
             QTemporaryDir dir;
             QVERIFY(dir.isValid());
@@ -624,7 +680,7 @@ private slots:
             const auto elements = solverFile(output, "element.dat").trimmed().split('\n');
             const auto rows = solverFile(output, "material.dat").split('\n');
             QCOMPARE(elements.size(), 3);
-            QCOMPARE(rows.front(), QByteArray("3"));
+            QCOMPARE(rows.front(), inverse ? QByteArray("3") : QByteArray("4"));
             const QList<int> expectedRows = inverse ? QList<int>{1, 2, 3} : QList<int>{2, 1, 2};
             for (qsizetype index = 0; index < elements.size(); ++index) {
                 const auto fields = elements[index].simplified().split(' ');
@@ -635,6 +691,7 @@ private slots:
                 QCOMPARE(kx, index == 1 ? materials.getMaterial(1)->getPropertyValue(Property::Kx) : 7.0);
             }
             if (!inverse) QCOMPARE(rows[3].simplified().split(' ').front().toDouble(), 19.0);
+            if (!inverse) QCOMPARE(rows[4].simplified().split(' ').front().toDouble(), 70.0);
         }
     }
 

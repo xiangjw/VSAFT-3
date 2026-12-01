@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -309,7 +310,7 @@ bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& 
   out << 2 << "\n";
   out << (isPressureHead_ ? 0 : 1) << "\n";
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // sle.con, prior.con and hard.dat, which the solver reads only for an inverse run. No GUI setting
@@ -321,8 +322,9 @@ bool ModelSettings::exportInverseFiles(const std::string& directory, std::string
       errorMessage = std::string("Cannot create ") + name;
       return false;
     }
-    QTextStream(&file) << text;
-    return true;
+    QTextStream out(&file);
+    out << text;
+    return finishSimulationFile(out, file, errorMessage);
   };
   QString prior = "1\n0\n1 1 0 0\n0 0 0 0\n0 0 0 0\n700 700 50 1 6\n700 700 50 1 6\n1 1 0 0 6\n1 1 50 0 6\n";
   for (int i = 0; i < 12; ++i) prior += "1 1 0 0 6\n";
@@ -347,7 +349,7 @@ bool ModelSettings::exportSimulationFile(const std::string& filepath, std::strin
       << QString::number(headTolerance_, 'g', 10) << "\n"
       << "1.0e-10\n1.0e-10\n1.0e-10\n";
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

@@ -5,6 +5,7 @@
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "SimulationMesh.h"
+#include "SimulationFileWrite.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
@@ -12,6 +13,10 @@
 #include "Stress.h"
 #include "HardData.h"
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QTemporaryDir>
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopedValueRollback>
@@ -895,7 +900,7 @@ void ProjectManager::initializeDefaultData() const {
   stressData_->setCurrentStress(1); // Select the first stress
 }
 
-bool ProjectManager::exportSimulationFiles(const std::string& directory, std::string& errorMessage) const {
+bool ProjectManager::exportSimulationFiles(const std::string& destination, std::string& errorMessage) const {
   // Validate first
   if (!canRunSimulation()) {
     errorMessage = "Project validation failed";
@@ -912,6 +917,18 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
   const bool hasTransport = modelSettings_.hasTransport();
   const bool isTransient = modelSettings_.isTransient();
 
+  const QDir destinationDir(QString::fromStdString(destination));
+  if (!destinationDir.exists()) {
+    errorMessage = "Simulation input destination does not exist";
+    return false;
+  }
+  QTemporaryDir staging(destinationDir.filePath(".vsaft-export-XXXXXX"));
+  if (!staging.isValid()) {
+    errorMessage = "Cannot create Simulation input staging directory";
+    return false;
+  }
+  const auto directory = staging.path().toStdString();
+
   // 1. Control file
   {
     QFile file(QString::fromStdString(directory + "/vsaft3.con"));
@@ -924,6 +941,8 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
     out << "grid.dat\nproblem.dat\nsimulation.dat\nsources.dat\ntime.dat\n";
     out << "material.dat\nobwell.dat\nnode.dat\nelement.dat\nboundary.dat\n";
     out << "bc.dat\noutput.dat\nplot.dat\n";
+    if (!finishSimulationFile(out, file, errorMessage))
+      return false;
   }
 
   // 2. Each data class exports itself
@@ -960,6 +979,36 @@ bool ProjectManager::exportSimulationFiles(const std::string& directory, std::st
       return false;
   }
 
+  const auto files = QDir(staging.path()).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+  for (const auto& name : files) {
+    const QFileInfo target(destinationDir.filePath(name));
+    if (target.isDir() || target.isSymLink()) {
+      errorMessage = "Cannot replace Simulation input " + name.toStdString();
+      return false;
+    }
+  }
+  for (const auto& name : files) {
+    QFile source(staging.filePath(name));
+    QSaveFile target(destinationDir.filePath(name));
+    if (!source.open(QIODevice::ReadOnly) || !target.open(QIODevice::WriteOnly)) {
+      errorMessage = "Cannot publish Simulation input " + name.toStdString() +
+                     "; earlier files may already have been replaced";
+      return false;
+    }
+    while (!source.atEnd()) {
+      const auto block = source.read(65536);
+      if (block.isEmpty() || target.write(block) != block.size()) {
+        errorMessage = "Cannot write Simulation input " + name.toStdString() +
+                       "; earlier files may already have been replaced";
+        return false;
+      }
+    }
+    if (source.error() != QFileDevice::NoError || !target.commit()) {
+      errorMessage = "Cannot finish publishing Simulation input " + name.toStdString() +
+                     "; earlier files may already have been replaced";
+      return false;
+    }
+  }
   return true;
 }
 
