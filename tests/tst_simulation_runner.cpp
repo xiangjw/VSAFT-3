@@ -4,6 +4,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QLockFile>
+#include <QSemaphore>
+#include <QTimer>
+#include <cstdio>
+#include <cstring>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTextBrowser>
@@ -121,6 +126,58 @@ private slots:
     QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
   }
 
+  void abortKeepsDialogResponsiveUntilSolverReturns() {
+    QSemaphore release;
+    auto solver = std::make_unique<FakeSolver>();
+    solver->script = [&](const SolverRunner::Callbacks& cb, FakeSolver&) {
+      cb.onProgress("ready");
+      return release.tryAcquire(1, 2500);
+    };
+    SimulationRunner dialog(".", std::move(solver));
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+    dialog.open();
+    QTRY_VERIFY(output(dialog).contains("ready"));
+    button(dialog, QDialogButtonBox::Abort)->click();
+    bool pending = false;
+    QTimer::singleShot(0, &dialog, [&] {
+      pending = dialog.isVisible() && completed.isEmpty()
+          && !button(dialog, QDialogButtonBox::Close)->isEnabled()
+          && !button(dialog, QDialogButtonBox::Abort)->isEnabled();
+      release.release();
+    });
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(pending);
+    QCOMPARE(completed.first().first().toBool(), false);
+    QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
+  }
+
+  void abortStopsUnresponsiveSolverBeforeCompletion() {
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    QFile dll(runDir.filePath("SLE3D.dll"));
+    QVERIFY(dll.open(QIODevice::WriteOnly));
+    dll.close();
+    QLockFile resource(runDir.filePath("simulation.lock"));
+    SimulationRunner dialog(runDir.path());
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+    bool stoppedAtCompletion = false;
+    connect(&dialog, &SimulationRunner::simulationCompleted, &dialog, [&] {
+      stoppedAtCompletion = resource.tryLock();
+    });
+    dialog.open();
+    QTRY_VERIFY(output(dialog).contains("solver busy"));
+    QVERIFY(!resource.tryLock());
+    button(dialog, QDialogButtonBox::Abort)->click();
+    QVERIFY(completed.isEmpty());
+    QVERIFY(!button(dialog, QDialogButtonBox::Close)->isEnabled());
+    QVERIFY(completed.wait(8000));
+    QVERIFY(stoppedAtCompletion);
+    QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
+    QCoreApplication::processEvents();
+    QCOMPARE(completed.size(), 1);
+    QCOMPARE(completed.first().first().toBool(), false);
+  }
+
   void abortCancelsRunningSolver() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
@@ -148,5 +205,18 @@ private slots:
   }
 };
 
-QTEST_MAIN(TstSimulationRunner)
+int main(int argc, char** argv) {
+  if (argc == 3 && std::strcmp(argv[1], "--simulation-worker") == 0) {
+    QCoreApplication app(argc, argv);
+    QLockFile resource("simulation.lock");
+    if (!resource.tryLock()) return 1;
+    std::puts("solver busy");
+    std::fflush(stdout);
+    QThread::sleep(12); // Independent watchdog for an ignored shutdown request.
+    return 0;
+  }
+  QApplication app(argc, argv);
+  TstSimulationRunner tests;
+  return QTest::qExec(&tests, argc, argv);
+}
 #include "tst_simulation_runner.moc"
