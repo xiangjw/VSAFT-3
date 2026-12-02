@@ -13,7 +13,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 ## Grid
 
 - **Grid** (`GridData`): the 3D hexahedral mesh, stored as a VTK unstructured grid. Built by `GridBuilder`.
-- **Cell**: one hexahedron. Each cell is assigned one material. Cells can be refined locally (`refineCellsInDirection`).
+- **Cell**: one hexahedron. Each cell is assigned one material; Material data owns that assignment (`MaterialData`), the grid keeps no copy. An unassigned cell reads as material 0. Cells can be refined locally (`refineCellsInDirection`).
 - **Node**: a cell corner. Boundary conditions, initial conditions and the solver's states live on nodes.
 - **Layer**: a horizontal slab of cells along z. Used by the refine operation (`startLayer`/`endLayer`) and by the view, which propagates a selection or an assignment through the layers along the current view axis (`GridLayers`). Not a stored object.
 
@@ -22,6 +22,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **Material** (`MaterialDefinition`): a named zone with a color, a homogeneity flag, a constitutive model and a set of hydraulic properties. Called "Zone" in the old VSAFT3 code.
 - **Homogeneous / non-homogeneous**: a homogeneous material gives every cell the same value. A non-homogeneous one can vary per cell.
 - **Hydraulic property** (`HydroProperty`): one of 20 soil/flow parameters (e.g. porosity, specific storage). Each is either deterministic (fixed value) or random (mean plus `RandomValue` statistics).
+- **Provenance** (`CellProvenance.h`): whether a cell's property value is an **explicit override** (set by the user, kept when the material changes) or **inherited** from its material. One rule decides it for save, load, undo and material edit.
 - **Random field** (`Random3D`): a spatially correlated random property field made by FFT spectral synthesis (Gaussian, exponential or spherical correlation, anisotropic lengths in x, y, z). In inverse runs, properties being estimated use their mean.
 
 ## Conditions and sources
@@ -47,4 +48,6 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **SLE3D**: the Fortran solver, built as `SLE3D.dll`. **RUNSLE3D**: the console driver (`RUNSLE3D.exe <dir>`).
 - **Input files**: what `ProjectManager::exportSimulationFiles` writes for the solver (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`, `material.dat`, ...).
 - **Undo command**: a `QUndoCommand` for one user edit (`UndoCommands.h`). The undo stack lives in Module. Adding or removing a stress is not undoable and clears the stack.
+- **Replaceable state** (`ReplaceableState`): the single list of project members that grid replace, grid-edit commit and new Project replace together. Add a new project member here, or it survives a replace.
+- **projectReplaced**: the one `ProjectManager` signal emitted after load, new Project or grid replace, once the state and Dirty are final. The main window refreshes every panel from it; per-member signals are not replayed.
 - **Dirty**: the project has unsaved changes. True when the undo stack is not at its saved (clean) state, or when `markDirty()` recorded a change that has no undo command. `markClean()` (after a save) resets both.
