@@ -9,6 +9,7 @@
 #include <QScopedValueRollback>
 #include <QTextStream>
 #include "ProjectManager.h"
+#include "ProjectCodec.h"
 #include "ProjectFile.h"
 #include "WellData.h"
 #include "UndoCommands.h"
@@ -43,6 +44,15 @@ public slots:
 };
 
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
+namespace {
+bool loadBody(Module::ProjectManager& pm, QDataStream& in) {
+  auto contents = Module::decodeProject(in);
+  if (!contents) return false;
+  pm.replaceContents(*contents);
+  return true;
+}
+} // namespace
+
 class TstProjectEdits : public QObject {
     Q_OBJECT
 
@@ -2323,14 +2333,14 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
         pm.markClean();
 
         QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
         {
             QDataStream in(bytes);
-            QVERIFY(pm.readFromStream(in));
+            QVERIFY(loadBody(pm, in));
         }
         QVERIFY(!pm.isDirty());
         pm.newProject();
@@ -2342,7 +2352,7 @@ private slots:
         spy.clear();
         {
             QDataStream in(bytes);
-            QVERIFY(pm.readFromStream(in));
+            QVERIFY(loadBody(pm, in));
         }
         QCOMPARE(spy.count(), 1);
         QVERIFY(!spy.last().at(0).toBool());
@@ -2648,7 +2658,7 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
 
         pm.newProject();
@@ -2660,7 +2670,7 @@ private slots:
         const QByteArray truncated = bytes.left(bytes.size() - 8); // header and grid fine, settings cut off
         {
             QDataStream in(truncated);
-            QVERIFY(!pm.readFromStream(in));
+            QVERIFY(!loadBody(pm, in));
         }
         QCOMPARE(pm.gridData().nx(), 2);
         QVERIFY(pm.materialData().getMaterial(sand) != nullptr);
@@ -2670,7 +2680,7 @@ private slots:
 
         {
             QDataStream in(bytes);
-            QVERIFY(pm.readFromStream(in));
+            QVERIFY(loadBody(pm, in));
         }
         QCOMPARE(pm.gridData().nx(), 3);
         QCOMPARE(pm.undoStack()->count(), 0);
@@ -2845,7 +2855,7 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
         QVERIFY(pm.assignMaterialToCells({0}, 0));
         QCOMPARE(pm.undoStack()->count(), 1);
@@ -2854,7 +2864,7 @@ private slots:
         device.data = bytes;
         QVERIFY(device.open(QIODevice::ReadOnly));
         QDataStream in(&device);
-        QVERIFY(!pm.readFromStream(in));
+        QVERIFY(!loadBody(pm, in));
         QCOMPARE(pm.undoStack()->count(), 1); // history untouched
     }
 
@@ -3430,7 +3440,7 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
 
         // A different Project, with history, is what the load replaces.
@@ -3440,7 +3450,7 @@ private slots:
         QVERIFY(pm.isDirty());
 
         QDataStream in(&bytes, QIODevice::ReadOnly);
-        QVERIFY(pm.readFromStream(in));
+        QVERIFY(loadBody(pm, in));
         compareObserved(pm, saved);
         QCOMPARE(pm.undoStack()->count(), 0);
         QVERIFY(!pm.isDirty());
@@ -3454,7 +3464,7 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
         pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
         const auto before = observeEveryMember(pm);
@@ -3463,7 +3473,7 @@ private slots:
 
         bytes.truncate(bytes.size() / 2);
         QDataStream in(&bytes, QIODevice::ReadOnly);
-        QVERIFY(!pm.readFromStream(in));
+        QVERIFY(!loadBody(pm, in));
         compareObserved(pm, before);
         QCOMPARE(pm.undoStack()->count(), undoCount);
         QCOMPARE(pm.isDirty(), dirty);
@@ -4131,7 +4141,7 @@ private slots:
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 2.0, 1.0, 1.0));
@@ -4140,7 +4150,7 @@ private slots:
 
         const auto seen = observeReplacement(pm, [&] {
             QDataStream in(&bytes, QIODevice::ReadOnly);
-            QVERIFY(pm.readFromStream(in));
+            QVERIFY(loadBody(pm, in));
         });
         QCOMPARE(seen.count, 1);
         QVERIFY(!seen.dirtyAtEmit);
@@ -4157,13 +4167,27 @@ private slots:
         QCOMPARE(later.count(), 0);
     }
 
+    void newProject_resetsModelSettingsToDefaults() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::ModelSettings inverse;
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        inverse.setTitle("old project");
+        pm.updateModelSettings(inverse);
+
+        pm.newProject();
+
+        QCOMPARE(pm.modelSettings().modelType(), Model::ModelSettings().modelType());
+        QCOMPARE(pm.modelSettings().title(), Model::ModelSettings().title());
+    }
+
     void projectReplaced_failedOpenNotifiesNothingAndChangesNothing() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(populateEveryMember(pm) >= 0);
         QByteArray bytes;
         {
             QDataStream out(&bytes, QIODevice::WriteOnly);
-            pm.writeToStream(out);
+            Module::encodeProject(out, pm);
         }
         pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
         const auto before = observeEveryMember(pm);
@@ -4172,11 +4196,7 @@ private slots:
         const auto seen = observeReplacement(pm, [&] {
             QByteArray truncated = bytes.left(bytes.size() / 2);
             QDataStream in(&truncated, QIODevice::ReadOnly);
-            QVERIFY(!pm.readFromStream(in));
-            pm.failNextLiveLoadForTest(true);
-            QDataStream whole(&bytes, QIODevice::ReadOnly);
-            QVERIFY(!pm.readFromStream(whole));
-            pm.failNextLiveLoadForTest(false);
+            QVERIFY(!loadBody(pm, in));
         });
         QCOMPARE(seen.count, 0);
         compareObserved(pm, before);

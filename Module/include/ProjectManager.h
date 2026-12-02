@@ -58,6 +58,7 @@ struct NodeSnapshot {
 class GridEditCommand;
 class ProjectManager;
 struct PreparedGridEdit;
+struct ProjectContents;
 
 class MODULE_API ProjectUndoStack : public QUndoStack {
   Q_OBJECT
@@ -190,10 +191,9 @@ public:
   // ========== Project Operations ==========
   void newProject();
 
-  // Stream-based serialization (used by MainWindow for combined project+view files)
-  void writeToStream(QDataStream& ds) const;
-  bool readFromStream(QDataStream& ds);
-  void failNextLiveLoadForTest(bool fail) { failLiveLoadForTest_ = fail; }
+  // Swaps decoded project contents (see ProjectCodec.h) in as the Project, clears the undo stack and emits
+  // projectReplaced once. `contents` is left holding the previous members.
+  void replaceContents(ProjectContents& contents);
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
   bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
@@ -308,7 +308,6 @@ private:
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   size_t undoByteBudget_{kUndoByteBudget};
-  bool failLiveLoadForTest_{false}; // test hook: reject a parsed project before committing it
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
@@ -327,9 +326,6 @@ private:
   private:
     ProjectManager& pm_;
   };
-
-  // Parses a project body into this instance's data; false if the stream was bad or truncated.
-  bool readBody(QDataStream& ds);
 
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;

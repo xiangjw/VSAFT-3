@@ -2,6 +2,7 @@
 #include "SimulationEligibility.h"
 #include "ProjectFile.h"
 #include "ReplaceableState.h"
+#include "ProjectCodec.h"
 #include "BaseCellMap.h"
 #include "CellProvenance.h"
 #include "GridBuilder.h"
@@ -438,36 +439,51 @@ bool ProjectManager::addOutputTime(const double time) {
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
-  // Reset all data in place: MainWindow holds signal connections to these objects, which a replacement would
-  // leave dead. (timeStepData_ has no listener.)
-  gridData_->clear();
+  // A new Project is a default-built ProjectContents swapped in like a loaded one, so nothing of the old Project survives.
+  ProjectContents defaults;
+  projectFilename_.clear(); // before the swap: projectReplaced listeners read it
+  replaceContents(defaults);
+}
 
-  // Clear materials and reinitialize (this also clears random fields)
-  materialData_->clearMaterials();
-  materialData_->initializeWithDefaultMaterial(0);
-
-  // Reset BCs (starts empty - no default BCs per requirements). The reset is not an edit: replacingData_ keeps
-  // the data signals from marking the project dirty, and the final state is published once at the end.
+void ProjectManager::replaceContents(ProjectContents& c) {
+  const bool wasClean = undoStack_->isClean();
   const bool wasHoldingDirtySignal = holdDirtySignal_;
   holdDirtySignal_ = true;
   replacingData_ = true;
-  bcData_->clearBCs();
-  wellData_->clear();
-  stressData_->resetToDefault();
-  hardData_->clear();
-  timeStepData_ = std::make_unique<TimeStepData>();
-  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults (uniform values)
-  replacingData_ = false;
-  // Every replaceable member back to empty: cell properties, masks, assignments, node data, random fields.
-  ReplaceableState empty;
-  empty.randomFields.emplace();
-  applyReplaceableState(*this, empty, true);
-  undoStack_->clear();
-  projectFilename_.clear();
+  gridData_->swapData(*c.gridData);
+  materialData_->swapData(*c.materialData);
+  bcData_->swapData(*c.bcData);
+  wellData_->swapData(*c.wellData);
+  stressData_->swapData(*c.stressData);
+  hardData_->swapData(*c.hardData);
+  initialConditionData_.swapData(c.initialConditionData);
+  std::swap(*timeStepData_, *c.timeStepData);
+  std::swap(modelSettings_, c.modelSettings);
+  {
+    const QSignalBlocker blocker(undoStack_.get());
+    undoStack_->clear();
+  }
   nonUndoableDirty_ = false;
+  replacingData_ = false;
+  const auto notify = [](const auto& callback) {
+    try {
+      callback();
+    } catch (...) {
+      qWarning("Project loaded, but a notification handler failed");
+    }
+  };
+  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
+  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
+  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
+  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
+  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
+  if (wasClean != undoStack_->isClean()) {
+    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
+  }
   holdDirtySignal_ = wasHoldingDirtySignal;
-  emitIfDirtyChanged();
-  emit projectReplaced();
+  notify([&] { emitIfDirtyChanged(); });
+  // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
+  notify([&] { emit projectReplaced(); });
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
@@ -933,26 +949,7 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
 // ========== Cell Property Operations ==========
 
 void ProjectManager::updateCellPropertiesFromMaterials() const {
-  if (!gridData_->isInitialized()) {
-    return;
-  }
-
-  bool isInverseProblem = isInverseModel(modelSettings_);
-  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
-  // material keeps its stored value: it has no definition to derive one from.
-  const int slotCount = gridData_->cellPropertyCount();
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
-  for (int cellId = 0; cellId < slotCount; ++cellId) {
-    if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
-      Model::HydroPropertySet properties;
-      applyBaseProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)), materialId,
-                          isInverseProblem);
-      gridData_->setCellProperties(cellId, properties);
-      gridData_->setCellPropertyMask(cellId, {});
-    }
-  }
+  refreshCellProperties(*gridData_, *materialData_, isInverseModel(modelSettings_));
 }
 
 

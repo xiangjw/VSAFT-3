@@ -10,6 +10,7 @@
 #include "StressData.h"
 #include "GridEditLifecycle.h"
 #include "ReplaceableState.h"
+#include "ProjectCodec.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -644,20 +645,7 @@ vtkUnstructuredGrid* ProjectManager::meshForDisplay() {
   return rebuildGrid() ? gridData_->grid() : nullptr;
 }
 
-bool ProjectManager::rebuildGrid() {
-  const auto x = Model::axisCoordinates(gridData_->originX(), gridData_->xSpacing(), gridData_->xRefinement());
-  const auto y = Model::axisCoordinates(gridData_->originY(), gridData_->ySpacing(), gridData_->yRefinement());
-  const auto z = Model::axisCoordinates(gridData_->originZ(), gridData_->zSpacing(), gridData_->zRefinement());
-  if (!Model::axisRepresentable(x) || !Model::axisRepresentable(y) || !Model::axisRepresentable(z)) {
-    return false;
-  }
-  auto grid = GridBuilder::BuildHexGridFromCoordinates(x, y, z);
-  if (!grid) {
-    return false;
-  }
-  gridData_->setGrid(grid);
-  return true;
-}
+bool ProjectManager::rebuildGrid() { return rebuildGridMesh(*gridData_); }
 
 void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving) const {
   const auto& grid = manager.gridData();
