@@ -4167,6 +4167,20 @@ private slots:
         QCOMPARE(later.count(), 0);
     }
 
+    void newProject_resetsModelSettingsToDefaults() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::ModelSettings inverse;
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        inverse.setTitle("old project");
+        pm.updateModelSettings(inverse);
+
+        pm.newProject();
+
+        QCOMPARE(pm.modelSettings().modelType(), Model::ModelSettings().modelType());
+        QCOMPARE(pm.modelSettings().title(), Model::ModelSettings().title());
+    }
+
     void projectReplaced_failedOpenNotifiesNothingAndChangesNothing() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(populateEveryMember(pm) >= 0);

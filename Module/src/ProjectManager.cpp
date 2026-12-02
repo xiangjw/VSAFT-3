@@ -439,36 +439,10 @@ bool ProjectManager::addOutputTime(const double time) {
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
-  // Reset all data in place: MainWindow holds signal connections to these objects, which a replacement would
-  // leave dead. (timeStepData_ has no listener.)
-  gridData_->clear();
-
-  // Clear materials and reinitialize (this also clears random fields)
-  materialData_->clearMaterials();
-  materialData_->initializeWithDefaultMaterial(0);
-
-  // Reset BCs (starts empty - no default BCs per requirements). The reset is not an edit: replacingData_ keeps
-  // the data signals from marking the project dirty, and the final state is published once at the end.
-  const bool wasHoldingDirtySignal = holdDirtySignal_;
-  holdDirtySignal_ = true;
-  replacingData_ = true;
-  bcData_->clearBCs();
-  wellData_->clear();
-  stressData_->resetToDefault();
-  hardData_->clear();
-  timeStepData_ = std::make_unique<TimeStepData>();
-  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults (uniform values)
-  replacingData_ = false;
-  // Every replaceable member back to empty: cell properties, masks, assignments, node data, random fields.
-  ReplaceableState empty;
-  empty.randomFields.emplace();
-  applyReplaceableState(*this, empty, true);
-  undoStack_->clear();
-  projectFilename_.clear();
-  nonUndoableDirty_ = false;
-  holdDirtySignal_ = wasHoldingDirtySignal;
-  emitIfDirtyChanged();
-  emit projectReplaced();
+  // A new Project is a default-built ProjectContents swapped in like a loaded one, so nothing of the old Project survives.
+  ProjectContents defaults;
+  projectFilename_.clear(); // before the swap: projectReplaced listeners read it
+  replaceContents(defaults);
 }
 
 void ProjectManager::replaceContents(ProjectContents& c) {
