@@ -66,6 +66,63 @@ private:
         }
     }
 
+    // Populates every member of the replaceable state; observeEveryMember() reads them back from outside.
+    static int populateEveryMember(Module::ProjectManager& pm) {
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        pm.newProject();
+        if (!pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0)) return -1;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        const int sandId = pm.addMaterial(sand);
+        pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}});
+        pm.assignMaterialToCells({0, 1, 2, 3}, sandId); // after the field, so the cells inherit it
+        pm.setCellProperty(2, kxProperty, 42.0);
+        const int firstStress = pm.stressData().getAllStresses().front().id;
+        const int secondStress = pm.addStress(Model::Stress());
+        const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
+        for (const int stress : {firstStress, secondStress}) {
+            pm.stressData().setCurrentStress(stress);
+            pm.assignBCToNodes(bc, {stress == firstStress ? 1L : 2L});
+        }
+        pm.initialConditionData().setNodeHead(3, 52.0);
+        return sandId;
+    }
+
+    struct Observed {
+        std::vector<Model::HydroPropertySet> properties;
+        Model::CellPropertyMasks masks;
+        std::unordered_map<long, int> assignments;
+        std::vector<Model::MaterialData::CachedRandomField> fields;
+        std::map<int, std::map<long, int>> bc;
+        double head3 = 0.0;
+        size_t materials = 0, stresses = 0, bcs = 0;
+    };
+    static Observed observeEveryMember(const Module::ProjectManager& pm) {
+        Observed seen{pm.gridData().cellProperties(), pm.gridData().cellPropertyMasks(),
+                      pm.materialData().getAllCellAssignments(), pm.materialData().cachedRandomFields(),
+                      pm.nodeSnapshot().bc};
+        seen.head3 = pm.initialConditionData().getNodeHead(3);
+        seen.materials = pm.materialData().getAllMaterials().size();
+        seen.stresses = pm.stressData().getAllStresses().size();
+        seen.bcs = pm.bcData().getAllBCs().size();
+        return seen;
+    }
+    static void compareObserved(const Module::ProjectManager& pm, const Observed& expected) {
+        const auto actual = observeEveryMember(pm);
+        compareCellProperties(pm, expected.properties);
+        QVERIFY2(actual.masks == expected.masks, "cell masks differ");
+        QVERIFY2(actual.assignments == expected.assignments, "Material assignments differ");
+        QCOMPARE(actual.fields.size(), expected.fields.size());
+        for (size_t i = 0; i < actual.fields.size(); ++i) QCOMPARE(actual.fields[i].values, expected.fields[i].values);
+        QVERIFY2(actual.bc == expected.bc, "BC assignments differ");
+        QCOMPARE(actual.head3, expected.head3);
+        QCOMPARE(actual.materials, expected.materials);
+        QCOMPARE(actual.stresses, expected.stresses);
+        QCOMPARE(actual.bcs, expected.bcs);
+    }
+
 private slots:
     void meshForDisplay_data() {
         QTest::addColumn<int>("cachedCellCount");
@@ -3352,6 +3409,78 @@ private slots:
         for (const auto& [cell, material] : pm.materialData().getAllCellAssignments()) {
             QCOMPARE(material, Model::MaterialData::kDefaultMaterialId);
         }
+    }
+
+    // Load replaces every member of the replaceable state, clears history, and leaves the Project clean.
+    void load_capturesAndRestoresEveryReplaceableMember() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(populateEveryMember(pm) >= 0);
+        const auto saved = observeEveryMember(pm);
+        QVERIFY(!saved.fields.empty() && !saved.bc.empty() && saved.masks.size() > 0);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+
+        // A different Project, with history, is what the load replaces.
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 2.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QVERIFY(pm.isDirty());
+
+        QDataStream in(&bytes, QIODevice::ReadOnly);
+        QVERIFY(pm.readFromStream(in));
+        compareObserved(pm, saved);
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.assignMaterialToCells({1}, 0));
+        QVERIFY(pm.isDirty());
+    }
+
+    void load_failedOpenLeavesEveryMemberUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(populateEveryMember(pm) >= 0);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+        pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
+        const auto before = observeEveryMember(pm);
+        const int undoCount = pm.undoStack()->count();
+        const bool dirty = pm.isDirty();
+
+        bytes.truncate(bytes.size() / 2);
+        QDataStream in(&bytes, QIODevice::ReadOnly);
+        QVERIFY(!pm.readFromStream(in));
+        compareObserved(pm, before);
+        QCOMPARE(pm.undoStack()->count(), undoCount);
+        QCOMPARE(pm.isDirty(), dirty);
+    }
+
+    // A new Project is what a fresh one is: nothing populated survives it.
+    void newProject_resetsEveryReplaceableMember() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        const auto fresh = observeEveryMember(pm);
+
+        QVERIFY(populateEveryMember(pm) >= 0);
+        QVERIFY(pm.isDirty());
+        QVERIFY(pm.undoStack()->count() > 0);
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        compareObserved(pm, fresh);
+        QVERIFY(pm.initialConditionData().overrideCount() == 0);
+        QVERIFY(pm.materialData().cachedRandomFields().empty());
+        QVERIFY(pm.nodeSnapshot().bc.empty());
+        pm.newProject();
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.gridData().cellPropertyCount(), 0);
+        QVERIFY(pm.gridData().cellPropertyMasks().empty());
+        QVERIFY(pm.materialData().getAllCellAssignments().empty());
     }
 
     void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
