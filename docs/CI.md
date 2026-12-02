@@ -22,6 +22,13 @@ Each new worktree needs its own configured build directory. From a Visual Studio
 .\check.bat tst_project_edits '^project_edits$'
 ```
 
+When a focused test fails, `ctest --output-on-failure` and `check.bat` do not show the QtTest assertion here. Run the test binary with its output written to a file, then read the file:
+
+```powershell
+& .\binaries\Release\tst_simulation_eligibility.exe -o "$env:TEMP\elig.txt,txt"
+Get-Content "$env:TEMP\elig.txt" | Select-String "FAIL|Totals" -Context 0,2
+```
+
 To include the two large legacy project cases in the round-trip suite, set the opt-in variable for the command and clear it afterward.
 
 ```powershell
