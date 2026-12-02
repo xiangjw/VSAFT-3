@@ -151,6 +151,33 @@ private slots:
     QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
   }
 
+  void workerCompletion_data() {
+    QTest::addColumn<bool>("solverReturned");
+    QTest::newRow("zero exit before solver returns") << false;
+    QTest::newRow("confirmed solver return") << true;
+  }
+
+  void workerCompletion() {
+    QFETCH(bool, solverReturned);
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    QFile dll(runDir.filePath("SLE3D.dll"));
+    QVERIFY(dll.open(QIODevice::WriteOnly));
+    dll.close();
+    QFile scenario(runDir.filePath(solverReturned ? "successful-run" : "early-stop"));
+    QVERIFY(scenario.open(QIODevice::WriteOnly));
+    scenario.close();
+    SimulationRunner dialog(runDir.path());
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+    QTRY_COMPARE(completed.count(), 1);
+    if (!solverReturned) {
+      QVERIFY(output(dialog).contains("singular test matrix"));
+      QVERIFY(output(dialog).contains("before confirming Simulation completion"));
+    }
+    QCOMPARE(completed.first().first().toBool(), solverReturned);
+    QCOMPARE(dialog.wasSuccessful(), solverReturned);
+  }
+
   void abortStopsUnresponsiveSolverBeforeCompletion() {
     QTemporaryDir runDir;
     QVERIFY(runDir.isValid());
@@ -206,8 +233,16 @@ private slots:
 };
 
 int main(int argc, char** argv) {
-  if (argc == 3 && std::strcmp(argv[1], "--simulation-worker") == 0) {
+  if (argc == 4 && std::strcmp(argv[1], "--simulation-worker") == 0) {
     QCoreApplication app(argc, argv);
+    if (QFile::exists("successful-run")) {
+      QFile confirmation(app.arguments().at(3));
+      return confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? 0 : 1;
+    }
+    if (QFile::exists("early-stop")) {
+      std::puts("singular test matrix");
+      return 0;
+    }
     QLockFile resource("simulation.lock");
     if (!resource.tryLock()) return 1;
     std::puts("solver busy");
