@@ -1,6 +1,7 @@
 ﻿#include "PropertyAssignment.h"
 #include "MaterialDefinition.h"
 #include "GridData.h"
+#include "MaterialData.h"
 #include "HydroProperties.h"
 #include <stdexcept>
 #include <algorithm>
@@ -9,6 +10,7 @@ namespace Model {
 
 void PropertyAssignment::assignPropertiesToCells(
     GridData& gridData,
+    const MaterialData& materialData,
     const std::map<int, MaterialDefinition>& materials,
     const bool isInverseProblem,
     const std::vector<HydroProperty>& estimatedProperties) {
@@ -17,8 +19,7 @@ void PropertyAssignment::assignPropertiesToCells(
     throw std::runtime_error("Grid data not initialized");
   }
 
-  // Get cell material assignments
-  const auto& cellMaterials = gridData.getCellMaterialAssignments();
+  const int cellCount = gridData.totalCells();
 
   // For each material
   for (const auto& [materialId, material] : materials) {
@@ -58,22 +59,22 @@ void PropertyAssignment::assignPropertiesToCells(
 
       if (generateRandom && rv.needsRandomField()) {
         // Generate random field for this property
-        auto fieldValues = generateRandomField(gridData, materialId, prop, rv);
+        auto fieldValues = generateRandomField(gridData, materialData, materialId, prop, rv);
 
         // Assign to cells
         int cellIndex = 0;
-        for (size_t i = 0; i < cellMaterials.size(); ++i) {
-          if (cellMaterials[i] == materialId) {
-            gridData.setCellProperty(static_cast<int>(i), prop, fieldValues[cellIndex]);
+        for (int i = 0; i < cellCount; ++i) {
+          if (materialData.getCellMaterialId(i) == materialId) {
+            gridData.setCellProperty(i, prop, fieldValues[cellIndex]);
             cellIndex++;
           }
         }
       } else {
         // Use mean value for all cells with this material
         double value = rv.getValue();
-        for (size_t i = 0; i < cellMaterials.size(); ++i) {
-          if (cellMaterials[i] == materialId) {
-            gridData.setCellProperty(static_cast<int>(i), prop, value);
+        for (int i = 0; i < cellCount; ++i) {
+          if (materialData.getCellMaterialId(i) == materialId) {
+            gridData.setCellProperty(i, prop, value);
           }
         }
       }
@@ -81,7 +82,7 @@ void PropertyAssignment::assignPropertiesToCells(
   }
 }
 
-std::vector<double> PropertyAssignment::generateRandomField(const GridData& gridData, const int materialId,
+std::vector<double> PropertyAssignment::generateRandomField(const GridData& gridData, const MaterialData& materialData, const int materialId,
                                                             const HydroProperty property,
                                                             const RandomValue& randomValue) {
 
@@ -114,12 +115,11 @@ std::vector<double> PropertyAssignment::generateRandomField(const GridData& grid
   std::vector<double> fullField = generateRandomField3D(nx, ny, nz, uniformDx, uniformDy, uniformDz, rvWithProperty);
 
   // Extract values only for cells belonging to this material
-  const auto& cellMaterials = gridData.getCellMaterialAssignments();
+  const int cellCount = gridData.totalCells();
   std::vector<double> materialValues;
-  materialValues.reserve(std::count(cellMaterials.begin(), cellMaterials.end(), materialId));
 
-  for (size_t i = 0; i < cellMaterials.size(); ++i) {
-    if (cellMaterials[i] == materialId) {
+  for (int i = 0; i < cellCount; ++i) {
+    if (materialData.getCellMaterialId(i) == materialId) {
       materialValues.push_back(fullField[i]);
     }
   }

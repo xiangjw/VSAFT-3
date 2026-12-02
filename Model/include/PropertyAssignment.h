@@ -9,6 +9,7 @@ namespace Model {
 
 class MaterialDefinition; // Forward declaration
 class GridData; // Forward declaration
+class MaterialData; // Forward declaration
 
 /**
  * @brief Manages assignment of hydraulic properties to grid cells
@@ -28,13 +29,15 @@ class MODEL_EXPORT PropertyAssignment {
 public:
   /**
    * @brief Assign properties to all cells based on their material assignments
-   * @param gridData Grid structure with cell-to-material assignments
+   * @param gridData Grid structure
+   * @param materialData Owner of the cell-to-material assignments
    * @param materials Map of material ID to MaterialDefinition
    * @param isInverseProblem Whether this is an inverse problem
    * @param estimatedProperties Properties to be estimated (only for inverse)
    */
   static void assignPropertiesToCells(
       GridData& gridData,
+      const MaterialData& materialData,
       const std::map<int, MaterialDefinition>& materials,
       bool isInverseProblem,
       const std::vector<HydroProperty>& estimatedProperties
@@ -50,6 +53,7 @@ public:
    */
   static std::vector<double> generateRandomField(
       const GridData& gridData,
+      const MaterialData& materialData,
       int materialId,
       HydroProperty property,
       const RandomValue& randomValue

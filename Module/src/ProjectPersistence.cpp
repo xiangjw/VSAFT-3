@@ -174,10 +174,11 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     for (unsigned char b : zr)
       ds << b;
 
-    const auto& cellMats = gridData_->getCellMaterialAssignments();
-    ds << static_cast<qint32>(cellMats.size());
-    for (int m : cellMats)
-      ds << m;
+    // Format slot kept for older readers; Material data owns the assignment, so write it from there.
+    // One entry per base cell keeps the count within what earlier releases accept.
+    ds << static_cast<qint32>(gridData_->totalCells());
+    for (int i = 0; i < gridData_->totalCells(); ++i)
+      ds << static_cast<qint32>(materialData_->getCellMaterialId(i));
   }
 
   // ---- 2. Materials ----
@@ -554,10 +555,10 @@ bool ProjectManager::readBody(QDataStream& ds) {
     qint32 numCellMats;
     ds >> numCellMats;
     if (!countFits(ds, numCellMats, 4)) return false;
+    // Read for format compatibility and ignored: the Materials section below is authoritative.
     for (qint32 i = 0; i < numCellMats; ++i) {
       qint32 matId;
       ds >> matId;
-      gridData_->setCellMaterial(i, matId);
     }
   } else {
     gridData_->clear();
