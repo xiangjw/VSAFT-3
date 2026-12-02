@@ -858,10 +858,8 @@ c	modified by Jianwei xiang for triangle output
             temp = material_node_number(i+1,1)
             material_node_number(i+1,1) = material_node_number(i,1)
             material_node_number(i,1) = temp
-            if(i>1) then
-              i = i - 1
-              goto 1
-            endif
+            if(i>1) i = i - 1
+            goto 1
         else
             i = i + 1
             goto 1
