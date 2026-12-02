@@ -61,6 +61,7 @@ void SimulationRunner::startSimulation() {
                   "- %1\n- %2")
               .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
               .arg(workingDir_ + "/SLE3D.dll"));
+      onFinished(false);
       return;
     }
 
