@@ -10,6 +10,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
+    src/SelectionEdit.cpp
     src/WellClassifier.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
@@ -63,6 +64,7 @@ set(GUI_HEADERS
     include/ProjectStatusBar.h
     include/VTKView.h
     include/GridLayers.h
+    include/SelectionEdit.h
     include/WellClassifier.h
     include/SelectionController.h
     include/PickingService.h

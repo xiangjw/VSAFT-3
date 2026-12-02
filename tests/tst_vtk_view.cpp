@@ -666,7 +666,7 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     const long node = nodes.takeFirst().at(0).toLongLong();
     project.markClean();
-    QVERIFY(view.editPickedBoundaryCondition(bc, false));
+    QVERIFY((view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(!project.stressData().getCurrentStress()->nodeBCAssignments.contains(node));
@@ -674,11 +674,11 @@ private slots:
     project.markClean();
     const int edits = project.undoStack()->count();
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(view.editPickedBoundaryCondition(-1, false));
+    QVERIFY((view.editPickedBoundaryCondition(-1, false).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.undoStack()->undo());
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
   }
@@ -697,21 +697,21 @@ private slots:
     const int stressId = project.stressData().getCurrentStressId();
     project.stressData().setCurrentStress(-1);
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(!project.isDirty());
     project.stressData().setCurrentStress(stressId);
-    clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.editPickedBoundaryCondition(bc, true));
+    // Picks survive the missing-stress rejection, so the same selection can be applied now.
+    QVERIFY((view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
     clickWorld(view, 1.8, 0.8, 2.0);
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->redo());
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.editPickedBoundaryCondition(-1, true));
+    QVERIFY((view.editPickedBoundaryCondition(-1, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
@@ -733,13 +733,13 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     project.markClean();
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
   }
 
-  void missingStressPreservesDirectEditSelectionRules() {
+  void missingStressKeepsPicks() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
@@ -758,10 +758,10 @@ private slots:
         clickWorld(view, 0.1, 1.1, 2.0);
         QCOMPARE(picks.size(), 1);
         QVERIFY(picks.last().at(4).toBool());
-        QCOMPARE(view.editPickedBoundaryCondition(id, allLayers), 0);
+        QCOMPARE(view.editPickedBoundaryCondition(id, allLayers).count, 0);
         clickWorld(view, 0.1, 1.1, 2.0);
         QCOMPARE(picks.size(), 2);
-        QCOMPARE(picks.last().at(4).toBool(), id == -1 || allLayers);
+        QVERIFY(!picks.last().at(4).toBool());  // picks were kept, so this click deselects
         QVERIFY(!project.isDirty());
       }
     }
@@ -850,7 +850,7 @@ private slots:
 
     QVERIFY(!project.gridData().grid());
     QCOMPARE(rendererFor(view)->GetActors()->GetNumberOfItems(), 0);
-    QCOMPARE(view.editPickedBoundaryCondition(-1, false), 0);
+    QCOMPARE(view.editPickedBoundaryCondition(-1, false).count, 0);
     clickWorld(view, 1.8, 0.8, 1.0);
     QCOMPARE(nodes.size(), 0);
   }
