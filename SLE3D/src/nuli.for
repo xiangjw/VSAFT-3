@@ -1049,7 +1049,7 @@ C-----array dimension for hydrography
       if(ModDims23==2) call BulidNodMatMat(nmat,NodMatMat,nelem,
      &nodmat,x,y,Nnode)
       if(ModDims23==3) call BulidNodMatMat_3D(nmat,NodMatMat,nelem,
-     &nodmat,x,y,Nnode)
+     &nodmat,x,y,Nnode,z)
       
 !-----read material data
 	if(ModDims23==2) call MATDAT(KPROB,NMAT,NOUT,nodmat,nelem)

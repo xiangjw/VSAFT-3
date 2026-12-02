@@ -172,133 +172,74 @@
       end subroutine
       
       subroutine BulidNodMatMat_3D(nmat,NodMatMat,nelem,
-     &NodMat,x,y,nnode)
+     &NodMat,x,y,nnode,z)
       !================================================================================!
       ! Build the relationship between nodes and element on the material grid.         !
       ! Yu-Li 2016.01.11 Separate material and computational grid.                     !
       !================================================================================!
       IMPLICIT NONE
-      integer i,j
-      integer n1,n2,n3,n4,n5,n6,n7,n8
-      real*8 maxx,maxy,minx,miny
+      integer i,j,q,s,best(8)
+      real*8 maxx,maxy,maxz,minx,miny,minz,cx(8),cy(8),cz(8)
+      real*8 d,dbest(8)
       integer nelem,Nodmat(Nelem,9)
       integer Nmat,NodMatMat(nmat,9)
       integer nnode
-      real*8 x(nnode),y(nnode)
-      
+      real*8 x(nnode),y(nnode),z(nnode)
       
       ! NodMatMat Format
-      ! 1-4 denote node number of the material grid, 5 denotes material zone.
+      ! 1-8 denote node number of the material grid, 9 denotes material zone.
       ! Material grid and computational grid use the same node number.
-      ! For instance, if there's four computational grids inside a material grid,
-      ! 
-      !  Mat.     Comp.
-      !  ____     __ __
-      ! |    |   |__|__|
-      ! |____|   |__|__|
-      ! 
-      !   Node Number
-      ! 7    9   7  8  9
-      !          4  5  6
-      ! 1    3   1  2  3
-      ! 
+      ! A material is a box. Its 8 nodes are the corners of that box, in the
+      ! element node order: 1-4 on the low-y face, 5-8 on the high-y face.
       
       ! If the comp. grid is identical to the mat. grid
       if(nmat==nelem) then
-        NodMatMat(:,1) = NodMat(:,1)
-        NodMatMat(:,2) = NodMat(:,2)
-        NodMatMat(:,3) = NodMat(:,3)
-        NodMatMat(:,4) = NodMat(:,4)
-        NodMatMat(:,5) = NodMat(:,5)
-        NodMatMat(:,6) = NodMat(:,6)
-        NodMatMat(:,7) = NodMat(:,7)
-        NodMatMat(:,8) = NodMat(:,8)
+        NodMatMat(:,1:8) = NodMat(:,1:8)
         
         return
       endif
       
-      ! Lower layer
       do i=1,nmat
-        maxx = -1
-        maxy = -1
-        !maxz = -1
-        minx = 10**10
-        miny = 10**10
-        !minz = 10**10
+        minx = huge(minx)
+        miny = minx
+        minz = minx
+        maxx = -minx
+        maxy = maxx
+        maxz = maxx
         do j=1,nelem
-            if(nodmat(j,9)==i) then
-                if(x(nodmat(j,1)) <= minx .and. 
-     &                                y(nodmat(j,1)) <= miny) then
-                    minx = x(nodmat(j,1))
-                    miny = y(nodmat(j,1))
-                    n1 = nodmat(j,1)
-                endif
-                if(x(nodmat(j,2)) >= maxx .and. 
-     &                                y(nodmat(j,2)) <= miny) then
-                    maxx = x(nodmat(j,2))
-                    miny = y(nodmat(j,2))
-                    n2 = nodmat(j,2)
-                endif
-                if(x(nodmat(j,6)) >= maxx .and. 
-     &                                y(nodmat(j,6)) >= maxy) then
-                    maxx = x(nodmat(j,6))
-                    maxy = y(nodmat(j,6))
-                    n6 = nodmat(j,6)
-                endif
-                if(x(nodmat(j,5)) <= minx .and. 
-     &                                y(nodmat(j,5)) >= maxy) then
-                    minx = x(nodmat(j,5))
-                    maxy = y(nodmat(j,5))
-                    n5 = nodmat(j,5)
-                endif
-            endif
+          if(nodmat(j,9)==i) then
+            do q=1,8
+              minx = min(minx,x(nodmat(j,q)))
+              maxx = max(maxx,x(nodmat(j,q)))
+              miny = min(miny,y(nodmat(j,q)))
+              maxy = max(maxy,y(nodmat(j,q)))
+              minz = min(minz,z(nodmat(j,q)))
+              maxz = max(maxz,z(nodmat(j,q)))
+            enddo
+          endif
         enddo
-        NodMatMat(i,1) = n1
-        NodMatMat(i,2) = n2
-        NodMatMat(i,5) = n5
-        NodMatMat(i,6) = n6
-      enddo
-
-      ! Upper layer
-      do i=1,nmat
-        maxx = -1
-        maxy = -1
-        !maxz = -1
-        minx = 10**10
-        miny = 10**10
-        !minz = 10**10
+        ! Box corners in element node order.
+        cx = (/minx,maxx,maxx,minx,minx,maxx,maxx,minx/)
+        cy = (/miny,miny,miny,miny,maxy,maxy,maxy,maxy/)
+        cz = (/minz,minz,maxz,maxz,minz,minz,maxz,maxz/)
+        dbest = huge(d)
+        best = 0
+        ! Each slot takes the material node nearest its corner (exact for a box).
         do j=1,nelem
-            if(nodmat(j,9)==i) then
-                if(x(nodmat(j,4)) <= minx .and. 
-     &                                y(nodmat(j,4)) <= miny) then
-                    minx = x(nodmat(j,4))
-                    miny = y(nodmat(j,4))
-                    n4 = nodmat(j,4)
+          if(nodmat(j,9)==i) then
+            do q=1,8
+              do s=1,8
+                d = (x(nodmat(j,q))-cx(s))**2+(y(nodmat(j,q))-cy(s))**2
+     &              +(z(nodmat(j,q))-cz(s))**2
+                if(d<dbest(s)) then
+                  dbest(s) = d
+                  best(s) = nodmat(j,q)
                 endif
-                if(x(nodmat(j,3)) >= maxx .and. 
-     &                                y(nodmat(j,3)) <= miny) then
-                    maxx = x(nodmat(j,3))
-                    miny = y(nodmat(j,3))
-                    n3 = nodmat(j,3)
-                endif
-                if(x(nodmat(j,7)) >= maxx .and. 
-     &                                y(nodmat(j,7)) >= maxy) then
-                    maxx = x(nodmat(j,7))
-                    maxy = y(nodmat(j,7))
-                    n7 = nodmat(j,7)
-                endif
-                if(x(nodmat(j,8)) <= minx .and. 
-     &                                y(nodmat(j,8)) >= maxy) then
-                    minx = x(nodmat(j,8))
-                    maxy = y(nodmat(j,8))
-                    n8 = nodmat(j,8)
-                endif
-            endif
+              enddo
+            enddo
+          endif
         enddo
-        NodMatMat(i,3) = n3
-        NodMatMat(i,4) = n4
-        NodMatMat(i,7) = n7
-        NodMatMat(i,8) = n8
+        NodMatMat(i,1:8) = best
       enddo
       
       
