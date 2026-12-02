@@ -33,6 +33,9 @@ public:
   /// Ask for a simulation directory, export the input files there and run the solver dialog.
   void runSimulation();
 
+  /// Set the backend for the next in-process solver launch.
+  void applySolverEnvironment() const;
+
 signals:
   // ✅ ADD THIS: Forward stress change signal
   void signalCurrentStressChanged(int stressId);
@@ -104,5 +107,4 @@ private:
 
   // Constants
   static const QStringList OutputOptions;
-  static const QStringList SolverOptions;
 };

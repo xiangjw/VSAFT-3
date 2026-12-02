@@ -412,18 +412,21 @@ void MainWindow::connectVTKSignals() {
 
 void MainWindow::connectViewPanelSignals() {
   // ViewPanel signal connections
-  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this] {
-    vtkView_->resetCamera();
-    vtkView_->setView(ViewDirection::Top);
+  const auto applyView = [this](ViewDirection direction) {
+    vtkView_->setView(direction);
+    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+  };
+  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this, applyView] {
     viewPanel_->setViewDirection(ViewDirection::Top);
+    applyView(ViewDirection::Top);
+    vtkView_->resetCamera();
     statusBar()->showMessage("Default view: Zoom extent, view from top", 2000);
   });
 
   connect(vtkView_, &VTKView::signalViewRotated, viewPanel_, &ViewPanel::showCustomView);
 
-  connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
-    vtkView_->setView(dir);
-    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+  connect(viewPanel_, &ViewPanel::signalSetView, this, [this, applyView](ViewDirection dir) {
+    applyView(dir);
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });

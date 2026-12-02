@@ -4,8 +4,10 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QGroupBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QScopeGuard>
 #include <QAbstractButton>
 #include <QSettings>
 #include <QTableWidget>
@@ -23,6 +25,7 @@
 #include <vtkUnstructuredGrid.h>
 #include "GridData.h"
 #include "BoundaryConditionData.h"
+#include "ControlPanel.h"
 #include "HardData.h"
 #include "HardDataPanel.h"
 #include "MainWindow.h"
@@ -473,6 +476,105 @@ private slots:
     verify(1, 2, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
     panel->setLayerRange(2, 2);
     verify(2, 2, {1, 3, 5, 7, 9});
+  }
+
+  void defaultViewRestoresTopLayersAndPreservesProjectHistory() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(5, 3, 2, 1.0, 1.0, 1.0));
+    project.markClean();
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(view && panel);
+    view->buildGrid();
+    panel->updateLayerRange(view->maxLayerCount());
+    auto* direction = panel->findChild<QComboBox*>();
+    QVERIFY(direction);
+    const int left = direction->findData(static_cast<int>(ViewDirection::Left));
+    const int top = direction->findData(static_cast<int>(ViewDirection::Top));
+    QVERIFY(left >= 0 && top >= 0);
+    direction->setCurrentIndex(left);
+    panel->setLayerRange(3, 4);
+    QCOMPARE(visibleCellIds(*view).size(), 12);
+    direction->setCurrentIndex(top);
+    const auto topCells = visibleCellIds(*view);
+    QCOMPARE(topCells.size(), 30);
+    view->resetCamera();
+    auto* renderWindow = view->findChild<QVTKOpenGLNativeWidget*>()->renderWindow();
+    auto* camera = renderWindow->GetRenderers()->GetFirstRenderer()->GetActiveCamera();
+    const double fittedScale = camera->GetParallelScale();
+
+    direction->setCurrentIndex(left);
+    panel->setLayerRange(3, 4);
+    camera->Zoom(2.0);
+    const int historyCount = project.undoStack()->count();
+    const int historyIndex = project.undoStack()->index();
+    emit panel->signalDefaultView();
+    QCOMPARE(direction->currentIndex(), top);
+    QCOMPARE(panel->getMinLayer(), 1);
+    QCOMPARE(panel->getMaxLayer(), 2);
+    QCOMPARE(visibleCellIds(*view), topCells);
+    QCOMPARE(camera->GetParallelScale(), fittedScale);
+    QVERIFY(!project.isDirty());
+    QCOMPARE(project.undoStack()->count(), historyCount);
+    QCOMPARE(project.undoStack()->index(), historyIndex);
+  }
+
+  void solverPreferenceMigration_data() {
+    QTest::addColumn<QString>("saved");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("fresh") << QString() << QString("Intel MKL");
+    QTest::newRow("unknown") << QString("Unknown solver") << QString("Intel MKL");
+    QTest::newRow("old-mkl") << QString("Intel Math Kernel Library") << QString("Intel MKL");
+    QTest::newRow("old-linpack") << QString("LINPACK DGEFS") << QString("Legacy");
+    QTest::newRow("old-dsvdcmp") << QString("Numerical Receipt dsvdcmp") << QString("Legacy");
+  }
+
+  void solverPreferenceMigration() {
+    QFETCH(QString, saved);
+    QFETCH(QString, expected);
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    if (saved.isNull())
+      settings.remove("Solver");
+    else
+      settings.setValue("Solver", saved);
+    const auto solverSelector = [](ControlPanel& panel) -> QComboBox* {
+      for (auto* group : panel.findChildren<QGroupBox*>()) {
+        if (group->title() == QStringLiteral("SLE Control"))
+          return group->findChild<QComboBox*>();
+      }
+      return nullptr;
+    };
+    ControlPanel panel;
+    auto* solver = solverSelector(panel);
+    QVERIFY(solver);
+    QCOMPARE(solver->count(), 2);
+    QCOMPARE(solver->itemText(0), QString("Intel MKL"));
+    QCOMPARE(solver->itemText(1), QString("Legacy"));
+    QCOMPARE(solver->currentText(), expected);
+
+    for (const auto& choice : {QString("Legacy"), QString("Intel MKL"), QString("Legacy")}) {
+      solver->setCurrentText(choice);
+      ControlPanel reopened;
+      auto* restored = solverSelector(reopened);
+      QVERIFY(restored);
+      QCOMPARE(restored->currentText(), choice);
+    }
+
+    const auto original = qgetenv("SLE_SOLVER");
+    const auto restore = qScopeGuard([&] {
+      if (original.isNull())
+        qunsetenv("SLE_SOLVER");
+      else
+        qputenv("SLE_SOLVER", original);
+    });
+    solver->setCurrentText("Intel MKL");
+    panel.applySolverEnvironment();
+    QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("mkl"));
+    solver->setCurrentText("Legacy");
+    panel.applySolverEnvironment();
+    QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {
