@@ -260,6 +260,22 @@ void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationM
 
 } // namespace
 
+std::vector<StressData::MonitoringNodeConflict> StressData::monitoringNodeConflicts(
+    const WellData& wellData, const GridData& gridData, const SimulationMesh& mesh) const {
+  std::vector<MonitoringNodeConflict> conflicts;
+  const WellNodes nodes(gridData, mesh);
+  for (const auto& stress : stresses_) {
+    std::map<vtkIdType, std::vector<std::string>> byNode;
+    visitMonitoringWells(stress, wellData, nodes, [&](vtkIdType node, const WellDefinition& well,
+                                                      const WellStressAssignment&) {
+      byNode[node].push_back(well.name());
+    });
+    for (auto& [node, names] : byNode)
+      if (names.size() > 1) conflicts.push_back({stress.name, node, std::move(names)});
+  }
+  return conflicts;
+}
+
 size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
   size_t count = 0;
   visitBoundaryRecords(stresses_, mesh, [&](vtkIdType, int) { ++count; });

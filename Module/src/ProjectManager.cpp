@@ -1,4 +1,5 @@
 ﻿#include "ProjectManager.h"
+#include "SimulationEligibility.h"
 #include "ProjectFile.h"
 #include "ReplaceableState.h"
 #include "BaseCellMap.h"
@@ -434,75 +435,6 @@ bool ProjectManager::addOutputTime(const double time) {
   return true;
 }
 
-// ========== Validation ==========
-
-bool ProjectManager::validateProject(std::string& errorMessage) const {
-  // Validate grid
-  if (!gridData_->isValid()) {
-    errorMessage = "Grid: " + gridData_->validationMessage();
-    return false;
-  }
-
-  // Validate materials
-  if (!materialData_->isValid()) {
-    errorMessage = "Materials: " + materialData_->validationMessage();
-    return false;
-  }
-
-  // Validate boundary conditions
-  if (!bcData_->isValid()) {
-    errorMessage = "Boundary Conditions: " + bcData_->getValidationMessage();
-    return false;
-  }
-
-  // Validate time step settings
-  if (!timeStepData_->isValid()) {
-    errorMessage = "Time Step: " + timeStepData_->validationMessage();
-    return false;
-  }
-
-  errorMessage = "Project is valid";
-  return true;
-}
-
-bool ProjectManager::canRunSimulation() const {
-  // Business rule: Need valid grid, at least one material, and at least one BC
-  return gridData_->isValid() && materialData_->materialCount() > 0;
-}
-
-QStringList ProjectManager::simulationInputWarnings() const {
-  QStringList warnings;
-  if (!canRunSimulation()) return warnings;
-
-  const Model::SimulationMesh mesh(gridData_->grid(), *materialData_);
-  if (mesh.cells().empty()) {
-    warnings.append(tr("The Grid has no Cells assigned to a simulation Material."));
-    return warnings;
-  }
-  const bool inverse = isInverseModel(modelSettings_);
-  using Property = Model::HydroProperty;
-  for (const auto* definition : materialData_->representedSimulationMaterials(mesh, inverse)) {
-    const auto& material = *definition;
-    const auto saturated = material.getPropertyValue(Property::SaturatedContent);
-    const auto residual = material.getPropertyValue(Property::ResidualContent);
-    const auto maximum = std::min(1.0, material.getPropertyValue(Property::Porosity) + 0.1);
-    if (!std::isfinite(saturated) || !std::isfinite(residual) ||
-        residual < 0 || saturated <= residual || saturated > maximum) {
-      warnings.append(tr("Material \"%1\" has saturated water content %2 and residual water content %3. "
-                         "Use 0 ≤ residual < saturated ≤ %4 (porosity plus 0.10, capped at 1).")
-                          .arg(QString::fromStdString(material.name()))
-                          .arg(saturated).arg(residual).arg(maximum));
-    }
-  }
-
-  const auto boundaryCount = stressData_->exportBoundaryNodeCount(&mesh);
-  if (boundaryCount < 3) {
-    warnings.append(tr("The first Stress has %1 boundary-condition Nodes. "
-                       "Assign boundary conditions to at least 3 Nodes connected to simulation Cells.").arg(boundaryCount));
-  }
-  return warnings;
-}
-
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
@@ -887,15 +819,15 @@ void ProjectManager::initializeDefaultData() const {
 }
 
 bool ProjectManager::exportSimulationFiles(const std::string& destination, std::string& errorMessage) const {
-  // Validate first
-  if (!canRunSimulation()) {
-    errorMessage = "Project validation failed";
+  // Build the mesh once, only when the Grid and Materials allow one; the eligibility check reuses it.
+  if (!gridData_->isValid() || materialData_->materialCount() <= 0) {
+    errorMessage = assessSimulationInput(*this).blocking.join(QLatin1Char('\n')).toStdString();
     return false;
   }
   auto* grid = gridData_->grid();
   const Model::SimulationMesh mesh(grid, *materialData_);
-  if (mesh.cells().empty()) {
-    errorMessage = tr("The Grid has no Cells assigned to a simulation Material.").toStdString();
+  if (const auto eligibility = assessSimulationInput(*this, &mesh); !eligibility.canRun()) {
+    errorMessage = eligibility.blocking.join(QLatin1Char('\n')).toStdString();
     return false;
   }
 
