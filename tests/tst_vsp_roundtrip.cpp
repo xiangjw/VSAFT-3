@@ -629,7 +629,7 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    // An allocation failure after parsing leaves the open project and its undo history untouched.
+    // A truncated body leaves the open project and its undo history untouched.
     void failureWhileApplyingLoad_restoresOpenProject() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -642,9 +642,7 @@ private slots:
         QVERIFY(pm.isDirty());
         vtkSmartPointer<vtkUnstructuredGrid> displayedMesh = pm.gridData().grid();
 
-        pm.failNextLiveLoadForTest(true);
-        const auto r = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto r = loadBytes(other.left(other.size() / 2));
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 2);
         QCOMPARE(pm.gridData().ny(), 2);
@@ -670,9 +668,7 @@ private slots:
         const auto bcConnection = connect(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged, this, [&] {
             visibleBCs = static_cast<int>(pm.bcData().getAllBCs().size());
         });
-        pm.failNextLiveLoadForTest(true);
-        const auto result = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto result = loadBytes(other.left(other.size() / 2));
         disconnect(materialConnection);
         disconnect(bcConnection);
         QCOMPARE(result.error, Err::BadBody);
@@ -720,9 +716,7 @@ private slots:
         QVERIFY(pm.removeMaterial(deletedMaterial));
         QVERIFY(pm.removeBC(deletedBC));
 
-        pm.failNextLiveLoadForTest(true);
-        const auto result = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto result = loadBytes(other.left(other.size() / 2));
         QCOMPARE(result.error, Err::BadBody);
 
         const int newMaterial = pm.addMaterial(Model::MaterialDefinition(0, "New material"));
@@ -744,9 +738,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         pm.setCellProperty(1, Model::HydroProperty::Kx, 12345.0);
 
-        pm.failNextLiveLoadForTest(true);
-        const auto r = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto r = loadBytes(other.left(other.size() / 2));
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 12345.0);
     }

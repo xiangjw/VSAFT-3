@@ -1,4 +1,6 @@
+#include "ProjectCodec.h"
 #include "ProjectManager.h"
+#include "AxisCoordinates.h"
 #include "ProjectSection.h"
 #include "BaseCellMap.h"
 #include "CellProvenance.h"
@@ -138,19 +140,61 @@ bool readState(QDataStream& ds, Model::State& state) {
 
 } // namespace
 
-void ProjectManager::writeToStream(QDataStream& ds) const {
+
+ProjectContents::ProjectContents()
+    : gridData(std::make_unique<Model::GridData>()),
+      materialData(std::make_unique<Model::MaterialData>()),
+      bcData(std::make_unique<Model::BoundaryConditionData>()),
+      timeStepData(std::make_unique<Model::TimeStepData>()),
+      wellData(std::make_unique<Model::WellData>()),
+      stressData(std::make_unique<Model::StressData>()),
+      hardData(std::make_unique<Model::HardData>()) {
+  materialData->initializeWithDefaultMaterial(0); // 0 cells until a grid exists
+}
+
+ProjectContents::~ProjectContents() = default;
+
+bool rebuildGridMesh(Model::GridData& grid) {
+  const auto x = Model::axisCoordinates(grid.originX(), grid.xSpacing(), grid.xRefinement());
+  const auto y = Model::axisCoordinates(grid.originY(), grid.ySpacing(), grid.yRefinement());
+  const auto z = Model::axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement());
+  if (!Model::axisRepresentable(x) || !Model::axisRepresentable(y) || !Model::axisRepresentable(z)) return false;
+  auto mesh = GridBuilder::BuildHexGridFromCoordinates(x, y, z);
+  if (!mesh) return false;
+  grid.setGrid(mesh);
+  return true;
+}
+
+void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials, const bool inverse) {
+  if (!grid.isInitialized()) return;
+  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
+  // material keeps its stored value: it has no definition to derive one from.
+  const int slotCount = grid.cellPropertyCount();
+  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
+  const Model::BaseCellMap baseCellId(refinement);
+  for (int cellId = 0; cellId < slotCount; ++cellId) {
+    if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
+      Model::HydroPropertySet properties;
+      applyBaseProperties(properties, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
+      grid.setCellProperties(cellId, properties);
+      grid.setCellPropertyMask(cellId, {});
+    }
+  }
+}
+
+void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   // ---- 1. Grid ----
-  quint8 hasGrid = gridData_->isInitialized() ? 1 : 0;
+  quint8 hasGrid = pm.gridData().isInitialized() ? 1 : 0;
   ds << hasGrid;
   if (hasGrid) {
-    ds << gridData_->nx()
-        << gridData_->ny()
-        << gridData_->nz();
-    ds << gridData_->originX() << gridData_->originY() << gridData_->originZ();
+    ds << pm.gridData().nx()
+        << pm.gridData().ny()
+        << pm.gridData().nz();
+    ds << pm.gridData().originX() << pm.gridData().originY() << pm.gridData().originZ();
 
-    const auto& xs = gridData_->xSpacing();
-    const auto& ys = gridData_->ySpacing();
-    const auto& zs = gridData_->zSpacing();
+    const auto& xs = pm.gridData().xSpacing();
+    const auto& ys = pm.gridData().ySpacing();
+    const auto& zs = pm.gridData().zSpacing();
     ds << static_cast<qint32>(xs.size());
     for (double v : xs)
       ds << v;
@@ -161,9 +205,9 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     for (double v : zs)
       ds << v;
 
-    const auto& xr = gridData_->xRefinement();
-    const auto& yr = gridData_->yRefinement();
-    const auto& zr = gridData_->zRefinement();
+    const auto& xr = pm.gridData().xRefinement();
+    const auto& yr = pm.gridData().yRefinement();
+    const auto& zr = pm.gridData().zRefinement();
     ds << static_cast<qint32>(xr.size());
     for (unsigned char b : xr)
       ds << b;
@@ -176,13 +220,13 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 
     // Format slot kept for older readers; Material data owns the assignment, so write it from there.
     // One entry per base cell keeps the count within what earlier releases accept.
-    ds << static_cast<qint32>(gridData_->totalCells());
-    for (int i = 0; i < gridData_->totalCells(); ++i)
-      ds << static_cast<qint32>(materialData_->getCellMaterialId(i));
+    ds << static_cast<qint32>(pm.gridData().totalCells());
+    for (int i = 0; i < pm.gridData().totalCells(); ++i)
+      ds << static_cast<qint32>(pm.materialData().getCellMaterialId(i));
   }
 
   // ---- 2. Materials ----
-  const auto& materials = materialData_->getAllMaterials();
+  const auto& materials = pm.materialData().getAllMaterials();
   ds << static_cast<qint32>(materials.size());
   for (const auto& mat : materials) {
     ds << mat.id();
@@ -212,14 +256,14 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     }
   }
 
-  const auto& cellMatMap = materialData_->getAllCellAssignments();
+  const auto& cellMatMap = pm.materialData().getAllCellAssignments();
   ds << static_cast<qint32>(cellMatMap.size());
   for (const auto& [cellId, matId] : cellMatMap) {
     ds << static_cast<qint64>(cellId) << matId;
   }
 
   // ---- 3. Boundary Conditions ----
-  const auto& bcs = bcData_->getAllBCs();
+  const auto& bcs = pm.bcData().getAllBCs();
   ds << static_cast<qint32>(bcs.size());
   for (const auto& bc : bcs) {
     ds << bc.getId();
@@ -241,18 +285,18 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   }
 
   // ---- 4. Time Step Data ----
-  ds << timeStepData_->initialTimeStep()
-      << timeStepData_->maximumTimeStep()
-      << timeStepData_->timeStepMultiplier()
-      << timeStepData_->totalSimulationTime();
-  ds << timeStepData_->reductionFactor();
-  const auto& outputTimes = timeStepData_->outputTimes();
+  ds << pm.timeStepData().initialTimeStep()
+      << pm.timeStepData().maximumTimeStep()
+      << pm.timeStepData().timeStepMultiplier()
+      << pm.timeStepData().totalSimulationTime();
+  ds << pm.timeStepData().reductionFactor();
+  const auto& outputTimes = pm.timeStepData().outputTimes();
   ds << static_cast<qint32>(outputTimes.size());
   for (double t : outputTimes)
     ds << t;
 
   // ---- 5. Wells ----
-  const auto& wells = wellData_->getAllWells();
+  const auto& wells = pm.wellData().getAllWells();
   ds << static_cast<qint32>(wells.size());
   for (const auto& well : wells) {
     ds << well.id();
@@ -261,8 +305,8 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   }
 
   // ---- 6. Stresses ----
-  ds << stressData_->getCurrentStressId();
-  const auto& stresses = stressData_->getAllStresses();
+  ds << pm.stressData().getCurrentStressId();
+  const auto& stresses = pm.stressData().getAllStresses();
   ds << static_cast<qint32>(stresses.size());
   for (const auto& stress : stresses) {
     ds << stress.id;
@@ -292,7 +336,7 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   }
 
   // ---- 7. Model Settings ----
-  const auto& s = modelSettings_;
+  const auto& s = pm.modelSettings();
   ds << s.title();
   ds << static_cast<int>(s.simulationType());
   ds << static_cast<int>(s.modelType());
@@ -313,9 +357,9 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
 
   // ---- 8. Initial conditions (optional; omitted when default) ----
   // Override ids use refined node numbering and must be valid for the saved grid.
-  const auto ic = initialConditionData_.serialize();
+  const auto ic = pm.initialConditionData().serialize();
   const Model::InitialConditionData::SerializedData defaults = Model::InitialConditionData().serialize();
-  const long nodeCount = initialConditionNodeCount();
+  const long nodeCount = pm.gridData().isInitialized() ? pm.gridData().totalRefinedNodes() : 0;
   std::map<long, Model::State> overrides; // sorted: the file does not depend on hash order
   for (const auto& [nodeId, state] : ic.nodeOverrides) {
     if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
@@ -328,16 +372,16 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     ds.setStatus(QDataStream::WriteFailed);
     return;
   }
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
+  const std::vector<unsigned char> refinement[3]{pm.gridData().xRefinement(), pm.gridData().yRefinement(),
+                                                  pm.gridData().zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
-  const bool inverse = isInverseModel(modelSettings_);
+  const bool inverse = isInverseModel(pm.modelSettings());
   auto visitCellOverrides = [&](const auto& visit) {
-    for (int cell = 0; cell < gridData_->cellPropertyCount(); ++cell) {
-      const auto baseline = baseProperties(*materialData_, static_cast<int>(baseCellId(cell)),
-                                           materialData_->getCellMaterialId(cell), inverse);
-      const auto& actual = gridData_->cellProperties()[cell];
-      const auto overridden = overriddenProperties(actual, gridData_->cellPropertyMask(cell), baseline);
+    for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
+      const auto baseline = baseProperties(pm.materialData(), static_cast<int>(baseCellId(cell)),
+                                           pm.materialData().getCellMaterialId(cell), inverse);
+      const auto& actual = pm.gridData().cellProperties()[cell];
+      const auto overridden = overriddenProperties(actual, pm.gridData().cellPropertyMask(cell), baseline);
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         if (overridden[index]) visit(cell, index, actual.properties[index]);
       }
@@ -349,13 +393,13 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     ds.setStatus(QDataStream::WriteFailed);
     return;
   }
-  const auto randomFields = materialData_->cachedRandomFields();
+  const auto randomFields = pm.materialData().cachedRandomFields();
   const bool saveRandomFields = !randomFields.empty() ||
       std::any_of(materials.begin(), materials.end(), [](const auto& material) {
         return !material.isHomogeneous() && !material.getRandomProperties().empty();
       });
-  const qint64 baseCells = gridData_->isInitialized()
-      ? static_cast<qint64>(gridData_->nx()) * gridData_->ny() * gridData_->nz() : 0;
+  const qint64 baseCells = pm.gridData().isInitialized()
+      ? static_cast<qint64>(pm.gridData().nx()) * pm.gridData().ny() * pm.gridData().nz() : 0;
   for (const auto& field : randomFields) {
     if (static_cast<qint64>(field.values.size()) != baseCells ||
         !std::all_of(field.values.begin(), field.values.end(), [](double value) { return std::isfinite(value); })) {
@@ -364,7 +408,7 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     }
   }
   if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
-      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !hardData_->isEmpty()) {
+      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty()) {
     ds << ProjectSection::InitialConditions << ic.uniformHead << ic.uniformConcentration
        << static_cast<qint32>(overrides.size());
     for (const auto& [nodeId, state] : overrides) {
@@ -390,8 +434,8 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
          << static_cast<qint32>(value.property ? static_cast<int>(*value.property) : -1);
     });
   }
-  if (!hardData_->isEmpty()) {
-    for (const auto& point : hardData_->getAllDataPoints()) {
+  if (!pm.hardData().isEmpty()) {
+    for (const auto& point : pm.hardData().getAllDataPoints()) {
       if (!point.isValid()) {
         ds.setStatus(QDataStream::WriteFailed);
         return;
@@ -403,8 +447,8 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
         }
       }
     }
-    ds << ProjectSection::HardData << static_cast<qint32>(hardData_->count());
-    for (const auto& point : hardData_->getAllDataPoints()) {
+    ds << ProjectSection::HardData << static_cast<qint32>(pm.hardData().count());
+    for (const auto& point : pm.hardData().getAllDataPoints()) {
       ds << point.x << point.y << point.z;
       quint32 mask = 0;
       for (int index = 0; index < kHardDataPropertyCount; ++index)
@@ -416,61 +460,7 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   }
 }
 
-bool ProjectManager::readFromStream(QDataStream& ds) {
-  if (!ds.device() || ds.device()->isSequential()) return false;
-  std::unique_ptr<ProjectManager> scratch;
-  try {
-    scratch.reset(new ProjectManager);
-    if (!scratch->readBody(ds) || ds.status() != QDataStream::Ok) {
-      return false;
-    }
-    if (failLiveLoadForTest_) throw std::bad_alloc();
-  } catch (const std::exception&) {
-    return false;
-  }
-  const bool wasClean = undoStack_->isClean();
-  const bool wasHoldingDirtySignal = holdDirtySignal_;
-  holdDirtySignal_ = true;
-  replacingData_ = true;
-  gridData_->swapData(*scratch->gridData_);
-  materialData_->swapData(*scratch->materialData_);
-  bcData_->swapData(*scratch->bcData_);
-  wellData_->swapData(*scratch->wellData_);
-  stressData_->swapData(*scratch->stressData_);
-  hardData_->swapData(*scratch->hardData_);
-  initialConditionData_.swapData(scratch->initialConditionData_);
-  std::swap(*timeStepData_, *scratch->timeStepData_);
-  std::swap(modelSettings_, scratch->modelSettings_);
-  {
-    const QSignalBlocker blocker(undoStack_.get());
-    undoStack_->clear();
-  }
-  scratch.reset();
-  nonUndoableDirty_ = false;
-  replacingData_ = false;
-  const auto notify = [](const auto& callback) {
-    try {
-      callback();
-    } catch (...) {
-      qWarning("Project loaded, but a notification handler failed");
-    }
-  };
-  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
-  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
-  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
-  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
-  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
-  if (wasClean != undoStack_->isClean()) {
-    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
-  }
-  holdDirtySignal_ = wasHoldingDirtySignal;
-  notify([&] { emitIfDirtyChanged(); });
-  // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
-  notify([&] { emit projectReplaced(); });
-  return true;
-}
-
-bool ProjectManager::readBody(QDataStream& ds) {
+static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // ---- 1. Grid ----
   quint8 hasGrid = 0;
   ds >> hasGrid;
@@ -540,17 +530,17 @@ bool ProjectManager::readBody(QDataStream& ds) {
     if (availableMemory != 0 && estimatedBytes > availableMemory - availableMemory / 4) return false;
 
     // Build grid in place: views hold connections to this object (see newProject)
-    gridData_->clear();
-    gridData_->initialize(nx, ny, nz, xs, ys, zs);
-    gridData_->setOrigin(originX, originY, originZ);
+    c.gridData->clear();
+    c.gridData->initialize(nx, ny, nz, xs, ys, zs);
+    c.gridData->setOrigin(originX, originY, originZ);
     for (int i = 0; i < static_cast<int>(xr.size()); ++i)
-      gridData_->refineCellsInDirection('X', i, i, xr[i]);
+      c.gridData->refineCellsInDirection('X', i, i, xr[i]);
     for (int i = 0; i < static_cast<int>(yr.size()); ++i)
-      gridData_->refineCellsInDirection('Y', i, i, yr[i]);
+      c.gridData->refineCellsInDirection('Y', i, i, yr[i]);
     for (int i = 0; i < static_cast<int>(zr.size()); ++i)
-      gridData_->refineCellsInDirection('Z', i, i, zr[i]);
-    if (!rebuildGrid()) return false;
-    gridData_->resizeCellProperties(static_cast<int>(counts->cells));
+      c.gridData->refineCellsInDirection('Z', i, i, zr[i]);
+    if (!rebuildGridMesh(*c.gridData)) return false;
+    c.gridData->resizeCellProperties(static_cast<int>(counts->cells));
 
     qint32 numCellMats;
     ds >> numCellMats;
@@ -561,12 +551,12 @@ bool ProjectManager::readBody(QDataStream& ds) {
       ds >> matId;
     }
   } else {
-    gridData_->clear();
+    c.gridData->clear();
   }
 
   // ---- 2. Materials ----
-  materialData_->clearMaterials();
-  materialData_->clearCellAssignments();
+  c.materialData->clearMaterials();
+  c.materialData->clearCellAssignments();
 
   qint32 numMaterials;
   ds >> numMaterials;
@@ -623,7 +613,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
       mat.setPropertyEstimation(static_cast<Model::HydroProperty>(propKey), flagVal != 0);
     }
 
-    materialData_->directAddMaterial(mat);
+    c.materialData->directAddMaterial(mat);
   }
 
   qint32 numCellAssign;
@@ -634,11 +624,11 @@ bool ProjectManager::readBody(QDataStream& ds) {
     qint32 matId;
     ds >> cellId >> matId;
     if (ds.status() != QDataStream::Ok) return false;
-    materialData_->assignMaterialToCell(static_cast<long>(cellId), matId);
+    c.materialData->assignMaterialToCell(static_cast<long>(cellId), matId);
   }
 
   // ---- 3. Boundary Conditions ----
-  bcData_->clearBCs();
+  c.bcData->clearBCs();
 
   qint32 numBCs;
   ds >> numBCs;
@@ -683,7 +673,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
       bc.getTransportBC().values[t] = v;
     }
 
-    bcData_->directAddBC(bc);
+    c.bcData->directAddBC(bc);
   }
 
   // ---- 4. Time Step Data ----
@@ -691,27 +681,27 @@ bool ProjectManager::readBody(QDataStream& ds) {
     double idt, maxdt, mult, total;
     qint32 redFactor;
     ds >> idt >> maxdt >> mult >> total >> redFactor;
-    timeStepData_->setInitialTimeStep(idt);
-    timeStepData_->setMaximumTimeStep(maxdt);
-    timeStepData_->setTimeStepMultiplier(mult);
-    timeStepData_->setTotalSimulationTime(total);
-    timeStepData_->setReductionFactor(redFactor);
-    timeStepData_->clearOutputTimes();
+    c.timeStepData->setInitialTimeStep(idt);
+    c.timeStepData->setMaximumTimeStep(maxdt);
+    c.timeStepData->setTimeStepMultiplier(mult);
+    c.timeStepData->setTotalSimulationTime(total);
+    c.timeStepData->setReductionFactor(redFactor);
+    c.timeStepData->clearOutputTimes();
     qint32 numOutputTimes;
     ds >> numOutputTimes;
     if (!countFits(ds, numOutputTimes, 8)) return false;
     for (qint32 i = 0; i < numOutputTimes; ++i) {
       double t;
       ds >> t;
-      timeStepData_->addOutputTime(t);
+      c.timeStepData->addOutputTime(t);
     }
   }
 
   // ---- 5. Wells ----
   {
     // In place and silent, as in newProject: the load is not an edit, and the GUI refreshes the wells after it
-    const QSignalBlocker wellBlock(wellData_.get());
-    wellData_->clear();
+    const QSignalBlocker wellBlock(c.wellData.get());
+    c.wellData->clear();
   }
 
   qint32 numWells;
@@ -731,11 +721,11 @@ bool ProjectManager::readBody(QDataStream& ds) {
     well.setX(x);
     well.setY(y);
     well.setZ(z);
-    wellData_->directAddWell(well);
+    c.wellData->directAddWell(well);
   }
 
   // ---- 6. Stresses ----
-  stressData_->clearAll();
+  c.stressData->clearAll();
 
   qint32 savedCurrentStressId;
   ds >> savedCurrentStressId;
@@ -804,14 +794,14 @@ bool ProjectManager::readBody(QDataStream& ds) {
       stress.wellAssignments[wellId] = wa;
     }
 
-    stressData_->directAddStress(stress);
+    c.stressData->directAddStress(stress);
   }
 
   if (ds.status() != QDataStream::Ok)
     return false;
 
   // Restore current stress selection
-  stressData_->setCurrentStress(savedCurrentStressId);
+  c.stressData->setCurrentStress(savedCurrentStressId);
 
   // ---- 7. Model Settings ----
   // Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
@@ -846,30 +836,30 @@ bool ProjectManager::readBody(QDataStream& ds) {
     qint32 outInterval;
     ds >> outInterval;
 
-    modelSettings_.setTitle(title);
-    modelSettings_.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
-    modelSettings_.setModelType(static_cast<Model::ModelSettings::ModelType>(modType));
-    modelSettings_.setIsPicard(isPicard != 0);
-    modelSettings_.setStorageScheme(storScheme);
-    modelSettings_.setIsConstantConductivity(isConstCond != 0);
-    modelSettings_.setMaxIterations(maxIter);
-    modelSettings_.setHeadTolerance(headTol);
-    modelSettings_.setTimeStepInitial(tsInit);
-    modelSettings_.setTimeStepMaximum(tsMax);
-    modelSettings_.setTimeStepMultiplier(tsMult);
-    modelSettings_.setTotalTime(tsTotal);
-    modelSettings_.setMaxTimeStepReductions(maxTsRed);
-    modelSettings_.setIsPressureHead(pressHead != 0);
-    modelSettings_.setTracePulse(tracePulse != 0);
-    modelSettings_.setPartitioning(partitioning);
-    modelSettings_.setForwardRate(fwdRate);
-    modelSettings_.setBackwardRate(bwdRate);
-    modelSettings_.setEquilibrium(equil);
-    modelSettings_.setDecay(decay);
-    modelSettings_.setOutputDirectory(outDir);
-    modelSettings_.setSaveVTK(saveVTK != 0);
-    modelSettings_.setSaveTecplot(saveTec != 0);
-    modelSettings_.setOutputInterval(outInterval);
+    c.modelSettings.setTitle(title);
+    c.modelSettings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
+    c.modelSettings.setModelType(static_cast<Model::ModelSettings::ModelType>(modType));
+    c.modelSettings.setIsPicard(isPicard != 0);
+    c.modelSettings.setStorageScheme(storScheme);
+    c.modelSettings.setIsConstantConductivity(isConstCond != 0);
+    c.modelSettings.setMaxIterations(maxIter);
+    c.modelSettings.setHeadTolerance(headTol);
+    c.modelSettings.setTimeStepInitial(tsInit);
+    c.modelSettings.setTimeStepMaximum(tsMax);
+    c.modelSettings.setTimeStepMultiplier(tsMult);
+    c.modelSettings.setTotalTime(tsTotal);
+    c.modelSettings.setMaxTimeStepReductions(maxTsRed);
+    c.modelSettings.setIsPressureHead(pressHead != 0);
+    c.modelSettings.setTracePulse(tracePulse != 0);
+    c.modelSettings.setPartitioning(partitioning);
+    c.modelSettings.setForwardRate(fwdRate);
+    c.modelSettings.setBackwardRate(bwdRate);
+    c.modelSettings.setEquilibrium(equil);
+    c.modelSettings.setDecay(decay);
+    c.modelSettings.setOutputDirectory(outDir);
+    c.modelSettings.setSaveVTK(saveVTK != 0);
+    c.modelSettings.setSaveTecplot(saveTec != 0);
+    c.modelSettings.setOutputInterval(outInterval);
   }
 
   if (ds.status() != QDataStream::Ok) {
@@ -902,18 +892,18 @@ bool ProjectManager::readBody(QDataStream& ds) {
       }
     }
   }
-  initialConditionData_.deserialize(ic);
-  if (!initialConditionData_.isValid()) return false;
+  c.initialConditionData.deserialize(ic);
+  if (!c.initialConditionData.isValid()) return false;
   auto nextSection = readProjectSection(ds);
   const bool hasRandomFields = nextSection == ProjectSection::RandomFields;
   if (hasRandomFields) {
     qint32 count;
     ds >> count;
-    const qint64 baseCells = gridData_->isInitialized()
-        ? static_cast<qint64>(gridData_->nx()) * gridData_->ny() * gridData_->nz() : 0;
+    const qint64 baseCells = c.gridData->isInitialized()
+        ? static_cast<qint64>(c.gridData->nx()) * c.gridData->ny() * c.gridData->nz() : 0;
     if (ds.status() != QDataStream::Ok || count < 0 ||
         count > ds.device()->bytesAvailable() / 12 ||
-        count > static_cast<qint64>(materialData_->getAllMaterials().size()) * Model::HYDRO_PROPERTY_COUNT)
+        count > static_cast<qint64>(c.materialData->getAllMaterials().size()) * Model::HYDRO_PROPERTY_COUNT)
       return false;
     std::vector<Model::MaterialData::CachedRandomField> fields;
     fields.reserve(count);
@@ -929,35 +919,35 @@ bool ProjectManager::readBody(QDataStream& ds) {
       if (ds.status() != QDataStream::Ok) return false;
       fields.push_back(std::move(field));
     }
-    if (!materialData_->setCachedRandomFields(fields)) return false;
+    if (!c.materialData->setCachedRandomFields(fields)) return false;
     nextSection = readProjectSection(ds);
   }
   if (ds.status() != QDataStream::Ok) return false;
-  if (!hasRandomFields && gridData_->isInitialized()) {
-    const auto& xSpacing = gridData_->xSpacing();
-    const auto& ySpacing = gridData_->ySpacing();
-    const auto& zSpacing = gridData_->zSpacing();
-    for (const auto& material : materialData_->getAllMaterials()) {
+  if (!hasRandomFields && c.gridData->isInitialized()) {
+    const auto& xSpacing = c.gridData->xSpacing();
+    const auto& ySpacing = c.gridData->ySpacing();
+    const auto& zSpacing = c.gridData->zSpacing();
+    for (const auto& material : c.materialData->getAllMaterials()) {
       if (material.isHomogeneous()) continue;
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         const auto property = static_cast<Model::HydroProperty>(index);
         const auto& value = material.getProperty(property);
         if (value.isRandom && value.variance > 0.0 && !material.isPropertyEstimated(property) &&
-            !materialData_->generateRandomFieldForSingleProperty(
-                material.id(), property, gridData_->nx(), gridData_->ny(), gridData_->nz(),
+            !c.materialData->generateRandomFieldForSingleProperty(
+                material.id(), property, c.gridData->nx(), c.gridData->ny(), c.gridData->nz(),
                 xSpacing[0], ySpacing[0], zSpacing[0])) return false;
       }
     }
   }
   // Restore material-derived values before applying saved per-cell overrides.
-  updateCellPropertiesFromMaterials();
+  refreshCellProperties(*c.gridData, *c.materialData, isInverseModel(c.modelSettings));
   if (nextSection == ProjectSection::CellProperties) {
     qint32 count;
     ds >> count;
     constexpr qint64 recordBytes = 55;
     if (ds.status() != QDataStream::Ok || count <= 0 ||
         count > ds.device()->bytesAvailable() / recordBytes ||
-        static_cast<qint64>(count) > static_cast<qint64>(gridData_->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
+        static_cast<qint64>(count) > static_cast<qint64>(c.gridData->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
       return false;
     }
     std::pair<int, int> previous{-1, -1};
@@ -968,7 +958,7 @@ bool ProjectManager::readBody(QDataStream& ds) {
       Model::RandomValue value;
       ds >> cell >> index >> random >> value.mean >> value.variance >> seed >> covariance
          >> value.correlationScaleX >> value.correlationScaleY >> value.correlationScaleZ >> property;
-      if (ds.status() != QDataStream::Ok || cell < 0 || cell >= gridData_->cellPropertyCount() ||
+      if (ds.status() != QDataStream::Ok || cell < 0 || cell >= c.gridData->cellPropertyCount() ||
           index >= Model::HYDRO_PROPERTY_COUNT || random > 1 || covariance > 2 || property < -1 ||
           property >= Model::HYDRO_PROPERTY_COUNT || std::pair<int, int>{cell, index} <= previous) return false;
       previous = {cell, index};
@@ -976,12 +966,12 @@ bool ProjectManager::readBody(QDataStream& ds) {
       value.seed = seed;
       value.covarianceType = static_cast<Model::CovarianceType>(covariance);
       if (property >= 0) value.property = static_cast<Model::HydroProperty>(property);
-      auto properties = gridData_->getCellProperties(cell);
+      auto properties = c.gridData->getCellProperties(cell);
       properties.properties[index] = value;
-      gridData_->setCellProperties(cell, properties);
-      auto mask = gridData_->cellPropertyMask(cell);
+      c.gridData->setCellProperties(cell, properties);
+      auto mask = c.gridData->cellPropertyMask(cell);
       mask.set(index);
-      gridData_->setCellPropertyMask(cell, mask);
+      c.gridData->setCellPropertyMask(cell, mask);
     }
     nextSection = readProjectSection(ds);
   }
@@ -1004,11 +994,22 @@ bool ProjectManager::readBody(QDataStream& ds) {
         }
       }
       if (!point.isValid()) return false;
-      hardData_->addDataPoint(point);
+      c.hardData->addDataPoint(point);
     }
     nextSection = readProjectSection(ds);
   }
   return !nextSection && ds.status() == QDataStream::Ok;
+}
+
+std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds) {
+  if (!ds.device() || ds.device()->isSequential()) return nullptr;
+  try {
+    auto contents = std::make_unique<ProjectContents>();
+    if (!decodeBody(ds, *contents) || ds.status() != QDataStream::Ok) return nullptr;
+    return contents;
+  } catch (const std::exception&) {
+    return nullptr;
+  }
 }
 
 } // namespace Module

@@ -59,7 +59,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    on the `ProjectManager` undo stack, which changes `Model` objects.
 2. `ProjectManager` saves and loads the project as a `.vsp` file. The file has a
    14-byte header (magic `0x56534654`, version 2, view-state offset), then the
-   project body (`writeToStream`), then the 3D view state. The body ends with an
+   project body (`encodeProject`, `Module/src/ProjectCodec.cpp`), then the 3D view state. The body ends with an
    optional initial-conditions section: tag `ICND`, uniform head and concentration,
    and the per-node overrides (node id in the refined numbering, field mask,
    values). It is omitted when the initial conditions are the defaults, so older

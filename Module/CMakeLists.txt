@@ -5,7 +5,7 @@ project(Module LANGUAGES CXX)
 # Module library sources
 set(MODULE_SOURCES
     src/ProjectManager.cpp
-    src/ProjectPersistence.cpp
+    src/ProjectCodec.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
@@ -17,6 +17,7 @@ set(MODULE_HEADERS
     include/ProjectManager.h
     include/ModuleExport.h
     include/UndoCommands.h
+    include/ProjectCodec.h
     include/ProjectFile.h
     include/SimulationEligibility.h
 )
