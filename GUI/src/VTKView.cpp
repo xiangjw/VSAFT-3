@@ -55,6 +55,7 @@
 #include <vtkScalarBarActor.h>
 #include <vtkTransform.h>
 #include "GridLayers.h"
+#include "SelectionEdit.h"
 #include "Hover.h"
 #include "WorldAxes.h"
 
@@ -650,56 +651,18 @@ void VTKView::restoreColoring() {
 }
 
 
-int VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers,
-                                         const std::function<void()>& reportMissingStress) {
-  auto& pm = Module::ProjectManager::instance();
-  const bool removing = bcId == -1;
-  if (!pm.stressData().getCurrentStress()) {
-    if (reportMissingStress) {
-      reportMissingStress();
-      return 0;
-    }
-    if (!picks_.nodes().empty()) {
-      qDebug() << "Error: No active stress period";
-      if (removing || allLayers) {
-        picks_.clearNodes();
-        updateNodeSelectionOverlay();
-      }
-      return 0;
-    }
+SelectionEdit::Result VTKView::editPickedBoundaryCondition(const int bcId, const bool allLayers) {
+  const auto& surfaceNodes = modelSurfaceNodes();
+  const auto& materials = Module::ProjectManager::instance().materialData();
+  const auto result = SelectionEdit::editBoundaryCondition(
+      Module::ProjectManager::instance(), picks_.nodes(), bcId, allLayers, currentViewDirection_, layerDims(),
+      [&](const long long node) { return PickingService::isNodeOnBoundary(node, grid_, surfaceNodes, materials); });
+  if (result.clearsPicks()) {
+    picks_.clearNodes();
+    updateNodeSelectionOverlay();
+    updateBCNodeOverlay();
   }
-
-  if (picks_.nodes().empty()) {
-    qDebug() << "No nodes selected for BC edit";
-    return 0;
-  }
-
-  std::unordered_set<vtkIdType> propagated;
-  if (allLayers) propagated = GridLayers::propagateNodes(picks_.nodes(), currentViewDirection_, layerDims());
-  const auto& targets = allLayers ? propagated : picks_.nodes();
-  if (targets.empty()) return 0;
-
-  int changedCount = 0;
-  if (removing) {
-    pm.removeNodeAssignments(std::vector<long>(targets.begin(), targets.end()), &changedCount);
-  } else {
-    const auto boundaryNodes = filterBoundaryNodes(targets);
-    if (boundaryNodes.empty()) {
-      qDebug() << "Warning: None of the targeted nodes are on the boundary";
-      return 0;
-    }
-    const std::vector<long> nodeIds(boundaryNodes.begin(), boundaryNodes.end());
-    if (pm.assignBCToNodes(bcId, nodeIds, &changedCount) == Module::BCEditResult::Rejected) {
-      QMessageBox::warning(this, tr("Assign Boundary Condition"),
-                           tr("Could not assign the boundary condition to the selected nodes."));
-      return 0;
-    }
-  }
-
-  picks_.clearNodes();
-  updateNodeSelectionOverlay();
-  updateBCNodeOverlay();
-  return changedCount;
+  return result;
 }
 
 
@@ -941,21 +904,6 @@ const std::unordered_set<vtkIdType>& VTKView::modelSurfaceNodes() const {
     modelSurfaceNodesValid_ = true;
   }
   return modelSurfaceNodes_;
-}
-
-std::vector<vtkIdType> VTKView::filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const {
-  std::vector<vtkIdType> boundaryNodes;
-  boundaryNodes.reserve(nodes.size());
-
-  const auto& materials = Module::ProjectManager::instance().materialData();
-  const auto& surfaceNodes = modelSurfaceNodes();
-  for (vtkIdType nodeId : nodes) {
-    if (PickingService::isNodeOnBoundary(nodeId, grid_, surfaceNodes, materials)) {
-      boundaryNodes.push_back(nodeId);
-    }
-  }
-
-  return boundaryNodes;
 }
 
 //  NEW: Rebuild actors using threshold filter for visibility

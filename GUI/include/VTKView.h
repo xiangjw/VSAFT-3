@@ -14,6 +14,7 @@
 #include "Overlays.h"
 #include "WorldAxes.h"
 #include "GridLayers.h"
+#include "SelectionEdit.h"
 #include "PickingService.h"
 #include "PointerTool.h"
 #include "GridColoring.h"
@@ -150,8 +151,8 @@ public slots:
   // Well
   void onWellsModified();
 
-  int editPickedBoundaryCondition(int bcId, bool allLayers,
-                                  const std::function<void()>& reportMissingStress = {});
+  // Applies the BC to the picks through SelectionEdit and consumes them when the outcome says so.
+  SelectionEdit::Result editPickedBoundaryCondition(int bcId, bool allLayers);
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control
@@ -266,7 +267,6 @@ private:
   };
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
-  std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
   // Nodes on the surface of the whole model, whatever layers or materials are shown. Cached until the grid is rebuilt.
   const std::unordered_set<vtkIdType>& modelSurfaceNodes() const;
   mutable std::unordered_set<vtkIdType> modelSurfaceNodes_;
