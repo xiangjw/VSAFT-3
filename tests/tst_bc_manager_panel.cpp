@@ -13,7 +13,7 @@ private slots:
     project.newProject();
     QComboBox combo;
     BCManagerPanel::populateAssignCombo(&combo);
-    connect(&project.bcData(), &Model::BoundaryConditionData::bcsChanged, &combo,
+    connect(&project, &Module::ProjectManager::projectReplaced, &combo,
             [&combo] { BCManagerPanel::populateAssignCombo(&combo); });
     QVERIFY(Module::loadProjectFile(QString::fromUtf8(VSAFT_EXAMPLES_DIR) + "/test1.vsp").ok());
     const auto& conditions = project.bcData().getAllBCs();

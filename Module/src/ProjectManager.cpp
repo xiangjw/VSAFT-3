@@ -131,17 +131,9 @@ ProjectManager::ProjectManager()
   // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
   // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    if (ignoreNextInitialConditionNotification_) {
-      ignoreNextInitialConditionNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
-    if (ignoreNextHardDataNotification_) {
-      ignoreNextHardDataNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.
@@ -522,20 +514,16 @@ void ProjectManager::newProject() {
   materialData_->clearMaterials();
   materialData_->initializeWithDefaultMaterial(0);
 
-  // Reset BCs (starts empty - no default BCs per requirements)
-  // Silent: the reset is not an edit (the listeners' onProjectEdited would mark dirty); the GUI refreshes after.
-  {
-    const QSignalBlocker bcBlock(bcData_.get());
-    const QSignalBlocker wellBlock(wellData_.get());
-    const QSignalBlocker stressBlock(stressData_.get());
-    const QSignalBlocker hardBlock(hardData_.get());
-    bcData_->clearBCs();
-    wellData_->clear();
-    stressData_->resetToDefault();
-    hardData_->clear();
-  }
-  timeStepData_ = std::make_unique<TimeStepData>();
+  // Reset BCs (starts empty - no default BCs per requirements). The reset is not an edit: replacingData_ keeps
+  // the data signals from marking the project dirty, and the final state is published once at the end.
+  const bool wasHoldingDirtySignal = holdDirtySignal_;
+  holdDirtySignal_ = true;
   replacingData_ = true;
+  bcData_->clearBCs();
+  wellData_->clear();
+  stressData_->resetToDefault();
+  hardData_->clear();
+  timeStepData_ = std::make_unique<TimeStepData>();
   initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults (uniform values)
   replacingData_ = false;
   // Every replaceable member back to empty: cell properties, masks, assignments, node data, random fields.
@@ -545,7 +533,9 @@ void ProjectManager::newProject() {
   undoStack_->clear();
   projectFilename_.clear();
   nonUndoableDirty_ = false;
+  holdDirtySignal_ = wasHoldingDirtySignal;
   emitIfDirtyChanged();
+  emit projectReplaced();
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {

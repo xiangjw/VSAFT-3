@@ -136,7 +136,7 @@ private slots:
         const QString path = dir_.filePath("notification-edit.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         bool edited = false;
-        const auto connection = connect(&pm.hardData(), &Model::HardData::hardDataChanged, this, [&] {
+        const auto connection = connect(&pm, &Module::ProjectManager::projectReplaced, this, [&] {
             if (!edited) {
                 edited = true;
                 Model::HardDataPoint point;
@@ -664,7 +664,7 @@ private slots:
         const auto failingUndo = connect(pm.undoStack(), &QUndoStack::indexChanged,
                                          this, [] { throw std::bad_alloc(); });
         QSignalSpy canUndoChanged(pm.undoStack(), &QUndoStack::canUndoChanged);
-        QSignalSpy bcChanged(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+        QSignalSpy replaced(&pm, &Module::ProjectManager::projectReplaced);
 
         const auto result = loadBytes(other);
         disconnect(failing);
@@ -673,7 +673,7 @@ private slots:
         QCOMPARE(pm.gridData().nx(), 3);
         QCOMPARE(pm.undoStack()->count(), 0);
         QCOMPARE(canUndoChanged.count(), 1);
-        QCOMPARE(bcChanged.count(), 1);
+        QCOMPARE(replaced.count(), 1);
         QVERIFY(!pm.isDirty());
         QVERIFY(pm.initialConditionData().setUniformHead(42.0));
         QVERIFY(pm.isDirty());

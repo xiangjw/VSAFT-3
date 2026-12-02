@@ -30,6 +30,17 @@
 #include <windows.h>
 #endif
 
+#include <functional>
+
+// Receiver for projectReplaced (string-connected, so a Module without the signal still compiles).
+class ReplacedProbe : public QObject {
+    Q_OBJECT
+public:
+    std::function<void()> fire;
+public slots:
+    void run() { fire(); }
+};
+
 // Project edits through ProjectManager's undo stack. Module-linked, no GUI.
 class TstProjectEdits : public QObject {
     Q_OBJECT
@@ -1850,8 +1861,7 @@ private slots:
             checkAssignments();
             QVERIFY(pm.isDirty());
         });
-        QSignalSpy materialsChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
-        QSignalSpy bcChanged(&pm, &Module::ProjectManager::bcAssignmentsChanged);
+        QSignalSpy replaced(&pm, &Module::ProjectManager::projectReplaced);
 
         if (variable) {
             QVERIFY(pm.createVariableGrid({2.0, 3.0, 4.0}, {5.0, 6.0}, {7.0}, 10.0, 20.0, 30.0));
@@ -1879,8 +1889,7 @@ private slots:
         QCOMPARE(grid.originX(), expectedBounds[0]);
         QCOMPARE(grid.originY(), expectedBounds[2]);
         QCOMPARE(grid.originZ(), expectedBounds[4]);
-        QCOMPARE(materialsChanged.count(), 1);
-        QCOMPARE(bcChanged.count(), 1);
+        QCOMPARE(replaced.count(), 1);
         checkAssignments();
         QVERIFY(pm.materialData().cachedRandomFields().empty());
         QVERIFY(!pm.undoStack()->canUndo());
@@ -4043,7 +4052,10 @@ private slots:
         QSignalSpy hard(&pm.hardData(), &Model::HardData::hardDataChanged);
 
         pm.newProject();
-        QCOMPARE(bcs.count() + stresses.count() + wells.count() + hard.count(), 0); // the reset is silent
+        bcs.clear();
+        stresses.clear();
+        wells.clear();
+        hard.clear();
         pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         QCOMPARE(bcs.count(), 1);
         QCOMPARE(pm.bcData().getAllBCs().size(), size_t(1));
@@ -4079,6 +4091,132 @@ private slots:
 
         pm.wellData().addWell(Model::WellDefinition());
         QCOMPARE(wellSpy.count(), 1);
+    }
+
+    // ---- Project replaced: one notification once the state and Dirty status are final ----
+
+private:
+    struct ReplacedObservation {
+        int count{0};
+        bool dirtyAtEmit{false};
+        bool dirtyChangedPublished{true};
+        Observed members;
+    };
+
+    // String-based so a Module without the signal fails here (isValid) instead of failing to compile.
+    static ReplacedObservation observeReplacement(Module::ProjectManager& pm, const std::function<void()>& action,
+                                                  const std::function<void()>& onEmit = {}) {
+        ReplacedObservation result;
+        QSignalSpy replaced(&pm, SIGNAL(projectReplaced()));
+        QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
+        ReplacedProbe probe;
+        probe.fire = [&] {
+            if (onEmit) onEmit();
+            result.dirtyAtEmit = pm.isDirty();
+            result.dirtyChangedPublished = dirty.count() == 0 || dirty.last().at(0).toBool() == pm.isDirty();
+            result.members = observeEveryMember(pm);
+        };
+        QObject::connect(&pm, SIGNAL(projectReplaced()), &probe, SLOT(run()));
+        action();
+        result.count = replaced.isValid() ? int(replaced.count()) : -1;
+        return result;
+    }
+
+private slots:
+    void projectReplaced_loadNotifiesOnceWithFinalStateAndClean() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(populateEveryMember(pm) >= 0);
+        const auto saved = observeEveryMember(pm);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 2.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QVERIFY(pm.isDirty());
+
+        const auto seen = observeReplacement(pm, [&] {
+            QDataStream in(&bytes, QIODevice::ReadOnly);
+            QVERIFY(pm.readFromStream(in));
+        });
+        QCOMPARE(seen.count, 1);
+        QVERIFY(!seen.dirtyAtEmit);
+        QVERIFY(seen.dirtyChangedPublished);
+        QVERIFY(!pm.isDirty());
+        compareObserved(pm, saved);
+        QCOMPARE(seen.members.fields.size(), saved.fields.size());
+        QCOMPARE(seen.members.bc.size(), saved.bc.size());
+        QCOMPARE(seen.members.masks.size(), saved.masks.size());
+
+        QSignalSpy later(&pm, SIGNAL(projectReplaced()));
+        QVERIFY(pm.assignMaterialToCells({1}, 0)); // an edit after open is an edit, not a replacement
+        QVERIFY(pm.isDirty());
+        QCOMPARE(later.count(), 0);
+    }
+
+    void projectReplaced_failedOpenNotifiesNothingAndChangesNothing() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(populateEveryMember(pm) >= 0);
+        QByteArray bytes;
+        {
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            pm.writeToStream(out);
+        }
+        pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
+        const auto before = observeEveryMember(pm);
+        const bool dirty = pm.isDirty();
+
+        const auto seen = observeReplacement(pm, [&] {
+            QByteArray truncated = bytes.left(bytes.size() / 2);
+            QDataStream in(&truncated, QIODevice::ReadOnly);
+            QVERIFY(!pm.readFromStream(in));
+            pm.failNextLiveLoadForTest(true);
+            QDataStream whole(&bytes, QIODevice::ReadOnly);
+            QVERIFY(!pm.readFromStream(whole));
+            pm.failNextLiveLoadForTest(false);
+        });
+        QCOMPARE(seen.count, 0);
+        compareObserved(pm, before);
+        QCOMPARE(pm.isDirty(), dirty);
+    }
+
+    void projectReplaced_newProjectNotifiesOnceWithFinalStateAndClean() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(populateEveryMember(pm) >= 0);
+        QVERIFY(pm.isDirty());
+        pm.newProject();
+        const auto fresh = observeEveryMember(pm);
+        QVERIFY(populateEveryMember(pm) >= 0);
+
+        const auto seen = observeReplacement(pm, [&] { pm.newProject(); });
+        QCOMPARE(seen.count, 1);
+        QVERIFY(!seen.dirtyAtEmit);
+        QVERIFY(seen.dirtyChangedPublished);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(seen.members.fields.size(), fresh.fields.size());
+        QCOMPARE(seen.members.bc.size(), fresh.bc.size());
+        QCOMPARE(seen.members.masks.size(), fresh.masks.size());
+    }
+
+    void projectReplaced_gridReplacementNotifiesOnceWithFinalStateAndDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        QVERIFY(pm.assignMaterialToCells({0}, 0));
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+
+        int cellsAtEmit = -1;
+        const auto seen = observeReplacement(
+            pm, [&] { QVERIFY(pm.createNewGrid(3, 2, 1, 1.0, 1.0, 1.0)); },
+            [&] { cellsAtEmit = pm.gridData().totalCells(); });
+        QCOMPARE(seen.count, 1);
+        QCOMPARE(cellsAtEmit, 6);
+        QVERIFY(seen.dirtyAtEmit); // a grid replacement is a non-undoable edit
+        QVERIFY(seen.dirtyChangedPublished);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), 0);
     }
 
 };

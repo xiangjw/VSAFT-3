@@ -469,6 +469,8 @@ void MainWindow::connectModelSignals() {
 
   // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::projectReplaced, this,
+          &MainWindow::onProjectReplaced);
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this](const bool spacingOnly) {
     if (gridPanel_) {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too

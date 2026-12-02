@@ -462,18 +462,10 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   if (wasClean != undoStack_->isClean()) {
     notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
   }
-  notify([&] { emit materialData_->materialsChanged(); });
-  notify([&] { emit bcData_->bcsChanged(); });
-  notify([&] { emit stressData_->stressesChanged(); });
-  notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
-  ignoreNextHardDataNotification_ = true;
-  notify([&] { emit hardData_->hardDataChanged(); });
-  ignoreNextHardDataNotification_ = false;
-  ignoreNextInitialConditionNotification_ = true;
-  notify([&] { emit initialConditionData_.initialConditionsChanged(); });
-  ignoreNextInitialConditionNotification_ = false;
   holdDirtySignal_ = wasHoldingDirtySignal;
   notify([&] { emitIfDirtyChanged(); });
+  // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
+  notify([&] { emit projectReplaced(); });
   return true;
 }
 
