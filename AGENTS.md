@@ -16,6 +16,12 @@ For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
 For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests.
 
+## Architecture reviews
+
+Record the branch and commit under review. Use recent Git activity to choose where to look.
+
+Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. If no new gap is supported, report that outcome.
+
 ## Verification
 
 Run `check.bat` (build, ctest, lint-ui) before every commit. If any step is skipped or fails, say so in the final message and include the relevant output.
