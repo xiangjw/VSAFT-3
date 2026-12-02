@@ -8,10 +8,32 @@
 #include <QLinearGradient>
 #include <QIcon>
 #include "MainWindow.h"
+#include "SolverRunner.h"
+#include <QThread>
+#include <QDir>
+#include <cstdio>
+#include <cstring>
+#include <memory>
 #include <vtkNew.h>
 #include <vtkOutputWindow.h>
 
 int main(int argc, char* argv[]) {
+  if (argc == 3 && std::strcmp(argv[1], "--simulation-worker") == 0) {
+    QCoreApplication app(argc, argv);
+    Sle3dDllRunner solver(app.arguments().at(2));
+    auto report = [](const QString& text) {
+      std::fprintf(stdout, "%s\n", text.toUtf8().constData());
+      std::fflush(stdout);
+    };
+    bool success = false;
+    auto worker = std::unique_ptr<QThread>(QThread::create([&] {
+      success = solver.run(QDir::currentPath(), {report, report});
+    }));
+    worker->setStackSize(64 * 1024 * 1024);
+    worker->start();
+    worker->wait();
+    return success ? 0 : 1;
+  }
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
   QCoreApplication::setApplicationName("VSAFT3");
