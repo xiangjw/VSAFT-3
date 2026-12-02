@@ -506,16 +506,15 @@ C----------------------end of modification by Yeh-------------------
       !================================================================================! 
       use material
       IMPLICIT NONE
-        
-      real*8 x(nnode),y(nnode),z(nnode)
+
+      real*8 x(nnode),y(nnode),z(nnode),fz
 	Integer NNodeMat,nmat,NodMatMat(nmat,9)
 	Integer nnode,nelem,Nodmat(Nelem,9)
 	
 	Integer n,k,j,i
 	integer material_node_number(nnode,1),NodMatMat_tecplot(nmat,8)
       integer nus
-	
-	
+
       if(nmat==nelem) then
           NNodeMat=nnode
           do i=1,nnode
@@ -627,22 +626,22 @@ C----------------------end of modification by Yeh-------------------
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DLONG_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DLONG_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DTR_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DTR_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DMOL_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DMOL_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')BULKD_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(BULKD_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
@@ -1564,3 +1563,16 @@ C----------------------end of modification by Yeh-------------------
       
 	return
       endsubroutine
+      real*8 function fz(v)
+      ! Zero for NaN/Inf (exponent all ones) so Tecplot accepts the file.
+      ! Bit test: signaling NaNs trap on float compares.
+      implicit none
+      real*8 v
+      integer*8 m
+      m=int(z'7FF0000000000000',8)
+      if(iand(transfer(v,m),m)==m) then
+          fz=0d0
+      else
+          fz=v
+      endif
+      end function

@@ -125,6 +125,11 @@ add_executable(VSaft3
 # GUI loads SLE3D.dll at run time through QLibrary, so build it first
 add_dependencies(VSaft3 SLE3D)
 
+# Tecplot macros (Result menu) are found by name in the application folder
+add_custom_command(TARGET VSaft3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/macros" "$<TARGET_FILE_DIR:VSaft3>"
+    VERBATIM)
+
 # Include directories
 target_include_directories(VSaft3
     PRIVATE

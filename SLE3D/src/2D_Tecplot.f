@@ -677,7 +677,7 @@ c	modified by Jianwei xiang for triangle output
       use material
       IMPLICIT NONE
         
-      real*8 x(nnode),y(nnode)
+      real*8 x(nnode),y(nnode),fz
 	Integer NNodeMat,nmat,NodMatMat(nmat,9)
 	Integer nnode,nelem,Nodmat(Nelem,9)
 	
@@ -784,22 +784,22 @@ c	modified by Jianwei xiang for triangle output
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(3XE10.3)',advance='no')DLONG_MatGrid(n)
+          write(90,'(3XE10.3)',advance='no')fz(DLONG_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(3XE10.3)',advance='no')DTR_MatGrid(n)
+          write(90,'(3XE10.3)',advance='no')fz(DTR_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(3XE10.3)',advance='no')DMOL_MatGrid(n)
+          write(90,'(3XE10.3)',advance='no')fz(DMOL_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(3XE10.3)',advance='no')BULKD_MatGrid(n)
+          write(90,'(3XE10.3)',advance='no')fz(BULKD_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)

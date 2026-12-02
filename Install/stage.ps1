@@ -9,6 +9,7 @@ foreach ($name in 'VSaft3.exe', 'RUNSLE3D.exe') {
     Copy-Item -LiteralPath (Join-Path $bin $name) -Destination $stage
 }
 Get-ChildItem -LiteralPath $bin -File -Filter '*.dll' | Copy-Item -Destination $stage
+Get-ChildItem -LiteralPath $bin -File -Filter '*.mcr' | Copy-Item -Destination $stage
 foreach ($dir in Get-ChildItem -LiteralPath $bin -Directory) {
     Copy-Item -LiteralPath $dir.FullName -Destination $stage -Recurse
 }
