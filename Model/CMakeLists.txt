@@ -24,7 +24,6 @@ set(MODEL_SOURCES
     src/StressData.cpp
     src/HardData.cpp
     src/HydroProperties.cpp
-    src/PropertyAssignment.cpp
     src/WellStressAssignment.cpp
     src/Random3D.cpp
 )
@@ -50,7 +49,6 @@ set(MODEL_HEADERS
     include/StressData.h
     include/HardData.h
     include/HydroProperties.h
-    include/PropertyAssignment.h
     include/WellStressAssignment.h
     include/Random3D.h
 )

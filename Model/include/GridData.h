@@ -184,7 +184,7 @@ public:
   int nz() const { return nz_; }
   int totalCells() const { return nx_ * ny_ * nz_; }
 
-  // Aliases for compatibility with PropertyAssignment
+  // Short-name aliases
   int getNX() const { return nx_; }
   int getNY() const { return ny_; }
   int getNZ() const { return nz_; }
@@ -204,7 +204,7 @@ public:
   const std::vector<double>& ySpacing() const { return ySpacing_; }
   const std::vector<double>& zSpacing() const { return zSpacing_; }
 
-  // Aliases for compatibility with PropertyAssignment
+  // Short-name aliases
   std::vector<double> getDX() const { return xSpacing_; }
   std::vector<double> getDY() const { return ySpacing_; }
   std::vector<double> getDZ() const { return zSpacing_; }
