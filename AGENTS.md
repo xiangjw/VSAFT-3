@@ -26,7 +26,7 @@ Commit work to a local feature branch. Do not push, open PRs, or merge unless ex
 
 ## UI Verification
 
-For GUI layout or workflow changes, launch `gwviz.exe` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified.
+For GUI layout or workflow changes, launch `VSaft3.exe` from `binaries\Release` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified.
 
 ## Build and Test Environment (Windows)
 
