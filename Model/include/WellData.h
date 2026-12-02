@@ -46,10 +46,6 @@ public:
   // For deserialization: add well with its existing ID preserved
   void directAddWell(const WellDefinition& well);
 
-  // Validation
-  bool isValid() const;
-  std::string validationMessage() const;
-
   // Import/Export
   bool importFromCSV(const std::string& filename, std::string& errorMessage);
   bool exportToCSV(const std::string& filename, std::string& errorMessage) const;
