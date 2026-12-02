@@ -75,6 +75,21 @@ private slots:
     QVERIFY(!pm.exportSimulationFiles(dir.path().toStdString(), error));
     QVERIFY(QString::fromStdString(error).contains("WellA"));
   }
+  // The solver rejects InvObs.dat when one name maps to two nodes in a pumping event.
+  void inverseDuplicateMonitoringWellNameBlocks() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(pm.assignMaterialToCells({0, 1, 2}, 1));
+    const int stress = pm.stressData().getCurrentStressId();
+    addMonitor(pm, stress, "Twin", 0.0);
+    addMonitor(pm, stress, "Twin", 3.0);
+    setInverse(pm, true);
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY2(!result.canRun(), "expected blocking");
+    QCOMPARE(result.blocking.size(), 1);
+    QVERIFY(result.blocking[0].contains("\"Twin\""));
+  }
 };
 
 QTEST_GUILESS_MAIN(TstSimulationEligibility)

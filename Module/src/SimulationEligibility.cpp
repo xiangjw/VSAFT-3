@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <optional>
 
 namespace Module {
@@ -52,6 +53,17 @@ SimulationEligibility assessSimulationInput(const ProjectManager& pm, const Mode
       result.blocking << tr("Stress \"%1\": monitoring wells %2 share Node %3. Move a well so each "
                             "monitoring well has its own Node.")
                              .arg(QString::fromStdString(c.stressName), names.join(", ")).arg(c.node);
+    }
+    // The solver also rejects one name on two nodes in a Stress.
+    for (const auto& stress : pm.stressData().getAllStresses()) {
+      std::map<std::string, int> seen;
+      for (const auto& [wellId, assignment] : stress.wellAssignments) {
+        const auto* well = pm.wellData().getWell(wellId);
+        if (!well || !assignment.isMonitoring() || !assignment.isActive() || ++seen[well->name()] != 2) continue;
+        result.blocking << tr("Stress \"%1\": more than one monitoring well is named \"%2\". "
+                              "Rename the wells so each name is used once.")
+                               .arg(QString::fromStdString(stress.name), QString::fromStdString(well->name()));
+      }
     }
   }
 
