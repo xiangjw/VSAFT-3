@@ -29,11 +29,17 @@ const QStringList ControlPanel::OutputOptions = {
     "User Specified"
 };
 
-const QStringList ControlPanel::SolverOptions = {
-    "LINPACK DGEFS",
-    "Numerical Receipt dsvdcmp",
-    "Intel Math Kernel Library"
-};
+namespace {
+const auto IntelMkl = QStringLiteral("Intel MKL");
+const auto Legacy = QStringLiteral("Legacy");
+
+QString solverPreference(const QString& saved) {
+  if (saved == Legacy || saved == QStringLiteral("LINPACK DGEFS")
+      || saved == QStringLiteral("Numerical Receipt dsvdcmp"))
+    return Legacy;
+  return IntelMkl;
+}
+}
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
@@ -81,9 +87,7 @@ void ControlPanel::runSimulation() {
   QApplication::restoreOverrideCursor();
   emit statusMessage("Simulation files generated", 2000);
 
-  // The solver DLL reads this per call: MKL (PARDISO and LAPACK, all cores by default) or the original code.
-  if (cmbSolver_->currentText() == SolverOptions.last()) qputenv("SLE_SOLVER", "mkl");
-  else qunsetenv("SLE_SOLVER");
+  applySolverEnvironment();
 
   SimulationRunner runner(simulationDirectory_, top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
@@ -91,6 +95,14 @@ void ControlPanel::runSimulation() {
     emit simulationFinished(success);
   });
   runner.exec();
+}
+
+void ControlPanel::applySolverEnvironment() const {
+  // The solver DLL reads this setting on each call.
+  if (cmbSolver_->currentText() == IntelMkl)
+    qputenv("SLE_SOLVER", "mkl");
+  else
+    qunsetenv("SLE_SOLVER");
 }
 
 void ControlPanel::setupUI() {
@@ -220,10 +232,9 @@ void ControlPanel::setupUI() {
   sleLayout->addRow("Head Tol:", spnHeadTolerance_); // Shortened label
 
   cmbSolver_ = new QComboBox(this);
-  cmbSolver_->addItems(SolverOptions);
-  // Default is MKL (the last entry); the choice is remembered between sessions.
-  cmbSolver_->setCurrentText(QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName())
-                                 .value("Solver", SolverOptions.last()).toString());
+  cmbSolver_->addItems({IntelMkl, Legacy});
+  const QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+  cmbSolver_->setCurrentText(solverPreference(settings.value("Solver").toString()));
   connect(cmbSolver_, &QComboBox::currentTextChanged, this, [](const QString& text) {
     QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).setValue("Solver", text);
   });

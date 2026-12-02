@@ -77,10 +77,10 @@ useful consistency check.
 1. Open or create a project and build the grid, materials, boundary conditions
    and wells.
 2. Open the **Control** tab. Under **SLE Control**, check **Solver**:
-   - **Intel Math Kernel Library** (default): uses all CPU cores and is the
+   - **Intel MKL** (default): uses all CPU cores and is the
      fastest option for most models.
-   - **LINPACK DGEFS** or **Numerical Receipt dsvdcmp**: the original solver
-     code. Use these to compare results with earlier runs.
+   - **Legacy**: the original solver code. Use it to compare results with
+     earlier runs.
 3. Click **Run Simulation** on the main toolbar.
 4. Choose an empty or writable folder for the simulation files. VSAFT3 writes
    the input files there and runs the solver.

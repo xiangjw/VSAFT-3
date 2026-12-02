@@ -132,9 +132,8 @@ The flow solver is `SLE3D.dll`, loaded in-process by the GUI. Choose the matrix 
 
 | Option | Backend |
 |---|---|
-| LINPACK DGEFS | Original Fortran code |
-| Numerical Receipt dsvdcmp | Original Fortran code (dense inverse) |
-| **Intel Math Kernel Library** (default) | MKL: PARDISO for the sparse solves, LAPACK `dpotrf` for dense Cholesky, all physical cores |
+| Legacy | Original Fortran code |
+| **Intel MKL** (default) | MKL: PARDISO for the sparse solves, LAPACK `dpotrf` for dense Cholesky, all physical cores |
 
 The choice is remembered between sessions. MKL runs with all cores by default; set `MKL_NUM_THREADS` to limit it. If PARDISO reports an error, the solver falls back to the original code for that solve.
 
