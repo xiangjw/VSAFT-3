@@ -140,6 +140,7 @@ size_t GridEditCommand::retainedSnapshotBytes() const {
     for (int axis = 0; axis < 3; ++axis) {
       bytes += state->spacing[axis].capacity() * sizeof(double) + state->refinement[axis].capacity();
     }
+    if (state->randomFields) bytes += state->randomFields->retainedBytes();
   }
   return bytes;
 }

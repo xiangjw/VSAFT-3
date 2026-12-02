@@ -3125,6 +3125,26 @@ private slots:
         QVERIFY(bytes < 4 * 1024 * 1024);
     }
 
+    // The undo snapshot holds a copy of the random fields, so the byte budget must see them.
+    void gridEdit_retainedSnapshotBytesCountRandomFields() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        const auto kx = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kx, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0, kx));
+        const int sandId = pm.addMaterial(sand);
+        constexpr size_t count = 1000000;
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kx, std::vector<double>(count, 0.5)}}));
+        pm.undoStack()->clear();
+        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        const auto* command = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(0));
+        QVERIFY(command);
+        const auto bytes = command->retainedSnapshotBytes();
+        QVERIFY2(bytes >= count * sizeof(double), qPrintable(QString("retained %1 bytes").arg(bytes)));
+    }
+
     // Alternating one layer between splits keeps every node (none are discarded), so history must not copy
     // the node maps: 50 commands x 2 full maps of ~1M overrides would exhaust memory.
     void gridRefine_alternatingSplitsDoNotRetainNodeOverrides() {

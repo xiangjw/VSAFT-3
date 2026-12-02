@@ -264,6 +264,16 @@ private:
 public:
   class RandomFieldState {
     friend class MaterialData;
+  public:
+    size_t retainedBytes() const {
+      size_t bytes = sizeof(*this);
+      for (const auto& [key, values] : cache_) {
+        bytes += sizeof(std::pair<const RandomFieldKey, std::vector<double>>) + 2 * sizeof(void*) +
+                 values.capacity() * sizeof(double);
+      }
+      return bytes;
+    }
+  private:
     std::unordered_map<RandomFieldKey, std::vector<double>, RandomFieldKeyHash> cache_;
     DomainSize size_;
   };
