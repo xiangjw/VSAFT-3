@@ -11,6 +11,7 @@
 #include "SolverRunner.h"
 #include <QThread>
 #include <QDir>
+#include <QFile>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -18,7 +19,7 @@
 #include <vtkOutputWindow.h>
 
 int main(int argc, char* argv[]) {
-  if (argc == 3 && std::strcmp(argv[1], "--simulation-worker") == 0) {
+  if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--simulation-worker") == 0) {
     QCoreApplication app(argc, argv);
     Sle3dDllRunner solver(app.arguments().at(2));
     auto report = [](const QString& text) {
@@ -32,6 +33,14 @@ int main(int argc, char* argv[]) {
     worker->setStackSize(64 * 1024 * 1024);
     worker->start();
     worker->wait();
+    if (success && app.arguments().size() == 4) {
+      // A Fortran STOP may exit with zero before execution reaches this point.
+      QFile confirmation(app.arguments().at(3));
+      if (!confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        report(confirmation.errorString());
+        return 1;
+      }
+    }
     return success ? 0 : 1;
   }
   QCoreApplication::setOrganizationName("Dr. Yeh");

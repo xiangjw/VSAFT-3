@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QScrollBar>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <QTimer>
 
 SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* parent)
@@ -96,6 +97,13 @@ void SimulationRunner::startSimulation() {
 }
 
 void SimulationRunner::startSolverProcess(const QString& dllPath) {
+  workerResultDir_ = std::make_unique<QTemporaryDir>();
+  if (!workerResultDir_->isValid()) {
+    onError(tr("Cannot create the Simulation worker result directory."));
+    onFinished(false);
+    return;
+  }
+  const QString confirmation = workerResultDir_->filePath("completed");
   // Keep the DLL's working directory, callbacks and Fortran runtime in the
   // child so a forced shutdown cannot interrupt the GUI process's runtime.
   process_ = new QProcess(this);
@@ -111,11 +119,16 @@ void SimulationRunner::startSolverProcess(const QString& dllPath) {
     if (!abortRequested_) onError(process_->errorString());
     if (error == QProcess::FailedToStart) onFinished(false);
   });
-  connect(process_, &QProcess::finished, this, [this, drain](int code, QProcess::ExitStatus status) {
+  connect(process_, &QProcess::finished, this, [this, drain, confirmation](int code, QProcess::ExitStatus status) {
     drain(true);
-    onFinished(code == 0 && status == QProcess::NormalExit);
+    const bool cleanExit = code == 0 && status == QProcess::NormalExit;
+    const bool confirmed = QFile::exists(confirmation);
+    if (cleanExit && !confirmed && !abortRequested_) {
+      onError(tr("The solver exited before confirming Simulation completion."));
+    }
+    onFinished(cleanExit && confirmed);
   });
-  process_->start(QCoreApplication::applicationFilePath(), {"--simulation-worker", dllPath});
+  process_->start(QCoreApplication::applicationFilePath(), {"--simulation-worker", dllPath, confirmation});
   outputBrowser_->append("Simulation started...\n");
 }
 
