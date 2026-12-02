@@ -3277,6 +3277,63 @@ private slots:
         check(edited);
     }
 
+    // One list of the Project's replaceable members; both paths are judged against it.
+    void gridReplaceAndGridEditCommit_agreeOnEveryReplaceableMember() {
+        auto& pm = Module::ProjectManager::instance();
+        constexpr auto kx = Model::HydroProperty::Kx;
+        struct Members {
+            bool manualProperty, randomField, bc[2], override;
+        };
+        const auto populate = [&] {
+            pm.newProject();
+            QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+            Model::MaterialDefinition sand(0, "Sand");
+            sand.setHomogeneous(false);
+            sand.setProperty(kx, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0, kx));
+            const int sandId = pm.addMaterial(sand);
+            QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, sandId));
+            QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kx, {0.1, 0.2, 0.3, 0.4}}}));
+            pm.setCellProperty(2, kx, 42.0);
+            const int first = pm.stressData().getAllStresses().front().id;
+            const int second = pm.addStress(Model::Stress());
+            const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
+            for (const int stress : {first, second}) {
+                pm.stressData().setCurrentStress(stress);
+                QCOMPARE(pm.assignBCToNodes(bc, {1L}), Module::BCEditResult::Changed);
+            }
+            QVERIFY(pm.initialConditionData().setNodeHead(3, 52.0));
+            QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        };
+        const auto observe = [&] {
+            Members seen{};
+            seen.manualProperty = pm.gridData().cellPropertyMask(2)[static_cast<int>(kx)];
+            seen.randomField = !pm.materialData().cachedRandomFields().empty();
+            const auto snapshot = pm.nodeSnapshot();
+            const auto& stresses = pm.stressData().getAllStresses();
+            for (size_t i = 0; i < 2; ++i) seen.bc[i] = snapshot.bc.contains(stresses[i].id);
+            seen.override = !snapshot.overrides.empty();
+            return seen;
+        };
+
+        populate();
+        const auto committed = observe();
+        QVERIFY2(committed.manualProperty, "commit dropped the manual property mask");
+        QVERIFY2(committed.randomField, "commit dropped the random fields");
+        QVERIFY2(committed.bc[0] && committed.bc[1], "commit dropped a stress's BC assignments");
+        QVERIFY2(committed.override, "commit dropped the initial-condition overrides");
+
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        const auto replaced = observe();
+        QVERIFY2(!replaced.manualProperty, "manual property mask survived replace");
+        QVERIFY2(!replaced.randomField, "random fields survived replace");
+        QVERIFY2(!replaced.bc[0] && !replaced.bc[1], "BC assignments survived replace");
+        QVERIFY2(!replaced.override, "initial-condition overrides survived replace");
+        QVERIFY2(pm.gridData().cellPropertyMask(2).none(), "cell masks survived replace");
+        for (const auto& [cell, material] : pm.materialData().getAllCellAssignments()) {
+            QCOMPARE(material, Model::MaterialData::kDefaultMaterialId);
+        }
+    }
+
     void gridRefine_restoresManualPropertiesAndUnassignedDefaultsExactly() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
