@@ -1,5 +1,6 @@
 ﻿#include "ProjectManager.h"
 #include "ProjectFile.h"
+#include "ReplaceableState.h"
 #include "BaseCellMap.h"
 #include "CellProvenance.h"
 #include "GridBuilder.h"
@@ -519,7 +520,6 @@ void ProjectManager::newProject() {
 
   // Clear materials and reinitialize (this also clears random fields)
   materialData_->clearMaterials();
-  materialData_->clearCellAssignments();
   materialData_->initializeWithDefaultMaterial(0);
 
   // Reset BCs (starts empty - no default BCs per requirements)
@@ -536,8 +536,12 @@ void ProjectManager::newProject() {
   }
   timeStepData_ = std::make_unique<TimeStepData>();
   replacingData_ = true;
-  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
+  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults (uniform values)
   replacingData_ = false;
+  // Every replaceable member back to empty: cell properties, masks, assignments, node data, random fields.
+  ReplaceableState empty;
+  empty.randomFields.emplace();
+  applyReplaceableState(*this, empty, true);
   undoStack_->clear();
   projectFilename_.clear();
   nonUndoableDirty_ = false;
