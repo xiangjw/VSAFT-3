@@ -9,6 +9,7 @@ set(MODULE_SOURCES
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
+    src/SimulationEligibility.cpp
 )
 
 # Module library headers
@@ -17,6 +18,7 @@ set(MODULE_HEADERS
     include/ModuleExport.h
     include/UndoCommands.h
     include/ProjectFile.h
+    include/SimulationEligibility.h
 )
 
 # Create shared library

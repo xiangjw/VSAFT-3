@@ -1,0 +1,96 @@
+#include <QtTest/QtTest>
+#include "ProjectManager.h"
+#include "SimulationEligibility.h"
+
+class TstSimulationEligibility : public QObject {
+  Q_OBJECT
+
+  static void setInverse(Module::ProjectManager& pm, bool inverse) {
+    auto settings = pm.modelSettings();
+    settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
+                                  : Model::ModelSettings::ModelType::Forward);
+    pm.updateModelSettings(settings);
+  }
+  static int addMonitor(Module::ProjectManager& pm, int stressId, const char* name, double x) {
+    Model::WellDefinition well;
+    well.setName(name);
+    well.setX(x);
+    const int id = pm.addWell(well);
+    Model::WellStressAssignment a;
+    a.setActive(true);
+    a.setMonitoring(true);
+    pm.assignWellToStress(stressId, id, a);
+    return id;
+  }
+
+private slots:
+  void emptyGridMeshBlocks() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(pm.assignMaterialToCells({0, 1, 2}, 0)); // 0 unassigns
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY2(!result.canRun(), "expected blocking");
+    QCOMPARE(result.blocking.size(), 1);
+    QVERIFY(result.blocking[0].contains("no Cells"));
+    QVERIFY(result.advisory.isEmpty());
+    std::string error;
+    QTemporaryDir dir;
+    QVERIFY(!pm.exportSimulationFiles(dir.path().toStdString(), error));
+    QVERIFY(QString::fromStdString(error).contains("no Cells"));
+  }
+  void advisoryWarningsDoNotBlock() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(pm.assignMaterialToCells({0, 1, 2}, 1));
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY2(result.canRun(), qPrintable(result.all().join("; ")));
+    QVERIFY(!result.advisory.isEmpty());
+    QVERIFY(result.advisory.back().contains("boundary-condition Nodes"));
+  }
+  void inverseWellNodeCollisionBlocksAndNamesWells() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(pm.assignMaterialToCells({0, 1, 2}, 1));
+    const int stress = pm.stressData().getCurrentStressId();
+    addMonitor(pm, stress, "WellA", 1.0);
+    addMonitor(pm, stress, "WellB", 1.1);
+
+    setInverse(pm, false);
+    QVERIFY2(Module::assessSimulationInput(pm).canRun(), qPrintable(Module::assessSimulationInput(pm).all().join("; ")));
+
+    setInverse(pm, true);
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY2(!result.canRun(), "expected blocking");
+    QCOMPARE(result.blocking.size(), 1);
+    QVERIFY(result.blocking[0].contains("WellA"));
+    QVERIFY(result.blocking[0].contains("WellB"));
+    QVERIFY(result.blocking[0].contains(QString::fromStdString(pm.stressData().getStress(stress)->name)));
+    QVERIFY(result.all().size() >= 2);
+
+    std::string error;
+    QTemporaryDir dir;
+    QVERIFY(!pm.exportSimulationFiles(dir.path().toStdString(), error));
+    QVERIFY(QString::fromStdString(error).contains("WellA"));
+  }
+  // The solver rejects InvObs.dat when one name maps to two nodes in a pumping event.
+  void inverseDuplicateMonitoringWellNameBlocks() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(pm.assignMaterialToCells({0, 1, 2}, 1));
+    const int stress = pm.stressData().getCurrentStressId();
+    addMonitor(pm, stress, "Twin", 0.0);
+    addMonitor(pm, stress, "Twin", 3.0);
+    setInverse(pm, true);
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY2(!result.canRun(), "expected blocking");
+    QCOMPARE(result.blocking.size(), 1);
+    QVERIFY(result.blocking[0].contains("\"Twin\""));
+  }
+};
+
+QTEST_GUILESS_MAIN(TstSimulationEligibility)
+#include "tst_simulation_eligibility.moc"

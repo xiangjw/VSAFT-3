@@ -43,6 +43,14 @@ public:
                            const BoundaryConditionData& bcData, std::string& errorMessage,
                            const SimulationMesh* mesh = nullptr) const;
   size_t exportBoundaryNodeCount(const SimulationMesh* mesh) const;
+  // Active monitoring wells of one stress that snap to the same Node; the solver rejects them in InvObs.dat.
+  struct MonitoringNodeConflict {
+    std::string stressName;
+    long long node;
+    std::vector<std::string> wellNames;
+  };
+  std::vector<MonitoringNodeConflict> monitoringNodeConflicts(const WellData& wellData, const GridData& gridData,
+                                                              const SimulationMesh& mesh) const;
   bool exportSourcesFile(const std::string& filepath, const WellData& wellData, const GridData& gridData,
                          const SimulationMesh& mesh, bool hasTransport, bool pulse, double endTime,
                          std::string& errorMessage) const;

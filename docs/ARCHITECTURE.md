@@ -17,7 +17,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 | Directory | Target | Role |
 |-----------|--------|------|
 | `Model/` | `Model` (shared lib) | Domain classes: grid, materials, BCs, wells, stresses, hard data, settings. Qt `QObject`s linked against VTK. |
-| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, undo stack), `ProjectFile` (`.vsp` header, offsets and atomic save/load, with typed load/save errors), `UndoCommands.h`, export of solver input files. |
+| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, undo stack), `ProjectFile` (`.vsp` header, offsets and atomic save/load, with typed load/save errors), `UndoCommands.h`, `SimulationEligibility` (blocking and advisory input checks, shared by Run, Save and export), export of solver input files. |
 | `GUI/` | `VSaft3` (exe) | Qt main window, panels, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. See "GUI structure" below. |
 | `SLE3D/` | `SLE3D` (shared lib, Fortran) | Groundwater solver. Reads the exported input files. |
 | `SLE3DRun/` | `RUNSLE3D` (exe) | Console driver: `RUNSLE3D.exe <dir>` runs the solver on an input folder. |

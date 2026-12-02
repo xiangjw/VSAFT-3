@@ -12,6 +12,10 @@ add_executable(tst_project_edits tst_project_edits.cpp)
 target_link_libraries(tst_project_edits PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME project_edits COMMAND tst_project_edits)
 
+add_executable(tst_simulation_eligibility tst_simulation_eligibility.cpp)
+target_link_libraries(tst_simulation_eligibility PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME simulation_eligibility COMMAND tst_simulation_eligibility)
+
 # The dialog sources are compiled in directly: they live in the VSaft3 executable.
 add_executable(tst_simulation_runner tst_simulation_runner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SimulationRunner.cpp
@@ -214,7 +218,7 @@ foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel tst_initial_co
 endforeach()
 
 # All standalone test builds deploy the same runtime as the app and solver.
-set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
+set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_eligibility tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
     tst_bc_manager_panel tst_vtk_view tst_project_workflow)

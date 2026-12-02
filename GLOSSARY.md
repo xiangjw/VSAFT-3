@@ -46,6 +46,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **Module** (library): `ProjectManager`, the undo commands, and project (`.vsp`) save/load.
 - **GUI**: the Qt application `VSaft3.exe`.
 - **SLE3D**: the Fortran solver, built as `SLE3D.dll`. **RUNSLE3D**: the console driver (`RUNSLE3D.exe <dir>`).
+- **Simulation input eligibility** (`assessSimulationInput`, Module): the one answer to "can this Project run". **Blocking reasons** (invalid Grid, no Material, no Cell with a Material, in inverse runs two monitoring wells sharing a Node within a Stress) stop Run and export. **Advisory warnings** (water content, fewer than 3 boundary-condition Nodes) can be ignored. Save shows both and still allows a draft.
 - **Input files**: what `ProjectManager::exportSimulationFiles` writes for the solver (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`, `material.dat`, ...).
 - **Undo command**: a `QUndoCommand` for one user edit (`UndoCommands.h`). The undo stack lives in Module. Adding or removing a stress is not undoable and clears the stack.
 - **Replaceable state** (`ReplaceableState`): the single list of project members that grid replace, grid-edit commit and new Project replace together. Add a new project member here, or it survives a replace.

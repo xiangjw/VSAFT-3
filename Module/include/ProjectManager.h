@@ -187,11 +187,6 @@ public:
                               double totalTime, int reductionFactor);
   bool addOutputTime(double time);
 
-  // ========== Validation ==========
-  bool validateProject(std::string& errorMessage) const;
-  bool canRunSimulation() const;
-  QStringList simulationInputWarnings() const;
-
   // ========== Project Operations ==========
   void newProject();
 

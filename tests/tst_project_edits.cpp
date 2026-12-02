@@ -1,3 +1,4 @@
+#include "SimulationEligibility.h"
 #include <QtTest/QtTest>
 #include <QUndoStack>
 #include <QTemporaryDir>
@@ -790,7 +791,7 @@ private slots:
             settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
                                           : Model::ModelSettings::ModelType::Forward);
             pm.updateModelSettings(settings);
-            const auto warnings = pm.simulationInputWarnings();
+            const auto warnings = Module::assessSimulationInput(pm).advisory;
             QCOMPARE(warnings.size(), inverse ? 3 : 5);
             QVERIFY(warnings[0].startsWith(QStringLiteral("Material \"Material1\"")));
             QVERIFY(warnings[1].startsWith(QStringLiteral("Material \"Shared\"")));
@@ -838,7 +839,7 @@ private slots:
                 QCOMPARE(pm.assignBCToNodes(bc, {5}), Module::BCEditResult::Changed);
                 pm.stressData().setCurrentStress(secondStress);
             }
-            const auto warnings = pm.simulationInputWarnings().filter(QStringLiteral("boundary-condition Nodes"));
+            const auto warnings = Module::assessSimulationInput(pm).advisory.filter(QStringLiteral("boundary-condition Nodes"));
             QCOMPARE(warnings.size(), expectedCount == 2 ? 1 : 0);
             if (expectedCount == 2) QVERIFY(warnings.front().contains(QStringLiteral("2 boundary-condition Nodes")));
             QTemporaryDir dir;
