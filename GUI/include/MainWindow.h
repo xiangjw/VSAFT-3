@@ -96,6 +96,7 @@ private:
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
   void refreshProjectPanels();
+  void onProjectReplaced(); // load, new Project and grid replacement: the one refresh of every panel and the viewport
   void updateMenuState() const;
   void updateSaveState() const;
   void updateBCLegend() const;

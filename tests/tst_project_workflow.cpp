@@ -694,8 +694,8 @@ private slots:
     auto* panel = window.findChild<StressPanel*>();
     QVERIFY(panel);
     bool edited = false;
-    connect(panel, &StressPanel::signalCurrentStressChanged, &window, [&](int) {
-      if (!edited && project.projectFilename() == path.toStdString()) {
+    connect(&project, &Module::ProjectManager::projectReplaced, &window, [&] {
+      if (!edited) {
         edited = true;
         Model::HardDataPoint point;
         point.x = 42.0;

@@ -1,7 +1,7 @@
 #include "ProjectManager.h"
 #include "ProjectSection.h"
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "GridBuilder.h"
 #include "GridCounts.h"
 #include "GridData.h"
@@ -174,10 +174,11 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
     for (unsigned char b : zr)
       ds << b;
 
-    const auto& cellMats = gridData_->getCellMaterialAssignments();
-    ds << static_cast<qint32>(cellMats.size());
-    for (int m : cellMats)
-      ds << m;
+    // Format slot kept for older readers; Material data owns the assignment, so write it from there.
+    // One entry per base cell keeps the count within what earlier releases accept.
+    ds << static_cast<qint32>(gridData_->totalCells());
+    for (int i = 0; i < gridData_->totalCells(); ++i)
+      ds << static_cast<qint32>(materialData_->getCellMaterialId(i));
   }
 
   // ---- 2. Materials ----
@@ -330,19 +331,15 @@ void ProjectManager::writeToStream(QDataStream& ds) const {
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
-  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(modelSettings_);
   auto visitCellOverrides = [&](const auto& visit) {
-    const Model::HydroPropertySet defaults;
     for (int cell = 0; cell < gridData_->cellPropertyCount(); ++cell) {
-      auto baseline = defaults;
-      const int materialId = materialData_->getCellMaterialId(cell);
-      refreshAssignedCellProperties(baseline, *materialData_, static_cast<int>(baseCellId(cell)), materialId, inverse);
+      const auto baseline = baseProperties(*materialData_, static_cast<int>(baseCellId(cell)),
+                                           materialData_->getCellMaterialId(cell), inverse);
       const auto& actual = gridData_->cellProperties()[cell];
-      const auto manual = gridData_->cellPropertyMask(cell);
+      const auto overridden = overriddenProperties(actual, gridData_->cellPropertyMask(cell), baseline);
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-        if (manual[index] || !sameProperty(actual.properties[index], baseline.properties[index])) {
-          visit(cell, index, actual.properties[index]);
-        }
+        if (overridden[index]) visit(cell, index, actual.properties[index]);
       }
     }
   };
@@ -466,18 +463,10 @@ bool ProjectManager::readFromStream(QDataStream& ds) {
   if (wasClean != undoStack_->isClean()) {
     notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
   }
-  notify([&] { emit materialData_->materialsChanged(); });
-  notify([&] { emit bcData_->bcsChanged(); });
-  notify([&] { emit stressData_->stressesChanged(); });
-  notify([&] { emit stressData_->currentStressChanged(stressData_->getCurrentStressId()); });
-  ignoreNextHardDataNotification_ = true;
-  notify([&] { emit hardData_->hardDataChanged(); });
-  ignoreNextHardDataNotification_ = false;
-  ignoreNextInitialConditionNotification_ = true;
-  notify([&] { emit initialConditionData_.initialConditionsChanged(); });
-  ignoreNextInitialConditionNotification_ = false;
   holdDirtySignal_ = wasHoldingDirtySignal;
   notify([&] { emitIfDirtyChanged(); });
+  // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
+  notify([&] { emit projectReplaced(); });
   return true;
 }
 
@@ -566,10 +555,10 @@ bool ProjectManager::readBody(QDataStream& ds) {
     qint32 numCellMats;
     ds >> numCellMats;
     if (!countFits(ds, numCellMats, 4)) return false;
+    // Read for format compatibility and ignored: the Materials section below is authoritative.
     for (qint32 i = 0; i < numCellMats; ++i) {
       qint32 matId;
       ds >> matId;
-      gridData_->setCellMaterial(i, matId);
     }
   } else {
     gridData_->clear();

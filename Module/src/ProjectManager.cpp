@@ -1,7 +1,8 @@
 ﻿#include "ProjectManager.h"
 #include "ProjectFile.h"
+#include "ReplaceableState.h"
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "SimulationMesh.h"
@@ -130,17 +131,9 @@ ProjectManager::ProjectManager()
   // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
   // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    if (ignoreNextInitialConditionNotification_) {
-      ignoreNextInitialConditionNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
-    if (ignoreNextHardDataNotification_) {
-      ignoreNextHardDataNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.
@@ -176,23 +169,14 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
-  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(modelSettings_);
   const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
                                                   gridData_->zRefinement()};
   const Model::BaseCellMap baseCellId(refinement);
   const auto cellChanges = [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
-    const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
-    const auto assigned = materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, inverse);
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      const auto& a = current.properties[i];
-      const auto& b = assigned.properties[i];
-      if (a.isRandom != b.isRandom || a.mean != b.mean || a.variance != b.variance || a.seed != b.seed ||
-          a.covarianceType != b.covarianceType || a.correlationScaleX != b.correlationScaleX ||
-          a.correlationScaleY != b.correlationScaleY || a.correlationScaleZ != b.correlationScaleZ ||
-          a.property != b.property) return true;
-    }
-    return false;
+    return !sameProperties(gridData_->getCellProperties(static_cast<int>(cellId)),
+                           baseProperties(*materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
   };
   std::unordered_set<long> seen;
   std::vector<long> changedCells;
@@ -226,7 +210,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
 
   bool gridExists = gridData_->isInitialized();
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  bool isInverseProblem = isInverseModel(modelSettings_);
 
   // Check every cell has a property slot before touching the material: a write failing after the
   // definition changed would leave the update half applied.
@@ -246,10 +230,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
   };
   if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
-        if (gridData_->cellPropertyMask(cellId).any()) return false;
-        const auto& actual = gridData_->cellProperties()[cellId];
-        const auto assigned = assignedProperties(cellId);
-        return std::ranges::equal(actual.properties, assigned.properties, sameProperty);
+        const auto mask = gridData_->cellPropertyMask(cellId);
+        return overriddenProperties(gridData_->cellProperties()[cellId], mask, assignedProperties(cellId)) == mask;
       })) {
     return true;
   }
@@ -285,8 +267,11 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   if (success && gridExists) {
     for (const long cellId : affectedCells) {
-      gridData_->setCellProperties(static_cast<int>(cellId), assignedProperties(cellId));
-      gridData_->setCellPropertyMask(cellId, {});
+      // Inherited properties follow the Material; explicit overrides stay as the user set them.
+      const auto mask = gridData_->cellPropertyMask(cellId);
+      auto properties = assignedProperties(cellId);
+      restoreOverrides(properties, gridData_->cellProperties()[cellId], mask);
+      gridData_->setCellProperties(static_cast<int>(cellId), properties);
     }
     emit gridData_->cellPropertiesChanged();
   }
@@ -494,7 +479,7 @@ QStringList ProjectManager::simulationInputWarnings() const {
     warnings.append(tr("The Grid has no Cells assigned to a simulation Material."));
     return warnings;
   }
-  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(modelSettings_);
   using Property = Model::HydroProperty;
   for (const auto* definition : materialData_->representedSimulationMaterials(mesh, inverse)) {
     const auto& material = *definition;
@@ -527,29 +512,30 @@ void ProjectManager::newProject() {
 
   // Clear materials and reinitialize (this also clears random fields)
   materialData_->clearMaterials();
-  materialData_->clearCellAssignments();
   materialData_->initializeWithDefaultMaterial(0);
 
-  // Reset BCs (starts empty - no default BCs per requirements)
-  // Silent: the reset is not an edit (the listeners' onProjectEdited would mark dirty); the GUI refreshes after.
-  {
-    const QSignalBlocker bcBlock(bcData_.get());
-    const QSignalBlocker wellBlock(wellData_.get());
-    const QSignalBlocker stressBlock(stressData_.get());
-    const QSignalBlocker hardBlock(hardData_.get());
-    bcData_->clearBCs();
-    wellData_->clear();
-    stressData_->resetToDefault();
-    hardData_->clear();
-  }
-  timeStepData_ = std::make_unique<TimeStepData>();
+  // Reset BCs (starts empty - no default BCs per requirements). The reset is not an edit: replacingData_ keeps
+  // the data signals from marking the project dirty, and the final state is published once at the end.
+  const bool wasHoldingDirtySignal = holdDirtySignal_;
+  holdDirtySignal_ = true;
   replacingData_ = true;
-  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
+  bcData_->clearBCs();
+  wellData_->clear();
+  stressData_->resetToDefault();
+  hardData_->clear();
+  timeStepData_ = std::make_unique<TimeStepData>();
+  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults (uniform values)
   replacingData_ = false;
+  // Every replaceable member back to empty: cell properties, masks, assignments, node data, random fields.
+  ReplaceableState empty;
+  empty.randomFields.emplace();
+  applyReplaceableState(*this, empty, true);
   undoStack_->clear();
   projectFilename_.clear();
   nonUndoableDirty_ = false;
+  holdDirtySignal_ = wasHoldingDirtySignal;
   emitIfDirtyChanged();
+  emit projectReplaced();
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
@@ -1019,7 +1005,7 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
     return;
   }
 
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  bool isInverseProblem = isInverseModel(modelSettings_);
   // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
   // material keeps its stored value: it has no definition to derive one from.
   const int slotCount = gridData_->cellPropertyCount();
@@ -1029,8 +1015,8 @@ void ProjectManager::updateCellPropertiesFromMaterials() const {
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
       Model::HydroPropertySet properties;
-      refreshAssignedCellProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)),
-                                    materialId, isInverseProblem);
+      applyBaseProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)), materialId,
+                          isInverseProblem);
       gridData_->setCellProperties(cellId, properties);
       gridData_->setCellPropertyMask(cellId, {});
     }
@@ -1057,10 +1043,7 @@ Model::HydroPropertySet ProjectManager::getCellProperties(const long cellId) con
 
 void ProjectManager::setCellProperties(const long cellId, const Model::HydroPropertySet& properties) {
   const auto previous = gridData_->getCellProperties(static_cast<int>(cellId));
-  auto mask = gridData_->cellPropertyMask(cellId);
-  for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-    if (!sameProperty(previous.properties[index], properties.properties[index])) mask.set(index);
-  }
+  const auto mask = editedProperties(previous, properties, gridData_->cellPropertyMask(cellId));
   gridData_->setCellProperties(static_cast<int>(cellId), properties);
   gridData_->setCellPropertyMask(cellId, mask);
   markDirty();

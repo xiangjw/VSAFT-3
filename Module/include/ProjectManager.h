@@ -289,6 +289,9 @@ signals:
   void gridChanged(bool spacingOnly = false);
   // isDirty() changed (edit, undo/redo, save, load, new project).
   void dirtyChanged(bool dirty);
+  // The whole Project was replaced (successful load, new Project, grid replacement). Emitted once, after state and
+  // Dirty status are final; a failed open emits nothing.
+  void projectReplaced();
 
 private:
   ProjectManager();
@@ -312,8 +315,6 @@ private:
   size_t undoByteBudget_{kUndoByteBudget};
   bool failLiveLoadForTest_{false}; // test hook: reject a parsed project before committing it
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
-  bool ignoreNextHardDataNotification_{false};
-  bool ignoreNextInitialConditionNotification_{false};
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
 

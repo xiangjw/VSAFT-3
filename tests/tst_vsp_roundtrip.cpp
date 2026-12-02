@@ -61,6 +61,35 @@ private:
         return h + file.mid(Module::kProjectHeaderBytes);
     }
 
+    // The grid block's cell-material list: kept in the file so earlier releases can read it.
+    struct GridMaterialSlot {
+        qint64 start = 0;  // offset of the count
+        qint64 end = 0;    // offset just past the last entry
+        QList<qint32> values;
+    };
+
+    static GridMaterialSlot gridMaterialSlot(const QByteArray& file) {
+        GridMaterialSlot slot;
+        QDataStream ds(file);
+        ds.skipRawData(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8);
+        for (int axis = 0; axis < 3; ++axis) { qint32 n; ds >> n; ds.skipRawData(n * 8); }
+        for (int axis = 0; axis < 3; ++axis) { qint32 n; ds >> n; ds.skipRawData(n); }
+        slot.start = file.size() - ds.device()->bytesAvailable();
+        qint32 n; ds >> n;
+        for (qint32 i = 0; i < n; ++i) { qint32 v; ds >> v; slot.values << v; }
+        slot.end = file.size() - ds.device()->bytesAvailable();
+        return slot;
+    }
+
+    static QByteArray withGridMaterialSlot(const QByteArray& file, const QList<qint32>& values) {
+        const auto old = gridMaterialSlot(file);
+        QByteArray slot;
+        QDataStream ds(&slot, QIODevice::WriteOnly);
+        ds << qint32(values.size());
+        for (qint32 v : values) ds << v;
+        return file.left(old.start) + slot + file.mid(old.end);
+    }
+
 
     // ---- initial conditions: optional trailing section of the body ----
 
@@ -136,7 +165,7 @@ private slots:
         const QString path = dir_.filePath("notification-edit.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         bool edited = false;
-        const auto connection = connect(&pm.hardData(), &Model::HardData::hardDataChanged, this, [&] {
+        const auto connection = connect(&pm, &Module::ProjectManager::projectReplaced, this, [&] {
             if (!edited) {
                 edited = true;
                 Model::HardDataPoint point;
@@ -664,7 +693,7 @@ private slots:
         const auto failingUndo = connect(pm.undoStack(), &QUndoStack::indexChanged,
                                          this, [] { throw std::bad_alloc(); });
         QSignalSpy canUndoChanged(pm.undoStack(), &QUndoStack::canUndoChanged);
-        QSignalSpy bcChanged(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+        QSignalSpy replaced(&pm, &Module::ProjectManager::projectReplaced);
 
         const auto result = loadBytes(other);
         disconnect(failing);
@@ -673,7 +702,7 @@ private slots:
         QCOMPARE(pm.gridData().nx(), 3);
         QCOMPARE(pm.undoStack()->count(), 0);
         QCOMPARE(canUndoChanged.count(), 1);
-        QCOMPARE(bcChanged.count(), 1);
+        QCOMPARE(replaced.count(), 1);
         QVERIFY(!pm.isDirty());
         QVERIFY(pm.initialConditionData().setUniformHead(42.0));
         QVERIFY(pm.isDirty());
@@ -1332,6 +1361,56 @@ private slots:
             QVERIFY(result.viewBlock.isEmpty());
             QCOMPARE(pm.gridData().nx(), 3);
         }
+    }
+
+    // ---- cell-to-Material assignment: Material data is the only owner ----
+
+    void savedGridMaterialSlotIsWrittenFromMaterialData() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "m"));
+        QVERIFY(pm.assignMaterialToCells({1}, id));
+        const auto& materials = pm.materialData();
+        QVERIFY(materials.getCellMaterialId(0) != id);
+        const auto slot = gridMaterialSlot(savedBytes(false));
+        QCOMPARE(slot.values, (QList<qint32>{materials.getCellMaterialId(0), id, materials.getCellMaterialId(2)}));
+    }
+
+    void loadIgnoresTheGridMaterialSlot() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "m"));
+        QVERIFY(pm.assignMaterialToCells({1}, id));
+        const QByteArray good = savedBytes(false);
+        const int other = pm.materialData().getCellMaterialId(0);
+        QVERIFY(other != id);
+
+        // A slot that disagrees, and one longer than the grid: both must load as the Material data says.
+        for (const QList<qint32>& slot : {QList<qint32>{id, 0, id}, QList<qint32>{9, 9, 9, 9, 9, 9, 9}}) {
+            pm.newProject();
+            QCOMPARE(loadBytes(withGridMaterialSlot(good, slot)).error, Err::None);
+            QCOMPARE(pm.materialData().getCellMaterialId(0), other);
+            QCOMPARE(pm.materialData().getCellMaterialId(1), id);
+            QCOMPARE(pm.materialData().getCellMaterialId(2), other);
+        }
+    }
+
+    void examplesWriteTheGridMaterialSlotFromMaterialData_data() {
+        QTest::addColumn<QString>("example");
+        QTest::newRow("test1") << "test1.vsp";
+        QTest::newRow("test2") << "test2.vsp";
+    }
+
+    void examplesWriteTheGridMaterialSlotFromMaterialData() {
+        QFETCH(QString, example);
+        QVERIFY(Module::loadProjectFile(TstVspRoundTrip::example(example)).ok());
+        const auto& materials = Module::ProjectManager::instance().materialData();
+        const auto slot = gridMaterialSlot(savedBytes(false));
+        QVERIFY(!slot.values.isEmpty());
+        for (int cell = 0; cell < slot.values.size(); ++cell)
+            QCOMPARE(slot.values[cell], materials.getCellMaterialId(cell));
     }
 
     void offsetZeroAndValidOffsetsStillLoad() {

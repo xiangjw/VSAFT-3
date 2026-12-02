@@ -21,6 +21,7 @@
 #include "InitialConditionPanel.h"
 #include "GridPanel.h"
 #include "HardDataPanel.h"
+#include "SettingsPanel.h"
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -28,28 +29,54 @@ void MainWindow::onNewProject() {
     return;
   }
 
-  // Reset project state
-  Module::ProjectManager::instance().newProject();
+  // Reset project state; projectReplaced refreshes the panels and clears the old mesh even if the grid dialog is cancelled
   if (vtkView_) {
     vtkView_->disablePickingMode();
-    vtkView_->updateGrid(); // the empty project clears the old mesh even if the grid dialog is cancelled
   }
+  Module::ProjectManager::instance().newProject();
   setCurrentFile(QString());
 
   if (actRun_) {
     actRun_->setEnabled(false);
   }
 
-  if (initialConditionPanel_) {
-    initialConditionPanel_->loadInitialConditions(); // uniform values and enabled controls of the reset project
-  }
-  refreshProjectPanels();
   updateMenuState();
   updateSaveState();
 
   // Show new grid dialog
   if (gridPanel_) {
     gridPanel_->promptNewGrid();
+  }
+}
+
+void MainWindow::onProjectReplaced() {
+  auto& pm = Module::ProjectManager::instance();
+  if (vtkView_) {
+    vtkView_->updateGrid(); // the mesh first, including when the project has no grid
+  }
+  auto& stressData = pm.stressData();
+  const int currentStressId = stressData.getCurrentStressId();
+  if (currentStressId >= 0) {
+    onCurrentStressChanged(currentStressId);
+  } else if (stressData.getStressCount() > 0) {
+    const int firstId = stressData.getAllStresses()[0].id;
+    stressData.setCurrentStress(firstId);
+    onCurrentStressChanged(firstId);
+  }
+  refreshProjectPanels();
+  if (bcPanel_) {
+    if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
+      bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
+    }
+  }
+  if (settingsPanel_) {
+    settingsPanel_->loadSettings();
+  }
+  if (vtkView_) {
+    vtkView_->updateWellsVisualization();
+  }
+  if (initialConditionPanel_) {
+    initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
   }
 }
 
@@ -156,26 +183,9 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
       vtkView_->buildGrid();
     }
 
-    // 3. Update materials panel
-    if (materialsPanel_) {
-      materialsPanel_->updateMaterialsList();
-      auto& materialData = Module::ProjectManager::instance().materialData();
-      materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
-    }
-
-    // 4. Update material combo box
-    updateMaterialComboBox();
-
-    // 5. Update legend panel
-    updateMaterialLegend();
+    // Panels refreshed from projectReplaced; the layer range is view state, reset here.
     if (viewPanel_) {
       viewPanel_->updateLayerRange(nz); // Top view shows Z-layers
-    }
-    if (initialConditionPanel_) {
-      initialConditionPanel_->onGridChanged();
-    }
-    if (gridPanel_) {
-      gridPanel_->updateGridInfo();
     }
     // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();

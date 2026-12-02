@@ -5,10 +5,11 @@
 #include "GridData.h"
 #include "MaterialData.h"
 #include "BaseCellMap.h"
-#include "CellPropertyRefresh.h"
+#include "CellProvenance.h"
 #include "ModelSettings.h"
 #include "StressData.h"
 #include "GridEditLifecycle.h"
+#include "ReplaceableState.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -44,6 +45,7 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.refinement[0] = grid.xRefinement();
   state.refinement[1] = grid.yRefinement();
   state.refinement[2] = grid.zRefinement();
+  state.randomFields = manager.materialData().saveRandomFields();
   if (withCells) {
     state.nodes = manager.nodeSnapshot();
     state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
@@ -55,10 +57,9 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
 void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
                              const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
   cellCount = static_cast<int>(properties.size());
-  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(manager.modelSettings());
   const Model::BaseCellMap baseCellId(refinement);
   const auto& materials = manager.materialData();
-  const Model::HydroPropertySet defaults;
   for (int cellId = 0; cellId < cellCount; ++cellId) {
     const auto assigned = assignments.find(cellId);
     const int materialId = assigned == assignments.end() ? 0 : assigned->second;
@@ -73,10 +74,10 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
     const auto& actual = properties[cellId];
     const auto maskEntry = masks.find(cellId);
     const PropertyMask explicitMask = maskEntry == masks.end() ? PropertyMask{} : maskEntry->second;
-    const auto manual = cellPropertiesToRestore(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
-                                               materialId, inverse);
+    const auto manual = overriddenProperties(actual, explicitMask, materials, static_cast<int>(baseCellId(cellId)),
+                                             materialId, inverse);
     const bool differs = materialId == 0
-        ? explicitMask.any() || !std::ranges::equal(actual.properties, defaults.properties, sameProperty)
+        ? explicitMask.any() || !sameProperties(actual, Model::HydroPropertySet{})
         : manual.any();
     if (differs) {
       cellOverrides.push_back({cellId, manual, explicitMask, actual});
@@ -92,16 +93,16 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
 static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const Model::MaterialData& materials,
                                          int baseCellId, int materialId, bool inverse,
                                          const GridState::CellOverride* saved) {
-  if (materialId != 0) refreshAssignedCellProperties(values, materials, baseCellId, materialId, inverse);
+  applyBaseProperties(values, materials, baseCellId, materialId, inverse);
   if (!saved) return {};
-  restoreSavedCellProperties(values, saved->values, saved->manual);
+  restoreOverrides(values, saved->values, saved->manual);
   return saved->explicitMask;
 }
 
 void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
                                   const std::span<Model::HydroPropertySet> properties,
                                   Model::CellPropertyMasks& masks) const {
-  const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+  const bool inverse = isInverseModel(manager.modelSettings());
   const Model::BaseCellMap baseCellId(refinement);
   auto saved = cellOverrides.begin();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
@@ -139,6 +140,7 @@ size_t GridEditCommand::retainedSnapshotBytes() const {
     for (int axis = 0; axis < 3; ++axis) {
       bytes += state->spacing[axis].capacity() * sizeof(double) + state->refinement[axis].capacity();
     }
+    if (state->randomFields) bytes += state->randomFields->retainedBytes();
   }
   return bytes;
 }
@@ -147,6 +149,7 @@ void GridEditCommand::restore(const bool forward) {
   auto& leaving = forward ? before_ : after_;
   const auto& target = forward ? after_ : before_;
   // Off-history node edits can add data that only exists on the side being left.
+  leaving.randomFields = manager_->materialData().saveRandomFields(); // the edit's own fields, not the pre-edit ones
   auto nodes = leaving.withCells ? manager_->nodeSnapshot() : NodeSnapshot{};
   target.restoreTo(*manager_, nodes, &leaving);
   leaving.nodes.bc.swap(nodes.bc);
@@ -244,22 +247,23 @@ bool ProjectManager::createVariableGrid(const std::vector<double>& xSpacing, con
 
 namespace {
 
-std::unordered_map<long, int> prepareReplacementProperties(GridData& replacement,
-                                                           const Model::MaterialData& materials, const bool inverse) {
-  std::unordered_map<long, int> assignments;
+// What a replacement grid starts with: every cell on the default Material at its means, no overrides, no BC
+// assignments, no random fields.
+ReplaceableState prepareReplacementState(const int totalCells, const Model::MaterialData& materials,
+                                         const bool inverse) {
+  ReplaceableState state;
+  state.randomFields.emplace(); // the old fields describe a different mesh
+  state.properties.assign(totalCells, {}); // default values for cells without a material
   const auto* material = materials.getMaterial(Model::MaterialData::kDefaultMaterialId);
-  if (!material) return assignments;
+  if (!material) return state;
 
-  // The old random fields describe a different mesh. Every new cell starts at the material means.
   Model::MaterialData freshMaterials;
   freshMaterials.directAddMaterial(*material);
   const auto properties = freshMaterials.getCellProperties(0, material->id(), inverse);
-  assignments.reserve(replacement.totalCells());
-  for (int cellId = 0; cellId < replacement.totalCells(); ++cellId) {
-    assignments.emplace(cellId, material->id());
-    replacement.setCellProperties(cellId, properties);
-  }
-  return assignments;
+  state.properties.assign(totalCells, properties);
+  state.assignments.reserve(totalCells);
+  for (int cellId = 0; cellId < totalCells; ++cellId) state.assignments.emplace(cellId, material->id());
+  return state;
 }
 
 } // namespace
@@ -273,24 +277,18 @@ void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& gri
                          static_cast<int>(zSpacing.size()), xSpacing, ySpacing, zSpacing);
   replacement.setOrigin(originX, originY, originZ);
   replacement.setGrid(grid);
-  auto assignments = prepareReplacementProperties(
-      replacement, *materialData_, modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse);
-  std::unordered_map<long, Model::State> previousOverrides;
+  auto state = prepareReplacementState(replacement.totalCells(), *materialData_, isInverseModel(modelSettings_));
   if (gridEditCommitProbe_) gridEditCommitProbe_();
 
   // Publish the history reset only after the entire project describes the replacement.
-  const DirtyBatch batch(*this);
-  gridData_->swapData(replacement);
-  materialData_->swapCellAssignments(assignments);
-  materialData_->clearAllRandomFields();
-  stressData_->clearAllBCAssignments();
-  initialConditionData_.swapNodeOverrides(previousOverrides);
-  markDirty();
-  undoStack_->clear();
-
-  if (!previousOverrides.empty()) emit initialConditionData_.initialConditionsChanged();
-  emit materialAssignmentsChanged();
-  emit bcAssignmentsChanged();
+  {
+    const DirtyBatch batch(*this);
+    gridData_->swapData(replacement);
+    applyReplaceableState(*this, state, true);
+    markDirty();
+    undoStack_->clear();
+  }
+  emit projectReplaced();
 }
 
 namespace {
@@ -516,7 +514,29 @@ void makeEditMaps(const Model::GridData& grid, const GridState& from, const Grid
 
 } // namespace
 
-struct PreparedGridEdit {
+void applyReplaceableState(ProjectManager& manager, ReplaceableState& state, const bool withCells) noexcept {
+  const bool hasFields = state.randomFields.has_value();
+  if (hasFields) manager.materialData().restoreRandomFields(std::move(*state.randomFields));
+  if (!withCells) {
+    if (hasFields) manager.gridData().swapCellProperties(state.properties); // regenerated by the fields
+    return;
+  }
+  manager.gridData().swapCellProperties(state.properties);
+  manager.gridData().swapCellPropertyMasks(state.masks);
+  manager.materialData().swapCellAssignments(state.assignments);
+  auto& stresses = manager.stressData();
+  for (const auto& stress : stresses.getAllStresses()) {
+    auto& live = stresses.getStress(stress.id)->nodeBCAssignments;
+    if (const auto it = state.nodes.bc.find(stress.id); it != state.nodes.bc.end()) {
+      live.swap(it->second);
+    } else {
+      live.clear();
+    }
+  }
+  manager.initialConditionData().swapNodeOverrides(state.nodes.overrides);
+}
+
+struct PreparedGridEdit : ReplaceableState {
   PreparedGridEdit(const GridState& target, const GridCoordinates& coords)
     : spacing{target.spacing[0], target.spacing[1], target.spacing[2]},
       refinement{target.refinement[0], target.refinement[1], target.refinement[2]},
@@ -526,7 +546,10 @@ struct PreparedGridEdit {
     }
   }
 
-  void prepareRandomFields(ProjectManager& manager, const bool withCells) {
+  // saved: the fields the target state had (undo/redo); they replace regeneration from seeds, which cannot
+  // reproduce imported or edited fields.
+  void prepareRandomFields(ProjectManager& manager, const bool withCells,
+                           const Model::MaterialData::RandomFieldState* saved = nullptr) {
     const auto& grid = manager.gridData();
     if (spacing[0][0] == grid.xSpacing()[0] && spacing[1][0] == grid.ySpacing()[0] &&
         spacing[2][0] == grid.zSpacing()[0]) return;
@@ -535,9 +558,13 @@ struct PreparedGridEdit {
     Model::MaterialData regenerated;
     regenerated.clearMaterials();
     bool hasFields = false;
+    if (saved) {
+      regenerated.restoreRandomFields(*saved);
+      hasFields = true;
+    }
     for (const auto& material : materials.getAllMaterials()) {
       regenerated.directAddMaterial(material);
-      if (material.isHomogeneous()) continue;
+      if (saved || material.isHomogeneous()) continue;
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         const auto property = static_cast<Model::HydroProperty>(index);
         const auto& value = material.getProperty(property);
@@ -555,7 +582,7 @@ struct PreparedGridEdit {
     if (!withCells) properties = grid.cellProperties();
     const auto& currentAssignments = withCells ? assignments : materials.getAllCellAssignments();
     const Model::BaseCellMap baseCellId(refinement);
-    const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+    const bool inverse = isInverseModel(manager.modelSettings());
     for (size_t cellId = 0; cellId < properties.size(); ++cellId) {
       const auto assignment = currentAssignments.find(static_cast<long>(cellId));
       if (assignment == currentAssignments.end()) continue;
@@ -567,8 +594,7 @@ struct PreparedGridEdit {
           : grid.cellPropertyMask(static_cast<long>(cellId));
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         auto& actual = properties[cellId].properties[index];
-        if (!manual[index] && !actual.isRandom && actual.mean == previous.properties[index].mean &&
-            sameProperty(actual, previous.properties[index])) {
+        if (!manual[index] && !actual.isRandom && sameProperty(actual, previous.properties[index])) {
           actual = next.properties[index];
         }
       }
@@ -578,34 +604,12 @@ struct PreparedGridEdit {
 
   void commit(ProjectManager& manager, const bool withCells) noexcept {
     manager.gridData().applyGridGeometry(spacing, refinement, mesh);
-    if (randomFields) {
-      manager.materialData().restoreRandomFields(std::move(*randomFields));
-      if (!withCells) manager.gridData().swapCellProperties(properties);
-    }
-    if (!withCells) return;
-    manager.gridData().swapCellProperties(properties);
-    manager.gridData().swapCellPropertyMasks(masks);
-    manager.materialData().swapCellAssignments(assignments);
-    auto& stresses = manager.stressData();
-    for (const auto& stress : stresses.getAllStresses()) {
-      auto& live = stresses.getStress(stress.id)->nodeBCAssignments;
-      if (const auto it = nodes.bc.find(stress.id); it != nodes.bc.end()) {
-        live.swap(it->second);
-      } else {
-        live.clear();
-      }
-    }
-    manager.initialConditionData().swapNodeOverrides(nodes.overrides);
+    applyReplaceableState(manager, *this, withCells);
   }
 
   std::vector<double> spacing[3];
   std::vector<unsigned char> refinement[3];
   vtkSmartPointer<vtkUnstructuredGrid> mesh;
-  std::vector<Model::HydroPropertySet> properties;
-  Model::CellPropertyMasks masks;
-  std::unordered_map<long, int> assignments;
-  NodeSnapshot nodes;
-  std::optional<Model::MaterialData::RandomFieldState> randomFields;
 };
 
 void ProjectUndoStack::recordGridEdit(std::unique_ptr<GridEditCommand> editCommand, PreparedGridEdit& edit,
@@ -684,7 +688,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       });
       const auto& live = grid.cellProperties();
       const Model::BaseCellMap baseCellId(leaving->refinement);
-      const bool inverse = manager.modelSettings().modelType() == Model::ModelSettings::ModelType::Inverse;
+      const bool inverse = isInverseModel(manager.modelSettings());
       forEachMappedCell(axes, [&](long targetId, long sourceId) {
         Model::HydroPropertySet previous;
         const auto assigned = oldAssignments.find(sourceId);
@@ -710,7 +714,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       });
     }
   }
-  edit.prepareRandomFields(manager, withCells);
+  edit.prepareRandomFields(manager, withCells, randomFields ? &*randomFields : nullptr);
   if (manager.gridEditCommitProbe_) manager.gridEditCommitProbe_();
   edit.commit(manager, withCells);
 }

@@ -209,37 +209,8 @@ bool MainWindow::loadFile(const QString& fileName) {
 
     const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
-    // Refresh the mesh before restoring view state, including when the project has no grid.
-    if (vtkView_) {
-      vtkView_->updateGrid();
-    }
-
-    // Restore current stress selection
-    auto& stressData = pm.stressData();
-    int currentStressId = stressData.getCurrentStressId();
-    if (currentStressId >= 0) {
-      onCurrentStressChanged(currentStressId);
-    } else if (stressData.getStressCount() > 0) {
-      int firstId = stressData.getAllStresses()[0].id;
-      stressData.setCurrentStress(firstId);
-      onCurrentStressChanged(firstId);
-    }
-
-    refreshProjectPanels();
-    if (bcPanel_) {
-      if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-        bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
-      }
-    }
-    if (settingsPanel_) {
-      settingsPanel_->loadSettings();
-    }
-    if (vtkView_) {
-      vtkView_->updateGrid();
-      vtkView_->updateWellsVisualization();
-    }
+    // projectReplaced (emitted by the load) already refreshed the mesh and every panel.
     ViewStateIO::apply(vtkView_, viewPanel_, legendPanel_, view);
-    if (initialConditionPanel_) initialConditionPanel_->onGridChanged();
 
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
