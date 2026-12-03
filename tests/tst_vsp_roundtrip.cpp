@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QDataStream>
 #include <QFile>
 #include <QFileDevice>
@@ -448,13 +449,13 @@ private slots:
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
-        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 3, 2));
         material.setProperty(Model::HydroProperty::Kx,
             Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
         const double beforeSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0, 1.0}));
         const double afterSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
         QVERIFY(beforeSpacing != afterSpacing);
         QVERIFY(pm.undoStack()->undo());
@@ -488,9 +489,9 @@ private slots:
             Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
                                HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
-        QVERIFY(pm.refineGridCells('Y', 1, 1, 3));
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 4));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 4));
         QVERIFY(pm.materialData().setCachedRandomFields({
             {id, HydroProperty::Kx, {0.0, std::log(2.0), std::log(3.0), std::log(4.0),
                                     std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
@@ -508,7 +509,7 @@ private slots:
         QCOMPARE(kx(47), 4.0);
         QCOMPARE(kx(59), 8.0);
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
         QCOMPARE(kx(63), 4.0);
         QCOMPARE(kx(79), 8.0);
         pm.setCellProperty(79, HydroProperty::Kx, 42.0);
@@ -820,7 +821,7 @@ private slots:
         QVERIFY(stream.device()->seek(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8 + 4));
         stream << 1e16 << 1.0;
 
-        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 3.0}));
         const auto* mesh = pm.gridData().grid();
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
         QCOMPARE(pm.gridData().grid(), mesh);
@@ -862,7 +863,7 @@ private slots:
 
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 3.0}));
         const auto* mesh = pm.gridData().grid();
         const auto result = loadBytes(bytes);
         if (accepted) {
@@ -920,7 +921,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         Model::WellDefinition well;
         well.setName("Observation");
         well.setX(1.0);
@@ -963,7 +964,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        if (refined) QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        if (refined) QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         const int cell = refined ? 1 : 0;
         Model::MaterialDefinition material(0, "Custom");
         material.setProperty(Model::HydroProperty::Kx, 0.001);
@@ -988,7 +989,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         constexpr long lastNode = 11; // 2 x 1 x 1 cells give 12 nodes.
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
         QCOMPARE(pm.assignBCToNodes(bc, {lastNode}), Module::BCEditResult::Changed);

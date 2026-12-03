@@ -726,45 +726,8 @@ void ProjectManager::notifyGridEdit(const bool withCells) {
   emit bcAssignmentsChanged();
 }
 
-bool ProjectManager::refineGridCells(const char direction, const int start, const int end,
-                                     const unsigned char level) try {
-  const int axis = gridAxisIndex(direction);
-  if (!gridData_->isInitialized() || axis < 0 || level < 2 || level > kMaxRefinementLevel) {
-    return false;
-  }
-  const auto& spacing = currentSpacing(*gridData_, axis);
-  if (start < 0 || end >= static_cast<int>(spacing.size()) || start > end) {
-    return false;
-  }
-  std::vector<int> levels(spacing.size(), 1);
-  std::fill(levels.begin() + start, levels.begin() + end + 1, level);
-  return editGridAxis(direction, spacing, levels, AxisEditRequest::RefinementOnly).accepted();
-} catch (...) {
-  return false;
-}
-
-bool ProjectManager::setGridSpacing(const char direction, const std::vector<double>& spacing) try {
-  return applyAxisEdit(direction, spacing, std::vector<unsigned char>(spacing.size(), 1));
-} catch (...) {
-  return false;
-}
-
-bool ProjectManager::applyAxisEdit(const char direction, const std::vector<double>& spacing,
-                                   const std::vector<unsigned char>& levels) try {
-  return editGridAxis(direction, spacing, {levels.begin(), levels.end()}, AxisEditRequest::Direct).accepted();
-} catch (...) {
-  return false;
-}
-
 GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, const std::vector<double>& spacing,
                                                          const std::vector<int>& subdivisions) try {
-  return editGridAxis(direction, spacing, subdivisions, AxisEditRequest::Displayed);
-} catch (...) {
-  return {};
-}
-
-GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std::vector<double>& spacing,
-                                                const std::vector<int>& subdivisions, const AxisEditRequest request) {
   const int axis = gridAxisIndex(direction);
   const auto& grid = *gridData_;
   const std::array<int, 3> cells{grid.nx(), grid.ny(), grid.nz()};
@@ -772,34 +735,24 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
       subdivisions.size() != spacing.size()) {
     return {};
   }
-  const bool displayed = request == AxisEditRequest::Displayed;
   const auto& storedSplits = currentRefinement(grid, axis);
   auto targetSplits = storedSplits;
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
-    if (!displayed && !validSize(spacing[layer])) {
-      return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
-    }
     const int requested = subdivisions[layer];
-    if (displayed) {
-      // An unchanged loaded count may exceed the interactive editing limit.
-      if (requested == std::max<int>(1, storedSplits[layer])) continue;
-      if (requested == 1) {
-        return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
-      }
-    } else if (requested == 1) {
-      continue;
+    // An unchanged loaded count may exceed the interactive editing limit.
+    if (requested == std::max<int>(1, storedSplits[layer])) continue;
+    if (requested == 1) {
+      return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
     }
     if (requested < 2 || requested > kMaxRefinementLevel) {
       return {GridAxisEditStatus::InvalidSubdivision, static_cast<int>(layer)};
     }
     targetSplits[layer] = static_cast<unsigned char>(requested);
   }
-  if (displayed) {
-    // The editor reports subdivision errors before checking any spacing.
-    for (size_t layer = 0; layer < spacing.size(); ++layer) {
-      if (!validSize(spacing[layer])) {
-        return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
-      }
+  // The editor reports subdivision errors before checking any spacing.
+  for (size_t layer = 0; layer < spacing.size(); ++layer) {
+    if (!validSize(spacing[layer])) {
+      return {GridAxisEditStatus::InvalidSize, static_cast<int>(layer)};
     }
   }
 
@@ -847,11 +800,12 @@ GridAxisEditResult ProjectManager::editGridAxis(const char direction, const std:
   }
   edit.prepareRandomFields(*this, refines);
 
-  const auto title = request == AxisEditRequest::RefinementOnly ? QString("Refine %1 layers") : QString("Change %1 spacing");
-  auto command = std::make_unique<GridEditCommand>(title.arg(direction), std::move(before), std::move(after), this);
+  auto command = std::make_unique<GridEditCommand>(QString("Change %1 spacing").arg(direction), std::move(before), std::move(after), this);
   if (gridEditCommitProbe_) gridEditCommitProbe_();
   undoStack_->recordGridEdit(std::move(command), edit, undoByteBudget_);
   return {GridAxisEditStatus::Applied, -1, spacingChanged, refines};
+} catch (...) {
+  return {};
 }
 
 } // namespace Module
