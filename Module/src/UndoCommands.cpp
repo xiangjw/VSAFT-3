@@ -36,10 +36,9 @@ void AssignMaterialCommand::undo() {
   const auto baseCellId = grid.baseCellMap();
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
-    Model::HydroPropertySet properties;
-    applyBaseProperties(properties, materials, static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
-    restoreOverrides(properties, oldProperties_.at(cellId), oldManual_.at(cellId));
-    manager_->gridData().setCellProperties(static_cast<int>(cellId), properties);
+    manager_->gridData().setCellProperties(
+        static_cast<int>(cellId), inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), materials,
+                                                  static_cast<int>(baseCellId(cellId)), oldMatId, inverse));
     manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
@@ -69,9 +68,9 @@ void AssignMaterialCommand::redo() {
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);
   for (const long cellId : cellIds_) {
-    manager_->gridData().setCellProperties(
-        static_cast<int>(cellId), materials.getCellProperties(static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse));
-    manager_->gridData().setCellPropertyMask(cellId, {});
+    const auto cell = resetToMaterial(materials, static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse);
+    manager_->gridData().setCellProperties(static_cast<int>(cellId), cell.properties);
+    manager_->gridData().setCellPropertyMask(cellId, cell.mask);
   }
   emit manager_->materialAssignmentsChanged();
 }

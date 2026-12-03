@@ -144,14 +144,6 @@ public:
   // Undoable. Returns false (nothing changes) for ID 0, unknown ids, and materials with cellCount > 0.
   bool removeMaterial(int materialId);
 
-  // ✅ NEW: Cell Property Operations (ONLY ADDITION - NO CHANGES TO EXISTING CODE)
-  /**
-   * @brief Update all cell properties from current material assignments
-   * Call after material assignment or material property changes
-   */
-  void updateCellPropertiesFromMaterials() const;
-
-
   /**
    * @brief Get cell property value
    */

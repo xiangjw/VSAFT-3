@@ -94,9 +94,11 @@ void GridState::captureCells(const ProjectManager& manager, const std::span<cons
 static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const Model::MaterialData& materials,
                                          int baseCellId, int materialId, bool inverse,
                                          const GridState::CellOverride* saved) {
-  applyBaseProperties(values, materials, baseCellId, materialId, inverse);
-  if (!saved) return {};
-  restoreOverrides(values, saved->values, saved->manual);
+  if (!saved) {
+    applyBaseProperties(values, materials, baseCellId, materialId, inverse);
+    return {};
+  }
+  values = inheritMaterial(values, saved->values, saved->manual, materials, baseCellId, materialId, inverse);
   return saved->explicitMask;
 }
 
