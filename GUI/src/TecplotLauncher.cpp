@@ -1,4 +1,5 @@
 #include "TecplotLauncher.h"
+#include "TecplotResults.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
@@ -70,17 +71,18 @@ void plotPickedFile(QWidget* parent, QString& tecplotExe, const QString& title, 
   }
 }
 
-void plotSimulationFile(QWidget* parent, QString& tecplotExe, const QString& dataFile, const QString& macro) {
+void plotSimulationFile(QWidget* parent, QString& tecplotExe, const TecplotResults::Item& item) {
   QString dir = pickSimulationDir(parent, tecplotExe);
   if (!dir.isEmpty()) {
-    launch(parent, tecplotExe, {dir + "\\" + dataFile, macro});
+    launch(parent, tecplotExe, {TecplotResults::dataPath(dir, item.dataFile), item.macro});
   }
 }
 
 void plotPropertyField(QWidget* parent, QString& tecplotExe) {
   QString dir = pickSimulationDir(parent, tecplotExe);
   if (!dir.isEmpty()) {
-    launch(parent, tecplotExe, {dir + "\\O-material_tecplot.dat", "3D.mcr"});
+    const auto& item = TecplotResults::kPropertyField;
+    launch(parent, tecplotExe, {TecplotResults::dataPath(dir, item.dataFile), item.macro});
   }
 }
 
