@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -453,7 +454,7 @@ private slots:
     QVERIFY(view && panel);
     view->buildGrid();
     panel->updateLayerRange(view->maxLayerCount());
-    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 3));
     const auto verify = [&](int min, int max, const QList<vtkIdType>& ids) {
       QCOMPARE(panel->getMinLayer(), min);
       QCOMPARE(panel->getMaxLayer(), max);

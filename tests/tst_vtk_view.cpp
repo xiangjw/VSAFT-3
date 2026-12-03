@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QTemporaryDir>
 #include <QBuffer>
 #include <QDataStream>
@@ -776,7 +777,7 @@ private slots:
     VTKView view(nullptr);
     view.buildGrid();
 
-    QVERIFY(project.refineGridCells('Z', 0, 0, 2));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 2));
     view.updateGrid();
     QCOMPARE(view.maxLayerCount(), 2);
     QVERIFY(project.undoStack()->undo());
@@ -803,7 +804,7 @@ private slots:
       view.buildGrid();
       QCOMPARE(view.maxLayerCount(), 1);
     }
-    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 3));
     project.gridData().setGrid(nullptr);
 
     if (initialDisplay) view.buildGrid();
@@ -929,7 +930,7 @@ private slots:
     double wellBefore[6];
     wellActor->GetBounds(wellBefore);
 
-    QVERIFY(project.setGridSpacing('X', {2.0}));
+    QVERIFY(GridAxisEdit::setSpacing(project, 'X', {2.0}));
     view.updateGrid(true);
 
     bcActor = boundaryActor(renderer);

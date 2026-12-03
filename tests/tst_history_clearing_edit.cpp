@@ -1,6 +1,7 @@
 // History-clearing edits (GLOSSARY): addStress, removeStress, removeWell and grid replacement
 // drop the undo history and leave the Project Dirty, without ever publishing a false clean.
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include "ProjectManager.h"
 #include "Stress.h"
 #include "WellDefinition.h"
@@ -12,7 +13,7 @@ private:
     pm.newProject();
     QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
     pm.markClean();
-    QVERIFY(pm.setGridSpacing('X', {1.0, 3.0})); // undoable and unsaved
+    QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0})); // undoable and unsaved
     QVERIFY(pm.isDirty());
   }
 

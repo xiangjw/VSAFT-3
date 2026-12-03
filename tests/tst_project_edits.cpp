@@ -1,5 +1,6 @@
 #include "SimulationEligibility.h"
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QUndoStack>
 #include <QTemporaryDir>
 #include <QFile>
@@ -159,7 +160,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
         vtkSmartPointer<vtkUnstructuredGrid> coarse = pm.gridData().grid();
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 3));
         if (cachedCellCount == -1) pm.gridData().setGrid(nullptr);
         if (cachedCellCount == 1) pm.gridData().setGrid(coarse);
         vtkSmartPointer<vtkUnstructuredGrid> cached = pm.gridData().grid();
@@ -204,7 +205,7 @@ private slots:
         replacement.setProperty(Model::HydroProperty::Kx, 3.0);
         const int replacementId = pm.addMaterial(replacement);
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
         pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
         QVERIFY(pm.undoStack()->redo());
@@ -228,7 +229,7 @@ private slots:
         const int replacementId = pm.addMaterial(replacement);
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
         pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
@@ -247,7 +248,7 @@ private slots:
         material.setProperty(Model::HydroProperty::Kx, 1.0);
         const int materialId = pm.addMaterial(material);
         QVERIFY(pm.assignMaterialToCells({0}, materialId));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
         const auto checkCell = [&](long cellId) {
             QCOMPARE(kx(pm, cellId), 1.0);
@@ -314,7 +315,7 @@ private slots:
         const int id = pm.addMaterial(material);
         QVERIFY(id > 0);
         QVERIFY(pm.assignMaterialToCells({0}, id));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         material.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(id, material));
         QVERIFY(pm.undoStack()->undo());
@@ -385,9 +386,9 @@ private slots:
         empty.updateMaterialProperties({}, id, pm.materialData(), false);
         QVERIFY_THROWS_EXCEPTION(std::out_of_range, empty.updateMaterialProperties({0}, id, pm.materialData(), false));
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
-        QVERIFY(pm.refineGridCells('Y', 1, 1, 3));
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 4));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 4));
         QVERIFY(pm.materialData().setCachedRandomFields({
             {id, Model::HydroProperty::Kx, {0.0, std::log(2.0), std::log(3.0), std::log(4.0),
                                              std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
@@ -416,7 +417,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
         pm.setCellProperty(0, Model::HydroProperty::Kx, 42.0);
         QVERIFY(pm.undoStack()->redo());
@@ -581,7 +582,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         QCOMPARE(pm.assignBCToNodes(bc, {26}), Module::BCEditResult::Changed);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         std::string error;
@@ -720,7 +721,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
         QVERIFY(pm.assignMaterialToCells({0, 1}, 0));
-        QVERIFY(pm.refineGridCells('X', 2, 2, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 2, 2, 2));
 
         const int firstStress = pm.stressData().getCurrentStressId();
         const int secondStress = pm.addStress(Model::Stress());
@@ -1004,7 +1005,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2));
         const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
         QVERIFY(pm.assignMaterialToCells({0, 1}, id));
         QCOMPARE(materialIdOf(pm, 0), id);
@@ -1063,12 +1064,12 @@ private slots:
         };
         const std::vector<double> wide{1.0, 3.0};
 
-        QVERIFY(!pm.setGridSpacing('X', {1.0}));        // wrong size
-        QVERIFY(!pm.setGridSpacing('X', {1.0, -1.0}));  // non-positive
-        QVERIFY(!pm.setGridSpacing('Q', wide));         // unknown direction
+        QVERIFY(!GridAxisEdit::setSpacing(pm, 'X', {1.0}));        // wrong size
+        QVERIFY(!GridAxisEdit::setSpacing(pm, 'X', {1.0, -1.0}));  // non-positive
+        QVERIFY(!GridAxisEdit::setSpacing(pm, 'Q', wide));         // unknown direction
         QCOMPARE(pm.undoStack()->count(), 0);
 
-        QVERIFY(pm.setGridSpacing('X', wide));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', wide));
         QCOMPARE(pm.undoStack()->count(), 1);
         QCOMPARE(pm.gridData().xSpacing(), wide);
         QCOMPARE(gridWidth(), 4.0);
@@ -1091,14 +1092,14 @@ private slots:
         std::vector<double> wide(layers, 2.0);
         std::vector<unsigned char> levels(layers, 2);
 
-        QVERIFY(!pm.applyAxisEdit('X', wide, {2}));  // levels do not match the layers
+        QVERIFY(!GridAxisEdit::apply(pm, 'X', wide, {2}));  // levels do not match the layers
         levels[0] = Module::ProjectManager::kMaxRefinementLevel + 1;
-        QVERIFY(!pm.applyAxisEdit('X', wide, levels)); // level out of range
+        QVERIFY(!GridAxisEdit::apply(pm, 'X', wide, levels)); // level out of range
         levels[0] = 2;
         QCOMPARE(pm.undoStack()->count(), 0);
 
         QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
-        QVERIFY(pm.applyAxisEdit('X', wide, levels));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', wide, levels));
         QCOMPARE(changed.count(), 1);
         QCOMPARE(pm.undoStack()->count(), 1);
         QCOMPARE(pm.gridData().getTotalCellsWithRefinement(), 2 * layers);
@@ -1120,7 +1121,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         QCOMPARE(changed.count(), 3);
@@ -1129,7 +1130,7 @@ private slots:
             QCOMPARE(arguments[0].toBool(), true);
         }
         changed.clear();
-        QVERIFY(pm.applyAxisEdit('X', {3.0, 1.0}, {1, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {3.0, 1.0}, {1, 1}));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         QCOMPARE(changed.count(), 3);
@@ -1138,7 +1139,7 @@ private slots:
             QCOMPARE(arguments[0].toBool(), true);
         }
         changed.clear();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         QCOMPARE(changed.count(), 3);
@@ -1153,9 +1154,9 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->canRedo());
 
@@ -1220,7 +1221,7 @@ private slots:
         const auto storedSplits = pm.gridData().xRefinement();
         QCOMPARE(int(storedSplits[0]), legacyCount);
 
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         QVERIFY(pm.undoStack()->undo());
         auto* originalMesh = pm.gridData().grid();
         const auto invalid = pm.applyDisplayedAxisEdit('X', {0.0, 1.0}, {legacyCount, legacyCount});
@@ -1260,25 +1261,25 @@ private slots:
         pm.markClean();
         const std::vector<double> original = pm.gridData().xSpacing();
         const std::vector<double> wide(3, 2.0);
-        QVERIFY(pm.setGridSpacing('X', wide));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', wide));
         pm.undoStack()->undo(); // back at the saved state, the edit waits in redo
         QVERIFY(pm.undoStack()->canRedo());
         QVERIFY(!pm.isDirty());
 
         QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
         const std::vector<unsigned char> noRefine(3, 1);
-        QVERIFY(pm.applyAxisEdit('X', original, noRefine)); // Apply on the unchanged table
-        QVERIFY(pm.setGridSpacing('X', original));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', original, noRefine)); // Apply on the unchanged table
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', original));
         QCOMPARE(changed.count(), 0);
         QVERIFY(pm.undoStack()->canRedo());
         QVERIFY(!pm.isDirty());
 
-        QVERIFY(pm.refineGridCells('X', 0, 1, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 1, 2));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         const int count = pm.undoStack()->count();
         changed.clear();
-        QVERIFY(pm.refineGridCells('X', 0, 1, 2)); // already at level 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 1, 2)); // already at level 2
         QCOMPARE(pm.undoStack()->count(), count);
         QCOMPARE(changed.count(), 0);
         pm.undoStack()->undo();
@@ -1290,20 +1291,20 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
         const std::vector<double> original = pm.gridData().xSpacing();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0}));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0}));
         pm.markClean();
         pm.undoStack()->undo(); // the spacing edit waits in redo; layer 0 is still split in two
         pm.markClean();
         QVERIFY(pm.undoStack()->canRedo());
 
         QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
-        QVERIFY(pm.applyAxisEdit('X', original, {2, 1, 1})); // level 2 on the layer that is already split
+        QVERIFY(GridAxisEdit::apply(pm, 'X', original, {2, 1, 1})); // level 2 on the layer that is already split
         QCOMPARE(changed.count(), 0);
         QVERIFY(pm.undoStack()->canRedo());
         QVERIFY(!pm.isDirty());
 
-        QVERIFY(pm.applyAxisEdit('X', original, {3, 1, 1})); // a real level change still applies
+        QVERIFY(GridAxisEdit::apply(pm, 'X', original, {3, 1, 1})); // a real level change still applies
         QCOMPARE(changed.count(), 1);
         QVERIFY(!pm.undoStack()->canRedo());
     }
@@ -1327,7 +1328,7 @@ private slots:
             gridNotifications.push_back(observe());
         });
 
-        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {2.0, 1.0}, {2, 1}));
         QVERIFY(history->undo());
         QVERIFY(history->redo());
         const std::vector<Observation> expected{{1, 3}, {0, 2}, {1, 3}};
@@ -1342,13 +1343,13 @@ private slots:
         QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
         QSignalSpy assignments(&pm, &Module::ProjectManager::materialAssignmentsChanged);
 
-        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {1, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {2.0, 1.0}, {1, 1}));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         QCOMPARE(grid.count(), 3);
         QCOMPARE(assignments.count(), 0); // would reset the custom colour scale
 
-        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1})); // refinement changes cells: the view needs both
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {2.0, 1.0}, {2, 1})); // refinement changes cells: the view needs both
         QCOMPARE(assignments.count(), 1);
         pm.undoStack()->undo();
         QCOMPARE(assignments.count(), 2);
@@ -1364,7 +1365,7 @@ private slots:
         const auto counts = [&] { return std::array<int, 3>{int(grid.count()), int(materials.count()), int(bcs.count())}; };
         const auto reset = [&] { grid.clear(); materials.clear(); bcs.clear(); };
 
-        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {1, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {2.0, 1.0}, {1, 1}));
         const auto applied = counts();
         QCOMPARE(applied, (std::array<int, 3>{1, 0, 1})); // markers move with the nodes; colour scale survives
         reset();
@@ -1374,7 +1375,7 @@ private slots:
         pm.undoStack()->redo();
         QCOMPARE(counts(), applied);
         reset();
-        QVERIFY(pm.setGridSpacing('X', {1.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 1.0}));
         QCOMPARE(counts(), applied);
     }
 
@@ -1390,7 +1391,7 @@ private slots:
         ic.setNodeHead(2, 55.0); // the node at X = 2
         ic.setNodeHead(1, 44.0); // the node at X = 1: absent after the refine only if it moves wrongly
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // first layer splits: nodes at X = 0, 0.5, 1, 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // first layer splits: nodes at X = 0, 0.5, 1, 2
         QCOMPARE(ic.nodesWithOverrides().size(), size_t(2));
         QVERIFY(ic.hasNodeOverride(3)); // X = 2 is now node 3; node 2 = X 1
         QCOMPARE(ic.getNodeHead(3), 55.0);
@@ -1420,7 +1421,7 @@ private slots:
         const int otherStress = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
         auto& ic = pm.initialConditionData();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // nodes along X: 0 0.5 1 2 (ids 0..3)
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // nodes along X: 0 0.5 1 2 (ids 0..3)
         // The midpoint (node 1) exists only with 2 subdivisions; 3 subdivisions remove it.
         pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}, {3, bc}};
         pm.stressData().getStress(otherStress)->nodeBCAssignments = {{1, otherBc}};
@@ -1430,7 +1431,7 @@ private slots:
         ic.setNodeConcentration(3, 5.0);
         pm.markClean();
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // nodes: 0 1/3 2/3 1 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3)); // nodes: 0 1/3 2/3 1 2
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments, (std::map<long, int>{{4, bc}}));
         QVERIFY(!ic.hasNodeOverride(1));
         QCOMPARE(ic.getNodeHead(4), 55.0);
@@ -1471,9 +1472,9 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         auto& ic = pm.initialConditionData();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // node 1 is the midpoint
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // node 1 is the midpoint
         ic.setNodeHead(1, 77.0);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // three splits drop the midpoint
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3)); // three splits drop the midpoint
         QVERIFY(ic.setUniformHead(100.0));
         QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
         QVERIFY(pm.undoStack()->undo());
@@ -1492,7 +1493,7 @@ private slots:
         auto& ic = pm.initialConditionData();
         QVERIFY(ic.setUniformHead(100.0));
         QVERIFY(pm.applyUniformToAllNodes(0.0, 0.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // node 1 is the midpoint
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // node 1 is the midpoint
         ic.setNodeHead(1, 66.0);
         pm.markClean(); // saved with the custom head
         QVERIFY(pm.undoStack()->undo());
@@ -1508,7 +1509,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
         auto& ic = pm.initialConditionData();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // nodes along X: 0 0.5 1; node 1 is the midpoint
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // nodes along X: 0 0.5 1; node 1 is the midpoint
         ic.setNodeHead(1, 66.0);
         pm.markClean(); // saved with the override
         for (int round = 0; round < 3; ++round) {
@@ -1528,8 +1529,8 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
         auto& ic = pm.initialConditionData();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // 0.5 disappears; nodes 0 1/3 2/3 1
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3)); // 0.5 disappears; nodes 0 1/3 2/3 1
         pm.undoStack()->undo();                    // two subdivisions again: node 1 is the midpoint
         ic.setNodeHead(1, 42.0);
         for (int round = 0; round < 2; ++round) {
@@ -1549,7 +1550,7 @@ private slots:
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
         const auto& assigned = [&]() -> const std::map<long, int>& { return pm.stressData().getStress(stressId)->nodeBCAssignments; };
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         pm.stressData().getStress(stressId)->nodeBCAssignments = {{1, bc}}; // set outside the history, like a load
         pm.markClean();
         for (int round = 0; round < 3; ++round) {
@@ -1578,7 +1579,7 @@ private slots:
 
         QElapsedTimer timer;
         timer.start();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         pm.undoStack()->undo();
         pm.undoStack()->redo();
         QVERIFY2(timer.elapsed() < 1000, qPrintable(QString("spacing edit/undo/redo took %1 ms").arg(timer.elapsed())));
@@ -1602,7 +1603,7 @@ private slots:
         QVERIFY(id > 0);
         QVERIFY(pm.isDirty());
         QVERIFY(pm.assignMaterialToCells({0}, id));
-        QVERIFY(pm.setGridSpacing('X', {2.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0}));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         QVERIFY(!pm.isDirty());
@@ -1642,7 +1643,7 @@ private slots:
         QCOMPARE(pm.removeNodeAssignments({0}), Result::Rejected);
         pm.stressData().setCurrentStress(stressId);
         QCOMPARE(pm.assignBCToNodes(bc, {0}), Result::Changed);
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         pm.undoStack()->undo(); // back to the assignment; the spacing edit waits as a redo
         QVERIFY(pm.undoStack()->canRedo());
         const int count = pm.undoStack()->count();
@@ -1670,7 +1671,7 @@ private slots:
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0)); // 8 nodes
         QCOMPARE(pm.gridData().totalRefinedNodes(), 8);
         pm.initialConditionData().setNodeHead(7, 33.0);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // 3 x 2 x 2 = 12 nodes; node 7 moves to 11
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // 3 x 2 x 2 = 12 nodes; node 7 moves to 11
         QCOMPARE(pm.gridData().totalRefinedNodes(), 12);
         QVERIFY(pm.initialConditionData().hasNodeOverride(11));
         QVERIFY(11 < pm.gridData().totalRefinedNodes());
@@ -1793,7 +1794,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({1.0, 1.0, 1.0, 1.0}, {1.0}, {1.0}, -3.0, -2.0, -1.0));
-        QVERIFY(pm.refineGridCells('Y', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 0, 0, 2));
 
         const int firstStress = pm.addStress(Model::Stress());
         const int secondStress = pm.addStress(Model::Stress());
@@ -1828,8 +1829,8 @@ private slots:
         QVERIFY(pm.setNodeInitialState(1, node));
 
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('Z', {2.0}));
-        QVERIFY(pm.setGridSpacing('Z', {3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'Z', {2.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'Z', {3.0}));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->canUndo());
         QVERIFY(pm.undoStack()->canRedo());
@@ -2008,7 +2009,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.setGridSpacing('X', {1.0, 2.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 2.0}));
         pm.markClean();
         const auto* mesh = pm.gridData().grid();
         const auto assignments = pm.materialData().getAllCellAssignments();
@@ -2037,7 +2038,7 @@ private slots:
         const long outside = std::numeric_limits<long>::max();
         pm.materialData().assignMaterialToCell(outside, sand);
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         for (long cell = 0; cell < 4; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
         QCOMPARE(materialIdOf(pm, outside), 0);
         QVERIFY(pm.undoStack()->undo());
@@ -2061,7 +2062,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
         const int original = materialIdOf(pm, 0);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->canRedo());
 
@@ -2093,11 +2094,11 @@ private slots:
         stress->nodeBCAssignments = {{9, 5}, {18, 6}}; // base nodes (0,0,1) and (0,0,2), 3x3 nodes per layer
         const int stackBefore = pm.undoStack()->count();
 
-        QVERIFY(!pm.refineGridCells('Z', 0, 0, 1));  // level out of range
-        QVERIFY(!pm.refineGridCells('Z', 0, 2, 2));  // layer out of range
+        QVERIFY(!GridAxisEdit::refine(pm, 'Z', 0, 0, 1));  // level out of range
+        QVERIFY(!GridAxisEdit::refine(pm, 'Z', 0, 2, 2));  // layer out of range
         QCOMPARE(pm.undoStack()->count(), stackBefore);
 
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // layer 0 splits in two: 3 layers of 4 cells
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2)); // layer 0 splits in two: 3 layers of 4 cells
         QCOMPARE(pm.undoStack()->count(), stackBefore + 1);
         const auto afterRefine = [&] {
             QCOMPARE(pm.gridData().nz(), 2); // base layer range is unchanged
@@ -2514,7 +2515,7 @@ private slots:
         pm.stressData().setCurrentStress(stressId);
         const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
 
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2));
         QCOMPARE(pm.assignBCToNodes(bc, {0, 1}), Module::BCEditResult::Changed); // after the refine, in the new numbering
 
         pm.undoStack()->undo(); // the assignment first ...
@@ -2530,7 +2531,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
         QCOMPARE(pm.undoStack()->count(), 1);
         pm.markClean();
 
@@ -2538,7 +2539,7 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), 0); // a snapshot must not run against a changed stress list
         QVERIFY(pm.isDirty());
 
-        QVERIFY(pm.setGridSpacing('X', {2.0, 2.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 2.0}));
         QCOMPARE(pm.undoStack()->count(), 1);
         QVERIFY(pm.removeStress(id));
         QCOMPARE(pm.undoStack()->count(), 0);
@@ -2552,7 +2553,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0})); // undoable and unsaved
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0})); // undoable and unsaved
         QVERIFY(pm.isDirty());
 
         QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
@@ -2572,8 +2573,8 @@ private slots:
         QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
         QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
 
-        QVERIFY(!pm.applyAxisEdit('X', {1e16, 1.0}, {1, 1}));
-        QVERIFY(!pm.setGridSpacing('X', {1e16, 1.0}));
+        QVERIFY(!GridAxisEdit::apply(pm, 'X', {1e16, 1.0}, {1, 1}));
+        QVERIFY(!GridAxisEdit::setSpacing(pm, 'X', {1e16, 1.0}));
         QVERIFY(!pm.createNewGrid(2, 1, 1, 1e308, 1.0, 1.0));   // overflows to infinity
         QVERIFY(!pm.createVariableGrid({1e16, 1.0}, {1.0}, {1.0}));
         QVERIFY(!pm.createVariableGrid({1.0, 1.0}, {1.0}, {1.0}, 1e16)); // widths below the origin's precision
@@ -2584,9 +2585,9 @@ private slots:
         QVERIFY(!pm.isDirty());
 
         const std::vector<double> edited{1e6, 0.001};
-        QVERIFY(pm.applyAxisEdit('X', edited, {1, 1})); // plain double precision keeps these apart
+        QVERIFY(GridAxisEdit::apply(pm, 'X', edited, {1, 1})); // plain double precision keeps these apart
         const vtkSmartPointer<vtkUnstructuredGrid> editedMesh = pm.gridData().grid();
-        QVERIFY(!pm.applyAxisEdit('X', {1e16, 1.0}, {1, 1}));
+        QVERIFY(!GridAxisEdit::apply(pm, 'X', {1e16, 1.0}, {1, 1}));
         QVERIFY(!pm.createVariableGrid({1e16, 1.0}, {1.0}, {1.0}));
         QCOMPARE(pm.gridData().xSpacing(), edited);
         QCOMPARE(pm.gridData().grid(), editedMesh.GetPointer());
@@ -2658,7 +2659,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
         pm.markClean();
 
         // The spacing snapshot holds 2 columns: undoing it on a 3-column grid would throw.
@@ -2666,7 +2667,7 @@ private slots:
         QVERIFY(!pm.undoStack()->canUndo());
         QVERIFY(pm.isDirty());
 
-        QVERIFY(pm.setGridSpacing('X', {1.0, 2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 2.0, 3.0}));
         pm.markClean();
         QVERIFY(pm.createVariableGrid({1.0, 1.0}, {1.0, 1.0}, {1.0}));
         QVERIFY(!pm.undoStack()->canUndo());
@@ -2678,7 +2679,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
         const int base = materialIdOf(pm, 0);
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // 12 cells, all still on the base material
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2)); // 12 cells, all still on the base material
         QCOMPARE(materialIdOf(pm, 11), base);
 
         auto edited = *pm.materialData().getMaterial(base);
@@ -2766,7 +2767,7 @@ private slots:
         QSignalSpy changed(&pm, &Module::ProjectManager::gridChanged);
 
         // 1,000,000 cells fit the cell limit, but the mesh would need 1,112,111 points.
-        QVERIFY(!pm.refineGridCells('X', 0, 99, 10));
+        QVERIFY(!GridAxisEdit::refine(pm, 'X', 0, 99, 10));
         QCOMPARE(pm.gridData().grid(), mesh);
         QCOMPARE(pm.gridData().refinedNx(), 100);
         QCOMPARE(pm.undoStack()->count(), 0);
@@ -2780,11 +2781,11 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         constexpr int maxLevel = Module::ProjectManager::kMaxRefinementLevel;
 
-        QVERIFY(!pm.refineGridCells('X', 0, 0, static_cast<unsigned char>(maxLevel + 1)));
+        QVERIFY(!GridAxisEdit::refine(pm, 'X', 0, 0, static_cast<unsigned char>(maxLevel + 1)));
         QCOMPARE(int(pm.gridData().xRefinement()[0]), 0);
         QCOMPARE(pm.undoStack()->count(), 0);
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, static_cast<unsigned char>(maxLevel)));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, static_cast<unsigned char>(maxLevel)));
         QCOMPARE(int(pm.gridData().xRefinement()[0]), maxLevel);
     }
     void gridUndo_keepsMaterialEditsMadeAfterTheSnapshot() {
@@ -2792,7 +2793,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         const int base = materialIdOf(pm, 0);
-        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
 
         auto edited = *pm.materialData().getMaterial(base);
         edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
@@ -2853,7 +2854,7 @@ private slots:
 
         const auto before = pm.gridData().cellProperties();
         QVERIFY(Module::GridState::capture(pm).cellOverrides.empty());
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // 12 cells
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2)); // 12 cells
         const auto after = pm.gridData().cellProperties();
         QVERIFY(Module::GridState::capture(pm).cellOverrides.empty());
         const auto allKx = [&](const double expected) {
@@ -2954,7 +2955,7 @@ private slots:
         pm.setCellProperty(0, Model::HydroProperty::Kx, 9.9e-3);
         QVERIFY(derived != 9.9e-3);
 
-        QVERIFY(pm.setGridSpacing('X', {1.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
         pm.undoStack()->undo();
         QCOMPARE(kx(pm, 0), 9.9e-3); // the override came back
         QCOMPARE(kx(pm, 1), derived); // the rest follows the material
@@ -2988,7 +2989,7 @@ private slots:
         const double notUsedKx = kx(pm, 0);
         QVERIFY(notUsedKx != 7.5e-4);
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1; cell 1 -> cell 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // cell 0 -> cells 0,1; cell 1 -> cell 2
         const auto check = [&] {
             QCOMPARE(materialIdOf(pm, 1), 0);
             QCOMPARE(kx(pm, 0), notUsedKx);
@@ -3017,13 +3018,13 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({7}, clayId));
         pm.setCellProperty(10, HydroProperty::Kx, 8.0); // same row and column, next Z layer
 
-        QVERIFY(pm.refineGridCells('Y', 1, 1, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 2));
         QCOMPARE(materialIdOf(pm, 8), sandId);
         QCOMPARE(kx(pm, 8), 2.0);
         pm.setCellProperty(10, HydroProperty::Kx, 6.0); // second sand child on the middle Z layer
         pm.setCellProperty(11, HydroProperty::Kx, 3.0); // explicit even though it equals clay's Kx
 
-        QVERIFY(pm.refineGridCells('Y', 1, 1, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
         const auto checkResplit = [&](double lastSandKx) {
             // On the middle Z layer the three new rows draw from old rows 0, 0, 1 of the split.
             for (const long cell : {10L, 12L, 14L}) {
@@ -3066,7 +3067,7 @@ private slots:
             Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(material, random));
-        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 3, 2));
 
         const double first = pm.materialData().getCellProperties(0, material, false).getValue(Model::HydroProperty::Kx);
         const double last = pm.materialData().getCellProperties(3, material, false).getValue(Model::HydroProperty::Kx);
@@ -3114,7 +3115,7 @@ private slots:
             QVERIFY(actual.property == manualKx.property);
         };
         const double original = kx(pm, 0);
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0, 1.0}));
         const double changed = kx(pm, 0);
         QVERIFY(original != changed);
         QCOMPARE(kx(pm, 1), 42.0);
@@ -3144,7 +3145,7 @@ private slots:
         const int original = pm.addMaterial(Model::MaterialDefinition(0, "random"));
         QVERIFY(pm.updateMaterial(original, randomMaterial(1e-3)));
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, original));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QCOMPARE(kx(pm, 1), kx(pm, 0));
         const int replacement = pm.addMaterial(Model::MaterialDefinition(0, "replacement"));
         QVERIFY(pm.assignMaterialToCells({1}, replacement));
@@ -3180,7 +3181,7 @@ private slots:
         QCOMPARE(assignmentsChanged.count(), 0);
 
         const auto before = pm.gridData().cellProperties();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2)); // cell 0 -> cells 0,1: both inherit cell 0's sample
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2)); // cell 0 -> cells 0,1: both inherit cell 0's sample
         const auto after = pm.gridData().cellProperties();
         QCOMPARE(kx(pm, 1), kx(pm, 0));
         QVERIFY(pm.undoStack()->undo());
@@ -3200,7 +3201,7 @@ private slots:
         Module::refreshCellProperties(pm.gridData(), pm.materialData(), false); // forward model
         QCOMPARE(kx(pm, 1), kx(pm, 0));
         const auto refreshed = pm.gridData().cellProperties();
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
         const auto resplit = pm.gridData().cellProperties();
         QVERIFY(pm.undoStack()->undo());
         compareCellProperties(pm, refreshed);
@@ -3215,7 +3216,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(60, 60, 4, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 2)); // refined axis: exercises the non-identity base-cell map
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 2)); // refined axis: exercises the non-identity base-cell map
         const double before = kx(pm, 0);
 
         QElapsedTimer timer;
@@ -3231,12 +3232,12 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(100, 100, 50, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         pm.undoStack()->clear();
         const std::vector<double> spacing(100, 1.0);
         std::vector<unsigned char> levels(100, 1);
         levels[0] = 3;
-        QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', spacing, levels));
         const auto* command = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(0));
         QVERIFY(command);
         const auto bytes = command->retainedSnapshotBytes();
@@ -3257,7 +3258,7 @@ private slots:
         constexpr size_t count = 1000000;
         QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kx, std::vector<double>(count, 0.5)}}));
         pm.undoStack()->clear();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         const auto* command = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(0));
         QVERIFY(command);
         const auto bytes = command->retainedSnapshotBytes();
@@ -3282,7 +3283,7 @@ private slots:
         size_t total = 0;
         for (int i = 0; i < 6; ++i) {
             levels[0] = static_cast<unsigned char>(i % 2 ? 3 : 2);
-            QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+            QVERIFY(GridAxisEdit::apply(pm, 'X', spacing, levels));
             const auto* command = dynamic_cast<const Module::GridEditCommand*>(
                 pm.undoStack()->command(pm.undoStack()->count() - 1));
             QVERIFY(command);
@@ -3301,7 +3302,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         for (int i = 0; i < 3; ++i) {
-            QVERIFY(pm.setGridSpacing('X', {1.0 + (i + 1) * 0.5, 1.0}));
+            QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0 + (i + 1) * 0.5, 1.0}));
         }
         size_t total = 0;
         for (int c = 0; c < pm.undoStack()->count(); ++c) {
@@ -3312,7 +3313,7 @@ private slots:
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->undo());
         QCOMPARE(pm.undoStack()->index(), 1);
-        QVERIFY(pm.setGridSpacing('X', {5.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {5.0, 1.0}));
         QCOMPARE(pm.undoStack()->count(), 2); // the applied command was kept, the redo ones were discarded
     }
 
@@ -3334,7 +3335,7 @@ private slots:
             ic.deserialize(data);
             // Every layer: 2 <-> 3 splits drop the old interior nodes.
             std::vector<unsigned char> levels(20, static_cast<unsigned char>(i % 2 ? 3 : 2));
-            QVERIFY(pm.applyAxisEdit('X', spacing, levels));
+            QVERIFY(GridAxisEdit::apply(pm, 'X', spacing, levels));
             size_t retained = 0;
             for (int c = 0; c < pm.undoStack()->count(); ++c) {
                 if (const auto* grid = dynamic_cast<const Module::GridEditCommand*>(pm.undoStack()->command(c))) {
@@ -3403,9 +3404,9 @@ private slots:
         };
 
         const auto original = observe();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0, 1.0}));
         QVERIFY(observe().kxField != original.kxField);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         const auto edited = observe();
 
         QVERIFY(pm.undoStack()->undo());
@@ -3441,7 +3442,7 @@ private slots:
                 QCOMPARE(pm.assignBCToNodes(bc, {1L}), Module::BCEditResult::Changed);
             }
             QVERIFY(pm.initialConditionData().setNodeHead(3, 52.0));
-            QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+            QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0, 1.0}));
         };
         const auto observe = [&] {
             Members seen{};
@@ -3567,7 +3568,7 @@ private slots:
         ic.setNodeHead(7, 52.0);
 
         const auto before = pm.gridData().cellProperties();
-        QVERIFY(pm.applyAxisEdit('X', {1.0, 1.0, 1.0, 1.0}, {2, 1, 1, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {1.0, 1.0, 1.0, 1.0}, {2, 1, 1, 1}));
         const auto after = pm.gridData().cellProperties();
         QCOMPARE(after.size(), size_t(10));
         QCOMPARE(materialIdOf(pm, 1), base);
@@ -3607,7 +3608,7 @@ private slots:
                         Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
         pm.setCellProperties(0, props);
         const auto before = pm.gridData().cellProperties();
-        QVERIFY(pm.applyAxisEdit('X', {1.0, 1.0}, {2, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {1.0, 1.0}, {2, 1}));
         QVERIFY(pm.undoStack()->undo());
         compareCellProperties(pm, before);
     }
@@ -3640,7 +3641,7 @@ private slots:
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         QCOMPARE(pm.assignBCToNodes(bc, {1}), Module::BCEditResult::Changed);
         pm.initialConditionData().setNodeHead(1, 42.0);
-        QVERIFY(pm.applyAxisEdit('X', {2.0, 1.0}, {2, 1}));
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {2.0, 1.0}, {2, 1}));
         pm.markClean();
         QSignalSpy gridChanged(&pm, &Module::ProjectManager::gridChanged);
         QSignalSpy materialChanged(&pm, &Module::ProjectManager::materialAssignmentsChanged);
@@ -3684,7 +3685,7 @@ private slots:
         expectUnchanged([&] { return pm.undoStack()->undo(); });
         QVERIFY(pm.undoStack()->undo());
         expectUnchanged([&] { return pm.undoStack()->redo(); });
-        expectUnchanged([&] { return pm.applyAxisEdit('X', {3.0, 1.0}, {3, 1}); });
+        expectUnchanged([&] { return GridAxisEdit::apply(pm, 'X', {3.0, 1.0}, {3, 1}); });
         QVERIFY(pm.undoStack()->redo()); // the failed replacement left the redo branch intact
         QVERIFY(!pm.isDirty());
     }
@@ -3700,7 +3701,7 @@ private slots:
 
         // Undo/redo of a spacing edit restores spacing and leaves cell data as it was
         const double before = kx(pm, 0);
-        QVERIFY(pm.setGridSpacing('X', {1.0, 2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 2.0, 3.0}));
         pm.undoStack()->undo();
         QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 1.0, 1.0}));
         pm.undoStack()->redo();
@@ -3718,7 +3719,7 @@ private slots:
 
         // Push past the limit so the saved state's command falls off the bottom of the stack
         for (int i = 0; i < Module::ProjectManager::kUndoLimit + 5; ++i) {
-            QVERIFY(pm.setGridSpacing('X', {1.0 + i % 2, 1.0}));
+            QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0 + i % 2, 1.0}));
         }
         QCOMPARE(pm.undoStack()->count(), Module::ProjectManager::kUndoLimit);
         while (pm.undoStack()->canUndo()) pm.undoStack()->undo();
@@ -3727,9 +3728,9 @@ private slots:
         // Within the limit the clean state is still found
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {3.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {3.0, 1.0}));
         QVERIFY(pm.isDirty());
         pm.undoStack()->undo();
         QVERIFY(!pm.isDirty());
@@ -3740,8 +3741,8 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
         QCOMPARE(pm.gridData().refinedNx(), 2);
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
-        QVERIFY(pm.refineGridCells('Z', 1, 1, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 1, 1, 2));
         QCOMPARE(pm.gridData().refinedNx(), 4);
         QCOMPARE(pm.gridData().refinedNy(), 1);
         QCOMPARE(pm.gridData().refinedNz(), 4);
@@ -3763,8 +3764,8 @@ private slots:
         const double inf = std::numeric_limits<double>::infinity();
         const double nan = std::numeric_limits<double>::quiet_NaN();
         for (const double bad : {inf, nan}) {
-            QVERIFY(!pm.applyAxisEdit('X', {1.0, bad}, {1, 1}));
-            QVERIFY(!pm.setGridSpacing('X', {bad, 1.0}));
+            QVERIFY(!GridAxisEdit::apply(pm, 'X', {1.0, bad}, {1, 1}));
+            QVERIFY(!GridAxisEdit::setSpacing(pm, 'X', {bad, 1.0}));
             QVERIFY(!pm.createNewGrid(2, 1, 1, bad, 1.0, 1.0));
             QVERIFY(!pm.createVariableGrid({1.0, bad}, {1.0}, {1.0}));
         }
@@ -3819,7 +3820,7 @@ private slots:
         };
 
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0})); // the only source of dirtiness: an undo command
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 3.0})); // the only source of dirtiness: an undo command
         QVERIFY(pm.isDirty());
 
         QSignalSpy spy(&pm, &Module::ProjectManager::dirtyChanged);
@@ -3848,9 +3849,9 @@ private slots:
         QCOMPARE(replacement->GetPoint(13)[1], -12.0);
         QCOMPARE(replacement->GetPoint(13)[2], 39.0);
 
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3));
-        QVERIFY(pm.refineGridCells('Y', 0, 0, 2));
-        QVERIFY(pm.refineGridCells('Z', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 3));
         const vtkSmartPointer<vtkUnstructuredGrid> refined = pm.gridData().grid();
         QVERIFY(pm.rebuildGrid());
 
@@ -3891,7 +3892,7 @@ private slots:
         QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
         QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
 
-        QVERIFY(!pm.refineGridCells('X', 1, 1, 2)); // 1e16 + 1 rounds onto a neighbour: a zero-width cell
+        QVERIFY(!GridAxisEdit::refine(pm, 'X', 1, 1, 2)); // 1e16 + 1 rounds onto a neighbour: a zero-width cell
         QCOMPARE(pm.undoStack()->count(), 0);
         QCOMPARE(grid.count(), 0);
         QCOMPARE(dirty.count(), 0);
@@ -3903,7 +3904,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({1e16, 6.0}, {1.0}, {1.0}));
-        QVERIFY(pm.refineGridCells('X', 1, 1, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 1, 1, 2));
         double b[6];
         pm.gridData().grid()->GetBounds(b);
         QVERIFY(b[1] == 1e16 + 6.0); // exact (QCOMPARE is fuzzy); 3 added twice would have rounded to 1e16 + 8
@@ -3920,7 +3921,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({8.0}, {1.0}, {1.0}, 1e16)); // X: 1e16 and 1e16 + 8
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // X: 1e16, 1e16 + 2, 1e16 + 6, 1e16 + 8 after rounding
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3)); // X: 1e16, 1e16 + 2, 1e16 + 6, 1e16 + 8 after rounding
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
@@ -3933,7 +3934,7 @@ private slots:
             QVERIFY(ic.hasNodeOverride(1));
             QCOMPARE(ic.getNodeHead(1), 33.0);
         };
-        QVERIFY(pm.refineGridCells('X', 0, 0, 4)); // 1e16 + 2 is node 1 in both numberings
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 4)); // 1e16 + 2 is node 1 in both numberings
         expectKept();
         pm.undoStack()->undo(); // 3 splits again
         expectKept();
@@ -3946,7 +3947,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({8e307}, {1.0}, {1.0}));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 4));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 4));
         double previous = -std::numeric_limits<double>::infinity();
         for (vtkIdType i = 0; i < 5; ++i) { // base boundaries and three interior points
             const double x = pm.gridData().grid()->GetPoint(i)[0];
@@ -3962,7 +3963,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({1.0}, {1.0}, {1.0}, 1.0)); // X: 1 and 2
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));                // X: 1, 1.5, 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));                // X: 1, 1.5, 2
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
@@ -3975,7 +3976,7 @@ private slots:
             QVERIFY(ic.hasNodeOverride(node));
             QCOMPARE(ic.getNodeHead(node), 33.0);
         };
-        QVERIFY(pm.refineGridCells('X', 0, 0, 6)); // 1.5 is node 3 of 7
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 6)); // 1.5 is node 3 of 7
         expectAt(3);
         pm.undoStack()->undo();
         expectAt(1);
@@ -3988,7 +3989,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({12.0}, {1.0}, {1.0}, 1e16));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 4));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 4));
         double previous = -1.0;
         for (vtkIdType i = 0; i < 5; ++i) {
             const double x = pm.gridData().grid()->GetPoint(i)[0];
@@ -4004,7 +4005,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}, 1e16));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 3)); // X: 1e16, +2, +6, +8, +16; node 1 is 1e16 + 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3)); // X: 1e16, +2, +6, +8, +16; node 1 is 1e16 + 2
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
@@ -4025,7 +4026,7 @@ private slots:
             QCOMPARE(ic.overrideCount(), 1);
         };
         expectGrid({0, 2, 6, 8, 16}, 3);
-        QVERIFY(pm.applyAxisEdit('X', {8.0, 10.0}, {4, 1})); // 1e16 + 2 exists in the 4-split too
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {8.0, 10.0}, {4, 1})); // 1e16 + 2 exists in the 4-split too
         expectGrid({0, 2, 4, 6, 8, 18}, 4);
         QVERIFY(pm.undoStack()->undo());
         expectGrid({0, 2, 6, 8, 16}, 3);
@@ -4038,10 +4039,10 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}));
-        QVERIFY(pm.refineGridCells('X', 1, 1, 2)); // X: 0, 8, 12, 16; node 2 is the midpoint of layer 2
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 1, 1, 2)); // X: 0, 8, 12, 16; node 2 is the midpoint of layer 2
         pm.initialConditionData().setNodeHead(2, 44.0);
 
-        QVERIFY(pm.applyAxisEdit('X', {8.0, 10.0}, {1, 4})); // midpoint moves to 13 and is node 3 of 0, 8, 10.5, 13, ...
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {8.0, 10.0}, {1, 4})); // midpoint moves to 13 and is node 3 of 0, 8, 10.5, 13, ...
         QVERIFY(pm.initialConditionData().hasNodeOverride(3));
         QVERIFY(!pm.initialConditionData().hasNodeOverride(2));
         pm.undoStack()->undo();
@@ -4056,7 +4057,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createVariableGrid({8.0, 8.0}, {1.0}, {1.0}, 1e16));
-        QVERIFY(pm.refineGridCells('X', 1, 1, 4)); // X: 1e16, +8, +10, +12, +14, +16; node 3 is the midpoint
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 1, 1, 4)); // X: 1e16, +8, +10, +12, +14, +16; node 3 is the midpoint
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
         const int stressId = pm.addStress(Model::Stress());
         pm.stressData().setCurrentStress(stressId);
@@ -4071,7 +4072,7 @@ private slots:
             QCOMPARE(ic.getNodeHead(node), 44.0);
             QCOMPARE(ic.overrideCount(), 1);
         };
-        QVERIFY(pm.applyAxisEdit('X', {10.0, 4.0}, {2, 2})); // final X: 1e16, +5, +10, +12, +14; midpoint is node 3
+        QVERIFY(GridAxisEdit::apply(pm, 'X', {10.0, 4.0}, {2, 2})); // final X: 1e16, +5, +10, +12, +14; midpoint is node 3
         expectAt(3);
         pm.undoStack()->undo();
         QVERIFY(!pm.isDirty());
