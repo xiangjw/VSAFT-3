@@ -231,12 +231,15 @@ endforeach()
 add_executable(tst_material_corners tst_material_corners.cpp)
 target_link_libraries(tst_material_corners PRIVATE SLE3D)
 add_test(NAME material_corners COMMAND tst_material_corners)
+add_executable(tst_fwdobs_inverse tst_fwdobs_inverse.cpp)
+target_link_libraries(tst_fwdobs_inverse PRIVATE SLE3D)
+add_test(NAME fwdobs_inverse COMMAND tst_fwdobs_inverse)
 
 # All standalone test builds deploy the same runtime as the app and solver.
 set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners)
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

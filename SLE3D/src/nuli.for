@@ -7911,11 +7911,16 @@ c	      xk=ratioy*xk
             write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
      &          (obvhead_pressure(i,j),j=1,count)
         enddo
-      elseif(ihead==1) then
+      elseif(kprob==3 .or. kprob==4) then
         do i=1,nhead
             write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
      &          (obvhead_total(i,j),j=1,count),
      &          (obvconc(i,j),j=1,count)
+        enddo
+      else ! Flow only: obvconc is (1,1), so write heads alone.
+        do i=1,nhead
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (obvhead_total(i,j),j=1,count)
         enddo
       endif
       
