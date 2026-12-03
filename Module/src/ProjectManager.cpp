@@ -1,4 +1,4 @@
-﻿#include "ProjectManager.h"
+#include "ProjectManager.h"
 #include "SimulationEligibility.h"
 #include "ProjectFile.h"
 #include "ReplaceableState.h"
@@ -8,7 +8,7 @@
 #include "GridBuilder.h"
 #include "GridData.h"
 #include "SimulationMesh.h"
-#include "SimulationFileWrite.h"
+#include "SimulationInput.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
@@ -847,10 +847,6 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
     return false;
   }
 
-  const bool isForward = modelSettings_.modelType() == Model::ModelSettings::ModelType::Forward;
-  const bool hasTransport = modelSettings_.hasTransport();
-  const bool isTransient = modelSettings_.isTransient();
-
   const QDir destinationDir(QString::fromStdString(destination));
   if (!destinationDir.exists()) {
     errorMessage = "Simulation input destination does not exist";
@@ -863,56 +859,8 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
   }
   const auto directory = staging.path().toStdString();
 
-  // 1. Control file
-  {
-    QFile file(QString::fromStdString(directory + "/vsaft3.con"));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      errorMessage = "Cannot create vsaft3.con";
-      return false;
-    }
-    QTextStream out(&file);
-    out << (isForward ? 0 : 1) << "\n";
-    out << "grid.dat\nproblem.dat\nsimulation.dat\nsources.dat\ntime.dat\n";
-    out << "material.dat\nobwell.dat\nnode.dat\nelement.dat\nboundary.dat\n";
-    out << "bc.dat\noutput.dat\nplot.dat\n";
-    if (!finishSimulationFile(out, file, errorMessage))
-      return false;
-  }
-
-  // 2. Each data class exports itself
-  if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage, &mesh))
+  if (!writeSimulationInput(*this, mesh, directory, errorMessage))
     return false;
-  if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage, &mesh))
-    return false;
-  const auto materialRows = materialData_->simulationMaterialRows(mesh, !isForward);
-  if (!materialData_->exportElementFile(directory + "/element.dat", grid, mesh, materialRows, errorMessage))
-    return false;
-  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport, materialRows, errorMessage))
-    return false;
-  if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
-    return false;
-  if (!modelSettings_.exportSimulationFile(directory + "/simulation.dat", errorMessage))
-    return false;
-  if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage, &mesh))
-    return false;
-  // Transport runs read time.dat even when the flow is steady (check_input requires it).
-  if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient || hasTransport, errorMessage))
-    return false;
-  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, mesh, hasTransport,
-                                      modelSettings_.tracePulse(), timeStepData_->totalSimulationTime(),
-                                      errorMessage))
-    return false;
-  // The solver reads obwell.dat for both problem types.
-  if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, *gridData_, mesh, errorMessage))
-    return false;
-
-  if (!isForward) {
-    if (!modelSettings_.exportInverseFiles(directory, errorMessage))
-      return false;
-    if (!stressData_->exportObservationFile(directory + "/InvObs.dat", *wellData_, *gridData_, mesh, hasTransport,
-                                            errorMessage))
-      return false;
-  }
 
   const auto files = QDir(staging.path()).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
   for (const auto& name : files) {
