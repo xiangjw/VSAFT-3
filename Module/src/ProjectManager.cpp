@@ -742,7 +742,8 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
   return wellData_->exportToCSV(filename, errorMessage);
 }
 
-// ✅ NEW: Well assignment operations for stresses
+// Single-assignment edits, one undo step each. Tested directly and used to build test fixtures;
+// the GUI's stress dialog saves a whole stress through updateStress instead.
 void ProjectManager::assignWellToStress(const int stressId, const int wellId,
                                         const Model::WellStressAssignment& assignment) {
   auto* stress = stressData_->getStress(stressId);
