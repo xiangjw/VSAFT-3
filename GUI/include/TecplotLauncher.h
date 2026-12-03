@@ -9,6 +9,9 @@ class QWidget;
 /// Tecplot runs in the application folder, where the .mcr macros live.
 namespace TecplotLauncher {
 
+inline constexpr char kTecplotGroup[] = "TecPlot";
+inline constexpr char kTecplotExeKey[] = "TecPlot Directory";
+
 /// Every function first checks tecplotExe exists; if not it looks in the registry (VSAFT2's Software\MMOC\TECPLOT, then
 /// Tecplot's own Software\Tecplot\Chorus\Tecplot360ExePath), stores the hit in tecplotExe and QSettings, or warns and does nothing.
 

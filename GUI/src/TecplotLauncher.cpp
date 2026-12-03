@@ -42,8 +42,8 @@ bool ensureTecplot(QWidget* parent, QString& tecplotExe) {
     return false;
   }
   QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
-  settings.beginGroup("TecPlot"); // same key MainWindow reads at startup
-  settings.setValue("TecPlot Directory", tecplotExe);
+  settings.beginGroup(TecplotLauncher::kTecplotGroup);
+  settings.setValue(TecplotLauncher::kTecplotExeKey, tecplotExe);
   return true;
 }
 
