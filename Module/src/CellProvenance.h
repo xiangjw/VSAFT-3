@@ -89,4 +89,29 @@ inline void restoreOverrides(Model::HydroPropertySet& properties, const Model::H
   }
 }
 
+// Writing a Cell from its Material has two named rules. Both return the value; the caller writes it, because
+// snapshot restore writes into a saved span and map, not the live grid.
+
+struct CellValue {
+  Model::HydroPropertySet properties;
+  Model::CellPropertyMask mask;
+};
+
+// Reset to Material, clear mask: assignment and project load. The Material's value, no overrides.
+inline CellValue resetToMaterial(const Model::MaterialData& materials, const int sampleId, const int materialId,
+                                 const bool inverse) {
+  return {materials.getCellProperties(sampleId, materialId, inverse), {}};
+}
+
+// Inherit, keep overrides: undo and Material edits. Starts from `start` (kept for an unassigned cell), takes the
+// Material's value, then puts back `saved` for every property in `overridden`. The caller owns the mask.
+inline Model::HydroPropertySet inheritMaterial(Model::HydroPropertySet start, const Model::HydroPropertySet& saved,
+                                               const Model::CellPropertyMask& overridden,
+                                               const Model::MaterialData& materials, const int sampleId,
+                                               const int materialId, const bool inverse) {
+  applyBaseProperties(start, materials, sampleId, materialId, inverse);
+  restoreOverrides(start, saved, overridden);
+  return start;
+}
+
 } // namespace Module

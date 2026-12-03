@@ -267,9 +267,10 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     for (const long cellId : affectedCells) {
       // Inherited properties follow the Material; explicit overrides stay as the user set them.
       const auto mask = gridData_->cellPropertyMask(cellId);
-      auto properties = assignedProperties(cellId);
-      restoreOverrides(properties, gridData_->cellProperties()[cellId], mask);
-      gridData_->setCellProperties(static_cast<int>(cellId), properties);
+      gridData_->setCellProperties(
+          static_cast<int>(cellId),
+          inheritMaterial({}, gridData_->cellProperties()[cellId], mask, *materialData_,
+                          static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem));
     }
     emit gridData_->cellPropertiesChanged();
   }
@@ -811,11 +812,6 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
 }
 
 // ========== Cell Property Operations ==========
-
-void ProjectManager::updateCellPropertiesFromMaterials() const {
-  refreshCellProperties(*gridData_, *materialData_, isInverseModel(modelSettings_));
-}
-
 
 double ProjectManager::getCellProperty(const long cellId, const Model::HydroProperty property) const {
   return gridData_->getCellProperty(static_cast<int>(cellId), property);

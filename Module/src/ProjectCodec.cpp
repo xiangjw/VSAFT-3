@@ -173,10 +173,9 @@ void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& mat
   const auto baseCellId = grid.baseCellMap();
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
-      Model::HydroPropertySet properties;
-      applyBaseProperties(properties, materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
-      grid.setCellProperties(cellId, properties);
-      grid.setCellPropertyMask(cellId, {});
+      const auto cell = resetToMaterial(materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
+      grid.setCellProperties(cellId, cell.properties);
+      grid.setCellPropertyMask(cellId, cell.mask);
     }
   }
 }

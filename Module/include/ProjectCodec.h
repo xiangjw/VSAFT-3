@@ -41,6 +41,6 @@ MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds);
 
 // Shared with ProjectManager: the mesh and the material-derived cell values.
 bool rebuildGridMesh(Model::GridData& grid);
-void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials, bool inverse);
+MODULE_API void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials, bool inverse);
 
 } // namespace Module
