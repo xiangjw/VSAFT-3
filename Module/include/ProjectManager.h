@@ -290,6 +290,8 @@ signals:
 
 private:
   ProjectManager();
+  // Commits initial-condition overrides as one undoable edit; see the .cpp for the rules.
+  bool commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired);
 
   // Data storage
   std::unique_ptr<Model::GridData> gridData_;

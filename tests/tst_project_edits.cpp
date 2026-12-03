@@ -2423,6 +2423,46 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // The three initial-condition commits each push one undoable command; undo and redo must restore exact values.
+    void initialConditionCommits_areUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0)); // 12 nodes
+        auto& ic = pm.initialConditionData();
+        ic.setUniformHead(10.0);
+        Model::State existing;
+        existing.setConcentration(3.0);
+        QVERIFY(pm.setNodeInitialState(4, existing));
+        pm.undoStack()->clear();
+
+        Model::State head;
+        head.setHead(55.5);
+        QVERIFY(pm.applyNodeInitialEdits({{4, head}}));
+        QCOMPARE(*ic.getNodeState(4).head(), 55.5);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!ic.getNodeState(4).head().has_value());
+        QCOMPARE(*ic.getNodeState(4).concentration(), 3.0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(*ic.getNodeState(4).head(), 55.5);
+
+        QVERIFY(pm.applyUniformToAllNodes(0.25, 0.5));
+        QCOMPARE(ic.overrideCount(), size_t(12));
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(ic.overrideCount(), size_t(1));
+        QVERIFY(!ic.getNodeState(0).flux().has_value());
+        QCOMPARE(*ic.getNodeState(4).head(), 55.5);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(ic.overrideCount(), size_t(12));
+
+        pm.undoStack()->clear();
+        const auto headBefore = ic.getNodeState(0).head();
+        QVERIFY(pm.replaceNodeInitialStates({{0, head}}));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(ic.getNodeState(0).head() == headBefore);
+        QVERIFY(!pm.replaceNodeInitialStates({{0, head}, {99, head}})); // refused, nothing pushed
+        QVERIFY(ic.getNodeState(0).head() == headBefore);
+    }
+
     void assignBC_isUndoable() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
