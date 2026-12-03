@@ -26,11 +26,9 @@ Use the [Cua Driver guide](CUA_DRIVER.md) to build and launch VSAFT, capture its
 
 ## 4. Run simulation
 
-Known issue: the exporter writes a 2-line `problem.dat`, but the solver reads 6 values. The run is expected to fail until the Fortran side is fixed (see the parked stash "phase0.3").
-
 1. **Analysis > Run Simulation**, pick an empty folder.
 2. The input files appear in the folder (`grid.dat`, `node.dat`, `element.dat`, `material.dat`, ...).
-3. Record the result here: **expected today = "problem.dat does not contain enough data"**. Any other outcome is a behavior change.
+3. Record the result here. The exported files pass the solver's `check_input` (`tst_input_contract`), so the run should start.
 
 ## 5. Exit
 

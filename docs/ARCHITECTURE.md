@@ -84,12 +84,11 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 
 ## Known gaps
 
-- The exporter writes a 2-line `problem.dat`, but the solver reads 6 values
-  (`solver/src code/check_input.for`, untracked; `SLE3D/` is not in the checkout). Solver runs fail until this is fixed.
+- Input files are checked against the solver's own `check_input` by `tests/tst_input_contract.cpp` (one case per Simulation type). The solver treats saturated water content above porosity + 0.1 as an error; the GUI only warns.
 
 ## Solver source
 
-The Fortran solver source is not tracked in `SLE3D/`. It lives in the untracked `solver/` folder (`solver/src code/`). Its `check_input.for` lists the input rules the exporter must satisfy, so check export rules against it rather than against memory.
+The Fortran solver source is in `SLE3D/`. Its `check_input.for` lists the input rules the exporter must satisfy; `tst_input_contract` runs it on every exported Simulation type.
 - The solver golden test (plan step 0.3) never landed; it is parked in a git
   stash. Solver output was compared by hand only.
 - Saving is not byte-stable: cell-to-material storage is an `unordered_map`, so
