@@ -96,6 +96,7 @@ private:
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
   void refreshProjectPanels();
+  void refreshWells() const; // legend well counts and the 3D wells, after any stress or well change
   void onProjectReplaced(); // load, new Project and grid replacement: the one refresh of every panel and the viewport
   void updateMenuState() const;
   void updateSaveState() const;

@@ -281,12 +281,13 @@ void SettingsPanel::loadSettings() {
   spnMaxIterations_->setValue(settings.maxIterations());
   spnHeadTolerance_->setValue(settings.headTolerance());
 
-  // Time Steps
-  spnTimeInitial_->setValue(settings.timeStepInitial());
-  spnTimeMaximum_->setValue(settings.timeStepMaximum());
-  spnTimeMultiplier_->setValue(settings.timeStepMultiplier());
-  spnTimeTotal_->setValue(settings.totalTime());
-  spnTimeReduction_->setValue(settings.maxTimeStepReductions());
+  // Time Steps: TimeStepData is the single owner, and it is what the solver export reads
+  const auto& steps = Module::ProjectManager::instance().timeStepData();
+  spnTimeInitial_->setValue(steps.initialTimeStep());
+  spnTimeMaximum_->setValue(steps.maximumTimeStep());
+  spnTimeMultiplier_->setValue(steps.timeStepMultiplier());
+  spnTimeTotal_->setValue(steps.totalSimulationTime());
+  spnTimeReduction_->setValue(steps.reductionFactor());
 
   // Head Type
   rbPressure_->setChecked(settings.isPressureHead());
@@ -327,13 +328,6 @@ void SettingsPanel::saveSettings() {
   settings.setMaxIterations(spnMaxIterations_->value());
   settings.setHeadTolerance(spnHeadTolerance_->value());
 
-  // Time Steps
-  settings.setTimeStepInitial(spnTimeInitial_->value());
-  settings.setTimeStepMaximum(spnTimeMaximum_->value());
-  settings.setTimeStepMultiplier(spnTimeMultiplier_->value());
-  settings.setTotalTime(spnTimeTotal_->value());
-  settings.setMaxTimeStepReductions(spnTimeReduction_->value());
-
   // Head Type
   settings.setIsPressureHead(rbPressure_->isChecked());
 
@@ -344,6 +338,15 @@ void SettingsPanel::saveSettings() {
   settings.setBackwardRate(spnBackwardRate_->value());
   settings.setEquilibrium(spnEquilibrium_->value());
   settings.setDecay(spnDecay_->value());
+
+  // Time steps commit to TimeStepData only on a real change: updateTimeStepSettings marks the project dirty.
+  const auto& steps = pm.timeStepData();
+  if (spnTimeInitial_->value() != steps.initialTimeStep() || spnTimeMaximum_->value() != steps.maximumTimeStep() ||
+      spnTimeMultiplier_->value() != steps.timeStepMultiplier() ||
+      spnTimeTotal_->value() != steps.totalSimulationTime() || spnTimeReduction_->value() != steps.reductionFactor()) {
+    pm.updateTimeStepSettings(spnTimeInitial_->value(), spnTimeMaximum_->value(), spnTimeMultiplier_->value(),
+                              spnTimeTotal_->value(), spnTimeReduction_->value());
+  }
 
   // Commit through PM — this marks the project dirty
   pm.updateModelSettings(settings);
@@ -395,6 +398,12 @@ bool SettingsPanel::validateSettings(QString& errorMessage) {
 
   if (!settings.isValid()) {
     errorMessage = settings.validationError();
+    return false;
+  }
+
+  const auto& steps = Module::ProjectManager::instance().timeStepData();
+  if (settings.isTransient() && !steps.isValid()) {
+    errorMessage = QString::fromStdString(steps.validationMessage());
     return false;
   }
 

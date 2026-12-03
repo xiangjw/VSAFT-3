@@ -85,18 +85,7 @@ public:
   void setMaxIterations(const int value) { maxIterations_ = value; }
   void setHeadTolerance(const double value) { headTolerance_ = value; }
 
-  // Time Stepping
-  double timeStepInitial() const { return timeStepInitial_; }
-  double timeStepMaximum() const { return timeStepMaximum_; }
-  double timeStepMultiplier() const { return timeStepMultiplier_; }
-  double totalTime() const { return totalTime_; }
-  int maxTimeStepReductions() const { return maxTimeStepReductions_; }
-
-  void setTimeStepInitial(const double value) { timeStepInitial_ = value; }
-  void setTimeStepMaximum(const double value) { timeStepMaximum_ = value; }
-  void setTimeStepMultiplier(const double value) { timeStepMultiplier_ = value; }
-  void setTotalTime(const double value) { totalTime_ = value; }
-  void setMaxTimeStepReductions(const int value) { maxTimeStepReductions_ = value; }
+  // Time stepping lives in TimeStepData (ProjectManager::timeStepData), not here.
 
   // Transport Properties
   bool isPressureHead() const { return isPressureHead_; }
@@ -129,15 +118,12 @@ public:
   // Legacy getters (for backward compatibility)
   double convergenceCriteria() const { return headTolerance_; }
   static double relaxationFactor() { return 1.0; }
-  double timeStep() const { return timeStepInitial_; }
 
   void setConvergenceCriteria(const double value) { headTolerance_ = value; }
 
   static void setRelaxationFactor(double /*value*/) {
     /* deprecated */
   }
-
-  void setTimeStep(const double value) { timeStepInitial_ = value; }
 
   // Generic setting access (for compatibility)
   QVariant getSetting(const QString& key) const;
@@ -163,13 +149,6 @@ private:
   bool isConstantConductivity_{true};
   int maxIterations_{1000};
   double headTolerance_{1e-6};
-
-  // Time Stepping
-  double timeStepInitial_{1.0};
-  double timeStepMaximum_{100.0};
-  double timeStepMultiplier_{1.2};
-  double totalTime_{1000.0};
-  int maxTimeStepReductions_{5};
 
   // Transport Properties
   bool isPressureHead_{true};

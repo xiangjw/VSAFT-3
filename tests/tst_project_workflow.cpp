@@ -4,6 +4,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFile>
+#include <QSpinBox>
 #include <QDialog>
 #include <QGroupBox>
 #include <QLabel>
@@ -34,6 +37,7 @@
 #include "ProjectManager.h"
 #include "ProjectViewState.h"
 #include "SelectionAssign.h"
+#include "SettingsPanel.h"
 #include "StressPanel.h"
 #include "StressData.h"
 #include "VTKView.h"
@@ -111,6 +115,46 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
+  // Regression: the Settings panel's time-step values must reach time.dat, the file the solver reads.
+  void settingsPanelTimeStepsReachSolverInput() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    const auto doubles = timeGroup->findChildren<QDoubleSpinBox*>();
+    const auto ints = timeGroup->findChildren<QSpinBox*>();
+    QCOMPARE(doubles.size(), 4); // initial, maximum, multiplier, total
+    QCOMPARE(ints.size(), 1);    // max reductions
+    doubles[0]->setValue(0.5);
+    doubles[1]->setValue(50.0);
+    doubles[2]->setValue(1.5);
+    doubles[3]->setValue(200.0);
+    ints[0]->setValue(7);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY2(project.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    QFile file(dir.filePath("time.dat"));
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const auto lines = QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
+    QVERIFY(lines.size() >= 5);
+    QCOMPARE(lines[0].toDouble(), 0.5);
+    QCOMPARE(lines[1].toDouble(), 50.0);
+    QCOMPARE(lines[2].toDouble(), 1.5);
+    QCOMPARE(lines[3].toDouble(), 200.0);
+    QCOMPARE(lines[4].toInt(), 7);
+  }
+
   void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
     QTemporaryDir files;
     QVERIFY(files.isValid());
@@ -151,13 +195,11 @@ private slots:
     QVERIFY(warning.contains("0 boundary"));
 
     warning.clear();
-    project.setProjectFilename({});
     QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
     QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
     QVERIFY(warning.contains("\"Material1\" has saturated water content"));
     QVERIFY(!warning.contains("Not_Used"));
     QVERIFY(warning.contains("0 boundary"));
-    QCOMPARE(project.projectFilename(), path.toStdString());
   }
 
   void materialFeedbackCountsEditedCellsOutsideVisibleRange() {
@@ -359,6 +401,40 @@ private slots:
     QCOMPARE(project.gridData().nx(), 1);
     QCOMPARE(project.hardData().count(), 1);
     QVERIFY(project.isDirty());
+  }
+
+  // A Material edit refills the assign combo in the materialsChanged lambda. It must show the same swatches
+  // and "No material" label as the startup fill, not the plain name list.
+  void materialEditKeepsAssignComboFill() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    const auto assignCombo = [&window] {
+      for (auto* combo : window.findChildren<QComboBox*>()) {
+        if (combo->accessibleName() == "Material for selected cells") return combo;
+      }
+      return static_cast<QComboBox*>(nullptr);
+    };
+    QComboBox* combo = assignCombo();
+    QVERIFY(combo);
+    const int noMaterial = combo->findData(0);
+    QVERIFY(noMaterial >= 0);
+    QCOMPARE(combo->itemText(noMaterial), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(noMaterial).isNull());
+
+    auto* material = project.materialData().getMaterial(Model::MaterialData::kDefaultMaterialId);
+    QVERIFY(material);
+    auto renamed = *material;
+    renamed.setName("Renamed material");
+    QVERIFY(project.materialData().updateMaterial(Model::MaterialData::kDefaultMaterialId, renamed));
+
+    combo = assignCombo();
+    QVERIFY(combo);
+    const int afterEdit = combo->findData(0);
+    QVERIFY(afterEdit >= 0);
+    QCOMPARE(combo->itemText(afterEdit), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(afterEdit).isNull());
   }
 
   void initTestCase() {

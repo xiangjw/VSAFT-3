@@ -343,8 +343,12 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   ds << static_cast<quint8>(s.isConstantConductivity() ? 1 : 0);
   ds << s.maxIterations();
   ds << s.headTolerance();
-  ds << s.timeStepInitial() << s.timeStepMaximum() << s.timeStepMultiplier() << s.totalTime();
-  ds << s.maxTimeStepReductions();
+  // Time stepping is owned by TimeStepData (section 4). These five slots keep their place in the
+  // layout so existing files still parse; load reads them and drops them.
+  const auto& steps = pm.timeStepData();
+  ds << steps.initialTimeStep() << steps.maximumTimeStep() << steps.timeStepMultiplier()
+     << steps.totalSimulationTime();
+  ds << static_cast<qint32>(steps.reductionFactor());
   ds << static_cast<quint8>(s.isPressureHead() ? 1 : 0);
   ds << static_cast<quint8>(s.tracePulse() ? 1 : 0);
   ds << s.partitioning() << s.forwardRate() << s.backwardRate() << s.equilibrium() << s.decay();
@@ -840,11 +844,6 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     c.modelSettings.setIsConstantConductivity(isConstCond != 0);
     c.modelSettings.setMaxIterations(maxIter);
     c.modelSettings.setHeadTolerance(headTol);
-    c.modelSettings.setTimeStepInitial(tsInit);
-    c.modelSettings.setTimeStepMaximum(tsMax);
-    c.modelSettings.setTimeStepMultiplier(tsMult);
-    c.modelSettings.setTotalTime(tsTotal);
-    c.modelSettings.setMaxTimeStepReductions(maxTsRed);
     c.modelSettings.setIsPressureHead(pressHead != 0);
     c.modelSettings.setTracePulse(tracePulse != 0);
     c.modelSettings.setPartitioning(partitioning);

@@ -438,7 +438,6 @@ bool ProjectManager::addOutputTime(const double time) {
 void ProjectManager::newProject() {
   // A new Project is a default-built ProjectContents swapped in like a loaded one, so nothing of the old Project survives.
   ProjectContents defaults;
-  projectFilename_.clear(); // before the swap: projectReplaced listeners read it
   replaceContents(defaults);
 }
 
@@ -743,7 +742,8 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
   return wellData_->exportToCSV(filename, errorMessage);
 }
 
-// ✅ NEW: Well assignment operations for stresses
+// Single-assignment edits, one undo step each. Tested directly and used to build test fixtures;
+// the GUI's stress dialog saves a whole stress through updateStress instead.
 void ProjectManager::assignWellToStress(const int stressId, const int wellId,
                                         const Model::WellStressAssignment& assignment) {
   auto* stress = stressData_->getStress(stressId);

@@ -189,8 +189,6 @@ public:
   void markDirty();
   // The project was just saved: the current undo state becomes the clean one.
   void markClean();
-  const std::string& projectFilename() const { return projectFilename_; }
-  void setProjectFilename(const std::string& fn) { projectFilename_ = fn; }
 
   // Add settings access
   const Model::ModelSettings& modelSettings() const { return modelSettings_; }
@@ -294,7 +292,6 @@ private:
   std::unique_ptr<ProjectUndoStack> undoStack_;
 
   // Project state
-  std::string projectFilename_;
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   size_t undoByteBudget_{kUndoByteBudget};
