@@ -544,8 +544,7 @@ void MainWindow::connectModelSignals() {
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
     if (controlPanel_) controlPanel_->refreshWells();
-    if (vtkView_) vtkView_->updateWellsVisualization();
-    if (legendPanel_) legendPanel_->refreshWellCounts();
+    refreshWells();
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
@@ -569,12 +568,7 @@ void MainWindow::connectModelSignals() {
   // WellData signal connections
   auto& wellData = Module::ProjectManager::instance().wellData();
   connect(&wellData, &Model::WellData::wellsChanged, this, [this] {
-    if (vtkView_) {
-      vtkView_->updateWellsVisualization();
-    }
-    if (legendPanel_) {
-      legendPanel_->refreshWellCounts();
-    }
+    refreshWells();
     statusBar()->showMessage("Wells updated", 2000);
   });
 }

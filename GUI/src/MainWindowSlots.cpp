@@ -59,9 +59,7 @@ void MainWindow::onProjectReplaced() {
   if (currentStressId >= 0) {
     onCurrentStressChanged(currentStressId);
   } else if (stressData.getStressCount() > 0) {
-    const int firstId = stressData.getAllStresses()[0].id;
-    stressData.setCurrentStress(firstId);
-    onCurrentStressChanged(firstId);
+    stressData.setCurrentStress(stressData.getAllStresses()[0].id); // emits currentStressChanged
   }
   refreshProjectPanels();
   if (bcPanel_) {
@@ -72,9 +70,7 @@ void MainWindow::onProjectReplaced() {
   if (settingsPanel_) {
     settingsPanel_->loadSettings();
   }
-  if (vtkView_) {
-    vtkView_->updateWellsVisualization();
-  }
+  refreshWells(); // also with no stress, when onCurrentStressChanged did not run
   if (initialConditionPanel_) {
     initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
   }
@@ -101,9 +97,6 @@ void MainWindow::refreshProjectPanels() {
   }
   if (hardDataPanel_) {
     hardDataPanel_->refreshTable();
-  }
-  if (legendPanel_) {
-    legendPanel_->refreshWellCounts();
   }
 }
 

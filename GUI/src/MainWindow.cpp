@@ -239,14 +239,9 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
     vtkView_->onCurrentStressChanged();
   }
 
-  // Update well counts in legend
+  // VTKView::onCurrentStressChanged already redrew the wells; only the legend counts remain
   if (legendPanel_) {
     legendPanel_->refreshWellCounts();
-  }
-
-  // Update well visualization in VTK view
-  if (vtkView_) {
-    vtkView_->updateWellsVisualization();
   }
 
   // ✅ ADD THIS: Show current stress name in status bar
@@ -255,6 +250,11 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
   if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
     statusBar()->showMessage(QString("Current stress: %1").arg(QString::fromStdString(currentStress->name)), 3000);
   }
+}
+
+void MainWindow::refreshWells() const {
+  if (legendPanel_) legendPanel_->refreshWellCounts();
+  if (vtkView_) vtkView_->updateWellsVisualization();
 }
 
 void MainWindow::updateMaterialComboBox() const {
