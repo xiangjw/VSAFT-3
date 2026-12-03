@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TecplotResults.h"
 #include <QString>
 
 class QWidget;
@@ -15,11 +16,10 @@ namespace TecplotLauncher {
 void plotPickedFile(QWidget* parent, QString& tecplotExe, const QString& title, const QString& macro);
 
 /// Ask for a simulation directory
-/// and open <dir>\<dataFile> with the macro.
-void plotSimulationFile(QWidget* parent, QString& tecplotExe, const QString& dataFile, const QString& macro);
+/// and open <dir>\<item.dataFile> with item.macro.
+void plotSimulationFile(QWidget* parent, QString& tecplotExe, const TecplotResults::Item& item);
 
-/// The hydraulic property plot. Like plotSimulationFile with O-material_tecplot.dat and 3D.mcr, but it passes
-/// file and macro as one quoted argument, as the old code did.
+/// The hydraulic property plot: plotSimulationFile with TecplotResults::kPropertyField.
 void plotPropertyField(QWidget* parent, QString& tecplotExe);
 
 } // namespace TecplotLauncher

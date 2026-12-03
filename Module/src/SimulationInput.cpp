@@ -1,0 +1,99 @@
+#include "SimulationInput.h"
+#include "ProjectManager.h"
+#include "BoundaryConditionData.h"
+#include "GridData.h"
+#include "MaterialData.h"
+#include "SimulationFileWrite.h"
+#include "SimulationMesh.h"
+#include "Stress.h"
+#include "StressData.h"
+#include "TimeStepData.h"
+#include "WellData.h"
+#include <QFile>
+#include <QTextStream>
+
+namespace Module {
+namespace {
+
+constexpr const char* kGrid = "grid.dat";
+constexpr const char* kProblem = "problem.dat";
+constexpr const char* kSimulation = "simulation.dat";
+constexpr const char* kSources = "sources.dat";
+constexpr const char* kTime = "time.dat";
+constexpr const char* kMaterial = "material.dat";
+constexpr const char* kObwell = "obwell.dat";
+constexpr const char* kNode = "node.dat";
+constexpr const char* kElement = "element.dat";
+constexpr const char* kBoundary = "boundary.dat";
+constexpr const char* kBc = "bc.dat";
+constexpr const char* kInverseObservations = "InvObs.dat";
+
+// vsaft3.con lists these in the order the solver expects. output.dat and plot.dat are written by the solver.
+constexpr const char* kControlList[] = {kGrid, kProblem, kSimulation, kSources, kTime, kMaterial, kObwell,
+                                        kNode, kElement, kBoundary, kBc, "output.dat", "plot.dat"};
+
+bool writeControlFile(const std::string& path, bool isForward, std::string& errorMessage) {
+  QFile file(QString::fromStdString(path));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    errorMessage = "Cannot create vsaft3.con";
+    return false;
+  }
+  QTextStream out(&file);
+  out << (isForward ? 0 : 1) << "\n";
+  for (const char* name : kControlList)
+    out << name << "\n";
+  return finishSimulationFile(out, file, errorMessage);
+}
+
+} // namespace
+
+bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh& mesh,
+                          const std::string& directory, std::string& errorMessage) {
+  const auto& settings = pm.modelSettings();
+  const bool isForward = settings.modelType() == Model::ModelSettings::ModelType::Forward;
+  const bool hasTransport = settings.hasTransport();
+  const bool isTransient = settings.isTransient();
+  const auto path = [&](const char* name) { return directory + "/" + name; };
+
+  if (!writeControlFile(path("vsaft3.con"), isForward, errorMessage))
+    return false;
+
+  const auto& grid = pm.gridData();
+  const auto& materials = pm.materialData();
+  const auto& stresses = pm.stressData();
+  if (!grid.exportGridFile(path(kGrid), errorMessage, &mesh))
+    return false;
+  if (!grid.exportNodeFile(path(kNode), pm.initialConditionData(), errorMessage, &mesh))
+    return false;
+  const auto materialRows = materials.simulationMaterialRows(mesh, !isForward);
+  if (!materials.exportElementFile(path(kElement), grid.grid(), mesh, materialRows, errorMessage))
+    return false;
+  if (!materials.exportMaterialFile(path(kMaterial), hasTransport, materialRows, errorMessage))
+    return false;
+  if (!settings.exportProblemFile(path(kProblem), errorMessage))
+    return false;
+  if (!settings.exportSimulationFile(path(kSimulation), errorMessage))
+    return false;
+  if (!stresses.exportBoundaryFiles(path(kBoundary), path(kBc), pm.bcData(), errorMessage, &mesh))
+    return false;
+  // Transport runs read time.dat even when the flow is steady (check_input requires it).
+  if (!pm.timeStepData().exportToFile(path(kTime), isTransient || hasTransport, errorMessage))
+    return false;
+  if (!stresses.exportSourcesFile(path(kSources), pm.wellData(), grid, mesh, hasTransport, settings.tracePulse(),
+                                  pm.timeStepData().totalSimulationTime(), errorMessage))
+    return false;
+  // The solver reads obwell.dat for both problem types.
+  if (!stresses.exportMonitoringFile(path(kObwell), pm.wellData(), grid, mesh, errorMessage))
+    return false;
+
+  if (!isForward) {
+    if (!settings.exportInverseFiles(directory, errorMessage))
+      return false;
+    if (!stresses.exportObservationFile(path(kInverseObservations), pm.wellData(), grid, mesh, hasTransport,
+                                        errorMessage))
+      return false;
+  }
+  return true;
+}
+
+} // namespace Module

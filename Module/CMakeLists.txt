@@ -5,6 +5,7 @@ project(Module LANGUAGES CXX)
 # Module library sources
 set(MODULE_SOURCES
     src/ProjectManager.cpp
+    src/SimulationInput.cpp
     src/ProjectCodec.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp

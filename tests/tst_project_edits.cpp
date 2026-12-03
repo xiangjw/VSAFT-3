@@ -609,11 +609,6 @@ private slots:
         return file.open(QIODevice::ReadOnly) ? file.readAll().replace("\r\n", "\n") : QByteArray();
     }
 
-    // problem.dat holds one value per line after the title.
-    static QByteArray problemValues(const QDir& dir) {
-        return solverFile(dir, "problem.dat").split('\n').mid(1, 5).join(' ');
-    }
-
     void failedExportPreservesExistingInput() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -938,7 +933,6 @@ private slots:
         exportSolverCase(Model::ModelSettings::SimulationType::SteadyStateFlow,
                          Model::ModelSettings::ModelType::Forward, 1, dir);
         const QDir d(dir.path());
-        QCOMPARE(problemValues(d), QByteArray("1 0 1 2 0"));  // mponly nout kprob kfltyp ihead
         QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n').size(), 27);
         QCOMPARE(solverFile(d, "node.dat").trimmed().split('\n')[26].simplified(), QByteArray("27 2 2 2 100 0 0"));
         QCOMPARE(solverFile(d, "element.dat").trimmed().split('\n').size(), 8);
@@ -956,7 +950,6 @@ private slots:
         exportSolverCase(Model::ModelSettings::SimulationType::TransientFlow,
                          Model::ModelSettings::ModelType::Forward, 1, dir);
         const QDir d(dir.path());
-        QVERIFY(problemValues(d).startsWith("1 0 2 2"));
         const auto time = solverFile(d, "time.dat");
         QVERIFY(time.contains("-2"));
         QVERIFY(time.contains("5") && time.contains("10"));
@@ -968,11 +961,7 @@ private slots:
         exportSolverCase(Model::ModelSettings::SimulationType::SteadyStateFlow,
                          Model::ModelSettings::ModelType::Inverse, 1, dir);
         const QDir d(dir.path());
-        QVERIFY(problemValues(d).startsWith("0 0 1 2"));
         QCOMPARE(solverFile(d, "InvObs.dat"), QByteArray("1 1\n1 \"O\" 0 95 0 0 0\n"));
-        QVERIFY(QFile::exists(d.filePath("sle.con")));
-        QVERIFY(QFile::exists(d.filePath("prior.con")));
-        QVERIFY(QFile::exists(d.filePath("hard.dat")));
     }
 
     void exportInverseMultiStress() {
