@@ -114,20 +114,16 @@ public:
                           double originY = 0.0,
                           double originZ = 0.0);
 
-  // Largest subdivision count one layer accepts; refineGridCells rejects more.
+  // Largest subdivision count one layer accepts.
   static constexpr int kMaxRefinementLevel = 10;
   static constexpr int kUndoLimit = 50;
   // Grid commands keep the node data a refinement discards, which can reach tens of MB per step on a dense
   // grid. When the history would pass this budget the older history is dropped (the new edit stays undoable).
   static constexpr size_t kUndoByteBudget = size_t(512) << 20;
   void setUndoByteBudget(size_t bytes) { undoByteBudget_ = bytes; }
-  bool refineGridCells(char direction, int start, int end, unsigned char level);
-  // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
-  bool setGridSpacing(char direction, const std::vector<double>& spacing);
-  // One axis spacing plus per-layer refinement levels (1 = leave the layer) as a single undo step, so one
+  // The one grid-axis edit: one axis spacing plus the displayed subdivision count per layer (1 = unrefined).
+  // Undoable: validates, applies, and pushes one command restoring grid, materials and node assignments, so one
   // Apply can never push more than one command toward kUndoLimit. Emits gridChanged once.
-  bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
-  // Grid editor input uses the displayed subdivision count (1 = unrefined).
   GridAxisEditResult applyDisplayedAxisEdit(char direction, const std::vector<double>& spacing,
                                            const std::vector<int>& subdivisions);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
@@ -330,9 +326,6 @@ private:
   void replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
                    const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
                    const std::vector<double>& zSpacing, double originX, double originY, double originZ);
-  enum class AxisEditRequest { Direct, Displayed, RefinementOnly };
-  GridAxisEditResult editGridAxis(char direction, const std::vector<double>& spacing,
-                                  const std::vector<int>& subdivisions, AxisEditRequest request);
   void notifyGridEdit(bool withCells);
   // Test seam at the commit boundary, after preparation and before publishing anything.
   void (*gridEditCommitProbe_)() = nullptr;
