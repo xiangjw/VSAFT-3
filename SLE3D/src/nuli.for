@@ -1049,7 +1049,7 @@ C-----array dimension for hydrography
       if(ModDims23==2) call BulidNodMatMat(nmat,NodMatMat,nelem,
      &nodmat,x,y,Nnode)
       if(ModDims23==3) call BulidNodMatMat_3D(nmat,NodMatMat,nelem,
-     &nodmat,x,y,Nnode)
+     &nodmat,x,y,Nnode,z)
       
 !-----read material data
 	if(ModDims23==2) call MATDAT(KPROB,NMAT,NOUT,nodmat,nelem)
@@ -7911,11 +7911,16 @@ c	      xk=ratioy*xk
             write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
      &          (obvhead_pressure(i,j),j=1,count)
         enddo
-      elseif(ihead==1) then
+      elseif(kprob==3 .or. kprob==4) then
         do i=1,nhead
             write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
      &          (obvhead_total(i,j),j=1,count),
      &          (obvconc(i,j),j=1,count)
+        enddo
+      else ! Flow only: obvconc is (1,1), so write heads alone.
+        do i=1,nhead
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (obvhead_total(i,j),j=1,count)
         enddo
       endif
       

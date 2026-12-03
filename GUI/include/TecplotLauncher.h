@@ -8,15 +8,18 @@ class QWidget;
 /// Tecplot runs in the application folder, where the .mcr macros live.
 namespace TecplotLauncher {
 
-/// Ask for a data file, then open it with the macro. Does nothing when no Tecplot executable is set.
-void plotPickedFile(QWidget* parent, const QString& tecplotExe, const QString& title, const QString& macro);
+/// Every function first checks tecplotExe exists; if not it looks in the registry (VSAFT2's Software\MMOC\TECPLOT, then
+/// Tecplot's own Software\Tecplot\Chorus\Tecplot360ExePath), stores the hit in tecplotExe and QSettings, or warns and does nothing.
 
-/// Warn when no Tecplot executable is set; otherwise ask for a simulation directory
+/// Ask for a data file, then open it with the macro. 
+void plotPickedFile(QWidget* parent, QString& tecplotExe, const QString& title, const QString& macro);
+
+/// Ask for a simulation directory
 /// and open <dir>\<dataFile> with the macro.
-void plotSimulationFile(QWidget* parent, const QString& tecplotExe, const QString& dataFile, const QString& macro);
+void plotSimulationFile(QWidget* parent, QString& tecplotExe, const QString& dataFile, const QString& macro);
 
-/// The hydraulic property plot. Like plotSimulationFile with property.dat and contour.mcr, but it passes
+/// The hydraulic property plot. Like plotSimulationFile with O-material_tecplot.dat and 3D.mcr, but it passes
 /// file and macro as one quoted argument, as the old code did.
-void plotPropertyField(QWidget* parent, const QString& tecplotExe);
+void plotPropertyField(QWidget* parent, QString& tecplotExe);
 
 } // namespace TecplotLauncher
