@@ -361,6 +361,40 @@ private slots:
     QVERIFY(project.isDirty());
   }
 
+  // A Material edit refills the assign combo in the materialsChanged lambda. It must show the same swatches
+  // and "No material" label as the startup fill, not the plain name list.
+  void materialEditKeepsAssignComboFill() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    const auto assignCombo = [&window] {
+      for (auto* combo : window.findChildren<QComboBox*>()) {
+        if (combo->accessibleName() == "Material for selected cells") return combo;
+      }
+      return static_cast<QComboBox*>(nullptr);
+    };
+    QComboBox* combo = assignCombo();
+    QVERIFY(combo);
+    const int noMaterial = combo->findData(0);
+    QVERIFY(noMaterial >= 0);
+    QCOMPARE(combo->itemText(noMaterial), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(noMaterial).isNull());
+
+    auto* material = project.materialData().getMaterial(Model::MaterialData::kDefaultMaterialId);
+    QVERIFY(material);
+    auto renamed = *material;
+    renamed.setName("Renamed material");
+    QVERIFY(project.materialData().updateMaterial(Model::MaterialData::kDefaultMaterialId, renamed));
+
+    combo = assignCombo();
+    QVERIFY(combo);
+    const int afterEdit = combo->findData(0);
+    QVERIFY(afterEdit >= 0);
+    QCOMPARE(combo->itemText(afterEdit), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(afterEdit).isNull());
+  }
+
   void initTestCase() {
     QVERIFY(settingsDirectory_.isValid());
     QCoreApplication::setOrganizationName("VSaftWorkflowTests");

@@ -464,10 +464,7 @@ void MainWindow::connectModelSignals() {
     materialsPanel_->updateMaterialsList();
     legendPanel_->setMaterials(materials, true); // an edit must not reveal hidden materials
     vtkView_->onMaterialsModified();
-    materialCombo_->clear();
-    for (const auto& mat : materials) {
-      materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
-    }
+    updateMaterialComboBox(); // same fill as startup: swatches and the "No material" label
     statusBar()->showMessage("Materials updated", 2000);
   });
 
