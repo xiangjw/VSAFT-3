@@ -7853,6 +7853,7 @@ c	      xk=ratioy*xk
       dimension obvmoisture(nhead,count),obvconc(nhead,count)
     	  
 	Integer i,j
+      real*8 hd(nhead,count)
 
 
       ! "node #","time","pressure head","total head","moisture","flux","concentration","concentration flux"
@@ -7906,23 +7907,21 @@ c	      xk=ratioy*xk
      & ACCESS='APPEND')
       endif
       
+      ! Heads (pressure or total, per ihead), then concentrations for transport.
       if(ihead==0) then
-        do i=1,nhead
-            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
-     &          (obvhead_pressure(i,j),j=1,count)
-        enddo
-      elseif(kprob==3 .or. kprob==4) then
-        do i=1,nhead
-            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
-     &          (obvhead_total(i,j),j=1,count),
-     &          (obvconc(i,j),j=1,count)
-        enddo
-      else ! Flow only: obvconc is (1,1), so write heads alone.
-        do i=1,nhead
-            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
-     &          (obvhead_total(i,j),j=1,count)
-        enddo
+          hd = obvhead_pressure
+      else
+          hd = obvhead_total
       endif
+      do i=1,nhead
+        if(kprob==3 .or. kprob==4) then
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (hd(i,j),j=1,count),(obvconc(i,j),j=1,count)
+        else ! Flow only: obvconc is (1,1), so write heads alone.
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (hd(i,j),j=1,count)
+        endif
+      enddo
       
       close(999)
       ! file for cross correlation.dat end
