@@ -89,7 +89,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 ## Solver source
 
 The Fortran solver source is in `SLE3D/`. Its `check_input.for` lists the input rules the exporter must satisfy; `tst_input_contract` runs it on every exported Simulation type.
-- The solver golden test (plan step 0.3) never landed; it is parked in a git
-  stash. Solver output was compared by hand only.
+- The solver golden test (plan step 0.3) never landed; it is parked on the local
+  branch `parked/phase0-solver-golden` (a former stash commit). Solver output was compared by hand only.
 - Saving is not byte-stable: cell-to-material storage is an `unordered_map`, so
   the round-trip test checks that save N+2 equals save N.

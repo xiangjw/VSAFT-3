@@ -12,6 +12,10 @@ Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewpor
 
 For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
+## Release
+
+Follow [docs/RELEASE.md](docs/RELEASE.md) for any installer or version bump.
+
 ## Workflow
 
 For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests.
