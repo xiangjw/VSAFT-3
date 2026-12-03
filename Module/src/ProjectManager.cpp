@@ -523,65 +523,19 @@ bool ProjectManager::setNodeInitialState(const long nodeId, const Model::State& 
   return replaceNodeInitialStates({{nodeId, state}});
 }
 
-bool ProjectManager::replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states) {
+// Each node in `desired` gets that override (none clears it). Nodes already holding that value are dropped, so an
+// edit that changes nothing pushes nothing.
+bool ProjectManager::commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired) {
   const auto before = initialConditionData_.serialize();
   EditInitialConditionsCommand::Changes oldValues;
   EditInitialConditionsCommand::Changes newValues;
-  for (const auto& [nodeId, state] : states) {
-    if (!Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount())) return false;
+  for (const auto& [nodeId, value] : desired) {
     const auto oldEntry = before.nodeOverrides.find(nodeId);
-    oldValues[nodeId] = oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
-    newValues[nodeId] = state;
-  }
-  for (auto it = newValues.begin(); it != newValues.end();) {
-    if (oldValues.at(it->first) == it->second) {
-      oldValues.erase(it->first);
-      it = newValues.erase(it);
-    } else {
-      ++it;
-    }
-  }
-  if (newValues.empty()) return true;
-  auto apply = [this](const EditInitialConditionsCommand::Changes& changes) {
-    auto values = initialConditionData_.serialize();
-    for (const auto& [nodeId, state] : changes) {
-      if (state) values.nodeOverrides[nodeId] = *state;
-      else values.nodeOverrides.erase(nodeId);
-    }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
-  };
-  undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
-  return true;
-}
-
-bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
-  const long count = initialConditionNodeCount();
-  Model::State state;
-  state.setHead(initialConditionData_.uniformHead());
-  state.setFlux(flux);
-  state.setConcentration(initialConditionData_.uniformConcentration());
-  state.setSoluteFlux(soluteFlux);
-  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
-    return false;
-  }
-  const auto before = initialConditionData_.serialize();
-  EditInitialConditionsCommand::Changes oldValues;
-  EditInitialConditionsCommand::Changes newValues;
-  for (const auto& [nodeId, previous] : before.nodeOverrides) {
-    oldValues[nodeId] = previous;
-    newValues[nodeId] = std::nullopt;
-  }
-  for (long nodeId = 0; nodeId < count; ++nodeId) {
-    if (!oldValues.contains(nodeId)) oldValues[nodeId] = std::nullopt;
-    newValues[nodeId] = state;
-  }
-  for (auto it = newValues.begin(); it != newValues.end();) {
-    if (oldValues.at(it->first) == it->second) {
-      oldValues.erase(it->first);
-      it = newValues.erase(it);
-    } else {
-      ++it;
+    const std::optional<Model::State> oldValue =
+        oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
+    if (oldValue != value) {
+      oldValues[nodeId] = oldValue;
+      newValues[nodeId] = value;
     }
   }
   if (newValues.empty()) return true;
@@ -598,6 +552,37 @@ bool ProjectManager::applyUniformToAllNodes(const double flux, const double solu
   return true;
 }
 
+bool ProjectManager::replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states) {
+  std::map<long, std::optional<Model::State>> desired;
+  for (const auto& [nodeId, state] : states) {
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount())) return false;
+    desired[nodeId] = state;
+  }
+  return commitInitialConditions(desired);
+}
+
+bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
+  const long count = initialConditionNodeCount();
+  Model::State state;
+  state.setHead(initialConditionData_.uniformHead());
+  state.setFlux(flux);
+  state.setConcentration(initialConditionData_.uniformConcentration());
+  state.setSoluteFlux(soluteFlux);
+  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
+    return false;
+  }
+  // Every node gets the uniform state; overrides on nodes outside the grid are cleared.
+  const auto before = initialConditionData_.serialize();
+  std::map<long, std::optional<Model::State>> desired;
+  for (const auto& [nodeId, previous] : before.nodeOverrides) {
+    desired[nodeId] = std::nullopt;
+  }
+  for (long nodeId = 0; nodeId < count; ++nodeId) {
+    desired[nodeId] = state;
+  }
+  return commitInitialConditions(desired);
+}
+
 bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits) {
   const long count = initialConditionNodeCount();
   for (const auto& [nodeId, state] : edits) {
@@ -608,32 +593,12 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
   scratch.deserialize(before);
   if (!scratch.mergeNodeStates(edits)) return false;
   const auto after = scratch.serialize();
-  EditInitialConditionsCommand::Changes oldValues;
-  EditInitialConditionsCommand::Changes newValues;
+  std::map<long, std::optional<Model::State>> desired;
   for (const auto& [nodeId, state] : edits) {
-    const auto oldEntry = before.nodeOverrides.find(nodeId);
     const auto newEntry = after.nodeOverrides.find(nodeId);
-    const std::optional<Model::State> oldValue =
-        oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
-    const std::optional<Model::State> newValue =
-        newEntry == after.nodeOverrides.end() ? std::nullopt : std::optional(newEntry->second);
-    if (oldValue != newValue) {
-      oldValues[nodeId] = oldValue;
-      newValues[nodeId] = newValue;
-    }
+    desired[nodeId] = newEntry == after.nodeOverrides.end() ? std::nullopt : std::optional(newEntry->second);
   }
-  if (oldValues.empty()) return true;
-  auto apply = [this](const EditInitialConditionsCommand::Changes& changes) {
-    auto values = initialConditionData_.serialize();
-    for (const auto& [nodeId, state] : changes) {
-      if (state) values.nodeOverrides[nodeId] = *state;
-      else values.nodeOverrides.erase(nodeId);
-    }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
-  };
-  undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
-  return true;
+  return commitInitialConditions(desired);
 }
 
 // ========== Dirty State ==========
