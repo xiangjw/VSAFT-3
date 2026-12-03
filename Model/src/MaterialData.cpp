@@ -203,11 +203,6 @@ void MaterialData::clearCellAssignments() {
   cellMaterialAssignments_.clear();
 }
 
-void MaterialData::removeCellAssignment(const long cellId) {
-  cellMaterialAssignments_.erase(cellId);
-  emit materialAssignmentsChanged();
-}
-
 std::unordered_map<int, int> MaterialData::getMaterialUsageStatistics() const {
   std::unordered_map<int, int> stats;
 
