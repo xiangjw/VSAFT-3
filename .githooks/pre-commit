@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the UI lint before each commit. Enable: git config core.hooksPath .githooks
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/lint-ui.ps1 || exit 1

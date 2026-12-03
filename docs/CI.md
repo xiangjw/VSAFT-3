@@ -14,9 +14,11 @@ The workflow checks out the event commit, configures a fresh workspace, and runs
 
 ## Local verification
 
-After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. For a focused run, pass the CMake build target and a CTest name regex. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
+After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. Run it from PowerShell or `cmd /c ".\check.bat"`; Bash `cmd //c check.bat` fails. For a focused run, pass the CMake build target and a CTest name regex. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
 
-Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. Qt tests also need the Qt, VTK, Intel TBB and MKL runtime directories on `PATH`, and `QT_QPA_PLATFORM=offscreen` for headless runs.
+Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. After deleting a Fortran source, delete the generated `build/win-intel-release/SLE3D/CMakeFiles/SLE3D.dir/exports.def` before rebuilding, or the link fails with unresolved externals.
+
+Enable the pre-commit UI lint once per clone with `git config core.hooksPath .githooks`. It runs `tools/lint-ui.ps1` only; `check.bat` is still the full gate. Qt tests also need the Qt, VTK, Intel TBB and MKL runtime directories on `PATH`, and `QT_QPA_PLATFORM=offscreen` for headless runs.
 
 ```powershell
 .\check.bat tst_project_edits '^project_edits$'

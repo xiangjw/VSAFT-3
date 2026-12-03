@@ -54,7 +54,6 @@ int main()
         for (long long ihead = 0; ihead <= 1; ++ihead) {
             const long long count = 3;
             const int want = static_cast<int>(kprob >= 3 ? 2 * count : count);
-            std::fprintf(stderr, "kprob %lld ihead %lld...\n", kprob, ihead);
             const int got = crossCorrelationValues(kprob, ihead, count);
             std::printf("kprob %lld ihead %lld: row has %d values, want %d%s\n", kprob, ihead, got,
                         want, got == want ? "" : "  FAIL");

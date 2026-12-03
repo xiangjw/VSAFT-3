@@ -36,4 +36,4 @@ New worktrees need their own configured build; see [local verification](docs/CI.
 
 ## Editing Conventions
 
-Fortran sources use CRLF line endings. Back up files before bulk scripted conversions and confirm line endings are preserved afterward.
+`.gitattributes` stores text sources with LF. Check with `git ls-files --eol` before committing. Back up files before bulk scripted conversions.
