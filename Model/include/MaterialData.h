@@ -84,9 +84,6 @@ public:
     cellMaterialAssignments_.swap(assignments);
   }
 
-  // Remove assignment for specific cell
-  void removeCellAssignment(long cellId);
-
   // The generated random fields, copied out and put back whole. A reload rebuilds them from the file, which is not
   // the same data when the open project's fields were generated or edited after loading.
   class RandomFieldState;

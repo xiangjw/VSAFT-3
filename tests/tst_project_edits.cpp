@@ -2652,6 +2652,19 @@ private slots:
         QCOMPARE(manager.count(), 1);
     }
 
+    void assignMaterial_redoEmitsOneManagerSignal() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 3, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3, 4, 5}, id));
+        pm.undoStack()->undo();
+
+        QSignalSpy manager(&pm, &Module::ProjectManager::materialAssignmentsChanged);
+        pm.undoStack()->redo();
+        QCOMPARE(manager.count(), 1); // the one signal the window listens to
+    }
+
     // ---- review fixes ----
 
     void createGrid_replacingGridClearsHistoryButStaysDirty() {

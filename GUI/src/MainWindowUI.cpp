@@ -490,12 +490,6 @@ void MainWindow::connectModelSignals() {
     }
   });
 
-  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this] {
-    auto& matData = Module::ProjectManager::instance().materialData();
-    auto cellAssignments = matData.getAllCellAssignments();
-    materialsPanel_->updateMaterialUsage(cellAssignments);
-    statusBar()->showMessage("Material assignments updated", 2000);
-  });
   // Assign, and its undo/redo, signal on the manager: refresh the usage table and the viewport.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
     materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
