@@ -895,7 +895,8 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
     return false;
   if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage, &mesh))
     return false;
-  if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient, errorMessage))
+  // Transport runs read time.dat even when the flow is steady (check_input requires it).
+  if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient || hasTransport, errorMessage))
     return false;
   if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, mesh, hasTransport,
                                       modelSettings_.tracePulse(), timeStepData_->totalSimulationTime(),
