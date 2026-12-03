@@ -9,6 +9,8 @@
 #include "GridBuilder.h"
 #include "GridLayers.h"
 #include "GridRenderer.h"
+#include "MaterialData.h"
+#include "MaterialDefinition.h"
 #include "PickingService.h"
 #include "SelectionController.h"
 
@@ -67,6 +69,22 @@ private slots:
         QCOMPARE(refined->GetCell(cell)->GetPointId(corner), explicitGrid->GetCell(cell)->GetPointId(corner));
       }
     }
+  }
+
+  // Boundary rule: on the model surface, or between active and Not Used cells. Cells 0 and 1 are
+  // active, cell 2 is Not Used; x index of node n is n % 4.
+  void nodeOnBoundaryFollowsSurfaceAndActiveInterface() {
+    auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
+    Model::MaterialData materials;
+    const int sand = materials.addMaterial(Model::MaterialDefinition(0, "Sand"));
+    materials.assignMaterialToCells({0, 1}, sand);
+    const std::unordered_set<vtkIdType> noSurface;
+    const std::unordered_set<vtkIdType> surface{0};
+    QVERIFY(PickingService::isNodeOnBoundary(0, grid, surface, materials));      // on the surface
+    QVERIFY(!PickingService::isNodeOnBoundary(0, grid, noSurface, materials));   // not a surface node
+    QVERIFY(PickingService::isNodeOnBoundary(2, grid, noSurface, materials));    // active | Not Used
+    QVERIFY(!PickingService::isNodeOnBoundary(1, grid, noSurface, materials));   // inside the active run
+    QVERIFY(!PickingService::isNodeOnBoundary(0, nullptr, surface, materials));  // no grid
   }
 
   void intersectedFiltersPreserveCellAndNodeIdentities() {

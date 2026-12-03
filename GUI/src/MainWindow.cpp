@@ -14,6 +14,7 @@
 #include "BCManagerPanel.h"
 #include "SettingsPanel.h"
 #include "ControlPanel.h"
+#include "TecplotLauncher.h"
 #include <QSettings>
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -82,8 +83,8 @@ void MainWindow::readSettings() {
   settings.endGroup();
 
   // Restore TecPlot directory
-  settings.beginGroup("TecPlot");
-  tecplotExe_ = settings.value("TecPlot Directory", QString()).toString();
+  settings.beginGroup(TecplotLauncher::kTecplotGroup);
+  tecplotExe_ = settings.value(TecplotLauncher::kTecplotExeKey, QString()).toString();
   settings.endGroup();
 
   // Restore and apply theme
@@ -147,8 +148,8 @@ void MainWindow::writeSettings() const {
   settings.endGroup();
 
   // Save TecPlot directory
-  settings.beginGroup("TecPlot");
-  settings.setValue("TecPlot Directory", tecplotExe_);
+  settings.beginGroup(TecplotLauncher::kTecplotGroup);
+  settings.setValue(TecplotLauncher::kTecplotExeKey, tecplotExe_);
   settings.endGroup();
 
   // Save current theme

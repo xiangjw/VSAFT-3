@@ -9,7 +9,11 @@
 #include "StressData.h"
 #include "TimeStepData.h"
 #include "WellData.h"
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QTemporaryDir>
 #include <QTextStream>
 
 namespace Module {
@@ -94,6 +98,60 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
       return false;
   }
   return true;
+}
+
+bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
+                        std::string& errorMessage) {
+  const QDir staging(QString::fromStdString(stagingDir));
+  const QDir destinationDir(QString::fromStdString(destination));
+  const auto files = staging.entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+  for (const auto& name : files) {
+    const QFileInfo target(destinationDir.filePath(name));
+    if (target.isDir() || target.isSymLink()) {
+      errorMessage = "Cannot replace Simulation input " + name.toStdString();
+      return false;
+    }
+  }
+  for (const auto& name : files) {
+    QFile source(staging.filePath(name));
+    QSaveFile target(destinationDir.filePath(name));
+    if (!source.open(QIODevice::ReadOnly) || !target.open(QIODevice::WriteOnly)) {
+      errorMessage = "Cannot publish Simulation input " + name.toStdString() +
+                     "; earlier files may already have been replaced";
+      return false;
+    }
+    while (!source.atEnd()) {
+      const auto block = source.read(65536);
+      if (block.isEmpty() || target.write(block) != block.size()) {
+        errorMessage = "Cannot write Simulation input " + name.toStdString() +
+                       "; earlier files may already have been replaced";
+        return false;
+      }
+    }
+    if (source.error() != QFileDevice::NoError || !target.commit()) {
+      errorMessage = "Cannot finish publishing Simulation input " + name.toStdString() +
+                     "; earlier files may already have been replaced";
+      return false;
+    }
+  }
+  return true;
+}
+
+bool publishSimulationInput(const ProjectManager& pm, const Model::SimulationMesh& mesh,
+                            const std::string& destination, std::string& errorMessage) {
+  const QDir destinationDir(QString::fromStdString(destination));
+  if (!destinationDir.exists()) {
+    errorMessage = "Simulation input destination does not exist";
+    return false;
+  }
+  QTemporaryDir staging(destinationDir.filePath(".vsaft-export-XXXXXX"));
+  if (!staging.isValid()) {
+    errorMessage = "Cannot create Simulation input staging directory";
+    return false;
+  }
+  if (!writeSimulationInput(pm, mesh, staging.path().toStdString(), errorMessage))
+    return false;
+  return publishStagedFiles(staging.path().toStdString(), destination, errorMessage);
 }
 
 } // namespace Module

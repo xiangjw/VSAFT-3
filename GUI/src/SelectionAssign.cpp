@@ -5,11 +5,25 @@
 
 namespace SelectionAssign {
 
-Result material(VTKView* view, const int materialId, const bool allLayers) {
-  const int count = view->onAssignMaterialToSelection(materialId, allLayers);
-  if (count == 0) return {};
-  return {count == 1 ? QString("Assigned material to 1 cell")
-                     : QString("Assigned material to %1 cells").arg(count),
+Result material(VTKView* view, const int materialId, const bool allLayers, QWidget* parent) {
+  const auto edit = view->editPickedMaterial(materialId, allLayers);
+  using Outcome = SelectionEdit::Outcome;
+  switch (edit.outcome) {
+    case Outcome::NothingPicked:
+      QMessageBox::information(parent, "Assign Material", "No cells selected.");
+      return {};
+    case Outcome::Rejected:
+      QMessageBox::warning(parent, "Assign Material", "Could not assign material to the selected cells.");
+      return {};
+    case Outcome::Unchanged:
+    case Outcome::NoActiveStress:
+    case Outcome::NoBoundaryNodes:
+      return {};
+    case Outcome::Changed:
+      break;
+  }
+  return {edit.count == 1 ? QString("Assigned material to 1 cell")
+                          : QString("Assigned material to %1 cells").arg(edit.count),
           3000};
 }
 

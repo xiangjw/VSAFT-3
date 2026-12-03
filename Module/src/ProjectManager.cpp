@@ -811,53 +811,7 @@ bool ProjectManager::exportSimulationFiles(const std::string& destination, std::
     errorMessage = eligibility.blocking.join(QLatin1Char('\n')).toStdString();
     return false;
   }
-
-  const QDir destinationDir(QString::fromStdString(destination));
-  if (!destinationDir.exists()) {
-    errorMessage = "Simulation input destination does not exist";
-    return false;
-  }
-  QTemporaryDir staging(destinationDir.filePath(".vsaft-export-XXXXXX"));
-  if (!staging.isValid()) {
-    errorMessage = "Cannot create Simulation input staging directory";
-    return false;
-  }
-  const auto directory = staging.path().toStdString();
-
-  if (!writeSimulationInput(*this, mesh, directory, errorMessage))
-    return false;
-
-  const auto files = QDir(staging.path()).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
-  for (const auto& name : files) {
-    const QFileInfo target(destinationDir.filePath(name));
-    if (target.isDir() || target.isSymLink()) {
-      errorMessage = "Cannot replace Simulation input " + name.toStdString();
-      return false;
-    }
-  }
-  for (const auto& name : files) {
-    QFile source(staging.filePath(name));
-    QSaveFile target(destinationDir.filePath(name));
-    if (!source.open(QIODevice::ReadOnly) || !target.open(QIODevice::WriteOnly)) {
-      errorMessage = "Cannot publish Simulation input " + name.toStdString() +
-                     "; earlier files may already have been replaced";
-      return false;
-    }
-    while (!source.atEnd()) {
-      const auto block = source.read(65536);
-      if (block.isEmpty() || target.write(block) != block.size()) {
-        errorMessage = "Cannot write Simulation input " + name.toStdString() +
-                       "; earlier files may already have been replaced";
-        return false;
-      }
-    }
-    if (source.error() != QFileDevice::NoError || !target.commit()) {
-      errorMessage = "Cannot finish publishing Simulation input " + name.toStdString() +
-                     "; earlier files may already have been replaced";
-      return false;
-    }
-  }
-  return true;
+  return publishSimulationInput(*this, mesh, destination, errorMessage);
 }
 
 // ========== Cell Property Operations ==========

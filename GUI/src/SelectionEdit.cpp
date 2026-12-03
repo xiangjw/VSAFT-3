@@ -45,4 +45,14 @@ Result editBoundaryCondition(Module::ProjectManager& pm, const std::unordered_se
   return {result, changedCount};
 }
 
+Result assignMaterial(Module::ProjectManager& pm, const std::unordered_set<long>& picks, const int materialId,
+                      const bool allLayers, const ViewDirection view, const GridLayers::Dims dims) {
+  if (picks.empty()) return {Outcome::NothingPicked, 0};
+  const auto targets = allLayers ? GridLayers::propagateCells(picks, view, dims)
+                                 : std::vector<long>(picks.begin(), picks.end());
+  int changedCount = 0;
+  if (!pm.assignMaterialToCells(targets, materialId, &changedCount)) return {Outcome::Rejected, 0};
+  return {changedCount > 0 ? Outcome::Changed : Outcome::Unchanged, changedCount};
+}
+
 } // namespace SelectionEdit
