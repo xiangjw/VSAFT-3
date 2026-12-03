@@ -470,26 +470,16 @@ void VTKView::onMaterialAssignmentsModified() {
   updatePropertyVisualization();
 }
 
-int VTKView::onAssignMaterialToSelection(const int materialId, const bool allLayers) {
-  if (!grid_) return 0;
-  const auto& pickedCells = picks_.cells();
-  if (pickedCells.empty()) {
-    QMessageBox::information(this, tr("Assign Material"), tr("No cells selected."));
-    return 0;
+SelectionEdit::Result VTKView::editPickedMaterial(const int materialId, const bool allLayers) {
+  if (!grid_) return {SelectionEdit::Outcome::NothingPicked, 0};
+  const auto result = SelectionEdit::assignMaterial(Module::ProjectManager::instance(), picks_.cells(), materialId,
+                                                    allLayers, currentViewDirection_, layerDims());
+  if (result.clearsPicks()) {
+    picks_.clearCells();
+    updateCellOverlay();
+    vtkWidget_->renderWindow()->Render();
   }
-  auto& pm = Module::ProjectManager::instance();
-  const auto targets = allLayers
-      ? GridLayers::propagateCells(pickedCells, currentViewDirection_, layerDims())
-      : std::vector<long>(pickedCells.begin(), pickedCells.end());
-  int changedCount = 0;
-  if (!pm.assignMaterialToCells(targets, materialId, &changedCount)) {
-    QMessageBox::warning(this, tr("Assign Material"), tr("Could not assign material to the selected cells."));
-    return 0;
-  }
-  picks_.clearCells();
-  updateCellOverlay();
-  vtkWidget_->renderWindow()->Render();
-  return changedCount;
+  return result;
 }
 
 void VTKView::onSelectCellLayers(const Axis axis, const bool fromMin, const int layers) {

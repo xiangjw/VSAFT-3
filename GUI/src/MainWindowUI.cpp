@@ -286,7 +286,8 @@ QScrollArea* MainWindow::createRightDock() {
   Theme::setRole(btnAssignMat, "action");
   btnAssignMat->setToolTip("Apply material to selected cells");
   connect(btnAssignMat, &QPushButton::clicked, this, [this] {
-    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_);
+    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_,
+                                         this);
     statusBar()->showMessage(r.message, r.timeoutMs);
   });
   materialRow->addWidget(btnAssignMat);

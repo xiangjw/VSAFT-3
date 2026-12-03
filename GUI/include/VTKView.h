@@ -146,7 +146,7 @@ public slots:
   void onMaterialsModified();
   // Cell assignments changed outside the picking flow (undo/redo): recolour from the model.
   void onMaterialAssignmentsModified();
-  int onAssignMaterialToSelection(int materialId, bool allLayers = false);
+  SelectionEdit::Result editPickedMaterial(int materialId, bool allLayers = false);
 
   // Well
   void onWellsModified();

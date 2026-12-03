@@ -2,6 +2,7 @@
 #include "ProjectManager.h"
 #include "SelectionEdit.h"
 #include "Types.h"
+#include "MaterialDefinition.h"
 
 using SelectionEdit::Outcome;
 
@@ -80,6 +81,58 @@ private slots:
     setup(pm);
     const auto r = SelectionEdit::editBoundaryCondition(pm, {1}, 999, false, ViewDirection::Front,
                                                         {2, 2, 2}, everyNode);
+    QCOMPARE(r.outcome, Outcome::Rejected);
+    QVERIFY(!r.clearsPicks());
+  }
+
+  static int freshMaterial(Module::ProjectManager& pm) {
+    return pm.addMaterial(Model::MaterialDefinition(0, "Other"));
+  }
+
+  void materialAssignChangesCellsAndClearsPicks() {
+    auto& pm = Module::ProjectManager::instance();
+    setup(pm);
+    const int m = freshMaterial(pm);
+    const auto r = SelectionEdit::assignMaterial(pm, {0}, m, false, ViewDirection::Front, {2, 2, 2});
+    QCOMPARE(r.outcome, Outcome::Changed);
+    QCOMPARE(r.count, 1);
+    QVERIFY(r.clearsPicks());
+    QCOMPARE(pm.materialData().getAllCellAssignments().at(0), m);
+  }
+
+  void materialAssignAllLayersPropagatesThroughTheView() {
+    auto& pm = Module::ProjectManager::instance();
+    setup(pm);
+    const int m = freshMaterial(pm);
+    const auto r = SelectionEdit::assignMaterial(pm, {0}, m, true, ViewDirection::Front, {2, 2, 2});
+    QCOMPARE(r.outcome, Outcome::Changed);
+    QCOMPARE(r.count, 2);
+  }
+
+  void materialAssignWithEmptyPicksReportsNothingPicked() {
+    auto& pm = Module::ProjectManager::instance();
+    setup(pm);
+    const auto r = SelectionEdit::assignMaterial(pm, {}, freshMaterial(pm), false, ViewDirection::Front,
+                                                 {2, 2, 2});
+    QCOMPARE(r.outcome, Outcome::NothingPicked);
+    QVERIFY(!r.clearsPicks());
+  }
+
+  void materialRepeatedAssignIsUnchangedAndClearsPicks() {
+    auto& pm = Module::ProjectManager::instance();
+    setup(pm);
+    const int m = freshMaterial(pm);
+    SelectionEdit::assignMaterial(pm, {0}, m, false, ViewDirection::Front, {2, 2, 2});
+    const auto r = SelectionEdit::assignMaterial(pm, {0}, m, false, ViewDirection::Front, {2, 2, 2});
+    QCOMPARE(r.outcome, Outcome::Unchanged);
+    QCOMPARE(r.count, 0);
+    QVERIFY(r.clearsPicks());
+  }
+
+  void unknownMaterialIsRejectedAndKeepsPicks() {
+    auto& pm = Module::ProjectManager::instance();
+    setup(pm);
+    const auto r = SelectionEdit::assignMaterial(pm, {0}, 9999, false, ViewDirection::Front, {2, 2, 2});
     QCOMPARE(r.outcome, Outcome::Rejected);
     QVERIFY(!r.clearsPicks());
   }

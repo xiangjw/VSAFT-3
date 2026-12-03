@@ -171,7 +171,7 @@ private slots:
     configurePicking(view);
     view.enableCellPicking();
     clickWorld(view, 1.5, 0.5, 2.0);
-    const auto result = SelectionAssign::material(&view, material, true);
+    const auto result = SelectionAssign::material(&view, material, true, nullptr);
     const auto& assignments = project.materialData().getAllCellAssignments();
     for (int cell = 0; cell < 6; ++cell)
       QCOMPARE(assignments.at(cell) == material, cell == 1 || cell == 3);
@@ -181,17 +181,17 @@ private slots:
     clickWorld(view, 1.5, 0.5, 2.0);
     view.setVisibleLayerRange(1, 1);
     clickWorld(view, 1.5, 0.5, 1.0);
-    QCOMPARE(SelectionAssign::material(&view, material, true).message, QString("Assigned material to 2 cells"));
+    QCOMPARE(SelectionAssign::material(&view, material, true, nullptr).message, QString("Assigned material to 2 cells"));
 
     QVERIFY(project.undoStack()->undo());
     clickWorld(view, 1.5, 0.5, 1.0);
-    QCOMPARE(SelectionAssign::material(&view, material, false).message, QString("Assigned material to 1 cell"));
+    QCOMPARE(SelectionAssign::material(&view, material, false, nullptr).message, QString("Assigned material to 1 cell"));
     QCOMPARE(assignments.at(1), material);
     QVERIFY(assignments.at(3) != material);
     QTimer::singleShot(0, [] {
       if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
     });
-    QVERIFY(SelectionAssign::material(&view, material, false).message.isEmpty());
+    QVERIFY(SelectionAssign::material(&view, material, false, nullptr).message.isEmpty());
   }
 
   void boundaryFeedbackCountsEditedNodesOutsideVisibleRange() {

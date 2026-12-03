@@ -618,7 +618,7 @@ private slots:
     QCOMPARE(cells.size(), 1);
     const int replacement = project.addMaterial(Model::MaterialDefinition(0, "Replacement"));
     QVERIFY(replacement >= 0);
-    QVERIFY(view.onAssignMaterialToSelection(replacement));
+    QCOMPARE(view.editPickedMaterial(replacement).outcome, SelectionEdit::Outcome::Changed);
     const auto& assignments = project.materialData().getAllCellAssignments();
     QCOMPARE(assignments.at(0), firstMaterial);
     QCOMPARE(assignments.at(1), replacement);
