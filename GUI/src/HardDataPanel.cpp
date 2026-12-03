@@ -78,7 +78,6 @@ void HardDataPanel::setupUI() {
 
   layout->addLayout(btnLayout2);
 
-  // ✅ REMOVED: txtInfo_ panel (no longer needed)
 
   layout->addStretch();
 
@@ -482,7 +481,6 @@ void HardDataPanel::onSelectionChanged() const {
   btnEdit_->setEnabled(has);
   btnRemove_->setEnabled(has);
 
-  // ✅ REMOVED: No info panel to update
 }
 
 void HardDataPanel::updateVisibility() {

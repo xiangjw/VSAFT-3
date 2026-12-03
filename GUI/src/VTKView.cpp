@@ -501,7 +501,7 @@ void VTKView::onBoundaryConditionsModified() {
   vtkWidget_->renderWindow()->Render();
 }
 
-// ✅ NEW: Public method to refresh BC visualization (called when stress changes)
+// Public method to refresh BC visualization (called when stress changes)
 void VTKView::onCurrentStressChanged() {
   // Update BC node overlay for new stress
   updateBCNodeOverlay();

@@ -30,7 +30,7 @@ void BoundaryLegendPanel::setBoundaryConditions(const std::vector<Model::Boundar
   }
 }
 
-// ✅ ADD: Get visibility states
+// Get visibility states
 QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
   QMap<int, bool> states;
 
@@ -44,7 +44,7 @@ QMap<int, bool> BoundaryLegendPanel::getVisibilityStates() const {
   return states;
 }
 
-// ✅ ADD: Set visibility states
+// Set visibility states
 void BoundaryLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
   const auto& items = getItems();
 

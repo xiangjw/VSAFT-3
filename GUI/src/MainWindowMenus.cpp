@@ -473,7 +473,7 @@ void MainWindow::createToolbar() {
 
   constexpr int kMaterialItem = -1;  // not a HydroProperty: colour cells by material
   propertyCombo_->addItem("Material", kMaterialItem);
-  // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
+  // ALL 20 HYDRAULIC PROPERTIES with display names and units
   propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
   propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
   propertyCombo_->addItem("Kz - Hydraulic Conductivity Z", static_cast<int>(Model::HydroProperty::Kz));

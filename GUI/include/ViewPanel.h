@@ -53,7 +53,7 @@ signals:
 
   void signalEnableNodePicking();
   void signalEnableCellPicking();
-  void signalEnablePolygonSelection(); // ✅ NEW
+  void signalEnablePolygonSelection();
   void signalDisablePickingMode();
   void signalClearSelection();
 
