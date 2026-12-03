@@ -36,6 +36,7 @@ set(GUI_SOURCES
     src/WellAssignDialog.cpp
     src/HardDataPanel.cpp
     src/ControlPanel.cpp
+    src/EligibilityPrompt.cpp
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp
     src/BCDefinitionDialog.cpp
@@ -89,6 +90,7 @@ set(GUI_HEADERS
     include/WellAssignDialog.h
     include/HardDataPanel.h
     include/ControlPanel.h
+    include/EligibilityPrompt.h
     include/AboutDialog.h
     include/MaterialPropertiesDialog.h
     include/BCDefinitionDialog.h

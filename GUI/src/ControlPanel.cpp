@@ -1,4 +1,5 @@
 ﻿#include "ControlPanel.h"
+#include "EligibilityPrompt.h"
 #include "ThemeLoader.h"
 #include "WellPanel.h"
 #include "StressPanel.h"
@@ -50,17 +51,7 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
 void ControlPanel::runSimulation() {
   // Dialogs keep the main window as parent, as before the move into this panel
   QWidget* top = window();
-  const auto eligibility = Module::assessSimulationInput(Module::ProjectManager::instance());
-  if (!eligibility.canRun()) {
-    QMessageBox::critical(top, tr("Cannot Run Simulation"), eligibility.blocking.join("\n\n"));
-    emit statusMessage("Simulation cancelled", 3000);
-    return;
-  }
-  const auto warnings = eligibility.advisory;
-  if (!warnings.isEmpty() &&
-      QMessageBox::warning(top, tr("Simulation Input Warning"),
-                           warnings.join("\n\n") + tr("\n\nContinue to Run anyway?"),
-                           QMessageBox::Ignore | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ignore) {
+  if (!EligibilityPrompt::confirmRun(top, Module::assessSimulationInput(Module::ProjectManager::instance()))) {
     emit statusMessage("Simulation cancelled", 3000);
     return;
   }

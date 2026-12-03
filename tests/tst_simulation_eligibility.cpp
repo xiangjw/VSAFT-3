@@ -90,6 +90,20 @@ private slots:
     QCOMPARE(result.blocking.size(), 1);
     QVERIFY(result.blocking[0].contains("\"Twin\""));
   }
+
+  void runAndSaveStepsFollowThePolicy() {
+    using Module::EligibilityStep;
+    Module::SimulationEligibility clean, advisory, blocked;
+    advisory.advisory << "w";
+    blocked.blocking << "b";
+    blocked.advisory << "w";
+    QCOMPARE(Module::runStep(clean), EligibilityStep::Proceed);
+    QCOMPARE(Module::runStep(advisory), EligibilityStep::Confirm);
+    QCOMPARE(Module::runStep(blocked), EligibilityStep::Stop);
+    QCOMPARE(Module::saveStep(clean), EligibilityStep::Proceed);
+    QCOMPARE(Module::saveStep(advisory), EligibilityStep::Confirm);
+    QCOMPARE(Module::saveStep(blocked), EligibilityStep::Confirm); // a draft may be blocked
+  }
 };
 
 QTEST_GUILESS_MAIN(TstSimulationEligibility)

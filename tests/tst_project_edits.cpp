@@ -1189,6 +1189,19 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    void gridBaseCellMap_matchesRefinedCells() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+        pm.gridData().refineCellsInDirection('X', 0, 0, 2);
+        QVERIFY(pm.rebuildGrid());
+        const auto baseCellId = pm.gridData().baseCellMap();
+        // Base cell 0 is split into two refined cells, base cell 1 is one refined cell.
+        QCOMPARE(baseCellId(0), 0L);
+        QCOMPARE(baseCellId(1), 0L);
+        QCOMPARE(baseCellId(2), 1L);
+    }
+
     void displayedAxisEdit_keepsLoadedSubdivisionAboveEditingLimit() {
         using Module::GridAxisEditStatus;
         auto& pm = Module::ProjectManager::instance();

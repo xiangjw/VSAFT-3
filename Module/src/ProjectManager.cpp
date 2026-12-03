@@ -172,9 +172,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   }
 
   const bool inverse = isInverseModel(modelSettings_);
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = gridData_->baseCellMap();
   const auto cellChanges = [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
     return !sameProperties(gridData_->getCellProperties(static_cast<int>(cellId)),
@@ -225,9 +223,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     }
   }
 
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = gridData_->baseCellMap();
   const auto assignedProperties = [&](const long cellId) {
     return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
   };

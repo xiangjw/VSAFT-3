@@ -33,8 +33,7 @@ void AssignMaterialCommand::undo() {
   auto& materials = manager_->materialData();
   const bool inverse = isInverseModel(manager_->modelSettings());
   const auto& grid = manager_->gridData();
-  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = grid.baseCellMap();
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
     Model::HydroPropertySet properties;
@@ -52,8 +51,7 @@ void AssignMaterialCommand::redo() {
   auto& materials = manager_->materialData();
   const bool inverse = isInverseModel(manager_->modelSettings());
   const auto& grid = manager_->gridData();
-  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = grid.baseCellMap();
   const auto& allAssignments = materials.getAllCellAssignments();
   oldMaterialIds_.clear();
   oldProperties_.clear();

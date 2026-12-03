@@ -14,6 +14,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 
 - **Grid** (`GridData`): the 3D hexahedral mesh, stored as a VTK unstructured grid. Built by `GridBuilder`.
 - **Cell**: one hexahedron. Each cell is assigned one material; Material data owns that assignment (`MaterialData`), the grid keeps no copy. An unassigned cell reads as material 0. Cells can be refined locally (`refineCellsInDirection`).
+- **Base cell**: the unrefined cell of the base grid that a refined **Cell** came from. Material assignment and provenance are looked up by base cell. Ask the grid for the mapping with `GridData::baseCellMap()`; do not rebuild it from the refinement levels.
 - **Node**: a cell corner. Boundary conditions, initial conditions and the solver's states live on nodes.
 - **Layer**: a horizontal slab of cells along z. Used by the refine operation (`startLayer`/`endLayer`) and by the view, which propagates a selection or an assignment through the layers along the current view axis (`GridLayers`). Not a stored object.
 

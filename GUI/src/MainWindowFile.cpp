@@ -2,6 +2,7 @@
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
+#include "EligibilityPrompt.h"
 #include "SimulationEligibility.h"
 #include "ProjectFile.h"
 #include "StressPanel.h"
@@ -229,13 +230,7 @@ bool MainWindow::loadFile(const QString& fileName) {
 
 bool MainWindow::saveFile(const QString& fileName) {
   auto& project = Module::ProjectManager::instance();
-  const auto warnings = Module::assessSimulationInput(project).all();
-  if (!warnings.isEmpty() &&
-      QMessageBox::warning(this, tr("Simulation Input Warning"),
-                           warnings.join("\n\n") + tr("\n\nSave the Project as a draft?"),
-                           QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Save) != QMessageBox::Save) {
-    return false;
-  }
+  if (!EligibilityPrompt::confirmSave(this, Module::assessSimulationInput(project))) return false;
   try {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Saving project...");

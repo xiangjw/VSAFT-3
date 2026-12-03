@@ -681,9 +681,13 @@ void CellView::getIJK(int& i, int& j, int& k) const {
   grid_->getIJK(cellId_, i, j, k);
 }
 
+BaseCellMap GridData::baseCellMap() const {
+  return BaseCellMap(xRefinement_, yRefinement_, zRefinement_);
+}
+
 void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
                                         const MaterialData& materialData, const bool isInverseProblem) {
-  const BaseCellMap baseCellId(xRefinement_, yRefinement_, zRefinement_);
+  const BaseCellMap baseCellId = baseCellMap();
   for (long cellId : cellIds) {
     if (cellId >= cellPropertyCount() || !baseCellId.contains(cellId))
       throw std::out_of_range("Cell index out of range");

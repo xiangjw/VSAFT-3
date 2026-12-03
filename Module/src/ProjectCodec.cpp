@@ -170,8 +170,7 @@ void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& mat
   // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
   // material keeps its stored value: it has no definition to derive one from.
   const int slotCount = grid.cellPropertyCount();
-  const std::vector<unsigned char> refinement[3]{grid.xRefinement(), grid.yRefinement(), grid.zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = grid.baseCellMap();
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
       Model::HydroPropertySet properties;
@@ -372,9 +371,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
     ds.setStatus(QDataStream::WriteFailed);
     return;
   }
-  const std::vector<unsigned char> refinement[3]{pm.gridData().xRefinement(), pm.gridData().yRefinement(),
-                                                  pm.gridData().zRefinement()};
-  const Model::BaseCellMap baseCellId(refinement);
+  const auto baseCellId = pm.gridData().baseCellMap();
   const bool inverse = isInverseModel(pm.modelSettings());
   auto visitCellOverrides = [&](const auto& visit) {
     for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
