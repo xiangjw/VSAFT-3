@@ -26,7 +26,7 @@ struct TimeValue {
  * @brief How a well is used in a specific stress period
  * 
  * Well can be:
- * - Pumping/Injection: Has pumping rate time series (positive=extraction, negative=injection)
+ * - Pumping/Injection: Has pumping rate time series (negative=extraction, positive=injection)
  *   - For transport: Can have concentration time series for injected fluid
  * - Monitoring: Observes multiple variables depending on simulation type
  *   - Flow-related: head, flux_x, flux_y, flux_z, moisture
@@ -78,7 +78,7 @@ public:
     }
   }
 
-  // Injection concentration (only if pumping rate < 0 and transport enabled)
+  // Injection concentration (only if pumping rate > 0 and transport enabled)
   bool hasInjectionConcentration() const { return !injectionConcentrations_.empty(); }
   const std::vector<TimeValue>& injectionConcentrations() const { return injectionConcentrations_; }
 
@@ -214,7 +214,7 @@ private:
   int wellId_{0};
   bool isActive_{true}; // Can disable temporarily
 
-  // Pumping/Injection (positive = extraction, negative = injection)
+  // Pumping/Injection (negative = extraction, positive = injection)
   // ✅ START EMPTY - user must explicitly enable pumping
   std::vector<TimeValue> pumpingRates_; // Time series of pumping rates (m³/day)
   std::vector<TimeValue> injectionConcentrations_; // Concentration of injected fluid (mg/L) - only if injection
