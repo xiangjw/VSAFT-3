@@ -9,6 +9,7 @@
 #include <bitset>
 #include "HydroProperties.h"
 #include "MaterialData.h"
+#include "BaseCellMap.h"
 #include "InitialConditionData.h"
 
 namespace Model {
@@ -218,6 +219,8 @@ public:
   const std::vector<unsigned char>& xRefinement() const { return xRefinement_; }
   const std::vector<unsigned char>& yRefinement() const { return yRefinement_; }
   const std::vector<unsigned char>& zRefinement() const { return zRefinement_; }
+  // Maps a cell of the current (refined) grid to its base cell. Built per call from the refinement levels.
+  BaseCellMap baseCellMap() const;
 
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
