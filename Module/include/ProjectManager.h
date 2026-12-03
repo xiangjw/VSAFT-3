@@ -313,6 +313,9 @@ private:
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
+  // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
+  // Dirty, publishing only the final dirty state.
+  void commitHistoryClearingEdit(const std::function<void()>& change);
 
   // Holds dirtyChanged while alive, then publishes the final state once (nothing if it did not change).
   class DirtyBatch {

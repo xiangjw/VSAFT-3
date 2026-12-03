@@ -603,6 +603,13 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
 
 // ========== Dirty State ==========
 
+void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& change) {
+  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
+  change();
+  markDirty();
+  undoStack_->clear();
+}
+
 void ProjectManager::markDirty() {
   nonUndoableDirty_ = true;
   emitIfDirtyChanged();
@@ -633,10 +640,8 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
   // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
   // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
-  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
-  undoStack_->clear();
-  int id = stressData_->addStress(stress);
-  markDirty();
+  int id = -1;
+  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress); });
   return id;
 }
 
@@ -661,9 +666,7 @@ bool ProjectManager::removeStress(const int stressId) {
   if (!stressData_->removeStress(stressId)) {
     return false;
   }
-  const DirtyBatch batch(*this); // see addStress
-  undoStack_->clear(); // snapshots must not outlive a structural stress edit
-  markDirty();
+  commitHistoryClearingEdit([] {}); // snapshots must not outlive a structural stress edit
   return true;
 }
 
@@ -724,13 +727,10 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
 }
 
 bool ProjectManager::removeWell(const int wellId) {
-  const DirtyBatch batch(*this);
-  undoStack_->clear();
-  stressData_->removeWellFromAllStresses(wellId);
-
-  // Remove well definition
-  wellData_->removeWell(wellId);
-  markDirty();
+  commitHistoryClearingEdit([&] {
+    stressData_->removeWellFromAllStresses(wellId);
+    wellData_->removeWell(wellId);
+  });
   return true;
 }
 

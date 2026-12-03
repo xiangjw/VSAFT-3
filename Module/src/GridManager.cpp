@@ -282,13 +282,10 @@ void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& gri
   if (gridEditCommitProbe_) gridEditCommitProbe_();
 
   // Publish the history reset only after the entire project describes the replacement.
-  {
-    const DirtyBatch batch(*this);
+  commitHistoryClearingEdit([&] {
     gridData_->swapData(replacement);
     applyReplaceableState(*this, state, true);
-    markDirty();
-    undoStack_->clear();
-  }
+  });
   emit projectReplaced();
 }
 
