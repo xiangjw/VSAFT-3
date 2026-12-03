@@ -23,12 +23,6 @@ void ModelSettings::initializeDefaults() {
   maxIterations_ = 1000;
   headTolerance_ = 1e-6;
 
-  timeStepInitial_ = 1.0;
-  timeStepMaximum_ = 100.0;
-  timeStepMultiplier_ = 1.2;
-  totalTime_ = 1000.0;
-  maxTimeStepReductions_ = 5;
-
   isPressureHead_ = true;
   tracePulse_ = false;
   partitioning_ = 0.0;
@@ -60,23 +54,6 @@ bool ModelSettings::isValid() const {
     return false;
   }
 
-  // Validate time stepping for transient simulations
-  if (simulationType_ == SimulationType::TransientFlow ||
-      simulationType_ == SimulationType::TransientFlowTransientTransport) {
-
-    if (timeStepInitial_ <= 0.0 || timeStepMaximum_ <= 0.0) {
-      return false;
-    }
-
-    if (timeStepMultiplier_ < 1.0) {
-      return false;
-    }
-
-    if (totalTime_ <= 0.0) {
-      return false;
-    }
-  }
-
   if (outputInterval_ < 1) {
     return false;
   }
@@ -95,27 +72,6 @@ QString ModelSettings::validationError() const {
 
   if (headTolerance_ <= 0.0) {
     return "Head tolerance must be greater than 0";
-  }
-
-  // Validate time stepping for transient simulations
-  if (simulationType_ == SimulationType::TransientFlow ||
-      simulationType_ == SimulationType::TransientFlowTransientTransport) {
-
-    if (timeStepInitial_ <= 0.0) {
-      return "Initial time step must be greater than 0";
-    }
-
-    if (timeStepMaximum_ <= 0.0) {
-      return "Maximum time step must be greater than 0";
-    }
-
-    if (timeStepMultiplier_ < 1.0) {
-      return "Time step multiplier must be at least 1.0";
-    }
-
-    if (totalTime_ <= 0.0) {
-      return "Total simulation time must be greater than 0";
-    }
   }
 
   if (outputInterval_ < 1) {
@@ -142,16 +98,6 @@ QVariant ModelSettings::getSetting(const QString& key) const {
     return maxIterations_;
   if (key == "Head Tolerance")
     return headTolerance_;
-  if (key == "Time Step Initial")
-    return timeStepInitial_;
-  if (key == "Time Step Maximum")
-    return timeStepMaximum_;
-  if (key == "Time Step Multiplier")
-    return timeStepMultiplier_;
-  if (key == "Total Time")
-    return totalTime_;
-  if (key == "Max Time Step Reductions")
-    return maxTimeStepReductions_;
   if (key == "Pressure Head")
     return isPressureHead_;
   if (key == "Trace Pulse")
@@ -195,16 +141,6 @@ void ModelSettings::setSetting(const QString& key, const QVariant& value) {
     maxIterations_ = value.toInt();
   else if (key == "Head Tolerance")
     headTolerance_ = value.toDouble();
-  else if (key == "Time Step Initial")
-    timeStepInitial_ = value.toDouble();
-  else if (key == "Time Step Maximum")
-    timeStepMaximum_ = value.toDouble();
-  else if (key == "Time Step Multiplier")
-    timeStepMultiplier_ = value.toDouble();
-  else if (key == "Total Time")
-    totalTime_ = value.toDouble();
-  else if (key == "Max Time Step Reductions")
-    maxTimeStepReductions_ = value.toInt();
   else if (key == "Pressure Head")
     isPressureHead_ = value.toBool();
   else if (key == "Trace Pulse")
@@ -240,11 +176,6 @@ QMap<QString, QVariant> ModelSettings::getAllSettings() const {
   settings["Conductivity Variation"] = isConstantConductivity_;
   settings["Maximum Iterations"] = maxIterations_;
   settings["Head Tolerance"] = headTolerance_;
-  settings["Time Step Initial"] = timeStepInitial_;
-  settings["Time Step Maximum"] = timeStepMaximum_;
-  settings["Time Step Multiplier"] = timeStepMultiplier_;
-  settings["Total Time"] = totalTime_;
-  settings["Max Time Step Reductions"] = maxTimeStepReductions_;
   settings["Pressure Head"] = isPressureHead_;
   settings["Trace Pulse"] = tracePulse_;
   settings["Partitioning"] = partitioning_;
