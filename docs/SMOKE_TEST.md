@@ -3,6 +3,8 @@
 Run after every refactor step that touches GUI, Module or Model code.
 Automated tests (`ctest`) cover the `.vsp` round trip, the solver run logic (against a fake), layer propagation and selection logic. This checklist covers the rest.
 
+Open scratch copies of project files, never `Examples/*.vsp` or `tests/data/*.vsp`: the installer ships `Examples/` as committed (see [RELEASE.md](RELEASE.md)). Run `git status Examples tests/data` afterwards; it must be clean.
+
 Use the [Cua Driver guide](CUA_DRIVER.md) to build and launch VSAFT, capture its windows, and send background input. Confirm each action from the resulting application state.
 
 ## 1. Open and save

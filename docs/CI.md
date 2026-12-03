@@ -12,6 +12,8 @@ The workflow checks out the event commit, configures a fresh workspace, and runs
 2. Verify a passing `windows` job on a same-repository pull request. If a job stays queued, check its requested labels and runner assignment in GitHub Actions.
 3. On a GitHub plan that supports branch protection for this private repository, require the passing Windows check on `main`.
 
+Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge --match-head-commit <sha>` once `windows` is green.
+
 ## Local verification
 
 After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. Run it from PowerShell or `cmd /c ".\check.bat"`; Bash `cmd //c check.bat` fails. For a focused run, pass the CMake build target and a CTest name regex. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
