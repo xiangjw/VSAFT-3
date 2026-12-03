@@ -52,17 +52,17 @@ protected:
 private slots:
   void onItemColorChanged(int id, QColor color);
   void onItemToggled(int id, bool checked);
-  void onAllCheckBoxToggled(bool checked); // ✅ NEW
+  void onAllCheckBoxToggled(bool checked);
 
 private:
   void fitItemList();
 
   QVBoxLayout* mainLayout_{nullptr};
-  QCheckBox* allCheckBox_{nullptr}; // ✅ NEW: "All" checkbox
+  QCheckBox* allCheckBox_{nullptr};  // "All" checkbox
   QWidget* contentWidget_{nullptr};
   QVBoxLayout* contentLayout_{nullptr};
   QScrollArea* scrollArea_{nullptr};
 
   QMap<int, LegendItemWidget*> items_;
-  bool updatingAll_{false}; // ✅ NEW: Prevent recursion
+  bool updatingAll_{false};  // Prevent recursion
 };

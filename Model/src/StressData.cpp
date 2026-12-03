@@ -102,7 +102,7 @@ void StressData::setCurrentStress(const int stressId) {
       if (currentStressId_ != stressId) {
         // ✅ Only emit if changed
         currentStressId_ = stressId;
-        emit currentStressChanged(stressId); // ✅ ADD THIS
+        emit currentStressChanged(stressId);
       }
       return;
     }
@@ -111,7 +111,7 @@ void StressData::setCurrentStress(const int stressId) {
   if (currentStressId_ != -1) {
     // ✅ Only emit if changed
     currentStressId_ = -1;
-    emit currentStressChanged(-1); // ✅ ADD THIS
+    emit currentStressChanged(-1);
   }
 }
 
@@ -153,7 +153,7 @@ bool StressData::removeStress(const int stressId) {
     if (!stresses_.empty()) {
       int newStressId = stresses_[0].id;
       currentStressId_ = newStressId;
-      emit currentStressChanged(newStressId); // ✅ ADD THIS
+      emit currentStressChanged(newStressId);
     }
   }
   emit stressesChanged();
@@ -178,8 +178,8 @@ void StressData::clearAll() {
   stresses_.clear();
   nextStressId_ = 1;
   currentStressId_ = -1; //  Reset current stress
-  emit stressesChanged(); // ✅ ADD THIS
-  emit currentStressChanged(-1); // ✅ ADD
+  emit stressesChanged();
+  emit currentStressChanged(-1);
 }
 
 void StressData::directAddStress(const Stress& stress) {

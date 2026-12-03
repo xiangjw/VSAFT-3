@@ -172,7 +172,7 @@ void WellLegendPanel::updateAllCheckboxState() const {
   allCheckbox_->blockSignals(false);
 }
 
-// ✅ ADD: Get visibility states
+// Get visibility states
 QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
   QMap<QString, bool> states;
 
@@ -184,7 +184,7 @@ QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
   return states;
 }
 
-// ✅ ADD: Set visibility states
+// Set visibility states
 void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) const {
   // Block signals
   for (const auto& item : items_) {

@@ -137,7 +137,7 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
   double horizontalSize = std::min(dx, dy);
   radius = horizontalSize * 0.015;
 
-  // ✅ NEW: Length is 2× radius (proportional cylinder)
+  // Length is 2× radius (proportional cylinder)
   length = 2.0 * radius;
 }
 

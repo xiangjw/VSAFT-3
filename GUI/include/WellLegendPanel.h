@@ -35,7 +35,7 @@ signals:
 private:
   QVBoxLayout* mainLayout_{nullptr};
   bool hasWells_{false};
-  QCheckBox* allCheckbox_{nullptr}; // ✅ ADD: "All Wells" checkbox
+  QCheckBox* allCheckbox_{nullptr};  // "All Wells" checkbox
 
   // Legend items for each category
   QWidget* createLegendItem(const QString& name, const QColor& color, int category);
@@ -61,7 +61,7 @@ private:
   void setupUI();
   void updateCategoryCount(int category, int count) const;
   static QString getCategoryName(int category);
-  static QString getCategoryTypeName(int category); // ✅ ADD: Get type name for signals
+  static QString getCategoryTypeName(int category);  // Get type name for signals
   static QColor getDefaultColor(int category);
-  void updateAllCheckboxState() const; // ✅ ADD: Update "All" checkbox based on individual states
+  void updateAllCheckboxState() const;  // Update "All" checkbox based on individual states
 };

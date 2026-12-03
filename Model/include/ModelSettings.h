@@ -18,7 +18,7 @@ public:
   ModelSettings& operator=(ModelSettings&&) noexcept = default;
   ~ModelSettings() = default;
 
-  // ✅ NEW: Model type enum
+  // Model type enum
   enum class ModelType {
     Forward = 0, // Forward modeling (prediction)
     Inverse = 1 // Inverse modeling (parameter estimation)
@@ -38,14 +38,14 @@ public:
   // Problem Definition
   QString title() const { return title_; }
   SimulationType simulationType() const { return simulationType_; }
-  ModelType modelType() const { return modelType_; } // ✅ NEW
+  ModelType modelType() const { return modelType_; }
 
   void setTitle(const QString& title) { title_ = title; }
   void setSimulationType(const SimulationType type) { simulationType_ = type; }
-  void setModelType(const ModelType type) { modelType_ = type; } // ✅ NEW
+  void setModelType(const ModelType type) { modelType_ = type; }
 
 
-  // ✅ NEW: Helper methods to check simulation capabilities
+  // Helper methods to check simulation capabilities
   /**
    * @brief Check if simulation includes solute transport
    * @return true if simulation type includes transport (types 2-3)
@@ -141,7 +141,7 @@ private:
   // Problem Definition
   QString title_{"VSAFT3 Project"};
   SimulationType simulationType_{SimulationType::SteadyStateFlow};
-  ModelType modelType_{ModelType::Forward}; // ✅ NEW
+  ModelType modelType_{ModelType::Forward};
 
   // Simulation Control
   bool isPicard_{true};

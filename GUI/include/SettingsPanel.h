@@ -73,5 +73,5 @@ private:
   QDoubleSpinBox* spnEquilibrium_;
   QDoubleSpinBox* spnDecay_;
 
-  bool isLoading_{false}; // ✅ ADDED: Loading flag
+  bool isLoading_{false};  // Loading flag
 };

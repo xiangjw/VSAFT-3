@@ -234,7 +234,7 @@ void MainWindow::tintToolbarIcons(const bool light) {
 void MainWindow::onCurrentStressChanged(const int stressId) const {
   Q_UNUSED(stressId);
 
-  // ✅ ADD THIS: Update BC node visualization when stress changes
+  // Update BC node visualization when stress changes
   if (vtkView_) {
     vtkView_->onCurrentStressChanged();
   }
@@ -244,7 +244,7 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
     legendPanel_->refreshWellCounts();
   }
 
-  // ✅ ADD THIS: Show current stress name in status bar
+  // Show current stress name in status bar
   auto& stressData = Module::ProjectManager::instance().stressData();
 
   if (const Model::Stress* currentStress = stressData.getCurrentStress()) {

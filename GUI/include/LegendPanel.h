@@ -54,7 +54,7 @@ signals:
   void boundaryVisibilityChanged(int bcId, bool visible);
   void boundaryVisibilityReset(const QMap<int, bool>& states); // complete map; the viewport replaces its own
   void wellVisibilityChanged(int wellId, bool visible);
-  void wellTypeVisibilityChanged(const QString& wellType, bool visible); // ✅ ADD: Well type visibility
+  void wellTypeVisibilityChanged(const QString& wellType, bool visible);  // Well type visibility
 
   // Forward material color change signal
   void materialColorChanged(int materialId, QColor color);

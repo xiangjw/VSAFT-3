@@ -54,3 +54,7 @@ Install/HeatWaveConvert.log
 # Build log and GUI capture output
 build.log
 /tools/out/
+
+# Local tool state
+.zvec-grep/
+.scratch/

@@ -40,7 +40,7 @@ void WellData::removeWell(int wellId) {
 
   // Only emit if something was actually removed
   if (wells_.size() < oldSize) {
-    emit wellsChanged(); // ✅ ADD THIS
+    emit wellsChanged();
   }
 }
 

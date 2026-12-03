@@ -221,7 +221,7 @@ private:
 
   // VTK callbacks
   void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
-  void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData); // ✅ NEW
+  void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData);
   void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
   void onEndInteraction(vtkObject* caller, unsigned long eventId, void* callData); // emits signalViewRotated
   void onRightButtonPress(vtkObject* caller, unsigned long eventId, void* callData); // NEW

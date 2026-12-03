@@ -44,7 +44,7 @@ QMap<int, bool> MaterialLegendPanel::getVisibilityStates() const {
   return states;
 }
 
-// ✅ ADD: Set visibility states
+// Set visibility states
 void MaterialLegendPanel::setVisibilityStates(const QMap<int, bool>& states) {
   const auto& items = getItems();
 

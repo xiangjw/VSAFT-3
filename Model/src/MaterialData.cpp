@@ -500,7 +500,7 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
   return finishSimulationFile(out, file, errorMessage);
 }
 
-// ✅ NEW: Generate random field for a SINGLE property of a SINGLE material
+// Generate random field for a SINGLE property of a SINGLE material
 bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, const HydroProperty property,
                                                         const int nx, const int ny, const int nz,
                                                         const double dx, const double dy, const double dz) {
