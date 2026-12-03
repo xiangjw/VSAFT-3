@@ -438,7 +438,6 @@ bool ProjectManager::addOutputTime(const double time) {
 void ProjectManager::newProject() {
   // A new Project is a default-built ProjectContents swapped in like a loaded one, so nothing of the old Project survives.
   ProjectContents defaults;
-  projectFilename_.clear(); // before the swap: projectReplaced listeners read it
   replaceContents(defaults);
 }
 

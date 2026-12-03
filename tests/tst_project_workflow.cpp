@@ -151,13 +151,11 @@ private slots:
     QVERIFY(warning.contains("0 boundary"));
 
     warning.clear();
-    project.setProjectFilename({});
     QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
     QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
     QVERIFY(warning.contains("\"Material1\" has saturated water content"));
     QVERIFY(!warning.contains("Not_Used"));
     QVERIFY(warning.contains("0 boundary"));
-    QCOMPARE(project.projectFilename(), path.toStdString());
   }
 
   void materialFeedbackCountsEditedCellsOutsideVisibleRange() {

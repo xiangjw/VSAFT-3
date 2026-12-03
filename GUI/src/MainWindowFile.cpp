@@ -63,9 +63,6 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 void MainWindow::setCurrentFile(const QString& fileName) {
   currentFile_ = fileName.trimmed();
 
-  // Sync filename with ProjectManager
-  Module::ProjectManager::instance().setProjectFilename(currentFile_.toStdString());
-
   // Update window title
   QString title = "VSAFT3";
   if (!currentFile_.isEmpty()) {
@@ -206,9 +203,6 @@ bool MainWindow::loadFile(const QString& fileName) {
       showLoadError(this, loaded, fileName);
       return false;
     }
-    auto& pm = Module::ProjectManager::instance();
-    pm.setProjectFilename(fileName.toStdString());
-
     const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
     // projectReplaced (emitted by the load) already refreshed the mesh and every panel.
@@ -246,7 +240,6 @@ bool MainWindow::saveFile(const QString& fileName) {
       return false;
     }
 
-    project.setProjectFilename(fileName.toStdString());
     statusBar()->showMessage("Project saved", 2000);
     return true;
   } catch (const std::exception& e) {
