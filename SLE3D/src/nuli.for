@@ -7155,8 +7155,8 @@ C	ADd recover support
                     read(98,*) xtrash,ytrash,pms(i,la),tn(i)
                 enddo
                 ! Plot well location in geometry form.
-               call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
-     &              x,y,Nnode,idhead,
+               call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &              Nodhead,Nhead,x,y,z,Nnode,idhead,
      &              ids,2)
                 close(2) ! plot.dat
                 close(4) ! hydrograph-temp
@@ -7338,8 +7338,8 @@ C--------------------------- set up new time step---------------------------
               !CALL PRINTMESSAGE_5("  ")
                   IF ( Nout==1 ) WRITE (11,1115)
                   ! Plot well location in geometry form.
-                      call well_tecplot_geometry_1(Nelsrc,Nsourc,
-     &Nodhead,Nhead,x,y,Nnode,idhead,ids,2)
+                      call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &Nodhead,Nhead,x,y,z,Nnode,idhead,ids,2)
                   close(2) ! plot.dat
                   close(4) ! hydrograph-temp
               endif
@@ -7353,8 +7353,8 @@ C     or the maximum time is up, get out of the time loop
         IF ( kstdy==1 .OR. ABS(time - tmax)<=.001*dt ) then
             if(myrank==0) then
             ! Plot well location in geometry form.
-            call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
-     &              x,y,Nnode,idhead,
+            call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &              Nodhead,Nhead,x,y,z,Nnode,idhead,
      &              ids,2)
             close(2) ! plot.dat
             close(4) ! hydrograph-temp

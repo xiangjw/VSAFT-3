@@ -1574,3 +1574,28 @@ C----------------------end of modification by Yeh-------------------
           fz=v
       endif
       end function
+
+!********************************************************************************!
+! Well markers appended to O-Plot-Stress#.dat: 2D markers for 2D models,
+! line3D geometry (as in O-material_tecplot.dat) for 3D models.
+      subroutine well_tecplot_state(ModDims23,Nelsrc,Nsourc,Nodhead,
+     &              Nhead,x,y,z,Nnode,idhead,ids,FileID)
+      IMPLICIT NONE
+      Integer ModDims23,Nsourc,Nhead,Nnode,idhead,ids,FileID
+      Integer Nelsrc(*),Nodhead(*)
+      real*8 x(Nnode),y(Nnode),z(Nnode)
+      Integer nsrc(1),nobs
+
+      if(ModDims23==3) then
+          nsrc(1)=Nsourc
+          nobs=0
+          if(idhead==1) nobs=Nhead
+          call well_tecplot_geometry_3d2(nsrc,Nodhead,Nhead,
+     &              max(Nsourc,1),x,y,z,Nnode,nobs,
+     &              Nelsrc,1,ids,FileID)
+      else
+          call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
+     &              x,y,Nnode,idhead,ids,FileID)
+      endif
+      return
+      endsubroutine
