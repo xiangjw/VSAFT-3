@@ -4,6 +4,7 @@
 #include <QString>
 #include "Types.h"
 #include "PropertyLegendDialog.h"
+#include "TecplotLauncher.h"
 
 namespace Model {
 class MaterialDefinition;
@@ -142,7 +143,7 @@ private:
   // Current state
   QString currentTheme_{"default"};
   QString currentFile_;
-  QString tecplotExe_; // path of the Tecplot executable (QSettings key kept as "TecPlot Directory")
+  TecplotLauncher tecplot_; // owns the Tecplot executable path and its QSettings key
   bool applyToAllLayers_ = false;
 
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown
