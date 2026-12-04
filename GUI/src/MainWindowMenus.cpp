@@ -312,12 +312,12 @@ void MainWindow::createMenus() {
   // --- Result Menu ---
   auto resultMenu = menuBar()->addMenu("R&esult");
 
-  // Each entry opens solver output in Tecplot; tecplotExe_ is read when the entry is clicked
+  // Each entry opens solver output in Tecplot; the path is resolved when the entry is clicked
   auto pickedFile = [this](const QString& title, const QString& macro) {
-    return [this, title, macro] { TecplotLauncher::plotPickedFile(this, tecplotExe_, title, macro); };
+    return [this, title, macro] { tecplot_.plotPickedFile(this, title, macro); };
   };
   auto simulationFile = [this](const TecplotResults::Item& item) {
-    return [this, &item] { TecplotLauncher::plotSimulationFile(this, tecplotExe_, item); };
+    return [this, item] { tecplot_.plotSimulationFile(this, item); };
   };
 
   // Forward submenu
@@ -327,7 +327,7 @@ void MainWindow::createMenus() {
 
   auto contourMenu = forwardMenu->addMenu("&3D");
   contourMenu->addAction("&Hydraulic Property Field", this,
-                         [this] { TecplotLauncher::plotPropertyField(this, tecplotExe_); });
+                         [this] { tecplot_.plotPropertyField(this); });
   contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this,
                          pickedFile("Forward State Data File", TecplotResults::kPropertyField.macro));
 

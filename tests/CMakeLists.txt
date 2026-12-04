@@ -258,6 +258,14 @@ target_compile_definitions(tst_tecplot_results PRIVATE VSAFT_MACRO_DIR="${PROJEC
 target_link_libraries(tst_tecplot_results PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tecplot_results COMMAND tst_tecplot_results)
 
+# The path owner: settings and the registry fallback, with the lookup faked.
+add_executable(tst_tecplot_launcher tst_tecplot_launcher.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/TecplotLauncher.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/TecplotLauncher.h)
+target_include_directories(tst_tecplot_launcher PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_tecplot_launcher PRIVATE Qt6::Widgets Qt6::Test)
+add_test(NAME tecplot_launcher COMMAND tst_tecplot_launcher)
+
 add_executable(tst_input_contract tst_input_contract.cpp)
 target_compile_definitions(tst_input_contract PRIVATE VSAFT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(tst_input_contract PRIVATE Qt6::Core Qt6::Test Module SLE3D)
@@ -268,7 +276,7 @@ set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit t
     tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_cell_provenance)
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

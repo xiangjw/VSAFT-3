@@ -224,8 +224,7 @@ void MainWindow::onRunSimulation() {
 // ============ Help Menu Slots ============
 
 void MainWindow::onTecplotDirectory() {
-  QFileInfo checkFile(tecplotExe_);
-  QString dir = checkFile.absolutePath();
+  QString dir = QFileInfo(tecplot_.path()).absolutePath();
 
   QString fileName = QFileDialog::getOpenFileName(
       this,
@@ -235,8 +234,7 @@ void MainWindow::onTecplotDirectory() {
       );
 
   if (!fileName.isEmpty()) {
-    tecplotExe_ = fileName.trimmed();
-    writeSettings();
+    tecplot_.setPath(fileName);
     statusBar()->showMessage("Tecplot directory updated", 2000);
   }
 }

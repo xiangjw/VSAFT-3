@@ -82,11 +82,6 @@ void MainWindow::readSettings() {
   currentFile_ = settings.value("last project", QString()).toString();
   settings.endGroup();
 
-  // Restore TecPlot directory
-  settings.beginGroup(TecplotLauncher::kTecplotGroup);
-  tecplotExe_ = settings.value(TecplotLauncher::kTecplotExeKey, QString()).toString();
-  settings.endGroup();
-
   // Restore and apply theme
   settings.beginGroup("Theme");
   QString savedTheme = settings.value("current theme", "default").toString();
@@ -145,11 +140,6 @@ void MainWindow::writeSettings() const {
   // Save last project
   settings.beginGroup("Project");
   settings.setValue("last project", currentFile_);
-  settings.endGroup();
-
-  // Save TecPlot directory
-  settings.beginGroup(TecplotLauncher::kTecplotGroup);
-  settings.setValue(TecplotLauncher::kTecplotExeKey, tecplotExe_);
   settings.endGroup();
 
   // Save current theme

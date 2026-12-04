@@ -2,27 +2,45 @@
 
 #include "TecplotResults.h"
 #include <QString>
+#include <functional>
 
 class QWidget;
 
 /// Opens solver output in Tecplot with a plot macro (the Result menu).
 /// Tecplot runs in the application folder, where the .mcr macros live.
-namespace TecplotLauncher {
+/// Owns the Tecplot executable path and its QSettings key; nothing else reads or writes them.
+class TecplotLauncher {
+public:
+  static constexpr char kTecplotGroup[] = "TecPlot";
+  static constexpr char kTecplotExeKey[] = "TecPlot Directory";
 
-inline constexpr char kTecplotGroup[] = "TecPlot";
-inline constexpr char kTecplotExeKey[] = "TecPlot Directory";
+  /// Returns an existing executable or empty. Production looks at VSAFT2's Software\MMOC\TECPLOT,
+  /// then Tecplot's own Software\Tecplot\Chorus\Tecplot360ExePath.
+  using RegistryLookup = std::function<QString()>;
 
-/// Every function first checks tecplotExe exists; if not it looks in the registry (VSAFT2's Software\MMOC\TECPLOT, then
-/// Tecplot's own Software\Tecplot\Chorus\Tecplot360ExePath), stores the hit in tecplotExe and QSettings, or warns and does nothing.
+  /// Reads the stored path from QSettings.
+  explicit TecplotLauncher(RegistryLookup lookup = findInRegistry);
 
-/// Ask for a data file, then open it with the macro. 
-void plotPickedFile(QWidget* parent, QString& tecplotExe, const QString& title, const QString& macro);
+  QString path() const { return exe_; }
+  /// Help > Tecplot Directory: store and persist a user-chosen path.
+  void setPath(const QString& path);
 
-/// Ask for a simulation directory
-/// and open <dir>\<item.dataFile> with item.macro.
-void plotSimulationFile(QWidget* parent, QString& tecplotExe, const TecplotResults::Item& item);
+  /// The stored path if it exists, else the registry hit (stored and persisted), else empty. No UI.
+  QString resolve();
 
-/// The hydraulic property plot: plotSimulationFile with TecplotResults::kPropertyField.
-void plotPropertyField(QWidget* parent, QString& tecplotExe);
+  /// Each entry resolves the path first, or warns and does nothing.
+  /// Ask for a data file, then open it with the macro.
+  void plotPickedFile(QWidget* parent, const QString& title, const QString& macro);
+  /// Ask for a simulation directory and open <dir>\<item.dataFile> with item.macro.
+  void plotSimulationFile(QWidget* parent, const TecplotResults::Item& item);
+  /// The hydraulic property plot: plotSimulationFile with TecplotResults::kPropertyField.
+  void plotPropertyField(QWidget* parent) { plotSimulationFile(parent, TecplotResults::kPropertyField); }
 
-} // namespace TecplotLauncher
+  static QString findInRegistry();
+
+private:
+  bool ensureTecplot(QWidget* parent);
+
+  RegistryLookup lookup_;
+  QString exe_;
+};
