@@ -425,9 +425,7 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
 
 bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
-  if (time < timeStepData_->initialTimeStep() || time > timeStepData_->totalSimulationTime()) {
-    return false;
-  }
+  if (!timeStepData_->isOutputTimeInRange(time)) return false;
 
   timeStepData_->addOutputTime(time);
   markDirty();

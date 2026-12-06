@@ -95,6 +95,9 @@ private slots:
     QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
     QVERIFY(!pm.addOutputTime(0.25));  // below dt: the solver's check_input rejects it
     QVERIFY(!pm.addOutputTime(100.5)); // beyond tmax
+    QVERIFY(!pm.addOutputTime(std::numeric_limits<double>::quiet_NaN())); // compares false both ways
+    QVERIFY(!pm.addOutputTime(std::numeric_limits<double>::infinity()));
+    QVERIFY(pm.timeStepData().outputTimes().empty());
     QVERIFY(pm.addOutputTime(0.5));
     using M = Model::TimeStepData::OutputMode;
     QVERIFY(!pm.setOutputControl(M::Interval, 0.0));
