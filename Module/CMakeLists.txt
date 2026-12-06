@@ -7,6 +7,7 @@ set(MODULE_SOURCES
     src/ProjectManager.cpp
     src/SimulationInput.cpp
     src/ProjectCodec.cpp
+    src/ProjectSections.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
