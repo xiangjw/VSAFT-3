@@ -176,6 +176,8 @@ public:
                               double totalTime, int reductionFactor);
   bool addOutputTime(double time);
   bool removeOutputTime(size_t index);
+  /// Replace the whole list, or change nothing and report the first time out of range in `rejected`.
+  bool replaceOutputTimes(const std::vector<double>& times, double* rejected = nullptr);
   /// Choose which times the solver writes; false when the interval cannot reach the solver.
   bool setOutputControl(Model::TimeStepData::OutputMode mode, double interval);
 

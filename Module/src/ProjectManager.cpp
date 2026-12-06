@@ -432,6 +432,20 @@ bool ProjectManager::addOutputTime(const double time) {
   return true;
 }
 
+bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double* const rejected) {
+  for (const double time : times) {
+    if (!timeStepData_->isOutputTimeInRange(time)) {
+      if (rejected) *rejected = time;
+      return false;
+    }
+  }
+  const auto before = timeStepData_->outputTimes();
+  timeStepData_->clearOutputTimes();
+  for (const double time : times) timeStepData_->addOutputTime(time); // sorted, duplicates merged
+  if (timeStepData_->outputTimes() != before) markDirty();
+  return true;
+}
+
 bool ProjectManager::removeOutputTime(const size_t index) {
   if (index >= timeStepData_->outputTimes().size()) return false;
   timeStepData_->removeOutputTime(index);

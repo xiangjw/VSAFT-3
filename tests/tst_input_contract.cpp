@@ -2,6 +2,7 @@
 // solver's own check_input, reached through SLE3D's check_input_files.
 #include <QtTest/QtTest>
 #include "ModelSettings.h"
+#include "OutputTimesFile.h"
 #include "ProjectManager.h"
 #include "ProjectFile.h"
 #include "TimeStepData.h"
@@ -103,6 +104,46 @@ private slots:
     QVERIFY(!pm.setOutputControl(M::Interval, 0.0));
     QVERIFY(!pm.setOutputControl(M::Interval, 101.0));
     QVERIFY(pm.setOutputControl(M::Interval, 100.0));
+  }
+
+  void outputTimesFileFormat_data() {
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QString>("error");
+    QTest::addColumn<std::vector<double>>("times");
+    QTest::newRow("good") << "3\n5\n 2.5 \n5\n" << QString() << std::vector<double>{5.0, 2.5, 5.0};
+    QTest::newRow("CRLF and trailing lines ignored") << "1\r\n7\r\nextra\r\n" << QString() << std::vector<double>{7.0};
+    QTest::newRow("zero clears") << "0\n" << QString() << std::vector<double>{};
+    QTest::newRow("blank file") << "" << "Invalid number of times." << std::vector<double>{};
+    QTest::newRow("negative count") << "-1\n" << "Invalid number of times." << std::vector<double>{};
+    QTest::newRow("bad count") << "two\n1\n2\n" << "Invalid number of times." << std::vector<double>{};
+    QTest::newRow("missing line") << "2\n1\n" << "Missing data for item 2." << std::vector<double>{};
+    QTest::newRow("blank line") << "2\n\n1\n" << "Missing data for item 1." << std::vector<double>{};
+    QTest::newRow("not a number") << "2\n1\nx\n" << "Invalid float value for item 2." << std::vector<double>{};
+  }
+  void outputTimesFileFormat() {
+    QFETCH(QString, text);
+    QFETCH(QString, error);
+    QFETCH(std::vector<double>, times);
+    const auto parsed = Module::parseOutputTimes(text);
+    QCOMPARE(parsed.error, error);
+    QCOMPARE(parsed.times, times);
+  }
+
+  void replaceOutputTimesIsAllOrNothing() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+    QVERIFY(pm.addOutputTime(7.0));
+    double rejected = 0.0;
+    QVERIFY(!pm.replaceOutputTimes({1.0, 100.5, 0.25}, &rejected));
+    QCOMPARE(rejected, 100.5);
+    const auto nan = Module::parseOutputTimes("1\nnan\n");
+    QVERIFY(!nan.error.isEmpty() || !pm.replaceOutputTimes(nan.times)); // a "nan" line never reaches the list
+    QCOMPARE(pm.timeStepData().outputTimes(), std::vector<double>{7.0});
+    QVERIFY(pm.replaceOutputTimes({20.0, 0.5, 20.0}));
+    QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{0.5, 20.0}));
+    QVERIFY(pm.replaceOutputTimes({}));
+    QVERIFY(pm.timeStepData().outputTimes().empty());
   }
 
   void projectWithoutOutputSectionKeepsItsList() {
