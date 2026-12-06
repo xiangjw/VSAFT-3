@@ -1,7 +1,9 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
-#include <QVariant>
+
+#include <QString>
+#include <string>
 
 namespace Model {
 
@@ -129,36 +131,6 @@ public:
   void setEquilibrium(const double value) { equilibrium_ = value; }
   void setDecay(const double value) { decay_ = value; }
 
-  // Output Control
-  QString outputDirectory() const { return outputDirectory_; }
-  bool saveVTK() const { return saveVTK_; }
-  bool saveTecplot() const { return saveTecplot_; }
-  int outputInterval() const { return outputInterval_; }
-
-  void setOutputDirectory(const QString& dir) { outputDirectory_ = dir; }
-  void setSaveVTK(const bool enable) { saveVTK_ = enable; }
-  void setSaveTecplot(const bool enable) { saveTecplot_ = enable; }
-  void setOutputInterval(const int value) { outputInterval_ = value; }
-
-  // Legacy getters (for backward compatibility)
-  double convergenceCriteria() const { return headTolerance_; }
-  static double relaxationFactor() { return 1.0; }
-
-  void setConvergenceCriteria(const double value) { headTolerance_ = value; }
-
-  static void setRelaxationFactor(double /*value*/) {
-    /* deprecated */
-  }
-
-  // Generic setting access (for compatibility)
-  QVariant getSetting(const QString& key) const;
-  QMap<QString, QVariant> getAllSettings() const;
-  void setSetting(const QString& key, const QVariant& value);
-
-  // Validation
-  bool isValid() const;
-  QString validationError() const;
-
   // Reset to defaults
   void resetToDefaults();
 
@@ -185,12 +157,6 @@ private:
   double backwardRate_{0.0};
   double equilibrium_{0.0};
   double decay_{0.0};
-
-  // Output Control
-  QString outputDirectory_;
-  bool saveVTK_{true};
-  bool saveTecplot_{false};
-  int outputInterval_{10};
 
   void initializeDefaults();
 };

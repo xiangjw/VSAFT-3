@@ -352,10 +352,9 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   ds << static_cast<quint8>(s.isPressureHead() ? 1 : 0);
   ds << static_cast<quint8>(s.tracePulse() ? 1 : 0);
   ds << s.partitioning() << s.forwardRate() << s.backwardRate() << s.equilibrium() << s.decay();
-  ds << s.outputDirectory();
-  ds << static_cast<quint8>(s.saveVTK() ? 1 : 0);
-  ds << static_cast<quint8>(s.saveTecplot() ? 1 : 0);
-  ds << s.outputInterval();
+  // Output directory, VTK and Tecplot flags and interval: nothing reads them. The slots stay for the format;
+  // saved as the old defaults so older builds read the file as before.
+  ds << QString() << static_cast<quint8>(1) << static_cast<quint8>(0) << static_cast<qint32>(10);
 
   // ---- 8. Initial conditions (optional; omitted when default) ----
   // Override ids use refined node numbering and must be valid for the saved grid.
@@ -853,12 +852,10 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     ds >> pressHead >> tracePulse;
     double partitioning, fwdRate, bwdRate, equil, decay;
     ds >> partitioning >> fwdRate >> bwdRate >> equil >> decay;
-    QString outDir;
-    ds >> outDir;
-    quint8 saveVTK, saveTec;
-    ds >> saveVTK >> saveTec;
-    qint32 outInterval;
-    ds >> outInterval;
+    QString unusedOutputDirectory;
+    quint8 unusedSaveVtk, unusedSaveTecplot;
+    qint32 unusedOutputInterval;
+    ds >> unusedOutputDirectory >> unusedSaveVtk >> unusedSaveTecplot >> unusedOutputInterval; // slots kept for the format
 
     c.modelSettings.setTitle(title);
     c.modelSettings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
@@ -875,10 +872,6 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     c.modelSettings.setBackwardRate(bwdRate);
     c.modelSettings.setEquilibrium(equil);
     c.modelSettings.setDecay(decay);
-    c.modelSettings.setOutputDirectory(outDir);
-    c.modelSettings.setSaveVTK(saveVTK != 0);
-    c.modelSettings.setSaveTecplot(saveTec != 0);
-    c.modelSettings.setOutputInterval(outInterval);
   }
 
   if (ds.status() != QDataStream::Ok) {
