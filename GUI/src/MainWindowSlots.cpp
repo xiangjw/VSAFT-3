@@ -94,6 +94,7 @@ void MainWindow::refreshProjectPanels() {
   }
   if (controlPanel_) {
     controlPanel_->refreshWells(); // wells and stresses
+    controlPanel_->refreshInverseControl();
   }
   if (hardDataPanel_) {
     hardDataPanel_->refreshTable();
