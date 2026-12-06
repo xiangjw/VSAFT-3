@@ -8,6 +8,7 @@ set(MODULE_SOURCES
     src/SimulationInput.cpp
     src/ProjectCodec.cpp
     src/OutputTimesFile.cpp
+    src/ProjectSections.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
