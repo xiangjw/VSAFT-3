@@ -4,6 +4,7 @@
 #include "WellPanel.h"
 #include "StressPanel.h"
 #include "ProjectManager.h"
+#include "OutputTimesFile.h"
 #include "SimulationEligibility.h"
 #include "SimulationRunner.h"
 #include <QApplication>
@@ -24,7 +25,6 @@
 #include <QInputDialog>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QTextStream>
 
 // In the order of TimeStepData::OutputMode
 const QStringList ControlPanel::OutputOptions = {
@@ -263,47 +263,20 @@ void ControlPanel::onImportOutputTimes() {
     return;
   }
 
-  QTextStream in(&file);
-
-  // Read the first line to get the number of items
-  QString firstLine = in.readLine().trimmed();
-  bool ok;
-  int numItems = firstLine.toInt(&ok);
-  if (!ok || numItems < 0) {
-    QMessageBox::warning(this, "Error", "Invalid number of times.");
+  const auto parsed = Module::parseOutputTimes(QString::fromUtf8(file.readAll()));
+  file.close();
+  if (!parsed.error.isEmpty()) {
+    QMessageBox::warning(this, "Error", parsed.error);
     return;
   }
-
-  // Read every item first so a bad file leaves the project's list alone
-  std::vector<double> values;
-  for (int i = 0; i < numItems; ++i) {
-    QString line = in.readLine().trimmed();
-    if (line.isEmpty()) {
-      QMessageBox::warning(this, "Error", QString("Missing data for item %1.").arg(i + 1));
-      return;
-    }
-
-    double value = line.toDouble(&ok);
-    if (!ok) {
-      QMessageBox::warning(this, "Error", QString("Invalid float value for item %1.").arg(i + 1));
-      return;
-    }
-
-    values.push_back(value);
-  }
-
-  file.close();
   auto& project = Module::ProjectManager::instance();
-  const auto& steps = project.timeStepData();
-  for (const double value : values) {
-    if (value < steps.initialTimeStep() || value > steps.totalSimulationTime()) {
-      QMessageBox::warning(this, "Error", QString("Output time %1 is outside [%2, %3].")
-                                              .arg(value).arg(steps.initialTimeStep()).arg(steps.totalSimulationTime()));
-      return;
-    }
+  double rejected = 0.0;
+  if (!project.replaceOutputTimes(parsed.times, &rejected)) {
+    const auto& steps = project.timeStepData();
+    QMessageBox::warning(this, "Error", QString("Output time %1 is outside [%2, %3].")
+                                            .arg(rejected).arg(steps.initialTimeStep()).arg(steps.totalSimulationTime()));
+    return;
   }
-  while (project.removeOutputTime(0)) {}
-  for (const double value : values) project.addOutputTime(value);
   refreshOutputControl();
   QMessageBox::information(this, "Import Successful", "Time items imported successfully.");
 }

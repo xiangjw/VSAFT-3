@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -43,6 +44,10 @@ public:
   void addOutputTime(double time);
   void removeOutputTime(size_t index);
   void clearOutputTimes();
+  /// The solver's check_input accepts an output time in [initial time step, total simulation time]; not NaN or inf.
+  bool isOutputTimeInRange(const double time) const {
+    return std::isfinite(time) && time >= initialTimeStep_ && time <= totalSimulationTime_;
+  }
 
   // Output control: which times the solver writes results for (timkod in time.dat).
   enum class OutputMode { FinalTime, Interval, UserSpecified };

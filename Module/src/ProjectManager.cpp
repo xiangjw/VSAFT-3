@@ -425,12 +425,24 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
 
 bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
-  if (time < timeStepData_->initialTimeStep() || time > timeStepData_->totalSimulationTime()) {
-    return false;
-  }
+  if (!timeStepData_->isOutputTimeInRange(time)) return false;
 
   timeStepData_->addOutputTime(time);
   markDirty();
+  return true;
+}
+
+bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double* const rejected) {
+  for (const double time : times) {
+    if (!timeStepData_->isOutputTimeInRange(time)) {
+      if (rejected) *rejected = time;
+      return false;
+    }
+  }
+  const auto before = timeStepData_->outputTimes();
+  timeStepData_->clearOutputTimes();
+  for (const double time : times) timeStepData_->addOutputTime(time); // sorted, duplicates merged
+  if (timeStepData_->outputTimes() != before) markDirty();
   return true;
 }
 

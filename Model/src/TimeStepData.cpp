@@ -69,7 +69,7 @@ std::string TimeStepData::outputControlMessage() const {
   }
   if (outputMode() == OutputMode::UserSpecified) {
     for (double time : outputTimes_) {
-      if (time < initialTimeStep_ || time > totalSimulationTime_) {
+      if (!isOutputTimeInRange(time)) {
         return "Output times must be within [initial time step, total simulation time]";
       }
     }
