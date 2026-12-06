@@ -32,6 +32,31 @@ public:
     TransientFlowTransientTransport = 3 // Transient Flow & Transient Transport
   };
 
+  struct InverseControl {
+    int maxIterations{200};
+    double varianceTolerance{1e-8};
+    double headTolerance{1e-8};
+    double conductivityStabilizer{10.0};
+    double headStabilizer{10.0};
+    double dynamicStabilizer{100.0};
+    bool invertConductivity{true};
+    bool invertStorage{false};
+
+    bool operator==(const InverseControl&) const = default;
+
+    bool isValid() const {
+      const auto validTolerance = [](double value) { return value >= 1e-10 && value <= 1.0; };
+      const auto validStabilizer = [](double value) { return value >= 0.01 && value <= 1000.0; };
+      return maxIterations >= 1 && maxIterations <= 10000 &&
+             validTolerance(varianceTolerance) && validTolerance(headTolerance) &&
+             validStabilizer(conductivityStabilizer) && validStabilizer(headStabilizer) &&
+             validStabilizer(dynamicStabilizer);
+    }
+  };
+
+  const InverseControl& inverseControl() const { return inverseControl_; }
+  void setInverseControl(const InverseControl& control) { inverseControl_ = control; }
+
   bool exportProblemFile(const std::string& filepath, std::string& errorMessage) const;
   bool exportInverseFiles(const std::string& directory, std::string& errorMessage) const;
   bool exportSimulationFile(const std::string& filepath, std::string& errorMessage) const;
@@ -149,6 +174,8 @@ private:
   bool isConstantConductivity_{true};
   int maxIterations_{1000};
   double headTolerance_{1e-6};
+
+  InverseControl inverseControl_;
 
   // Transport Properties
   bool isPressureHead_{true};

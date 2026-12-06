@@ -163,6 +163,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   controlScrollArea->setWidget(controlContent);
   controlLayout->addWidget(controlScrollArea);
 
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, controlPanel_, &ControlPanel::refreshInverseControl);
   connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 

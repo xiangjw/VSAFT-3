@@ -618,7 +618,7 @@ private slots:
       settings.setValue("Solver", saved);
     const auto solverSelector = [](ControlPanel& panel) -> QComboBox* {
       for (auto* group : panel.findChildren<QGroupBox*>()) {
-        if (group->title() == QStringLiteral("SLE Control"))
+        if (group->title() == QStringLiteral("Linear Solver"))
           return group->findChild<QComboBox*>();
       }
       return nullptr;

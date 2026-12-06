@@ -16,7 +16,8 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QCheckBox>
-#include <QRadioButton>
+#include <QScopedValueRollback>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QLabel>
 #include <QListWidget>
@@ -45,7 +46,7 @@ QString solverPreference(const QString& saved) {
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
-  loadSettings();
+  refreshInverseControl();
 }
 
 void ControlPanel::runSimulation() {
@@ -173,127 +174,53 @@ void ControlPanel::setupUI() {
   connect(btnRemoveTime_, &QPushButton::clicked, this, &ControlPanel::onRemoveOutputTime);
   connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
 
-  // ========== SLE Control ==========
-  sleGroup_ = new QGroupBox("SLE Control", this); // Shortened title
+  sleGroup_ = new QGroupBox(tr("Inverse Control (SLE)"), this);
   auto* sleLayout = new QFormLayout(sleGroup_);
+  spnMaxIterations_ = new QSpinBox(sleGroup_);
+  spnMaxIterations_->setRange(1, 10000);
+  sleLayout->addRow(tr("Max Iter:"), spnMaxIterations_);
+  connect(spnMaxIterations_, &QSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
 
-  // SLE Method
-  auto* sleMethodLayout = new QHBoxLayout();
-  rdoSimultaneous_ = new QRadioButton("Simult.", this); // Shortened
-  rdoSequential_ = new QRadioButton("Seq.", this); // Shortened
-  rdoSimultaneous_->setChecked(true);
-  sleMethodLayout->addWidget(rdoSimultaneous_);
-  sleMethodLayout->addStretch();
-  sleMethodLayout->addWidget(rdoSequential_);
-  sleLayout->addRow("Method:", sleMethodLayout); // Shortened label
+  const auto addNumber = [&](const QString& label, double minimum, double maximum, int decimals) {
+    auto* field = new QDoubleSpinBox(sleGroup_);
+    field->setDecimals(decimals);
+    field->setRange(minimum, maximum);
+    sleLayout->addRow(label, field);
+    connect(field, &QDoubleSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
+    return field;
+  };
+  spnConductivityStabilizer_ = addNumber(tr("Cond. Stab:"), 0.01, 1000.0, 4);
+  spnHeadStabilizer_ = addNumber(tr("Head Stab:"), 0.01, 1000.0, 4);
+  spnDynamicStabilizer_ = addNumber(tr("Dyn. Stab:"), 0.01, 1000.0, 4);
+  spnVarianceTolerance_ = addNumber(tr("Var. Tol:"), 1e-10, 1.0, 10);
+  spnHeadTolerance_ = addNumber(tr("Head Tol:"), 1e-10, 1.0, 10);
 
-  spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setMinimum(1);
-  spnMaxIterations_->setMaximum(10000);
-  spnMaxIterations_->setValue(50);
-  sleLayout->addRow("Max Iter:", spnMaxIterations_); // Shortened label
+  chkInvertConductivity_ = new QCheckBox(tr("Invert hydraulic conductivity (K)"), sleGroup_);
+  chkInvertStorage_ = new QCheckBox(tr("Invert specific storage (Ss)"), sleGroup_);
+  chkInvertStorage_->setToolTip(tr("Specific storage can be estimated with transient flow."));
+  sleLayout->addRow(chkInvertConductivity_);
+  sleLayout->addRow(chkInvertStorage_);
+  connect(chkInvertConductivity_, &QCheckBox::toggled, this, &ControlPanel::saveInverseControl);
+  connect(chkInvertStorage_, &QCheckBox::toggled, this, &ControlPanel::saveInverseControl);
+  Theme::alignSidebarForm(sleLayout);
+  mainLayout->addWidget(sleGroup_);
+  Theme::makeCollapsible(sleGroup_);
 
-  spnMaxLoops_ = new QSpinBox(this);
-  spnMaxLoops_->setMinimum(1);
-  spnMaxLoops_->setMaximum(10000);
-  spnMaxLoops_->setValue(10);
-  sleLayout->addRow("Max Loops:", spnMaxLoops_); // Shortened label
-
-  spnConductivityStabilizer_ = new QDoubleSpinBox(this);
-  spnConductivityStabilizer_->setRange(0.01, 1000.0);
-  spnConductivityStabilizer_->setDecimals(4);
-  spnConductivityStabilizer_->setValue(1.0);
-  sleLayout->addRow("Cond. Stab:", spnConductivityStabilizer_); // Shortened label
-
-  spnHeadStabilizer_ = new QDoubleSpinBox(this);
-  spnHeadStabilizer_->setRange(0.01, 1000.0);
-  spnHeadStabilizer_->setDecimals(4);
-  spnHeadStabilizer_->setValue(1.0);
-  sleLayout->addRow("Head Stab:", spnHeadStabilizer_); // Shortened label
-
-  spnDynamicStabilizer_ = new QDoubleSpinBox(this);
-  spnDynamicStabilizer_->setRange(0.01, 1000.0);
-  spnDynamicStabilizer_->setDecimals(4);
-  spnDynamicStabilizer_->setValue(1.0);
-  sleLayout->addRow("Dyn. Stab:", spnDynamicStabilizer_); // Shortened label
-
-  spnVarianceTolerance_ = new QDoubleSpinBox(this);
-  spnVarianceTolerance_->setRange(1e-10, 1.0);
-  spnVarianceTolerance_->setDecimals(10);
-  spnVarianceTolerance_->setValue(1e-6);
-  sleLayout->addRow("Var. Tol:", spnVarianceTolerance_); // Shortened label
-
-  spnHeadTolerance_ = new QDoubleSpinBox(this);
-  spnHeadTolerance_->setRange(1e-10, 1.0);
-  spnHeadTolerance_->setDecimals(10);
-  spnHeadTolerance_->setValue(0.0001);
-  sleLayout->addRow("Head Tol:", spnHeadTolerance_); // Shortened label
-
-  cmbSolver_ = new QComboBox(this);
+  auto* solverGroup = new QGroupBox(tr("Linear Solver"), this);
+  auto* solverLayout = new QFormLayout(solverGroup);
+  cmbSolver_ = new QComboBox(solverGroup);
   cmbSolver_->addItems({IntelMkl, Legacy});
   const QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
   cmbSolver_->setCurrentText(solverPreference(settings.value("Solver").toString()));
   connect(cmbSolver_, &QComboBox::currentTextChanged, this, [](const QString& text) {
     QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).setValue("Solver", text);
   });
-  sleLayout->addRow("Solver:", cmbSolver_);
-  Theme::alignSidebarForm(sleLayout);
-
-  mainLayout->addWidget(sleGroup_);
-  Theme::makeCollapsible(sleGroup_, false);
-
-  // ========== Advanced Options ==========
-  btnAdvanced_ = new QPushButton("Advanced", this);
-  Theme::setRole(btnAdvanced_, "sidebarAction");
-  btnAdvanced_->setCheckable(true);
-  btnAdvanced_->setChecked(false);
-  QIcon advIcon;
-  advIcon.addPixmap(QPixmap(":/icons/down.png"), QIcon::Normal, QIcon::Off);
-  advIcon.addPixmap(QPixmap(":/icons/up.png"), QIcon::Normal, QIcon::On);
-  btnAdvanced_->setIcon(advIcon);
-  mainLayout->addWidget(btnAdvanced_);
-
-  advancedGroup_ = new QGroupBox("Advanced Options", this);
-  auto* advancedLayout = new QVBoxLayout(advancedGroup_);
-  advancedLayout->setSpacing(3); // Reduced from 5
-
-  chkPerturbations_ = new QCheckBox("Calc Linearized Perturbations", this); // Shortened
-  advancedLayout->addWidget(chkPerturbations_);
-
-  chkSensitivity_ = new QCheckBox("Stop After Sensitivity", this); // Shortened
-  advancedLayout->addWidget(chkSensitivity_);
-
-  chkCovariance_ = new QCheckBox("Stop After Covariance", this); // Shortened
-  advancedLayout->addWidget(chkCovariance_);
-
-  chkCokriging_ = new QCheckBox("Stop After Cokriging", this); // Shortened
-  advancedLayout->addWidget(chkCokriging_);
-
-  chkPrintout_ = new QCheckBox("Printout Debug Files", this); // Shortened
-  advancedLayout->addWidget(chkPrintout_);
-
-  // Advanced Output Data
-  advancedOutputGroup_ = new QGroupBox("Output Data", this);
-  auto* advOutLayout = new QVBoxLayout(advancedOutputGroup_);
-  advOutLayout->setSpacing(3);
-
-  chkHeadCovariance_ = new QCheckBox("Head Covariance", this);
-  advOutLayout->addWidget(chkHeadCovariance_);
-
-  chkWaterContentCovariance_ = new QCheckBox("Water Content Cov.", this); // Shortened
-  advOutLayout->addWidget(chkWaterContentCovariance_);
-
-  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Cov.", this); // Shortened
-  advOutLayout->addWidget(chkUnsaturatedCovariance_);
-
-  advancedLayout->addWidget(advancedOutputGroup_);
-  advancedGroup_->setVisible(false);
-  mainLayout->addWidget(advancedGroup_);
+  solverLayout->addRow(cmbSolver_);
+  mainLayout->addWidget(solverGroup);
+  Theme::makeCollapsible(solverGroup, false);
 
   mainLayout->addStretch();
 
-  // Connect signals
-  connect(btnAdvanced_, &QPushButton::toggled, this, &ControlPanel::onAdvancedToggled);
 }
 
 void ControlPanel::onOutputOptionChanged() const {
@@ -322,7 +249,6 @@ void ControlPanel::onOutputOptionChanged() const {
       break;
   }
 
-  saveSettings();
 }
 
 void ControlPanel::onAddOutputTime() {
@@ -332,7 +258,6 @@ void ControlPanel::onAddOutputTime() {
 
   if (ok) {
     lstOutputTimes_->addItem(QString::number(val));
-    saveSettings();
   }
 }
 
@@ -340,7 +265,6 @@ void ControlPanel::onRemoveOutputTime() const {
   int row = lstOutputTimes_->currentRow();
   if (row != -1) {
     delete lstOutputTimes_->takeItem(row);
-    saveSettings();
   }
 }
 
@@ -391,19 +315,33 @@ void ControlPanel::onImportOutputTimes() {
 
   file.close();
   QMessageBox::information(this, "Import Successful", "Time items imported successfully.");
-  saveSettings();
 }
 
-void ControlPanel::onAdvancedToggled(const bool checked) const {
-  advancedGroup_->setVisible(checked);
+void ControlPanel::refreshInverseControl() {
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
+  const auto& control = settings.inverseControl();
+  const QScopedValueRollback loading(refreshingInverseControl_, true);
+  spnMaxIterations_->setValue(control.maxIterations);
+  spnVarianceTolerance_->setValue(control.varianceTolerance);
+  spnHeadTolerance_->setValue(control.headTolerance);
+  spnConductivityStabilizer_->setValue(control.conductivityStabilizer);
+  spnHeadStabilizer_->setValue(control.headStabilizer);
+  spnDynamicStabilizer_->setValue(control.dynamicStabilizer);
+  chkInvertConductivity_->setChecked(control.invertConductivity);
+  chkInvertStorage_->setChecked(control.invertStorage);
+  chkInvertStorage_->setEnabled(settings.isTransient());
+  sleGroup_->setVisible(settings.isInverse());
 }
 
-void ControlPanel::loadSettings() {
-  // TODO: Load from ProjectManager
-}
-
-void ControlPanel::saveSettings() {
-  // TODO: Save to ProjectManager
+void ControlPanel::saveInverseControl() {
+  if (refreshingInverseControl_) return;
+  auto& project = Module::ProjectManager::instance();
+  auto settings = project.modelSettings();
+  settings.setInverseControl({spnMaxIterations_->value(), spnVarianceTolerance_->value(),
+                              spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
+                              spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
+                              chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
+  project.updateModelSettings(settings);
 }
 
 void ControlPanel::refreshWells() const {

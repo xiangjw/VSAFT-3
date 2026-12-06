@@ -8,7 +8,6 @@ class QComboBox;
 class QSpinBox;
 class QDoubleSpinBox;
 class QCheckBox;
-class QRadioButton;
 class QPushButton;
 class QLabel;
 class QListWidget;
@@ -18,7 +17,7 @@ class StressPanel;
 
 /**
  * @brief Control panel for Control tab
- * Contains: Wells, Stresses, Output Control, SLE Control, Advanced Options
+ * Contains: Wells, Stresses, Output Control, Inverse Control (SLE), Linear Solver
  * Based on old VSAFTGUI ControlPage design
  */
 class ControlPanel : public QWidget {
@@ -29,6 +28,7 @@ public:
 
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
+  void refreshInverseControl();
 
   /// Ask for a simulation directory, export the input files there and run the solver dialog.
   void runSimulation();
@@ -49,13 +49,9 @@ private slots:
   void onRemoveOutputTime() const;
   void onImportOutputTimes();
 
-  // Advanced Options
-  void onAdvancedToggled(bool checked) const;
-
 private:
   void setupUI();
-  static void loadSettings();
-  static void saveSettings();
+  void saveInverseControl();
 
   QString simulationDirectory_; // Last used simulation directory
 
@@ -79,31 +75,16 @@ private:
 
   // ========== SLE Control ==========
   QGroupBox* sleGroup_{nullptr};
-  QRadioButton* rdoSimultaneous_{nullptr};
-  QRadioButton* rdoSequential_{nullptr};
   QSpinBox* spnMaxIterations_{nullptr};
-  QSpinBox* spnMaxLoops_{nullptr};
   QDoubleSpinBox* spnConductivityStabilizer_{nullptr};
   QDoubleSpinBox* spnHeadStabilizer_{nullptr};
   QDoubleSpinBox* spnDynamicStabilizer_{nullptr};
   QDoubleSpinBox* spnVarianceTolerance_{nullptr};
   QDoubleSpinBox* spnHeadTolerance_{nullptr};
+  QCheckBox* chkInvertConductivity_{nullptr};
+  QCheckBox* chkInvertStorage_{nullptr};
+  bool refreshingInverseControl_{false};
   QComboBox* cmbSolver_{nullptr};
-
-  // ========== Advanced Options ==========
-  QPushButton* btnAdvanced_{nullptr};
-  QGroupBox* advancedGroup_{nullptr};
-  QCheckBox* chkPerturbations_{nullptr};
-  QCheckBox* chkSensitivity_{nullptr};
-  QCheckBox* chkCovariance_{nullptr};
-  QCheckBox* chkCokriging_{nullptr};
-  QCheckBox* chkPrintout_{nullptr};
-
-  // Advanced Output
-  QGroupBox* advancedOutputGroup_{nullptr};
-  QCheckBox* chkHeadCovariance_{nullptr};
-  QCheckBox* chkWaterContentCovariance_{nullptr};
-  QCheckBox* chkUnsaturatedCovariance_{nullptr};
 
   // Constants
   static const QStringList OutputOptions;

@@ -407,8 +407,14 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
       return;
     }
   }
+  const auto& inverseControl = pm.modelSettings().inverseControl();
+  const bool saveInverse = inverseControl != Model::ModelSettings::InverseControl{};
+  if (!inverseControl.isValid()) {
+    ds.setStatus(QDataStream::WriteFailed);
+    return;
+  }
   if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
-      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty()) {
+      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty() || saveInverse) {
     ds << ProjectSection::InitialConditions << ic.uniformHead << ic.uniformConcentration
        << static_cast<qint32>(overrides.size());
     for (const auto& [nodeId, state] : overrides) {
@@ -457,6 +463,12 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
       for (const auto property : kHardDataProperties)
         if (point.*property) ds << *(point.*property);
     }
+  }
+  if (saveInverse) {
+    ds << ProjectSection::InverseControl << static_cast<qint32>(inverseControl.maxIterations)
+       << inverseControl.varianceTolerance << inverseControl.headTolerance << inverseControl.conductivityStabilizer
+       << inverseControl.headStabilizer << inverseControl.dynamicStabilizer
+       << static_cast<quint8>(inverseControl.invertConductivity) << static_cast<quint8>(inverseControl.invertStorage);
   }
 }
 
@@ -991,6 +1003,21 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
       if (!point.isValid()) return false;
       c.hardData->addDataPoint(point);
     }
+    nextSection = readProjectSection(ds);
+  }
+  if (nextSection == ProjectSection::InverseControl) {
+    Model::ModelSettings::InverseControl inverse;
+    qint32 iterations;
+    quint8 invertK, invertSs;
+    ds >> iterations >> inverse.varianceTolerance >> inverse.headTolerance
+       >> inverse.conductivityStabilizer >> inverse.headStabilizer >> inverse.dynamicStabilizer
+       >> invertK >> invertSs;
+    if (ds.status() != QDataStream::Ok || invertK > 1 || invertSs > 1) return false;
+    inverse.maxIterations = iterations;
+    inverse.invertConductivity = invertK != 0;
+    inverse.invertStorage = invertSs != 0;
+    if (!inverse.isValid()) return false;
+    c.modelSettings.setInverseControl(inverse);
     nextSection = readProjectSection(ds);
   }
   return !nextSection && ds.status() == QDataStream::Ok;

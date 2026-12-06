@@ -23,6 +23,8 @@ void ModelSettings::initializeDefaults() {
   maxIterations_ = 1000;
   headTolerance_ = 1e-6;
 
+  inverseControl_ = {};
+
   isPressureHead_ = true;
   tracePulse_ = false;
   partitioning_ = 0.0;
@@ -244,9 +246,12 @@ bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& 
   return finishSimulationFile(out, file, errorMessage);
 }
 
-// sle.con, prior.con and hard.dat, which the solver reads only for an inverse run. No GUI setting
-// exists for them yet, so these are the defaults from the reference 3-D inverse case (Kx and Ky estimated).
 bool ModelSettings::exportInverseFiles(const std::string& directory, std::string& errorMessage) const {
+  const auto& control = inverseControl();
+  if (!control.isValid()) {
+    errorMessage = "Invalid inverse iteration settings";
+    return false;
+  }
   const auto write = [&](const char* name, const QString& text) {
     QFile file(QString::fromStdString(directory + "/" + name));
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -257,10 +262,27 @@ bool ModelSettings::exportInverseFiles(const std::string& directory, std::string
     out << text;
     return finishSimulationFile(out, file, errorMessage);
   };
-  QString prior = "1\n0\n1 1 0 0\n0 0 0 0\n0 0 0 0\n700 700 50 1 6\n700 700 50 1 6\n1 1 0 0 6\n1 1 50 0 6\n";
+  QString sle;
+  {
+    QTextStream out(&sle);
+    out.setRealNumberPrecision(15);
+    // Keep the reference diagnostics, SVD choice and iteration mode.
+    out << "0\n0\n0\n0\n2\n1\n0\n" << control.maxIterations << '\n'
+        << control.varianceTolerance << '\n' << control.headTolerance << '\n'
+        << "1\n1\n" // Simultaneous SLE and the reference MaxLoop field.
+        << control.conductivityStabilizer << '\n' << control.headStabilizer << '\n'
+        << control.dynamicStabilizer << '\n';
+  }
+  const int invertK = control.invertConductivity;
+  const int invertSs = isTransient() && control.invertStorage;
+  QString prior = QStringLiteral("1\n0\n%1 %1 0 %2\n0 0 0 0\n0 0 0 0\n")
+                      .arg(invertK).arg(invertSs);
+  prior += "700 700 50 1 6\n700 700 50 1 6\n1 1 0 0 6\n";
+  // An estimated parameter needs a positive variance. Use unit log variance for Ss,
+  // as for K, and retain the reference Ss scales and covariance model.
+  prior += QStringLiteral("1 1 50 %1 6\n").arg(invertSs);
   for (int i = 0; i < 12; ++i) prior += "1 1 0 0 6\n";
-  return write("sle.con", "0\n0\n0\n0\n2\n1\n0\n200\n1E-08\n1E-08\n1\n1\n10\n10\n100\n") &&
-         write("prior.con", prior) && write("hard.dat", "0\n");
+  return write("sle.con", sle) && write("prior.con", prior) && write("hard.dat", "0\n");
 }
 
 bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) const {

@@ -10,6 +10,7 @@ enum class ProjectSection : quint32 {
   RandomFields = 0x52464C44,
   CellProperties = 0x43454C4C,
   HardData = 0x48415244,
+  InverseControl = 0x494E5643,
 };
 
 inline std::optional<ProjectSection> readProjectSection(QDataStream& stream) {
@@ -24,6 +25,7 @@ inline std::optional<ProjectSection> readProjectSection(QDataStream& stream) {
   case ProjectSection::RandomFields:
   case ProjectSection::CellProperties:
   case ProjectSection::HardData:
+  case ProjectSection::InverseControl:
     return section;
   }
   stream.setStatus(QDataStream::ReadCorruptData);
