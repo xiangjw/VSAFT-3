@@ -393,19 +393,3 @@ void SettingsPanel::updateTransportControls() const {
   transportGroup_->setVisible(hasTransport);
 }
 
-bool SettingsPanel::validateSettings(QString& errorMessage) {
-  const auto& settings = Module::ProjectManager::instance().modelSettings();
-
-  if (!settings.isValid()) {
-    errorMessage = settings.validationError();
-    return false;
-  }
-
-  const auto& steps = Module::ProjectManager::instance().timeStepData();
-  if (settings.isTransient() && !steps.isValid()) {
-    errorMessage = QString::fromStdString(steps.validationMessage());
-    return false;
-  }
-
-  return true;
-}

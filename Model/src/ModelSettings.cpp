@@ -38,38 +38,6 @@ void ModelSettings::resetToDefaults() {
   initializeDefaults();
 }
 
-bool ModelSettings::isValid() const {
-  if (title_.trimmed().isEmpty()) {
-    return false;
-  }
-
-  if (maxIterations_ < 1) {
-    return false;
-  }
-
-  if (headTolerance_ <= 0.0) {
-    return false;
-  }
-
-  return true;
-}
-
-QString ModelSettings::validationError() const {
-  if (title_.trimmed().isEmpty()) {
-    return "Project title cannot be empty";
-  }
-
-  if (maxIterations_ < 1) {
-    return "Maximum iterations must be at least 1";
-  }
-
-  if (headTolerance_ <= 0.0) {
-    return "Head tolerance must be greater than 0";
-  }
-
-  return {};
-}
-
 QString modelTypeToString(const ModelSettings::ModelType type) {
   switch (type) {
     case ModelSettings::ModelType::Forward:

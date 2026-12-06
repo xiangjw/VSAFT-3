@@ -22,7 +22,6 @@ public:
   explicit SettingsPanel(QWidget* parent = nullptr);
 
   void loadSettings();
-  static bool validateSettings(QString& errorMessage);
 
 signals:
   void signalSettingsChanged();

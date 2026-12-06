@@ -131,10 +131,6 @@ public:
   void setEquilibrium(const double value) { equilibrium_ = value; }
   void setDecay(const double value) { decay_ = value; }
 
-  // Validation
-  bool isValid() const;
-  QString validationError() const;
-
   // Reset to defaults
   void resetToDefaults();
 
