@@ -28,7 +28,7 @@ public:
 
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
-  void refreshInverseControl();
+  void refreshInverseControl(); // also refreshes Output Control: both follow the model and simulation type
 
   /// Ask for a simulation directory, export the input files there and run the solver dialog.
   void runSimulation();
@@ -44,13 +44,14 @@ signals:
 
 private slots:
   // Output Control
-  void onOutputOptionChanged() const;
+  void onOutputOptionChanged();
   void onAddOutputTime();
-  void onRemoveOutputTime() const;
+  void onRemoveOutputTime();
   void onImportOutputTimes();
 
 private:
   void setupUI();
+  void refreshOutputControl();
   void saveInverseControl();
 
   QString simulationDirectory_; // Last used simulation directory
@@ -61,9 +62,9 @@ private:
 
   // ========== Output Control ==========
   QGroupBox* outputGroup_{nullptr};
-  QCheckBox* chkCreateLog_{nullptr};
+  bool refreshingOutputControl_{false};
   QLabel* lblOutputOption_{nullptr};
-  QComboBox* cmbOutputOption_{nullptr}; // Every Time Step | At intervals | User Specified
+  QComboBox* cmbOutputOption_{nullptr}; // Final Time Only | Every Interval | User Specified (TimeStepData::OutputMode)
   QLabel* lblTimeInterval_{nullptr};
   QDoubleSpinBox* spnTimeInterval_{nullptr};
   QLabel* lblOutputTimes_{nullptr};
@@ -71,7 +72,6 @@ private:
   QPushButton* btnAddTime_{nullptr};
   QPushButton* btnRemoveTime_{nullptr};
   QPushButton* btnImportTimes_{nullptr};
-  QDialogButtonBox* timeButtonBox_{nullptr};
 
   // ========== SLE Control ==========
   QGroupBox* sleGroup_{nullptr};

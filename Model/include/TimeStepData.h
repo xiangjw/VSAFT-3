@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,9 +44,24 @@ public:
   void removeOutputTime(size_t index);
   void clearOutputTimes();
 
+  // Output control: which times the solver writes results for (timkod in time.dat).
+  enum class OutputMode { FinalTime, Interval, UserSpecified };
+  static constexpr double DefaultOutputInterval = 10.0;
+  static constexpr double MaxOutputCount = 100000; // the solver's printout-time table (Mxprnt)
+  /// Until a mode is chosen, a project that holds output times exports them (as it did before the mode existed).
+  OutputMode outputMode() const {
+    return outputMode_.value_or(outputTimes_.empty() ? OutputMode::FinalTime : OutputMode::UserSpecified);
+  }
+  bool hasChosenOutputMode() const { return outputMode_.has_value(); }
+  void setOutputMode(const OutputMode mode) { outputMode_ = mode; }
+  double outputInterval() const { return outputInterval_; }
+  void setOutputInterval(const double value) { outputInterval_ = value; }
+
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  /// Empty when the chosen output mode can reach the solver.
+  std::string outputControlMessage() const;
 
   // Import/Export helpers
   struct SerializedData {
@@ -68,6 +84,8 @@ private:
   double totalSimulationTime_{100.0}; // Total simulation time (days)
   int reductionFactor_{6}; // Time step reduction factor
   std::vector<double> outputTimes_; // Specific output times
+  std::optional<OutputMode> outputMode_;
+  double outputInterval_{DefaultOutputInterval};
 };
 
 } // namespace Model

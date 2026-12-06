@@ -383,8 +383,8 @@ void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) const {
 }
 
 void SettingsPanel::updateTransientControls() const {
-  bool isTransient = cmbSimulationType_->currentIndex() == 1 || cmbSimulationType_->currentIndex() == 3;
-  timeGroup_->setVisible(isTransient); // hidden when irrelevant, not just greyed
+  // time.dat is written for every type but steady flow alone (transient flow or any transport)
+  timeGroup_->setVisible(cmbSimulationType_->currentIndex() != 0); // hidden when irrelevant, not just greyed
 }
 
 void SettingsPanel::updateTransportControls() const {
