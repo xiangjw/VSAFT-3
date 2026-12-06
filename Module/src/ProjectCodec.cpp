@@ -2,6 +2,7 @@
 #include "ProjectManager.h"
 #include "AxisCoordinates.h"
 #include "ProjectSection.h"
+#include "ProjectSections.h"
 #include "BaseCellMap.h"
 #include "CellProvenance.h"
 #include "GridBuilder.h"
@@ -17,6 +18,7 @@
 #include <QIODevice>
 #include <QSignalBlocker>
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <new>
 #include <optional>
@@ -43,19 +45,6 @@ namespace Module {
 
 // ========== Helper lambdas for time series ==========
 namespace {
-constexpr std::optional<double> Model::HardDataPoint::* kHardDataProperties[] = {
-  &Model::HardDataPoint::hydraulicConductivityX, &Model::HardDataPoint::hydraulicConductivityY,
-  &Model::HardDataPoint::hydraulicConductivityZ, &Model::HardDataPoint::porosity,
-  &Model::HardDataPoint::specificStorage, &Model::HardDataPoint::alphaX, &Model::HardDataPoint::betaX,
-  &Model::HardDataPoint::alphaY, &Model::HardDataPoint::betaY, &Model::HardDataPoint::alphaZ,
-  &Model::HardDataPoint::betaZ, &Model::HardDataPoint::alphaM, &Model::HardDataPoint::betaM,
-  &Model::HardDataPoint::saturatedContent, &Model::HardDataPoint::residualContent,
-  &Model::HardDataPoint::longitudinalDispersivity, &Model::HardDataPoint::transverseDispersivity,
-  &Model::HardDataPoint::diffusionCoefficient, &Model::HardDataPoint::bulkDensity,
-  &Model::HardDataPoint::distributionCoefficient
-};
-constexpr int kHardDataPropertyCount = std::size(kHardDataProperties);
-
 quint64 availableLoadMemory() {
 #if defined(Q_OS_WIN)
   MEMORYSTATUSEX status{};
@@ -103,39 +92,6 @@ bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
     series.push_back({t, v});
   }
   return true;
-}
-
-// Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
-// without it (every file written before it existed) load with default initial conditions.
-constexpr int kStateFieldCount = 6;
-
-void writeState(QDataStream& ds, const Model::State& state) {
-  const std::optional<double> fields[kStateFieldCount] = {state.head(), state.flux(), state.pressureHead(),
-                                                          state.waterContent(), state.concentration(),
-                                                          state.soluteFlux()};
-  quint8 mask = 0;
-  for (int i = 0; i < kStateFieldCount; ++i) {
-    if (fields[i]) mask |= static_cast<quint8>(1 << i);
-  }
-  ds << mask;
-  for (const auto& field : fields) {
-    if (field) ds << *field;
-  }
-}
-
-bool readState(QDataStream& ds, Model::State& state) {
-  quint8 mask;
-  ds >> mask;
-  if (ds.status() != QDataStream::Ok || mask >> kStateFieldCount) return false;
-  double value = 0;
-  const auto next = [&](const int bit) { return mask & (1 << bit) ? (ds >> value, true) : false; };
-  if (next(0)) state.setHead(value);
-  if (next(1)) state.setFlux(value);
-  if (next(2)) state.setPressureHead(value);
-  if (next(3)) state.setWaterContent(value);
-  if (next(4)) state.setConcentration(value);
-  if (next(5)) state.setSoluteFlux(value);
-  return ds.status() == QDataStream::Ok;
 }
 
 } // namespace
@@ -356,131 +312,27 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   // saved as the old defaults so older builds read the file as before.
   ds << QString() << static_cast<quint8>(1) << static_cast<quint8>(0) << static_cast<qint32>(10);
 
-  // ---- 8. Initial conditions (optional; omitted when default) ----
-  // Override ids use refined node numbering and must be valid for the saved grid.
-  const auto ic = pm.initialConditionData().serialize();
-  const Model::InitialConditionData::SerializedData defaults = Model::InitialConditionData().serialize();
-  const long nodeCount = pm.gridData().isInitialized() ? pm.gridData().totalRefinedNodes() : 0;
-  std::map<long, Model::State> overrides; // sorted: the file does not depend on hash order
-  for (const auto& [nodeId, state] : ic.nodeOverrides) {
-    if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
+  // ---- 8. Optional sections ----
+  // Each is checked and encoded before anything is written, so a bad one leaves nothing half-written. The
+  // initial-conditions section is the anchor: it is also written when any later section is.
+  const std::array later{Sections::encodeRandomFields(ds, pm), Sections::encodeCellProperties(ds, pm),
+                         Sections::encodeHardData(ds, pm), Sections::encodeInverseControl(ds, pm),
+                         Sections::encodeOutputControl(ds, pm)};
+  bool anyLater = false;
+  for (const auto& section : later) {
+    if (!section) {
       ds.setStatus(QDataStream::WriteFailed);
       return;
     }
-    overrides.emplace(nodeId, state);
+    anyLater = anyLater || !section->isEmpty();
   }
-  if (!Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
+  const auto anchor = Sections::encodeInitialConditions(ds, pm, anyLater);
+  if (!anchor) {
     ds.setStatus(QDataStream::WriteFailed);
     return;
   }
-  const auto baseCellId = pm.gridData().baseCellMap();
-  const bool inverse = isInverseModel(pm.modelSettings());
-  auto visitCellOverrides = [&](const auto& visit) {
-    for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
-      const auto baseline = baseProperties(pm.materialData(), static_cast<int>(baseCellId(cell)),
-                                           pm.materialData().getCellMaterialId(cell), inverse);
-      const auto& actual = pm.gridData().cellProperties()[cell];
-      const auto overridden = overriddenProperties(actual, pm.gridData().cellPropertyMask(cell), baseline);
-      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-        if (overridden[index]) visit(cell, index, actual.properties[index]);
-      }
-    }
-  };
-  qint64 cellPropertyCount = 0;
-  visitCellOverrides([&](int, int, const Model::RandomValue&) { ++cellPropertyCount; });
-  if (cellPropertyCount > std::numeric_limits<qint32>::max()) {
-    ds.setStatus(QDataStream::WriteFailed);
-    return;
-  }
-  const auto randomFields = pm.materialData().cachedRandomFields();
-  const bool saveRandomFields = !randomFields.empty() ||
-      std::any_of(materials.begin(), materials.end(), [](const auto& material) {
-        return !material.isHomogeneous() && !material.getRandomProperties().empty();
-      });
-  const qint64 baseCells = pm.gridData().isInitialized()
-      ? static_cast<qint64>(pm.gridData().nx()) * pm.gridData().ny() * pm.gridData().nz() : 0;
-  for (const auto& field : randomFields) {
-    if (static_cast<qint64>(field.values.size()) != baseCells ||
-        !std::all_of(field.values.begin(), field.values.end(), [](double value) { return std::isfinite(value); })) {
-      ds.setStatus(QDataStream::WriteFailed);
-      return;
-    }
-  }
-  const auto& inverseControl = pm.modelSettings().inverseControl();
-  const bool saveInverse = inverseControl != Model::ModelSettings::InverseControl{};
-  if (!inverseControl.isValid()) {
-    ds.setStatus(QDataStream::WriteFailed);
-    return;
-  }
-  const bool saveOutput = steps.hasChosenOutputMode() || steps.outputInterval() != Model::TimeStepData::DefaultOutputInterval;
-  if (saveOutput && !std::isfinite(steps.outputInterval())) {
-    ds.setStatus(QDataStream::WriteFailed);
-    return;
-  }
-  if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
-      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty() || saveInverse ||
-      saveOutput) {
-    ds << ProjectSection::InitialConditions << ic.uniformHead << ic.uniformConcentration
-       << static_cast<qint32>(overrides.size());
-    for (const auto& [nodeId, state] : overrides) {
-      ds << static_cast<qint64>(nodeId);
-      writeState(ds, state);
-    }
-  }
-  if (saveRandomFields) {
-    ds << ProjectSection::RandomFields << static_cast<qint32>(randomFields.size());
-    for (const auto& field : randomFields) {
-      ds << static_cast<qint32>(field.materialId) << static_cast<qint32>(field.property)
-         << static_cast<qint32>(field.values.size());
-      for (const double value : field.values) ds << value;
-    }
-  }
-  if (cellPropertyCount > 0) {
-    ds << ProjectSection::CellProperties << static_cast<qint32>(cellPropertyCount);
-    visitCellOverrides([&](const int cell, const int index, const Model::RandomValue& value) {
-      ds << static_cast<qint32>(cell) << static_cast<quint8>(index) << static_cast<quint8>(value.isRandom)
-         << value.mean << value.variance << static_cast<quint32>(value.seed)
-         << static_cast<quint8>(value.covarianceType)
-         << value.correlationScaleX << value.correlationScaleY << value.correlationScaleZ
-         << static_cast<qint32>(value.property ? static_cast<int>(*value.property) : -1);
-    });
-  }
-  if (!pm.hardData().isEmpty()) {
-    for (const auto& point : pm.hardData().getAllDataPoints()) {
-      if (!point.isValid()) {
-        ds.setStatus(QDataStream::WriteFailed);
-        return;
-      }
-      for (const auto property : kHardDataProperties) {
-        if ((point.*property) && !std::isfinite(*(point.*property))) {
-          ds.setStatus(QDataStream::WriteFailed);
-          return;
-        }
-      }
-    }
-    ds << ProjectSection::HardData << static_cast<qint32>(pm.hardData().count());
-    for (const auto& point : pm.hardData().getAllDataPoints()) {
-      ds << point.x << point.y << point.z;
-      quint32 mask = 0;
-      for (int index = 0; index < kHardDataPropertyCount; ++index)
-        if ((point.*kHardDataProperties[index]).has_value()) mask |= quint32(1) << index;
-      ds << mask;
-      for (const auto property : kHardDataProperties)
-        if (point.*property) ds << *(point.*property);
-    }
-  }
-  if (saveInverse) {
-    ds << ProjectSection::InverseControl << static_cast<qint32>(inverseControl.maxIterations)
-       << inverseControl.varianceTolerance << inverseControl.headTolerance << inverseControl.conductivityStabilizer
-       << inverseControl.headStabilizer << inverseControl.dynamicStabilizer
-       << static_cast<quint8>(inverseControl.invertConductivity) << static_cast<quint8>(inverseControl.invertStorage);
-  }
-  if (saveOutput) {
-    // -1: no mode chosen yet, so the output times in the body decide it, as in older projects.
-    ds << ProjectSection::OutputControl
-       << static_cast<qint32>(steps.hasChosenOutputMode() ? static_cast<int>(steps.outputMode()) : -1)
-       << steps.outputInterval();
-  }
+  ds.writeRawData(anchor->constData(), anchor->size());
+  for (const auto& section : later) ds.writeRawData(section->constData(), section->size());
 }
 
 static bool decodeBody(QDataStream& ds, ProjectContents& c) {
@@ -878,60 +730,14 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     return false; // the settings block has no check of its own
   }
 
-  // ---- 8. Initial conditions ----
-  // A body that ends after the settings is an older file: default initial conditions. Anything else must be a
-  // whole, valid block; a cut or damaged one fails the load (the scratch parse keeps the open project intact).
-  Model::InitialConditionData::SerializedData ic = Model::InitialConditionData().serialize();
-  if (!ds.atEnd()) {
-    if (readProjectSection(ds) != ProjectSection::InitialConditions) return false;
-    qint32 count;
-    ds >> ic.uniformHead >> ic.uniformConcentration >> count;
-    // Smallest entry: node id (8) + field mask (1).
-    if (ds.status() != QDataStream::Ok || count < 0 ||
-        count > ds.device()->bytesAvailable() / 9 ||
-        !Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
-      return false;
-    }
-    for (qint32 i = 0; i < count; ++i) {
-      qint64 nodeId;
-      ds >> nodeId;
-      Model::State state;
-      // Validate before inserting, and refuse a repeated id, so a later entry cannot overwrite an earlier one.
-      if (ds.status() != QDataStream::Ok || !readState(ds, state) || nodeId < 0 || nodeId >= savedNodes ||
-          !Model::InitialConditionData::isValidEntry(static_cast<long>(nodeId), state, static_cast<long>(savedNodes)) ||
-          !ic.nodeOverrides.emplace(static_cast<long>(nodeId), state).second) {
-        return false;
-      }
-    }
-  }
-  c.initialConditionData.deserialize(ic);
-  if (!c.initialConditionData.isValid()) return false;
+  // ---- 8. Optional sections ----
+  // Written after the settings, in this order, each only when it has content. A body that ends after the settings
+  // is an older file. A cut or damaged section fails the load (the scratch parse keeps the open project intact).
+  if (!Sections::decodeInitialConditions(ds, c, savedNodes)) return false;
   auto nextSection = readProjectSection(ds);
   const bool hasRandomFields = nextSection == ProjectSection::RandomFields;
   if (hasRandomFields) {
-    qint32 count;
-    ds >> count;
-    const qint64 baseCells = c.gridData->isInitialized()
-        ? static_cast<qint64>(c.gridData->nx()) * c.gridData->ny() * c.gridData->nz() : 0;
-    if (ds.status() != QDataStream::Ok || count < 0 ||
-        count > ds.device()->bytesAvailable() / 12 ||
-        count > static_cast<qint64>(c.materialData->getAllMaterials().size()) * Model::HYDRO_PROPERTY_COUNT)
-      return false;
-    std::vector<Model::MaterialData::CachedRandomField> fields;
-    fields.reserve(count);
-    for (int entry = 0; entry < count; ++entry) {
-      qint32 materialId, property, size;
-      ds >> materialId >> property >> size;
-      if (ds.status() != QDataStream::Ok || size != baseCells ||
-          size < 0 || size > ds.device()->bytesAvailable() / 8 ||
-          property < 0 || property >= Model::HYDRO_PROPERTY_COUNT) return false;
-      Model::MaterialData::CachedRandomField field{materialId, static_cast<Model::HydroProperty>(property), {}};
-      field.values.resize(size);
-      for (double& value : field.values) ds >> value;
-      if (ds.status() != QDataStream::Ok) return false;
-      fields.push_back(std::move(field));
-    }
-    if (!c.materialData->setCachedRandomFields(fields)) return false;
+    if (!Sections::decodeRandomFields(ds, c)) return false;
     nextSection = readProjectSection(ds);
   }
   if (ds.status() != QDataStream::Ok) return false;
@@ -954,85 +760,19 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // Restore material-derived values before applying saved per-cell overrides.
   refreshCellProperties(*c.gridData, *c.materialData, isInverseModel(c.modelSettings));
   if (nextSection == ProjectSection::CellProperties) {
-    qint32 count;
-    ds >> count;
-    constexpr qint64 recordBytes = 55;
-    if (ds.status() != QDataStream::Ok || count <= 0 ||
-        count > ds.device()->bytesAvailable() / recordBytes ||
-        static_cast<qint64>(count) > static_cast<qint64>(c.gridData->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
-      return false;
-    }
-    std::pair<int, int> previous{-1, -1};
-    for (int entry = 0; entry < count; ++entry) {
-      qint32 cell, property;
-      quint8 index, random, covariance;
-      quint32 seed;
-      Model::RandomValue value;
-      ds >> cell >> index >> random >> value.mean >> value.variance >> seed >> covariance
-         >> value.correlationScaleX >> value.correlationScaleY >> value.correlationScaleZ >> property;
-      if (ds.status() != QDataStream::Ok || cell < 0 || cell >= c.gridData->cellPropertyCount() ||
-          index >= Model::HYDRO_PROPERTY_COUNT || random > 1 || covariance > 2 || property < -1 ||
-          property >= Model::HYDRO_PROPERTY_COUNT || std::pair<int, int>{cell, index} <= previous) return false;
-      previous = {cell, index};
-      value.isRandom = random != 0;
-      value.seed = seed;
-      value.covarianceType = static_cast<Model::CovarianceType>(covariance);
-      if (property >= 0) value.property = static_cast<Model::HydroProperty>(property);
-      auto properties = c.gridData->getCellProperties(cell);
-      properties.properties[index] = value;
-      c.gridData->setCellProperties(cell, properties);
-      auto mask = c.gridData->cellPropertyMask(cell);
-      mask.set(index);
-      c.gridData->setCellPropertyMask(cell, mask);
-    }
+    if (!Sections::decodeCellProperties(ds, c)) return false;
     nextSection = readProjectSection(ds);
   }
   if (nextSection == ProjectSection::HardData) {
-    qint32 count;
-    ds >> count;
-    if (ds.status() != QDataStream::Ok || count < 0 ||
-        count > ds.device()->bytesAvailable() / 28) return false;
-    for (int entry = 0; entry < count; ++entry) {
-      Model::HardDataPoint point;
-      quint32 mask;
-      ds >> point.x >> point.y >> point.z >> mask;
-      if (ds.status() != QDataStream::Ok || (mask >> kHardDataPropertyCount) != 0) return false;
-      for (int index = 0; index < kHardDataPropertyCount; ++index) {
-        if (mask & (quint32(1) << index)) {
-          double value;
-          ds >> value;
-          if (ds.status() != QDataStream::Ok || !std::isfinite(value)) return false;
-          point.*kHardDataProperties[index] = value;
-        }
-      }
-      if (!point.isValid()) return false;
-      c.hardData->addDataPoint(point);
-    }
+    if (!Sections::decodeHardData(ds, c)) return false;
     nextSection = readProjectSection(ds);
   }
   if (nextSection == ProjectSection::InverseControl) {
-    Model::ModelSettings::InverseControl inverse;
-    qint32 iterations;
-    quint8 invertK, invertSs;
-    ds >> iterations >> inverse.varianceTolerance >> inverse.headTolerance
-       >> inverse.conductivityStabilizer >> inverse.headStabilizer >> inverse.dynamicStabilizer
-       >> invertK >> invertSs;
-    if (ds.status() != QDataStream::Ok || invertK > 1 || invertSs > 1) return false;
-    inverse.maxIterations = iterations;
-    inverse.invertConductivity = invertK != 0;
-    inverse.invertStorage = invertSs != 0;
-    if (!inverse.isValid()) return false;
-    c.modelSettings.setInverseControl(inverse);
+    if (!Sections::decodeInverseControl(ds, c)) return false;
     nextSection = readProjectSection(ds);
   }
   if (nextSection == ProjectSection::OutputControl) {
-    qint32 mode;
-    double interval;
-    ds >> mode >> interval;
-    if (ds.status() != QDataStream::Ok || mode < -1 || mode > 2 || !std::isfinite(interval) || interval <= 0.0)
-      return false;
-    if (mode >= 0) c.timeStepData->setOutputMode(static_cast<Model::TimeStepData::OutputMode>(mode));
-    c.timeStepData->setOutputInterval(interval);
+    if (!Sections::decodeOutputControl(ds, c)) return false;
     nextSection = readProjectSection(ds);
   }
   return !nextSection && ds.status() == QDataStream::Ok;
