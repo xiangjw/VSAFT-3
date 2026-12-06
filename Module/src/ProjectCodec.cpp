@@ -413,8 +413,14 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
     ds.setStatus(QDataStream::WriteFailed);
     return;
   }
+  const bool saveOutput = steps.hasChosenOutputMode() || steps.outputInterval() != Model::TimeStepData::DefaultOutputInterval;
+  if (saveOutput && !std::isfinite(steps.outputInterval())) {
+    ds.setStatus(QDataStream::WriteFailed);
+    return;
+  }
   if (ic.uniformHead != defaults.uniformHead || ic.uniformConcentration != defaults.uniformConcentration ||
-      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty() || saveInverse) {
+      !overrides.empty() || cellPropertyCount > 0 || saveRandomFields || !pm.hardData().isEmpty() || saveInverse ||
+      saveOutput) {
     ds << ProjectSection::InitialConditions << ic.uniformHead << ic.uniformConcentration
        << static_cast<qint32>(overrides.size());
     for (const auto& [nodeId, state] : overrides) {
@@ -469,6 +475,12 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
        << inverseControl.varianceTolerance << inverseControl.headTolerance << inverseControl.conductivityStabilizer
        << inverseControl.headStabilizer << inverseControl.dynamicStabilizer
        << static_cast<quint8>(inverseControl.invertConductivity) << static_cast<quint8>(inverseControl.invertStorage);
+  }
+  if (saveOutput) {
+    // -1: no mode chosen yet, so the output times in the body decide it, as in older projects.
+    ds << ProjectSection::OutputControl
+       << static_cast<qint32>(steps.hasChosenOutputMode() ? static_cast<int>(steps.outputMode()) : -1)
+       << steps.outputInterval();
   }
 }
 
@@ -1018,6 +1030,16 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     inverse.invertStorage = invertSs != 0;
     if (!inverse.isValid()) return false;
     c.modelSettings.setInverseControl(inverse);
+    nextSection = readProjectSection(ds);
+  }
+  if (nextSection == ProjectSection::OutputControl) {
+    qint32 mode;
+    double interval;
+    ds >> mode >> interval;
+    if (ds.status() != QDataStream::Ok || mode < -1 || mode > 2 || !std::isfinite(interval) || interval <= 0.0)
+      return false;
+    if (mode >= 0) c.timeStepData->setOutputMode(static_cast<Model::TimeStepData::OutputMode>(mode));
+    c.timeStepData->setOutputInterval(interval);
     nextSection = readProjectSection(ds);
   }
   return !nextSection && ds.status() == QDataStream::Ok;

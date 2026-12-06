@@ -26,9 +26,10 @@
 #include <QMessageBox>
 #include <QTextStream>
 
+// In the order of TimeStepData::OutputMode
 const QStringList ControlPanel::OutputOptions = {
-    "Every Time Step",
-    "At 1t, 2t, 3t...",
+    "Final Time Only",
+    "Every Interval",
     "User Specified"
 };
 
@@ -124,10 +125,6 @@ void ControlPanel::setupUI() {
   outputGroup_ = new QGroupBox("Output Control", this);
   auto* outputLayout = new QFormLayout(outputGroup_);
 
-  chkCreateLog_ = new QCheckBox("Create LOG File", this);
-  chkCreateLog_->setChecked(true);
-  outputLayout->addRow(chkCreateLog_);
-
   lblOutputOption_ = new QLabel("Result Output:", this); // Shortened label
 
   cmbOutputOption_ = new QComboBox(this);
@@ -139,14 +136,13 @@ void ControlPanel::setupUI() {
   spnTimeInterval_ = new QDoubleSpinBox(this);
   spnTimeInterval_->setRange(1e-10, 2147483647.0);
   spnTimeInterval_->setDecimals(6);
-  spnTimeInterval_->setValue(0.004);
+  spnTimeInterval_->setValue(Model::TimeStepData::DefaultOutputInterval);
   spnTimeInterval_->setEnabled(false);
   outputLayout->addRow(lblTimeInterval_, spnTimeInterval_);
 
   lblOutputTimes_ = new QLabel("Output Time:", this);
 
-  lstOutputTimes_ = new QListWidget(this);
-  lstOutputTimes_->setSortingEnabled(true);
+  lstOutputTimes_ = new QListWidget(this); // lists the project's output times in order
   lstOutputTimes_->setMaximumHeight(100);
   lstOutputTimes_->setEnabled(false);
   outputLayout->addRow(lblOutputTimes_, lstOutputTimes_);
@@ -170,6 +166,7 @@ void ControlPanel::setupUI() {
 
   connect(cmbOutputOption_, QOverload<int>::of(&QComboBox::currentIndexChanged),
           this, &ControlPanel::onOutputOptionChanged);
+  connect(spnTimeInterval_, &QDoubleSpinBox::valueChanged, this, &ControlPanel::onOutputOptionChanged);
   connect(btnAddTime_, &QPushButton::clicked, this, &ControlPanel::onAddOutputTime);
   connect(btnRemoveTime_, &QPushButton::clicked, this, &ControlPanel::onRemoveOutputTime);
   connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
@@ -223,49 +220,33 @@ void ControlPanel::setupUI() {
 
 }
 
-void ControlPanel::onOutputOptionChanged() const {
-
-  switch (int index = cmbOutputOption_->currentIndex()) {
-    case 0: // Every Time Step
-      spnTimeInterval_->setEnabled(false);
-      lstOutputTimes_->setEnabled(false);
-      btnAddTime_->setEnabled(false);
-      btnRemoveTime_->setEnabled(false);
-      btnImportTimes_->setEnabled(false);
-      break;
-    case 1: // At intervals
-      spnTimeInterval_->setEnabled(true);
-      lstOutputTimes_->setEnabled(false);
-      btnAddTime_->setEnabled(false);
-      btnRemoveTime_->setEnabled(false);
-      btnImportTimes_->setEnabled(false);
-      break;
-    case 2: // User Specified
-      spnTimeInterval_->setEnabled(true);
-      lstOutputTimes_->setEnabled(true);
-      btnAddTime_->setEnabled(true);
-      btnRemoveTime_->setEnabled(true);
-      btnImportTimes_->setEnabled(true);
-      break;
+void ControlPanel::onOutputOptionChanged() {
+  if (refreshingOutputControl_) return;
+  auto& project = Module::ProjectManager::instance();
+  const auto mode = static_cast<Model::TimeStepData::OutputMode>(cmbOutputOption_->currentIndex());
+  if (!project.setOutputControl(mode, spnTimeInterval_->value())) {
+    auto probe = project.timeStepData();
+    probe.setOutputMode(mode);
+    probe.setOutputInterval(spnTimeInterval_->value());
+    emit statusMessage(QString::fromStdString(probe.outputControlMessage()), 5000);
   }
-
+  refreshOutputControl(); // shows what the project holds, including after a rejected interval
 }
 
 void ControlPanel::onAddOutputTime() {
+  auto& project = Module::ProjectManager::instance();
+  const auto& steps = project.timeStepData();
   bool ok;
-  double val = QInputDialog::getDouble(this, "New Time", "Enter Time:",
-                                       0.004, 1e-10, 2147483647.0, 6, &ok);
-
-  if (ok) {
-    lstOutputTimes_->addItem(QString::number(val));
-  }
+  const double val = QInputDialog::getDouble(this, "New Time", "Enter Time:", steps.totalSimulationTime(),
+                                             steps.initialTimeStep(), steps.totalSimulationTime(), 6, &ok);
+  if (ok && !project.addOutputTime(val))
+    emit statusMessage("Output times must be between the initial time step and the total simulation time", 5000);
+  refreshOutputControl();
 }
 
-void ControlPanel::onRemoveOutputTime() const {
-  int row = lstOutputTimes_->currentRow();
-  if (row != -1) {
-    delete lstOutputTimes_->takeItem(row);
-  }
+void ControlPanel::onRemoveOutputTime() {
+  if (Module::ProjectManager::instance().removeOutputTime(static_cast<size_t>(lstOutputTimes_->currentRow())))
+    refreshOutputControl();
 }
 
 void ControlPanel::onImportOutputTimes() {
@@ -293,10 +274,8 @@ void ControlPanel::onImportOutputTimes() {
     return;
   }
 
-  // Clear the current list
-  lstOutputTimes_->clear();
-
-  // Read each item and add it to the list
+  // Read every item first so a bad file leaves the project's list alone
+  std::vector<double> values;
   for (int i = 0; i < numItems; ++i) {
     QString line = in.readLine().trimmed();
     if (line.isEmpty()) {
@@ -310,14 +289,47 @@ void ControlPanel::onImportOutputTimes() {
       return;
     }
 
-    lstOutputTimes_->addItem(QString::number(value));
+    values.push_back(value);
   }
 
   file.close();
+  auto& project = Module::ProjectManager::instance();
+  const auto& steps = project.timeStepData();
+  for (const double value : values) {
+    if (value < steps.initialTimeStep() || value > steps.totalSimulationTime()) {
+      QMessageBox::warning(this, "Error", QString("Output time %1 is outside [%2, %3].")
+                                              .arg(value).arg(steps.initialTimeStep()).arg(steps.totalSimulationTime()));
+      return;
+    }
+  }
+  while (project.removeOutputTime(0)) {}
+  for (const double value : values) project.addOutputTime(value);
+  refreshOutputControl();
   QMessageBox::information(this, "Import Successful", "Time items imported successfully.");
 }
 
+void ControlPanel::refreshOutputControl() {
+  const auto& project = Module::ProjectManager::instance();
+  const auto& settings = project.modelSettings();
+  const auto& steps = project.timeStepData();
+  const QScopedValueRollback loading(refreshingOutputControl_, true);
+  const auto mode = steps.outputMode();
+  cmbOutputOption_->setCurrentIndex(static_cast<int>(mode));
+  spnTimeInterval_->setValue(steps.outputInterval());
+  lstOutputTimes_->clear();
+  for (const double time : steps.outputTimes()) lstOutputTimes_->addItem(QString::number(time));
+  const bool user = mode == Model::TimeStepData::OutputMode::UserSpecified;
+  spnTimeInterval_->setEnabled(mode == Model::TimeStepData::OutputMode::Interval);
+  lstOutputTimes_->setEnabled(user);
+  btnAddTime_->setEnabled(user);
+  btnRemoveTime_->setEnabled(user);
+  btnImportTimes_->setEnabled(user);
+  // Only a forward run writes time.dat, and only for transient flow or transport; an inverse run takes its times from the observations.
+  outputGroup_->setVisible(!settings.isInverse() && (settings.isTransient() || settings.hasTransport()));
+}
+
 void ControlPanel::refreshInverseControl() {
+  refreshOutputControl();
   const auto& settings = Module::ProjectManager::instance().modelSettings();
   const auto& control = settings.inverseControl();
   const QScopedValueRollback loading(refreshingInverseControl_, true);

@@ -55,14 +55,26 @@ bool TimeStepData::isValid() const {
     return false;
   }
 
-  // All output times must be within simulation time range
-  for (double time : outputTimes_) {
-    if (time < 0.0 || time > totalSimulationTime_) {
-      return false;
+  return outputControlMessage().empty();
+}
+
+std::string TimeStepData::outputControlMessage() const {
+  if (outputMode() == OutputMode::Interval) {
+    if (!(outputInterval_ > 0.0) || outputInterval_ > totalSimulationTime_) {
+      return "Output interval must be positive and no more than the total simulation time";
+    }
+    if (totalSimulationTime_ / outputInterval_ > MaxOutputCount) {
+      return "Output interval is too small: the solver holds at most 100000 output times";
     }
   }
-
-  return true;
+  if (outputMode() == OutputMode::UserSpecified) {
+    for (double time : outputTimes_) {
+      if (time < initialTimeStep_ || time > totalSimulationTime_) {
+        return "Output times must be within [initial time step, total simulation time]";
+      }
+    }
+  }
+  return {};
 }
 
 std::string TimeStepData::validationMessage() const {
@@ -86,10 +98,8 @@ std::string TimeStepData::validationMessage() const {
     return "Reduction factor must be positive";
   }
 
-  for (double time : outputTimes_) {
-    if (time < 0.0 || time > totalSimulationTime_) {
-      return "Output times must be within [0, total simulation time]";
-    }
+  if (const auto output = outputControlMessage(); !output.empty()) {
+    return output;
   }
 
   return "Valid";
@@ -134,7 +144,10 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransi
   out << totalSimulationTime_ << "\n";
   out << reductionFactor_ << "\n";
 
-  if (outputTimes_.empty()) {
+  const auto mode = outputMode();
+  if (mode == OutputMode::Interval) {
+    out << outputInterval_ << "\n"; // timkod > 0: results every timkod, plus the final time
+  } else if (mode == OutputMode::FinalTime || outputTimes_.empty()) {
     out << "0\n";
   } else {
     // timkod < 0 gives the number of output times that follow, including one.

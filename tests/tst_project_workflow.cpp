@@ -40,6 +40,7 @@
 #include "SettingsPanel.h"
 #include "StressPanel.h"
 #include "StressData.h"
+#include "TimeStepData.h"
 #include "VTKView.h"
 #include "ViewPanel.h"
 #include "ViewStateIO.h"
@@ -596,6 +597,89 @@ private slots:
     QVERIFY(!project.isDirty());
     QCOMPARE(project.undoStack()->count(), historyCount);
     QCOMPARE(project.undoStack()->index(), historyIndex);
+  }
+
+  void outputControlShowsOnlyWhereTimeDatIsWritten_data() {
+    using T = Model::ModelSettings::SimulationType;
+    QTest::addColumn<int>("simulationType");
+    QTest::addColumn<bool>("inverse");
+    QTest::addColumn<bool>("shown");
+    QTest::newRow("steady flow") << int(T::SteadyStateFlow) << false << false;
+    QTest::newRow("transient flow") << int(T::TransientFlow) << false << true;
+    QTest::newRow("steady flow, transient transport") << int(T::SteadyFlowTransientTransport) << false << true;
+    QTest::newRow("transient flow, transient transport")
+        << int(T::TransientFlowTransientTransport) << false << true;
+    QTest::newRow("inverse transient flow") << int(T::TransientFlow) << true << false;
+  }
+
+  void outputControlShowsOnlyWhereTimeDatIsWritten() {
+    QFETCH(int, simulationType);
+    QFETCH(bool, inverse);
+    QFETCH(bool, shown);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simulationType));
+    settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
+                                  : Model::ModelSettings::ModelType::Forward);
+    project.updateModelSettings(settings);
+    ControlPanel panel;
+    QGroupBox* output = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control")) output = group;
+    QVERIFY(output);
+    QCOMPARE(!output->isHidden(), shown);
+    for (auto* box : panel.findChildren<QCheckBox*>())
+      QVERIFY(box->text() != QStringLiteral("Create LOG File"));
+  }
+
+  void outputControlWidgetsWriteToTheProject() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    ControlPanel panel;
+    QGroupBox* output = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control")) output = group;
+    QVERIFY(output);
+    auto* mode = output->findChild<QComboBox*>();
+    auto* interval = output->findChild<QDoubleSpinBox*>();
+    QVERIFY(mode && interval);
+    QStringList items;
+    for (int i = 0; i < mode->count(); ++i) items << mode->itemText(i);
+    QCOMPARE(items, (QStringList{"Final Time Only", "Every Interval", "User Specified"}));
+    QCOMPARE(mode->currentIndex(), 0);
+
+    mode->setCurrentIndex(1);
+    interval->setValue(12.5);
+    using M = Model::TimeStepData::OutputMode;
+    QCOMPARE(project.timeStepData().outputMode(), M::Interval);
+    QCOMPARE(project.timeStepData().outputInterval(), 12.5);
+    QVERIFY(project.isDirty());
+    mode->setCurrentIndex(2);
+    QCOMPARE(project.timeStepData().outputMode(), M::UserSpecified);
+
+    ControlPanel reopened; // the panel shows what the project holds
+    for (auto* group : reopened.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control"))
+        QCOMPARE(group->findChild<QComboBox*>()->currentIndex(), 2);
+  }
+
+  void timeStepsShowForSteadyFlowWithTransientTransport() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyFlowTransientTransport);
+    project.updateModelSettings(settings);
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    QVERIFY(!timeGroup->isHidden()); // time.dat is written for it, so its fields must be editable
   }
 
   void solverPreferenceMigration_data() {

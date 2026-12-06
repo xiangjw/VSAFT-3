@@ -175,6 +175,9 @@ public:
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
                               double totalTime, int reductionFactor);
   bool addOutputTime(double time);
+  bool removeOutputTime(size_t index);
+  /// Choose which times the solver writes; false when the interval cannot reach the solver.
+  bool setOutputControl(Model::TimeStepData::OutputMode mode, double interval);
 
   // ========== Project Operations ==========
   void newProject();

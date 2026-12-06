@@ -424,11 +424,35 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
 }
 
 bool ProjectManager::addOutputTime(const double time) {
-  if (time < 0.0 || time > timeStepData_->totalSimulationTime()) {
+  // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
+  if (time < timeStepData_->initialTimeStep() || time > timeStepData_->totalSimulationTime()) {
     return false;
   }
 
   timeStepData_->addOutputTime(time);
+  markDirty();
+  return true;
+}
+
+bool ProjectManager::removeOutputTime(const size_t index) {
+  if (index >= timeStepData_->outputTimes().size()) return false;
+  timeStepData_->removeOutputTime(index);
+  markDirty();
+  return true;
+}
+
+bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const double interval) {
+  TimeStepData candidate = *timeStepData_;
+  candidate.setOutputMode(mode);
+  candidate.setOutputInterval(interval);
+  if (mode == TimeStepData::OutputMode::Interval && !candidate.outputControlMessage().empty()) {
+    return false;
+  }
+  if (candidate.outputMode() == timeStepData_->outputMode() && interval == timeStepData_->outputInterval()
+      && timeStepData_->hasChosenOutputMode()) {
+    return true;
+  }
+  *timeStepData_ = candidate;
   markDirty();
   return true;
 }
