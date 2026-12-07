@@ -145,7 +145,8 @@ PointerTool::HoverTarget PointerTool::hoverAt(const int x, const int y, const Sc
   // Volume cells, then surface cells mapped back to the volume
   if (const auto hit = picking_.pickCell(x, y, scene.volumeActor)) {
     // Under a layer filter the volume actor draws a compacted copy: map its cell ids back to the full grid
-    auto* shown = scene.volumeActor->GetMapper() ? scene.volumeActor->GetMapper()->GetInputAsDataSet() : nullptr;
+    auto* mapper = scene.volumeActor->GetMapper();
+    auto* shown = mapper ? mapper->GetInput() : nullptr;
     return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(shown, hit->id), -1, hit->pos};
   }
   if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {

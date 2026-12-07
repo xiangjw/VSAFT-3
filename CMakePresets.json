@@ -24,7 +24,7 @@
         "MKL_DIR": "D:/Programs/Intel/oneAPI/mkl/2026.2/lib/cmake/mkl",
         "CMAKE_BUILD_TYPE": "Debug",
         "Qt6_DIR": "F:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6",
-        "VTK_DIR": "F:/VTK-9.6.2/oneapi-release/lib/cmake/vtk-9.6"
+        "VTK_DIR": "F:/VTK-9.7.2/oneapi-release/lib/cmake/vtk-9.7"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
