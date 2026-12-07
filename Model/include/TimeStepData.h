@@ -65,6 +65,8 @@ public:
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  /// Empty when the base time.dat settings are valid, independent of Output Control.
+  std::string baseTimeSteppingMessage() const;
   /// Empty when the chosen output mode can reach the solver.
   std::string outputControlMessage() const;
 
@@ -80,7 +82,8 @@ public:
 
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
-  bool exportToFile(const std::string& filepath, bool isTransient, std::string& errorMessage) const;
+  bool exportToFile(const std::string& filepath, bool usesTimeFile, bool usesOutputControl,
+                    std::string& errorMessage) const;
 
 private:
   double initialTimeStep_{0.01}; // Initial time step (days)

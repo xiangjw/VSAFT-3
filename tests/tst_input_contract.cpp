@@ -84,7 +84,7 @@ private slots:
     QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{5.0, 20.0}));
 
     std::string error;
-    QVERIFY2(pm.timeStepData().exportToFile(dir.filePath("time.dat").toStdString(), true, error), error.c_str());
+    QVERIFY2(pm.timeStepData().exportToFile(dir.filePath("time.dat").toStdString(), true, true, error), error.c_str());
     QFile time(dir.filePath("time.dat"));
     QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));
     QVERIFY2(time.readAll().endsWith("6\n" + tail), "time.dat tail");
@@ -176,7 +176,8 @@ private slots:
     QTest::newRow("forward transient flow, user specified")
         << int(T::TransientFlow) << false << int(M::UserSpecified);
     QTest::newRow("inverse steady flow") << int(T::SteadyStateFlow) << true << int(M::FinalTime);
-    QTest::newRow("inverse transient flow") << int(T::TransientFlow) << true << int(M::FinalTime);
+    QTest::newRow("inverse transient flow with stale Forward output times")
+        << int(T::TransientFlow) << true << int(M::UserSpecified);
   }
   void exportedInputPassesSolverCheck() {
     QFETCH(int, simulationType);
@@ -224,6 +225,12 @@ private slots:
       QVERIFY(pm.addOutputTime(dt));
       QVERIFY(pm.addOutputTime(tmax / 2));
       QVERIFY(pm.setOutputControl(static_cast<Model::TimeStepData::OutputMode>(outputMode), tmax / 4));
+      if (inverse && settings.isTransient()) {
+        QVERIFY(pm.updateTimeStepSettings(dt * 2, pm.timeStepData().maximumTimeStep(),
+                                          pm.timeStepData().timeStepMultiplier(), tmax,
+                                          pm.timeStepData().reductionFactor()));
+        QCOMPARE(pm.timeStepData().outputTimes().front(), dt);
+      }
     }
 
     QTemporaryDir dir;
@@ -247,6 +254,13 @@ private slots:
     const QByteArray detail = errors.open(QIODevice::ReadOnly) ? errors.readAll() : QByteArray();
     dir.setAutoRemove(flag == 0); // keep a failing export for inspection
     QVERIFY2(flag == 0, (dir.path().toStdString() + "\n" + detail.toStdString()).c_str());
+    if (inverse && settings.isTransient()) {
+      QFile time(dir.filePath("time.dat"));
+      QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));
+      QCOMPARE(time.readAll().split('\n').mid(5), (QList<QByteArray>{"0", ""}));
+      QCOMPARE(int(pm.timeStepData().outputMode()), outputMode);
+      QCOMPARE(pm.timeStepData().outputTimes().size(), size_t(2));
+    }
   }
 };
 

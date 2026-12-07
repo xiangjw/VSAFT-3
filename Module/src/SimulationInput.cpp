@@ -56,7 +56,6 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
   const auto& settings = pm.modelSettings();
   const bool isForward = settings.modelType() == Model::ModelSettings::ModelType::Forward;
   const bool hasTransport = settings.hasTransport();
-  const bool isTransient = settings.isTransient();
   const auto path = [&](const char* name) { return directory + "/" + name; };
 
   if (!writeControlFile(path("vsaft3.con"), isForward, errorMessage))
@@ -80,8 +79,7 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
     return false;
   if (!stresses.exportBoundaryFiles(path(kBoundary), path(kBc), pm.bcData(), errorMessage, &mesh))
     return false;
-  // Transport runs read time.dat even when the flow is steady (check_input requires it).
-  if (!pm.timeStepData().exportToFile(path(kTime), isTransient || hasTransport, errorMessage))
+  if (!pm.timeStepData().exportToFile(path(kTime), settings.usesTimeFile(), isForward, errorMessage))
     return false;
   if (!stresses.exportSourcesFile(path(kSources), pm.wellData(), grid, mesh, hasTransport, settings.tracePulse(),
                                   pm.timeStepData().totalSimulationTime(), errorMessage))

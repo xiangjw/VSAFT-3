@@ -31,7 +31,14 @@ SimulationEligibility assessSimulationInput(const ProjectManager& pm, const Mode
     return result;
   }
 
-  const bool inverse = isInverseModel(pm.modelSettings());
+  const auto& settings = pm.modelSettings();
+  const bool inverse = isInverseModel(settings);
+  if (settings.usesTimeFile()) {
+    const auto& time = pm.timeStepData();
+    auto message = time.baseTimeSteppingMessage();
+    if (message.empty() && !inverse) message = time.outputControlMessage();
+    if (!message.empty()) result.blocking << tr("Time stepping: ") + QString::fromStdString(message);
+  }
   using Property = Model::HydroProperty;
   for (const auto* material : materials.representedSimulationMaterials(mesh, inverse)) {
     const auto saturated = material->getPropertyValue(Property::SaturatedContent);
