@@ -1,13 +1,27 @@
 # Release
 
-A release is a Windows installer (`VSAFT3.msi`) built from `main`. Release branches are named `release/installer-v<version>`.
+A release is an x64 Windows installer (`VSAFT3.msi`) built from a commit on `main` and published on GitHub.
+
+## Version PR
 
 1. Branch from an up-to-date `main`: `git checkout -b release/installer-v1.0.N main`.
-2. Set the version in `version.txt` and in `Install/Product.wxs` (`Version="1.0.N.0"`). Commit as "Set application version to 1.0.N".
-3. Run `check.bat` and confirm it passes.
-4. Build the Release binaries, then run `deploy.bat` to add the Qt runtime.
-5. Build the installer: `dotnet build Install\Install.wixproj -c Release`. The build runs `Install/stage.ps1`, then `Install/test-stage.ps1`, which fails if a required file is missing.
-6. Open `Install/obj/stage/Examples/` and confirm the example files are the committed ones: `git status Examples` is clean, and the staged copies match `git show HEAD:Examples/test1.vsp`.
-7. Commit the installer as "Release Windows installer 1.0.N" and open a PR to `main`.
+2. Set the version in `version.txt` and `Install/Product.wxs` (`Version="1.0.N.0"`).
+3. From PowerShell, run `check.bat`. Once it passes, commit as "Set application version to 1.0.N" and open a PR to `main`. Merge after the required Windows check passes. The PR contains the version changes, not the generated MSI.
 
-The installer ships `Examples/*.vsp` and `README.md` exactly as committed, so change an example by committing it to `main` first. A working-tree edit or a stash never reaches a release.
+## Build and verify
+
+From a clean checkout of the release commit on `main`, run `check.bat` to build the Release binaries and verify them, then run `deploy.bat` to add the Qt runtime. Build and check the MSI from PowerShell:
+
+```powershell
+dotnet build Install\Install.wixproj -c Release -t:Rebuild
+# Continue only if the build succeeded.
+.\Install\test-msi.ps1 .\Install\bin\x64\Release\VSAFT3.msi
+```
+
+The build runs `Install/stage.ps1` and `Install/test-stage.ps1` to check the staged payload. The MSI check verifies x64 and that `ProductVersion` matches `version.txt`. Confirm `git status --short -- Examples README.md` is empty and the staged copies in `Install/obj/stage/` match the committed files. Staging takes `Examples/*.vsp` and `README.md` from Git, not from working-tree edits or a stash.
+
+## Publish
+
+1. Tag the exact commit used to build the MSI as `installer-v1.0.N`.
+2. Create the GitHub Release titled `VSAFT3 Windows installer 1.0.N`. Attach `VSAFT3.msi` and `VSAFT3.msi.sha256` (the SHA-256 of that MSI). Keep both artifacts out of Git.
+3. Verify the published release points at the expected commit and exposes both assets. A merged version PR and a local MSI are not a published release.
