@@ -124,7 +124,9 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool usesTime
     out << "0\n"; // Inverse runs get their schedule from InvObs.dat.
   } else if (mode == OutputMode::Interval) {
     out << outputInterval_ << "\n"; // timkod > 0: results every timkod, plus the final time
-  } else if (mode == OutputMode::FinalTime || outputTimes_.empty()) {
+  } else if (mode == OutputMode::FinalTime) {
+    out << "-1\n" << totalSimulationTime_ << "\n";
+  } else if (outputTimes_.empty()) {
     out << "0\n";
   } else {
     // timkod < 0 gives the number of output times that follow, including one.

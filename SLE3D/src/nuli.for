@@ -5875,7 +5875,7 @@ C*** End of declarations inserted by SPAG
       
       real*8 cms(nnode,nts_inv),cmsic(nconc)
       
-      logical unsat
+      logical unsat,finalTimeOnly
       
       ! Estimate boundary head yuli 2017.10.16
       integer bchflag,ntBCH
@@ -6361,6 +6361,9 @@ c	      READ(1,*) TIMEP,DT,QTOT,VOL0
       enddo
       close(90)
       
+      ! A single explicit output at TMAX must reach that step.
+      finalTimeOnly = mponly==1 .and. timkod==-1 .and.
+     &               Outtim(1)==tmax
       ! Set dt < outtim(1)
       if(kprob/=1) then
         if(dt>Outtim(1)) then
@@ -6465,6 +6468,7 @@ C---------------------Retry point for 1) new iteration with reduced dt
       
       IF ( kstdy==0 ) THEN ! kstdy: 1=steady state, 0=transient state.
         time = timep + dt
+        if (finalTimeOnly .and. dt>=tmax-timep) time = tmax
           !add by JX 2014, activate or deactivate source term
         if (ids>0) then     !! Time varying source term.
           do i=1,nsourc
@@ -7080,7 +7084,9 @@ C     print hydrographs or concentration breakthrough curves at
 C     desired simulation steps to files
 C
       if(mponly==1 .and. myrank==0) then
-        IF ( timkod==0 .or. ABS(time - Outtim(nprint))<=0.001*dt ) THEN
+        IF ( timkod==0 .or. (finalTimeOnly .and. time==tmax) .or.
+     &       (.not.finalTimeOnly .and.
+     &        ABS(time - Outtim(nprint))<=0.001*dt) ) THEN
             IF ( Idhead>0 ) then
               if(kfltyp==0) then
                 IF ( Kprob==3 .OR. Kprob==4 ) THEN    !if transient solute transport
@@ -7350,7 +7356,8 @@ C--------------------------- set up new time step---------------------------
 C--   if this is a steady state flow simulation,
 C     or the maximum time is up, get out of the time loop
       if(mponly==1) then
-        IF ( kstdy==1 .OR. ABS(time - tmax)<=.001*dt ) then
+        IF ( kstdy==1 .or. time==tmax .or.
+     &       (.not.finalTimeOnly .and. ABS(time-tmax)<=.001*dt) ) then
             if(myrank==0) then
             ! Plot well location in geometry form.
             call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
@@ -7392,7 +7399,8 @@ C--   previous time step for the next time step simulation
           dt = Simtim(simprint) - time
           dtoldFlag = 1
         ENDIF
-      IF ( (time + dt)>tmax ) dt = tmax - time
+      IF ( (time + dt)>tmax .or.
+     &     (finalTimeOnly .and. dt>=tmax-time) ) dt = tmax-time
       IF ( Kprob/=3 ) GOTO 100
       GOTO 200
 C-----------------------------------------------------------------------
