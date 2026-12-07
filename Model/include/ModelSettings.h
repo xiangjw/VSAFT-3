@@ -91,6 +91,9 @@ public:
            simulationType_ == SimulationType::TransientFlowTransientTransport;
   }
 
+  // Even steady flow needs time.dat when it includes transient transport.
+  bool usesTimeFile() const { return isTransient() || hasTransport(); }
+
   /**
    * @brief Check if model is inverse (parameter estimation)
    * @return true if model type is Inverse

@@ -1,6 +1,9 @@
 // The Input contract: Input files exported for every Simulation type must pass the
 // solver's own check_input, reached through SLE3D's check_input_files.
 #include <QtTest/QtTest>
+#include <QProcess>
+#include <QRegularExpression>
+#include <cmath>
 #include "ModelSettings.h"
 #include "OutputTimesFile.h"
 #include "ProjectManager.h"
@@ -8,6 +11,7 @@
 #include "TimeStepData.h"
 
 extern "C" void check_input_files(long long* flag);
+extern "C" void slemain(const long long* processCount, const long long* rank);
 
 using Model::ModelSettings;
 
@@ -57,21 +61,24 @@ private slots:
   void outputControlReachesTimeDat_data() {
     QTest::addColumn<int>("mode");
     QTest::addColumn<double>("interval");
+    QTest::addColumn<std::vector<double>>("times");
     QTest::addColumn<QByteArray>("tail");
     using M = Model::TimeStepData::OutputMode;
-    QTest::newRow("final time only") << int(M::FinalTime) << 10.0 << QByteArray("0\n");
-    QTest::newRow("every interval") << int(M::Interval) << 12.5 << QByteArray("12.5\n");
-    QTest::newRow("user specified") << int(M::UserSpecified) << 10.0 << QByteArray("-2\n5\n20\n");
+    const std::vector<double> times{5.0, 20.0};
+    QTest::newRow("final time only") << int(M::FinalTime) << 10.0 << times << QByteArray("-1\n100\n");
+    QTest::newRow("every interval") << int(M::Interval) << 12.5 << times << QByteArray("12.5\n");
+    QTest::newRow("user specified") << int(M::UserSpecified) << 10.0 << times << QByteArray("-2\n5\n20\n");
+    QTest::newRow("empty user specified") << int(M::UserSpecified) << 10.0 << std::vector<double>{} << QByteArray("0\n");
   }
   void outputControlReachesTimeDat() {
     QFETCH(int, mode);
     QFETCH(double, interval);
+    QFETCH(std::vector<double>, times);
     QFETCH(QByteArray, tail);
     auto& pm = Module::ProjectManager::instance();
     pm.newProject();
     QVERIFY(pm.updateTimeStepSettings(0.01, 5.0, 1.01, 100.0, 6));
-    QVERIFY(pm.addOutputTime(20.0));
-    QVERIFY(pm.addOutputTime(5.0));
+    for (const double time : times) QVERIFY(pm.addOutputTime(time));
     QVERIFY(pm.setOutputControl(static_cast<Model::TimeStepData::OutputMode>(mode), interval));
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -81,10 +88,10 @@ private slots:
     QVERIFY(Module::loadProjectFile(path).ok());
     QCOMPARE(int(pm.timeStepData().outputMode()), mode);
     QCOMPARE(pm.timeStepData().outputInterval(), interval);
-    QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{5.0, 20.0}));
+    QCOMPARE(pm.timeStepData().outputTimes(), times);
 
     std::string error;
-    QVERIFY2(pm.timeStepData().exportToFile(dir.filePath("time.dat").toStdString(), true, error), error.c_str());
+    QVERIFY2(pm.timeStepData().exportToFile(dir.filePath("time.dat").toStdString(), true, true, error), error.c_str());
     QFile time(dir.filePath("time.dat"));
     QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));
     QVERIFY2(time.readAll().endsWith("6\n" + tail), "time.dat tail");
@@ -159,6 +166,110 @@ private slots:
     QCOMPARE(int(pm.timeStepData().outputMode()), int(Model::TimeStepData::OutputMode::UserSpecified));
   }
 
+  void finalTimeOnlyWritesOneResultPerStress_data() {
+    QTest::addColumn<double>("initialStep");
+    QTest::addColumn<double>("finalTime");
+    QTest::addColumn<int>("stressCount");
+    QTest::newRow("transient flow") << 0.5 << 2.5 << 1;
+    QTest::newRow("time just beyond step end") << 1.0 << 1.0005 << 1;
+    QTest::newRow("one step") << 1.0 << 1.0 << 1;
+    QTest::newRow("shortened last step") << 1.0 << 2.5 << 1;
+    QTest::newRow("two stresses") << 0.5 << 2.5 << 2;
+  }
+
+  void finalTimeOnlyWritesOneResultPerStress() {
+    QFETCH(double, initialStep);
+    QFETCH(double, finalTime);
+    QFETCH(int, stressCount);
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+    auto settings = pm.modelSettings();
+    settings.setSimulationType(ModelSettings::SimulationType::TransientFlow);
+    pm.updateModelSettings(settings);
+    Model::BoundaryCondition headBoundary("Head", Model::BCType::Head);
+    headBoundary.getFlowBC().setConstantValue(100.0);
+    const int bc = pm.bcData().addBC(headBoundary);
+    QCOMPARE(pm.assignBCToNodes(bc, {6, 7, 8, 15, 16, 17, 24, 25, 26}), Module::BCEditResult::Changed);
+    Model::BoundaryCondition lowerHead("Lower head", Model::BCType::Head);
+    lowerHead.getFlowBC().setConstantValue(99.0);
+    const int lowerBc = pm.bcData().addBC(lowerHead);
+    QCOMPARE(pm.assignBCToNodes(lowerBc, {0, 1, 2, 9, 10, 11, 18, 19, 20}), Module::BCEditResult::Changed);
+    using Property = Model::HydroProperty;
+    for (auto material : pm.materialData().getAllMaterials()) {
+      for (const auto conductivity : {Property::Kx, Property::Ky, Property::Kz})
+        material.setProperty(conductivity, 1.0);
+      material.setProperty(Property::Ss, 0.001);
+      material.setProperty(Property::BetaX, 0.0);
+      material.setProperty(Property::BetaM, 0.0);
+      material.setProperty(Property::SaturatedContent, 0.39);
+      material.setProperty(Property::ResidualContent, 0.15);
+      QVERIFY(pm.updateMaterial(material.id(), material));
+    }
+    QVERIFY(pm.updateTimeStepSettings(initialStep, 1.0, 1.0, finalTime, 6));
+    QVERIFY(pm.setOutputControl(Model::TimeStepData::OutputMode::FinalTime, 1.0));
+
+    Model::WellDefinition well;
+    well.setName("Observation");
+    well.setX(1.0);
+    well.setY(1.0);
+    well.setZ(1.0);
+    const int wellId = pm.addWell(well);
+    QVERIFY(wellId >= 0);
+    Model::WellStressAssignment watch;
+    watch.setActive(true);
+    watch.setMonitoring(true);
+    const int stressId = pm.stressData().getCurrentStressId();
+    pm.assignWellToStress(stressId, wellId, watch);
+    well.setName("Pumping");
+    well.setX(0.0);
+    const int pumpId = pm.addWell(well);
+    QVERIFY(pumpId >= 0);
+    Model::WellStressAssignment pump;
+    pump.setActive(true);
+    pump.setPumpingRates({{0.0, -0.001}, {1.0, -0.002}});
+    pm.assignWellToStress(stressId, pumpId, pump);
+    const auto stress = pm.stressData().getAllStresses().front();
+    for (int i = 1; i < stressCount; ++i) {
+      auto next = stress;
+      next.name = "Second stress";
+      QVERIFY(pm.addStress(next) >= 0);
+    }
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    // SLE3D uses process-wide state and leaves a log file open until exit.
+    QProcess solver;
+    solver.setWorkingDirectory(dir.path());
+    solver.setProcessChannelMode(QProcess::MergedChannels);
+    solver.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--run-sle3d")});
+    QVERIFY2(solver.waitForFinished(), qPrintable(solver.errorString()));
+    const auto log = solver.readAll();
+    QVERIFY2(solver.exitStatus() == QProcess::NormalExit && solver.exitCode() == 0, log.constData());
+
+    const QRegularExpression zone(R"(solutiontime=\s*(\S+))", QRegularExpression::CaseInsensitiveOption);
+    for (int i = 1; i <= stressCount; ++i) {
+      QFile plot(dir.filePath(QString("O-Plot-Stress%1.dat").arg(i)));
+      QVERIFY2(plot.open(QIODevice::ReadOnly | QIODevice::Text), log.constData());
+      auto snapshots = zone.globalMatch(QString::fromLatin1(plot.readAll()));
+      QVERIFY(snapshots.hasNext());
+      QCOMPARE(snapshots.next().captured(1).toDouble(), finalTime);
+      QVERIFY(!snapshots.hasNext());
+
+      QFile observations(dir.filePath(QString("O-FwdObs-Stress%1.dat").arg(i)));
+      QVERIFY(observations.open(QIODevice::ReadOnly | QIODevice::Text));
+      const auto rows = observations.readAll().trimmed().split('\n');
+      QCOMPARE(rows.size(), 4); // title, variables, well zone, result
+      const auto values = rows.last().simplified().split(' ');
+      QCOMPARE(values.first().toDouble(), finalTime);
+      bool numeric = false;
+      const double head = values.value(2).toDouble(&numeric);
+      QVERIFY(numeric && std::isfinite(head));
+    }
+  }
+
   void exportedInputPassesSolverCheck_data() {
     QTest::addColumn<int>("simulationType");
     QTest::addColumn<bool>("inverse");
@@ -176,7 +287,8 @@ private slots:
     QTest::newRow("forward transient flow, user specified")
         << int(T::TransientFlow) << false << int(M::UserSpecified);
     QTest::newRow("inverse steady flow") << int(T::SteadyStateFlow) << true << int(M::FinalTime);
-    QTest::newRow("inverse transient flow") << int(T::TransientFlow) << true << int(M::FinalTime);
+    QTest::newRow("inverse transient flow with stale Forward output times")
+        << int(T::TransientFlow) << true << int(M::UserSpecified);
   }
   void exportedInputPassesSolverCheck() {
     QFETCH(int, simulationType);
@@ -224,12 +336,24 @@ private slots:
       QVERIFY(pm.addOutputTime(dt));
       QVERIFY(pm.addOutputTime(tmax / 2));
       QVERIFY(pm.setOutputControl(static_cast<Model::TimeStepData::OutputMode>(outputMode), tmax / 4));
+      if (inverse && settings.isTransient()) {
+        QVERIFY(pm.updateTimeStepSettings(dt * 2, pm.timeStepData().maximumTimeStep(),
+                                          pm.timeStepData().timeStepMultiplier(), tmax,
+                                          pm.timeStepData().reductionFactor()));
+        QCOMPARE(pm.timeStepData().outputTimes().front(), dt);
+      }
     }
 
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     std::string error;
     QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    if (!inverse && settings.usesTimeFile() && outputMode == int(Model::TimeStepData::OutputMode::FinalTime)) {
+      QFile time(dir.filePath("time.dat"));
+      QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));
+      const auto lines = time.readAll().split('\n');
+      QCOMPARE(lines.mid(5), (QList<QByteArray>{"-1", lines.value(3), ""}));
+    }
     if (inverse) {
       QFile prior(dir.filePath("prior.con"));
       QVERIFY(prior.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -247,8 +371,26 @@ private slots:
     const QByteArray detail = errors.open(QIODevice::ReadOnly) ? errors.readAll() : QByteArray();
     dir.setAutoRemove(flag == 0); // keep a failing export for inspection
     QVERIFY2(flag == 0, (dir.path().toStdString() + "\n" + detail.toStdString()).c_str());
+    if (inverse && settings.isTransient()) {
+      QFile time(dir.filePath("time.dat"));
+      QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));
+      QCOMPARE(time.readAll().split('\n').mid(5), (QList<QByteArray>{"0", ""}));
+      QCOMPARE(int(pm.timeStepData().outputMode()), outputMode);
+      QCOMPARE(pm.timeStepData().outputTimes().size(), size_t(2));
+    }
   }
 };
 
-QTEST_MAIN(TstInputContract)
+int main(int argc, char* argv[]) {
+  QCoreApplication app(argc, argv);
+  const auto args = app.arguments();
+  if (args.size() == 2 && args.at(1) == QStringLiteral("--run-sle3d")) {
+    const long long processCount = 1, rank = 0;
+    slemain(&processCount, &rank);
+    return 0;
+  }
+  TstInputContract test;
+  return QTest::qExec(&test, argc, argv);
+}
+
 #include "tst_input_contract.moc"

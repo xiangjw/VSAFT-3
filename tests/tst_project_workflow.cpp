@@ -203,6 +203,60 @@ private slots:
     QVERIFY(warning.contains("0 boundary"));
   }
 
+  void invalidOutputTimeStopsRunButSurvivesDraftSave() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath("timing-draft.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto model = project.modelSettings();
+    model.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(model);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+    QVERIFY(project.addOutputTime(0.5));
+    QVERIFY(project.setOutputControl(Model::TimeStepData::OutputMode::UserSpecified, 10.0));
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{path});
+    settings.sync();
+    MainWindow window;
+    auto* load = recentAction(window, path);
+    QVERIFY(load);
+    load->trigger();
+    QVERIFY(project.updateTimeStepSettings(1.0, 5.0, 1.01, 100.0, 6));
+
+    QString title, message;
+    const auto capture = [&](QMessageBox::StandardButton button) {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        title = dialog->windowTitle();
+        if (auto* prompt = qobject_cast<QMessageBox*>(dialog)) {
+          message = prompt->text();
+          if (auto* choice = prompt->button(button)) {
+            choice->click();
+            return;
+          }
+        }
+        dialog->reject();
+      }
+    };
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Ok); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRunSimulation"));
+    QCOMPARE(title, QString("Cannot Run Simulation"));
+    QVERIFY(message.contains("Output times"));
+
+    message.clear();
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
+    QVERIFY(message.contains("Output times"));
+    QVERIFY(message.contains("Save the Project as a draft?"));
+    QVERIFY(Module::loadProjectFile(path).ok());
+    QCOMPARE(project.timeStepData().initialTimeStep(), 1.0);
+    QCOMPARE(project.timeStepData().outputMode(), Model::TimeStepData::OutputMode::UserSpecified);
+    QCOMPARE(project.timeStepData().outputTimes(), (std::vector<double>{0.5}));
+  }
+
   void materialFeedbackCountsEditedCellsOutsideVisibleRange() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

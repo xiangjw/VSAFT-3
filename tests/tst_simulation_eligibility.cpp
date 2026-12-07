@@ -91,6 +91,67 @@ private slots:
     QVERIFY(result.blocking[0].contains("\"Twin\""));
   }
 
+  void forwardOutputTimeInvalidatedByLaterEditBlocksExport() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = pm.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    pm.updateModelSettings(settings);
+    QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+    QVERIFY(pm.addOutputTime(0.5));
+    QVERIFY(pm.setOutputControl(Model::TimeStepData::OutputMode::UserSpecified, 10.0));
+    QVERIFY(Module::assessSimulationInput(pm).canRun());
+
+    QVERIFY(pm.updateTimeStepSettings(1.0, 5.0, 1.01, 100.0, 6));
+    const auto result = Module::assessSimulationInput(pm);
+    QVERIFY(!result.canRun());
+    QVERIFY(result.blocking.join("; ").contains("Output times"));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY(!pm.exportSimulationFiles(dir.path().toStdString(), error));
+    QVERIFY(QString::fromStdString(error).contains("Output times"));
+    QVERIFY(QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+  }
+
+  void baseTimeSteppingFollowsSimulationType_data() {
+    QTest::addColumn<int>("simulationType");
+    QTest::addColumn<bool>("inverse");
+    QTest::addColumn<double>("totalTime");
+    QTest::addColumn<int>("reductionFactor");
+    QTest::addColumn<QString>("reason");
+    using T = Model::ModelSettings::SimulationType;
+    QTest::newRow("forward transient flow") << int(T::TransientFlow) << false << 100.0 << 1
+                                             << QString("Reduction factor");
+    QTest::newRow("inverse transient flow") << int(T::TransientFlow) << true << 0.5 << 6
+                                             << QString("Initial time step");
+    QTest::newRow("steady flow with transport") << int(T::SteadyFlowTransientTransport) << false << 0.5 << 6
+                                                 << QString("Initial time step");
+    QTest::newRow("transient flow with transport") << int(T::TransientFlowTransientTransport) << false << 100.0 << 1
+                                                   << QString("Reduction factor");
+    QTest::newRow("steady flow without transport") << int(T::SteadyStateFlow) << false << 0.5 << 1 << QString();
+  }
+
+  void baseTimeSteppingFollowsSimulationType() {
+    QFETCH(int, simulationType);
+    QFETCH(bool, inverse);
+    QFETCH(double, totalTime);
+    QFETCH(int, reductionFactor);
+    QFETCH(QString, reason);
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = pm.modelSettings();
+    settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simulationType));
+    pm.updateModelSettings(settings);
+    setInverse(pm, inverse);
+    QVERIFY(pm.updateTimeStepSettings(1.0, 5.0, 1.01, totalTime, reductionFactor));
+    const auto result = Module::assessSimulationInput(pm);
+    QCOMPARE(result.canRun(), reason.isEmpty());
+    if (!reason.isEmpty()) QVERIFY(result.blocking.join("; ").contains(reason));
+  }
+
   void runAndSaveStepsFollowThePolicy() {
     using Module::EligibilityStep;
     Module::SimulationEligibility clean, advisory, blocked;
