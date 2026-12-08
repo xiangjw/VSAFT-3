@@ -159,6 +159,34 @@ private slots:
     QCOMPARE(lines[4].toInt(), 7);
   }
 
+  // The Time Steps and Transport groups follow ModelSettings' predicates after every type change.
+  void simulationTypeChangeShowsTheGroupsItsPredicatesSay() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    QGroupBox* transportGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>()) {
+      if (group->title() == "Time Steps") timeGroup = group;
+      if (group->title() == "Solute Transport Properties") transportGroup = group;
+    }
+    QVERIFY(timeGroup && transportGroup);
+    QComboBox* combo = nullptr;
+    for (auto* c : panel.findChildren<QComboBox*>())
+      if (c->toolTip() == "Select simulation type") combo = c;
+    QVERIFY(combo);
+
+    // Visit every type, then walk back down, so a read that lags one change behind cannot pass.
+    for (const int index : {1, 2, 3, 0, 3, 1, 0, 2}) {
+      combo->setCurrentIndex(index);
+      const auto& settings = project.modelSettings();
+      QCOMPARE(int(settings.simulationType()), index);
+      QCOMPARE(!timeGroup->isHidden(), settings.usesTimeFile());
+      QCOMPARE(!transportGroup->isHidden(), settings.hasTransport());
+    }
+  }
+
   void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
     QTemporaryDir files;
     QVERIFY(files.isValid());

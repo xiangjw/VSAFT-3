@@ -225,8 +225,6 @@ void SettingsPanel::setupUI() {
 
 void SettingsPanel::connectAutoSave() {
   connect(txtTitle_, &QLineEdit::textChanged, this, &SettingsPanel::saveSettings);
-  connect(cmbSimulationType_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-          this, &SettingsPanel::saveSettings);
   connect(rbForward_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
   connect(rbPicard_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
   connect(cmbStorageScheme_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -377,14 +375,15 @@ void SettingsPanel::blockAllSignals(const bool block) const {
   spnDecay_->blockSignals(block);
 }
 
-void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) const {
+void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
+  saveSettings(); // store first: both groups read the model's predicates
   updateTransientControls();
   updateTransportControls();
 }
 
 void SettingsPanel::updateTransientControls() const {
-  // time.dat is written for every type but steady flow alone (transient flow or any transport)
-  timeGroup_->setVisible(cmbSimulationType_->currentIndex() != 0); // hidden when irrelevant, not just greyed
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
+  timeGroup_->setVisible(settings.usesTimeFile()); // hidden when irrelevant, not just greyed
 }
 
 void SettingsPanel::updateTransportControls() const {
