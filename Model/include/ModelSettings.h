@@ -94,6 +94,9 @@ public:
   // Even steady flow needs time.dat when it includes transient transport.
   bool usesTimeFile() const { return isTransient() || hasTransport(); }
 
+  // Output control: forward runs that write time.dat. An inverse run takes its times from the observations.
+  bool usesOutputControl() const { return !isInverse() && usesTimeFile(); }
+
   /**
    * @brief Check if model is inverse (parameter estimation)
    * @return true if model type is Inverse

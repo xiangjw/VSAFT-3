@@ -131,6 +131,11 @@ private slots:
     QVERIFY(!pm.setOutputControl(M::Interval, 0.0));
     QVERIFY(!pm.setOutputControl(M::Interval, 101.0));
     QVERIFY(pm.setOutputControl(M::Interval, 100.0));
+    std::string message;
+    QVERIFY(!pm.setOutputControl(M::Interval, 0.0, &message));
+    QCOMPARE(message, std::string("Output interval must be positive and no more than the total simulation time"));
+    QVERIFY(pm.setOutputControl(M::Interval, 50.0, &message));
+    QVERIFY(message.empty());
   }
 
   void outputTimesFileFormat_data() {

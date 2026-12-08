@@ -36,7 +36,7 @@ SimulationEligibility assessSimulationInput(const ProjectManager& pm, const Mode
   if (settings.usesTimeFile()) {
     const auto& time = pm.timeStepData();
     auto message = time.baseTimeSteppingMessage();
-    if (message.empty() && !inverse) message = time.outputControlMessage();
+    if (message.empty() && settings.usesOutputControl()) message = time.outputControlMessage();
     if (!message.empty()) result.blocking << tr("Time stepping: ") + QString::fromStdString(message);
   }
   using Property = Model::HydroProperty;

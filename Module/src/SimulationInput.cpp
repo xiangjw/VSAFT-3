@@ -79,7 +79,8 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
     return false;
   if (!stresses.exportBoundaryFiles(path(kBoundary), path(kBc), pm.bcData(), errorMessage, &mesh))
     return false;
-  if (!pm.timeStepData().exportToFile(path(kTime), settings.usesTimeFile(), isForward, errorMessage))
+  if (!pm.timeStepData().exportToFile(path(kTime), settings.usesTimeFile(), settings.usesOutputControl(),
+                                      errorMessage))
     return false;
   if (!stresses.exportSourcesFile(path(kSources), pm.wellData(), grid, mesh, hasTransport, settings.tracePulse(),
                                   pm.timeStepData().totalSimulationTime(), errorMessage))
