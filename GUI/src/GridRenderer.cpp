@@ -2,6 +2,7 @@
 #include "VisibleGridIdentity.h"
 
 #include <QDebug>
+#include <algorithm>
 #include <vtkCamera.h>
 #include <vtkIdTypeArray.h>
 #include <vtkCellData.h>
@@ -13,6 +14,10 @@
 #include <vtkPointData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
+#include <vtkIdList.h>
+#include <vtkNew.h>
+#include <vtkObjectFactory.h>
+#include <vtkPolyData.h>
 
 namespace {
 // A visibility array only counts when it matches the grid (a stale one after a refinement is ignored).
@@ -20,25 +25,70 @@ bool filtered(vtkDataSet* grid) {
   return VisibleGridIdentity::hasVisibility(grid, "CellVisibility") ||
          VisibleGridIdentity::hasVisibility(grid, "LayerVisibility");
 }
+// A Layer change modifies the grid's arrays, not its mesh. Keep only the full hexahedral
+// surface geometry and its ID maps; forward fresh attributes on every pipeline update.
+class FullGridSurfaceFilter : public vtkDataSetSurfaceFilter {
+public:
+  static FullGridSurfaceFilter* New();
+  vtkTypeMacro(FullGridSurfaceFilter, vtkDataSetSurfaceFilter);
+
+protected:
+  int RequestData(vtkInformation* request, vtkInformationVector** inputs, vtkInformationVector* outputs) override {
+    auto* grid = vtkUnstructuredGrid::GetData(inputs[0]);
+    auto* surface = vtkPolyData::GetData(outputs);
+    const bool cacheable = grid && grid->GetNumberOfCells() > 0 && !grid->GetCellData()->GetGhostArray() &&
+                           !grid->GetPointData()->GetGhostArray();
+    if (cacheable && meshTime_ == grid->GetMeshMTime() && typesTime_ == grid->GetCellTypes()->GetMTime() &&
+        cellIds_ && pointIds_ && !grid->CheckAttributes()) {
+      surface->CopyStructure(geometry_);
+      copyAttributes(grid->GetCellData(), surface->GetCellData(), cellIds_);
+      copyAttributes(grid->GetPointData(), surface->GetPointData(), pointIds_);
+      surface->GetFieldData()->ShallowCopy(grid->GetFieldData());
+      return 1;
+    }
+
+    geometry_->Initialize();
+    cellIds_ = nullptr;
+    pointIds_ = nullptr;
+    const int result = Superclass::RequestData(request, inputs, outputs);
+    if (result && cacheable && grid->GetCellType(0) == VTK_HEXAHEDRON && grid->IsHomogeneous()) {
+      meshTime_ = grid->GetMeshMTime();
+      typesTime_ = grid->GetCellTypes()->GetMTime();
+      cellIds_ = vtkIdTypeArray::SafeDownCast(surface->GetCellData()->GetArray(GetOriginalCellIdsName()));
+      pointIds_ = vtkIdTypeArray::SafeDownCast(surface->GetPointData()->GetArray(GetOriginalPointIdsName()));
+      if (cellIds_ && pointIds_) geometry_->CopyStructure(surface);
+    }
+    return result;
+  }
+
+private:
+  static void copyAttributes(vtkDataSetAttributes* source, vtkDataSetAttributes* target, vtkIdTypeArray* ids) {
+    vtkNew<vtkIdList> mapping;
+    const auto count = ids->GetNumberOfValues();
+    std::copy_n(ids->GetPointer(0), count, mapping->WritePointer(0, count));
+    target->CopyGlobalIdsOn();
+    target->CopyAllocate(source, mapping->GetNumberOfIds());
+    target->CopyData(source, mapping);
+    target->AddArray(ids);
+  }
+
+  vtkNew<vtkPolyData> geometry_;
+  vtkSmartPointer<vtkIdTypeArray> cellIds_, pointIds_;
+  vtkMTimeType meshTime_ = 0, typesTime_ = 0;
+};
+vtkStandardNewMacro(FullGridSurfaceFilter);
 }  // namespace
 
-void GridRenderer::rebuildSurfaceFilter(vtkDataSet* grid) {
-  surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  surfFilter_->SetInputData(grid);
-  surfFilter_->PassThroughCellIdsOn();
-  surfFilter_->PassThroughPointIdsOn();
-  surfFilter_->SetNonlinearSubdivisionLevel(0);
-
-  // Force an update so the original-id arrays exist.
-  surfFilter_->Update();
-
-  if (auto surfOutput = surfFilter_->GetOutput()) {
-    if (auto origPointIds = surfOutput->GetPointData()->GetArray("vtkOriginalPointIds")) {
-      qDebug() << "✓ vtkOriginalPointIds array created with" << origPointIds->GetNumberOfTuples() << "entries";
-    } else {
-      qDebug() << "✗ WARNING: vtkOriginalPointIds array NOT created!";
-    }
+void GridRenderer::useFullSurface(vtkDataSet* grid) {
+  if (!fullSurfaceFilter_ || fullSurfaceFilter_->GetInput() != grid) {
+    fullSurfaceFilter_ = vtkSmartPointer<FullGridSurfaceFilter>::New();
+    fullSurfaceFilter_->SetInputData(grid);
+    fullSurfaceFilter_->PassThroughCellIdsOn();
+    fullSurfaceFilter_->PassThroughPointIdsOn();
+    fullSurfaceFilter_->SetNonlinearSubdivisionLevel(0);
   }
+  surfFilter_ = fullSurfaceFilter_;
+  surfFilter_->Update();  // Picking needs the original IDs even before the first render.
 }
 
 void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surface, vtkDataSetMapper* volume) {
@@ -57,23 +107,13 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
+  if (fullSurfaceFilter_ && fullSurfaceFilter_->GetInput() != grid) fullSurfaceFilter_ = nullptr;
   if (filtered(grid)) {
     rebuildWithVisibility(renderer, grid);
     return;
   }
   VisibleGridIdentity::untag(grid);
-  rebuildSurfaceFilter(grid);
-  removeActors(renderer);
-
-  auto surface = vtkSmartPointer<vtkPolyDataMapper>::New();
-  surface->SetInputConnection(surfFilter_->GetOutputPort());
-  surface->SetScalarVisibility(false);  // the caller turns colouring on
-
-  auto volume = vtkSmartPointer<vtkDataSetMapper>::New();
-  volume->SetInputData(grid);
-  volume->SetScalarVisibility(false);
-
-  installActors(renderer, surface, volume);
+  showDataSet(renderer, grid);
 }
 
 void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output) {
@@ -100,12 +140,7 @@ void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* outpu
 void GridRenderer::showDataSet(vtkRenderer* renderer, vtkDataSet* data) {
   removeActors(renderer);
 
-  // PassThroughPointIdsOn makes vtkOriginalPointIds, which node picking needs.
-  surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
-  surfFilter_->SetInputData(data);
-  surfFilter_->PassThroughCellIdsOn();
-  surfFilter_->PassThroughPointIdsOn();
-  surfFilter_->Update();
+  useFullSurface(data);
 
   auto surface = vtkSmartPointer<vtkPolyDataMapper>::New();
   surface->SetInputConnection(surfFilter_->GetOutputPort());

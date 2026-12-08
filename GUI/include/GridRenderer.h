@@ -16,8 +16,8 @@ class vtkPolyDataMapper;
 /**
  * @brief Owns the grid's display pipeline: the surface filter and the surface and volume actors.
  *
- * The grid and renderer come in on each call. Every rebuild replaces the filters and actors, so
- * callers must re-read the accessors afterwards. It never renders: the caller does.
+ * The grid and renderer come in on each call. Rebuilds replace the actors and may change the active
+ * surface filter, so callers must re-read the accessors afterwards. The caller is responsible for rendering.
  */
 class GridRenderer {
 public:
@@ -64,9 +64,10 @@ public:
   vtkDataSetSurfaceFilter* surfaceFilter() const { return surfFilter_; }
 
 private:
-  void rebuildSurfaceFilter(vtkDataSet* grid);
+  void useFullSurface(vtkDataSet* grid);
   void installActors(vtkRenderer* renderer, vtkPolyDataMapper* surface, vtkDataSetMapper* volume);
 
+  vtkSmartPointer<vtkDataSetSurfaceFilter> fullSurfaceFilter_;
   vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
   vtkSmartPointer<vtkActor> surfaceActor_;
   vtkSmartPointer<vtkActor> volumeActor_;
