@@ -192,6 +192,14 @@ public:
   // Has any function assigned (pumping or monitoring)
   bool hasFunction() const { return hasPumping() || isMonitoring_; }
 
+  // The role this well plays in its stress. None unless it is active and pumps and/or monitors.
+  enum class Role { None, Pumping, Monitoring, Both };
+  Role activeRole() const {
+    if (!isActive_ || !hasFunction()) return Role::None;
+    if (hasPumping() && isMonitoring_) return Role::Both;
+    return hasPumping() ? Role::Pumping : Role::Monitoring;
+  }
+
   // Has any flow-related measurements
   bool hasFlowMeasurements() const {
     return hasMeasuredHead() || hasMeasuredFluxX() || hasMeasuredFluxY() ||

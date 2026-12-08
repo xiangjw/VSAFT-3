@@ -51,10 +51,8 @@ public:
 
   // Statistics
   int assignedNodeCount() const { return static_cast<int>(nodeBCAssignments.size()); }
-  int assignedWellCount() const { return static_cast<int>(wellAssignments.size()); }
-  int pumpingWellCount() const;
-  int monitoringWellCount() const;
-  int bothWellCount() const;
+  // Wells that are active and pump and/or monitor: the same wells the legend counts as assigned
+  int assignedWellCount() const;
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
