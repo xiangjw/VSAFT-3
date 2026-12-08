@@ -73,29 +73,11 @@ std::vector<int> Stress::getAssignedWellIds() const {
   return wellIds;
 }
 
-int Stress::pumpingWellCount() const {
+int Stress::assignedWellCount() const {
   return static_cast<int>(
     std::count_if(wellAssignments.begin(), wellAssignments.end(),
                   [](const auto& p) {
-                    return p.second.hasPumping();
-                  })
-  );
-}
-
-int Stress::monitoringWellCount() const {
-  return static_cast<int>(
-    std::count_if(wellAssignments.begin(), wellAssignments.end(),
-                  [](const auto& p) {
-                    return p.second.isMonitoring();
-                  })
-  );
-}
-
-int Stress::bothWellCount() const {
-  return static_cast<int>(
-    std::count_if(wellAssignments.begin(), wellAssignments.end(),
-                  [](const auto& p) {
-                    return p.second.hasPumping() && p.second.isMonitoring();
+                    return p.second.activeRole() != WellStressAssignment::Role::None;
                   })
   );
 }

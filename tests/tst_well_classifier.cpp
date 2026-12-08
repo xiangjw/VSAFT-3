@@ -67,6 +67,24 @@ private slots:
     QCOMPARE(counts.monitoring, 1);
     QCOMPARE(counts.both, 1);
   }
+  // The Wells column counts the same wells the legend does: active and pumping and/or monitoring.
+  void assignedWellCountMatchesLegend() {
+    Model::Stress stress;
+    auto add = [&](const int id, const bool active, const bool pumping, const bool monitoring) {
+      Model::WellStressAssignment a;
+      a.setWellId(id);
+      a.setActive(active);
+      if (pumping) a.enablePumping();
+      a.setMonitoring(monitoring);
+      stress.assignWell(id, a);
+    };
+    add(1, true, true, false);   // pumping
+    add(2, true, false, true);   // monitoring
+    add(3, true, true, true);    // both
+    add(4, false, true, false);  // inactive: not counted
+    add(5, true, false, false);  // active with no role: not counted
+    QCOMPARE(stress.assignedWellCount(), 3);
+  }
   void noStressMeansNotAssignedEverywhereAndNoActiveStressOnHover() {
     QCOMPARE(classify(nullptr, 3), Category::NotAssigned);
     QCOMPARE(hoverLabel(nullptr, 3), QString("No Active Stress"));
