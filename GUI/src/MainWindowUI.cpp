@@ -132,6 +132,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::rebuildPropertyCombo);
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();

@@ -70,6 +70,7 @@ private slots:
 
   void onViewModeChanged(QAction* action) const;
   void onPropertySelectionChanged(int index) const;
+  void rebuildPropertyCombo();
   void showPropertyLegendDialog();
 
 private:
