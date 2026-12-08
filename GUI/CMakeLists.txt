@@ -148,6 +148,7 @@ target_link_libraries(VSaft3
         Model
         Qt6::Widgets
         Qt6::Charts
+        Qt6::Network
         VTK::CommonCore
         VTK::CommonDataModel
         VTK::FiltersCore
