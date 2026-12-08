@@ -37,8 +37,6 @@ public:
   void applySolverEnvironment() const;
 
 signals:
-  // Forward stress change signal
-  void signalCurrentStressChanged(int stressId);
   void statusMessage(const QString& message, int timeout);
   void simulationFinished(bool success);
 

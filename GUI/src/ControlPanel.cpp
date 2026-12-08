@@ -118,8 +118,6 @@ void ControlPanel::setupUI() {
   stressPanel_ = new StressPanel(this);
   mainLayout->addWidget(stressPanel_);
 
-  connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
-          this, &ControlPanel::signalCurrentStressChanged);
 
   // ========== Output Control ==========
   outputGroup_ = new QGroupBox("Output Control", this);

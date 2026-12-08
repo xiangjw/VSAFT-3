@@ -14,6 +14,7 @@
 #include <QScopeGuard>
 #include <QAbstractButton>
 #include <QSettings>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -40,6 +41,8 @@
 #include "SettingsPanel.h"
 #include "StressPanel.h"
 #include "StressData.h"
+#include "WellDefinition.h"
+#include "WellStressAssignment.h"
 #include "TimeStepData.h"
 #include "VTKView.h"
 #include "ViewPanel.h"
@@ -957,6 +960,51 @@ private slots:
     QVERIFY(edited);
     QCOMPARE(project.hardData().count(), 1);
     QVERIFY(project.isDirty());
+  }
+
+  // Only a change of the current stress announces "Current stress: ..."; editing one does not.
+  void currentStressIsAnnouncedOncePerChange() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    MainWindow window;
+    auto* panel = window.findChild<StressPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    Model::Stress second;
+    second.name = "Second";
+    project.addStress(second);
+    QCOMPARE(table->rowCount(), 2);
+    QCOMPARE(table->currentRow(), 0);
+
+    int announcements = 0;
+    connect(window.statusBar(), &QStatusBar::messageChanged, &window, [&](const QString& message) {
+      if (message.startsWith("Current stress:")) ++announcements;
+    });
+
+    table->selectRow(1);  // a different stress
+    QCOMPARE(announcements, 1);
+    announcements = 0;
+    table->selectRow(1);  // the same stress again
+    QCOMPARE(announcements, 0);
+
+    Model::WellDefinition well;
+    well.setName("W1");
+    const int wellId = project.addWell(well);
+    well.setName("W2");
+    project.addWell(well);
+    Model::Stress edited = *project.stressData().getCurrentStress();
+    Model::WellStressAssignment assignment;
+    assignment.setWellId(wellId);
+    assignment.enablePumping();
+    edited.wellAssignments[wellId] = assignment;
+    announcements = 0;
+    project.updateStress(edited.id, edited);
+    QCOMPARE(announcements, 0);
+    // The legend follows: one well pumps and one is not assigned, so two category counts read "(1)"
+    int ones = 0;
+    for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
+    QCOMPARE(ones, 2);
   }
 };
 
