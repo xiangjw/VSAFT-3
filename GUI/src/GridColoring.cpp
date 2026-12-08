@@ -252,13 +252,16 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
     }
   }
 
-  // Mark modified and push the array through every filter the mappers read from.
-  propertyArray->Modified();
-  grid->GetCellData()->Modified();
-  grid->Modified();
+  // Switching property changes no data: reuse the pipeline output. Value edits already call grid->Modified().
+  // Only force a rerun when the surface output lacks the array (e.g. it was created after the last update).
   if (scene.surfaceFilter) {
-    scene.surfaceFilter->Modified();
     scene.surfaceFilter->Update();
+    if (!scene.surfaceFilter->GetOutput()->GetCellData()->GetArray(name)) {
+      propertyArray->Modified();
+      grid->GetCellData()->Modified();
+      grid->Modified();
+      scene.surfaceFilter->Update();
+    }
   }
 
   double minValue, maxValue;
