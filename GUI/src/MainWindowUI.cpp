@@ -131,8 +131,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(hardDataPanel_);
 
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::rebuildPropertyCombo);
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::refreshSettingsConsumers);
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -164,7 +163,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   controlScrollArea->setWidget(controlContent);
   controlLayout->addWidget(controlScrollArea);
 
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, controlPanel_, &ControlPanel::refreshInverseControl);
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs

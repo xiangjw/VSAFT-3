@@ -945,6 +945,46 @@ private slots:
     QVERIFY(!project.isDirty());
   }
 
+  // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,
+  // the same as a Settings edit does.
+  void openingProjectsRefreshesHardDataPanelVisibility() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString inversePath = files.filePath("inverse.vsp");
+    const QString forwardPath = files.filePath("forward.vsp");
+    auto& project = Module::ProjectManager::instance();
+    for (const auto type : {Model::ModelSettings::ModelType::Inverse, Model::ModelSettings::ModelType::Forward}) {
+      project.newProject();
+      QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+      auto settings = project.modelSettings();
+      settings.setModelType(type);
+      project.updateModelSettings(settings);
+      const bool inverse = type == Model::ModelSettings::ModelType::Inverse;
+      QVERIFY(Module::saveProjectFile(inverse ? inversePath : forwardPath, {}).ok());
+    }
+    project.newProject(); // Forward: the panel starts hidden
+    project.markClean();
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{inversePath, forwardPath});
+    settings.sync();
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    QVERIFY(panel->isHidden());
+
+    auto* openInverse = recentAction(window, inversePath);
+    QVERIFY(openInverse);
+    openInverse->trigger();
+    QVERIFY(project.modelSettings().isInverse());
+    QVERIFY(!panel->isHidden());
+
+    auto* openForward = recentAction(window, forwardPath);
+    QVERIFY(openForward);
+    openForward->trigger();
+    QVERIFY(!project.modelSettings().isInverse());
+    QVERIFY(panel->isHidden());
+  }
+
   void recentProjectLoadReplacesDisplayAndFailedLoadKeepsIt() {
     QTemporaryDir files;
     QVERIFY(files.isValid());
