@@ -488,6 +488,12 @@ void MainWindow::createToolbar() {
 
 // Item 0 is Material (not a HydroProperty); the rest are the catalogue's properties. Transport properties are
 // listed only when the simulation has solute transport, the same rule as the material dialog.
+void MainWindow::refreshSettingsConsumers() {
+  if (hardDataPanel_) hardDataPanel_->updateVisibility();
+  rebuildPropertyCombo();
+  if (controlPanel_) controlPanel_->refreshInverseControl();
+}
+
 void MainWindow::rebuildPropertyCombo() {
   if (!propertyCombo_) return;
   constexpr int kMaterialItem = -1;
