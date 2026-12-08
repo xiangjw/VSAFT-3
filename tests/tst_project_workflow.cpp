@@ -458,6 +458,40 @@ private slots:
     QVERIFY(project.isDirty());
   }
 
+  // The View property combo lists the catalogue's properties; transport ones only when the simulation has transport.
+  void viewPropertyComboFollowsTransportSetting() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* combo = [&window]() -> QComboBox* {
+      for (auto* c : window.findChildren<QComboBox*>())
+        if (c->accessibleName() == "View property") return c;
+      return nullptr;
+    }();
+    QVERIFY(combo);
+    const auto longitudinal = static_cast<int>(Model::HydroProperty::Longitudinal);
+    const auto kx = static_cast<int>(Model::HydroProperty::Kx);
+    QCOMPARE(combo->itemText(0), QStringLiteral("Material"));
+    QCOMPARE(combo->itemText(combo->findData(kx)), QStringLiteral("Kx - Hydraulic Conductivity X"));
+    QCOMPARE(combo->count(), 1 + 15);
+    QCOMPARE(combo->findData(longitudinal), -1);
+
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+    QCOMPARE(combo->count(), 1 + 20);
+    QVERIFY(combo->findData(longitudinal) >= 0);
+
+    combo->setCurrentIndex(combo->findData(kx));
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyStateFlow);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+    QCOMPARE(combo->count(), 1 + 15);
+    QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
+  }
+
   // A Material edit refills the assign combo in the materialsChanged lambda. It must show the same swatches
   // and "No material" label as the startup fill, not the plain name list.
   void materialEditKeepsAssignComboFill() {

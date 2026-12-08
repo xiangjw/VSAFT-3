@@ -2,7 +2,9 @@
 
 #include "Types.h"
 #include <QDebug>
+#include <array>
 #include <cmath>
+#include <string>
 #include <unordered_map>
 #include <vtkCellData.h>
 #include <vtkDataSetMapper.h>
@@ -17,28 +19,15 @@
 #include "MaterialData.h"
 
 namespace {
-// One name per HydroProperty, in enum order.
-constexpr const char* kPropertyNames[] = {"Kx",
-                                          "Ky",
-                                          "Kz",
-                                          "Porosity",
-                                          "Ss",
-                                          "AlphaX",
-                                          "BetaX",
-                                          "AlphaY",
-                                          "BetaY",
-                                          "AlphaZ",
-                                          "BetaZ",
-                                          "AlphaM",
-                                          "BetaM",
-                                          "SaturatedContent",
-                                          "ResidualContent",
-                                          "Longitudinal",
-                                          "Transverse",
-                                          "Diffusion",
-                                          "BulkDensity",
-                                          "DistributionCoef"};
-constexpr int kPropertyCount = static_cast<int>(std::size(kPropertyNames));
+// Array names are the catalogue's keys; the strings live for the whole run so c_str() stays valid.
+const std::string& propertyName(const Model::HydroProperty property) {
+  static const auto names = [] {
+    std::array<std::string, Model::HYDRO_PROPERTY_COUNT> list;
+    for (const auto p : Model::allHydroProperties()) list[static_cast<int>(p)] = Model::hydroPropertyToString(p);
+    return list;
+  }();
+  return names[static_cast<int>(property)];
+}
 
 vtkPolyDataMapper* surfaceMapper(vtkActor* actor) {
   return actor ? vtkPolyDataMapper::SafeDownCast(actor->GetMapper()) : nullptr;
@@ -66,7 +55,7 @@ void fillPropertyArray(vtkDataSet* grid, vtkFloatArray* array, const Model::Grid
 }  // namespace
 
 const char* GridColoring::arrayName(const Model::HydroProperty property) {
-  return kPropertyNames[static_cast<int>(property)];
+  return propertyName(property).c_str();
 }
 
 // ===================== material colouring =====================
@@ -196,18 +185,19 @@ void GridColoring::ensurePropertyArrays(vtkDataSet* grid, const Model::GridData&
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  for (int i = 0; i < kPropertyCount; ++i) {
+  for (const auto property : Model::allHydroProperties()) {
+    const char* name = arrayName(property);
     // Smart pointer, not auto: a raw pointer would let the new array die at the end of the statement.
-    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]));
+    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(name));
     if (!propArray) {
       propArray = vtkSmartPointer<vtkFloatArray>::New();
-      propArray->SetName(kPropertyNames[i]);
+      propArray->SetName(name);
       propArray->SetNumberOfComponents(1);
       propArray->SetNumberOfTuples(grid->GetNumberOfCells());
       cd->AddArray(propArray);
     }
     // Values come from GridData, which holds the random fields too.
-    fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));
+    fillPropertyArray(grid, propArray, data, property);
   }
 
   cd->Modified();
@@ -219,9 +209,9 @@ void GridColoring::refreshPropertyArrays(vtkDataSet* grid, const Model::GridData
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  for (int i = 0; i < kPropertyCount; ++i) {
-    if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]))) {
-      fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));
+  for (const auto property : Model::allHydroProperties()) {
+    if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(arrayName(property)))) {
+      fillPropertyArray(grid, propArray, data, property);
     }
   }
 

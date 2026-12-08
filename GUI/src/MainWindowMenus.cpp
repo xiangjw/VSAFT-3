@@ -471,32 +471,8 @@ void MainWindow::createToolbar() {
   propertyCombo_ = new QComboBox(this);
   Theme::setRole(propertyCombo_, "viewProperty");
 
-  constexpr int kMaterialItem = -1;  // not a HydroProperty: colour cells by material
-  propertyCombo_->addItem("Material", kMaterialItem);
-  // ALL 20 HYDRAULIC PROPERTIES with display names and units
-  propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
-  propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
-  propertyCombo_->addItem("Kz - Hydraulic Conductivity Z", static_cast<int>(Model::HydroProperty::Kz));
-  propertyCombo_->addItem("Porosity (dimensionless)", static_cast<int>(Model::HydroProperty::Porosity));
-  propertyCombo_->addItem("Ss - Specific Storage", static_cast<int>(Model::HydroProperty::Ss));
-
-  propertyCombo_->addItem("Alpha X - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaX));
-  propertyCombo_->addItem("Beta X - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaX));
-  propertyCombo_->addItem("Alpha Y - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaY));
-  propertyCombo_->addItem("Beta Y - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaY));
-  propertyCombo_->addItem("Alpha Z - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaZ));
-  propertyCombo_->addItem("Beta Z - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaZ));
-
-  propertyCombo_->addItem("Alpha M - Moisture Curve", static_cast<int>(Model::HydroProperty::AlphaM));
-  propertyCombo_->addItem("Beta M - Moisture Curve", static_cast<int>(Model::HydroProperty::BetaM));
-  propertyCombo_->addItem("Saturated Water Content", static_cast<int>(Model::HydroProperty::SaturatedContent));
-  propertyCombo_->addItem("Residual Water Content", static_cast<int>(Model::HydroProperty::ResidualContent));
-
-  propertyCombo_->addItem("Longitudinal Dispersivity", static_cast<int>(Model::HydroProperty::Longitudinal));
-  propertyCombo_->addItem("Transverse Dispersivity", static_cast<int>(Model::HydroProperty::Transverse));
-  propertyCombo_->addItem("Molecular Diffusion", static_cast<int>(Model::HydroProperty::Diffusion));
-  propertyCombo_->addItem("Bulk Density", static_cast<int>(Model::HydroProperty::BulkDensity));
-  propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
+  propertyCombo_->setAccessibleName("View property");
+  rebuildPropertyCombo();
 
   propertyCombo_->setEnabled(false); // Disabled in material view mode
   propertyCombo_->setMinimumWidth(kPropertyComboMinWidth); // wide enough for full property names
@@ -509,6 +485,32 @@ void MainWindow::createToolbar() {
 }
 
 // ============ View mode and property toolbar slots ============
+
+// Item 0 is Material (not a HydroProperty); the rest are the catalogue's properties. Transport properties are
+// listed only when the simulation has solute transport, the same rule as the material dialog.
+void MainWindow::rebuildPropertyCombo() {
+  if (!propertyCombo_) return;
+  constexpr int kMaterialItem = -1;
+  const bool transport = Module::ProjectManager::instance().modelSettings().hasTransport();
+  const QVariant previous = propertyCombo_->currentData();
+  {
+    const QSignalBlocker blocker(propertyCombo_);
+    propertyCombo_->clear();
+    propertyCombo_->addItem("Material", kMaterialItem);
+    for (const auto property : Model::allHydroProperties()) {
+      if (Model::isTransportProperty(property) && !transport) continue;
+      const QString key = QString::fromStdString(Model::hydroPropertyToString(property));
+      const QString name = QString::fromStdString(Model::getHydroPropertyDisplayName(property));
+      propertyCombo_->addItem(key == name ? name : key + " - " + name, static_cast<int>(property));
+    }
+    const int restored = previous.isValid() ? propertyCombo_->findData(previous) : 0;
+    propertyCombo_->setCurrentIndex(restored >= 0 ? restored : 0);
+    if (restored < 0 && propertyCombo_->isEnabled()) propertyCombo_->setCurrentIndex(1);  // hidden property: first real one
+  }
+  if (previous.isValid() && propertyCombo_->currentData() != previous) {
+    onPropertySelectionChanged(propertyCombo_->currentIndex());  // the view must follow a selection that changed
+  }
+}
 
 void MainWindow::onViewModeChanged(QAction* action) const {
   QString mode = action->data().toString();

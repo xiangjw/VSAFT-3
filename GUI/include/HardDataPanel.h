@@ -34,7 +34,6 @@ private slots:
 
 private:
   void setupUI();
-  void updatePropertyComboBoxes(); // ✅ Update property list based on transport
   void showEditDialog(int index);  // Unified dialog for add/edit (-1 = add new)
 
   QTableWidget* tblHardData_;
@@ -44,7 +43,4 @@ private:
   QPushButton* btnImport_;
   QPushButton* btnExport_;
 
-
-  // Track which properties should be shown
-  std::vector<Model::HydroProperty> availableProperties_;
 };
