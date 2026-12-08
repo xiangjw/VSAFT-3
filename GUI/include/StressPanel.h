@@ -18,10 +18,6 @@ public:
   // Rebuilds the table and summary from StressData (after File -> New or a load replaced its content).
   void refreshTable();
 
-signals:
-  void signalStressesChanged();
-  void signalCurrentStressChanged(int stressId);
-
 private slots:
   void onAddStress();
   void onEditStress();
