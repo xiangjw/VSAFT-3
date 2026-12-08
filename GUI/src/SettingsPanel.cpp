@@ -375,29 +375,6 @@ void SettingsPanel::saveTimeSteps() {
   }
 }
 
-void SettingsPanel::blockAllSignals(const bool block) const {
-  txtTitle_->blockSignals(block);
-  cmbSimulationType_->blockSignals(block);
-  rbForward_->blockSignals(block);
-  rbPicard_->blockSignals(block);
-  cmbStorageScheme_->blockSignals(block);
-  rbConstant_->blockSignals(block);
-  spnMaxIterations_->blockSignals(block);
-  spnHeadTolerance_->blockSignals(block);
-  spnTimeInitial_->blockSignals(block);
-  spnTimeMaximum_->blockSignals(block);
-  spnTimeMultiplier_->blockSignals(block);
-  spnTimeTotal_->blockSignals(block);
-  spnTimeReduction_->blockSignals(block);
-  rbPressure_->blockSignals(block);
-  chkTracePulse_->blockSignals(block);
-  spnPartitioning_->blockSignals(block);
-  spnForwardRate_->blockSignals(block);
-  spnBackwardRate_->blockSignals(block);
-  spnEquilibrium_->blockSignals(block);
-  spnDecay_->blockSignals(block);
-}
-
 void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
   saveSettings(); // store first: both groups read the model's predicates
   updateTransientControls();

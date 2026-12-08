@@ -37,7 +37,6 @@ private:
   /// Commits the time steps the user has typed (and only those) through ProjectManager; shows why if refused.
   void saveTimeSteps();
   void connectAutoSave();
-  void blockAllSignals(bool block) const;
   void updateTransientControls() const;
   void updateTransportControls() const;
 
