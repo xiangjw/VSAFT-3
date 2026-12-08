@@ -72,7 +72,7 @@ add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:NOMINMAX>)
 set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG "Release")
 
 # Find required packages
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Charts)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Charts Network)
 
 find_package(VTK 9.6 REQUIRED COMPONENTS
     CommonCore
@@ -198,7 +198,7 @@ endif()
 # the project's DLLs are built directly into that directory by their own targets.
 if(WIN32)
     set(RUNTIME_DLLS)
-    foreach(module Core Gui Widgets Charts OpenGL OpenGLWidgets)
+    foreach(module Core Gui Widgets Charts Network OpenGL OpenGLWidgets)
         list(APPEND RUNTIME_DLLS $<TARGET_FILE:Qt6::${module}>)
     endforeach()
     if(BUILD_TESTING)
