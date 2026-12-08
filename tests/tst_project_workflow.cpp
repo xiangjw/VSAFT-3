@@ -221,6 +221,32 @@ private slots:
     QVERIFY(message->text().isEmpty());
   }
 
+  // Regression: a Project that loads with invalid time steps (hand-edited or older file) says why as soon as the
+  // panel shows it, not only when Run is pressed.
+  void loadedInvalidTimeStepsAreReportedOnLoad() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(0.1); // as a decoded file would leave it: initial step 0.5 > total
+    panel.loadSettings();
+    QVERIFY(!message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(100.0);
+    panel.loadSettings();
+    QVERIFY(message->text().isEmpty());
+  }
+
   void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
     QTemporaryDir files;
     QVERIFY(files.isValid());

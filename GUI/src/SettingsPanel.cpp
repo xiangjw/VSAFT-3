@@ -264,7 +264,6 @@ void SettingsPanel::loadSettings() {
 
   isLoading_ = true;
   editedTimeSteps_.clear();
-  lblTimeStepMessage_->clear();
 
   // Problem Definition
   txtTitle_->setText(settings.title());
@@ -289,6 +288,8 @@ void SettingsPanel::loadSettings() {
   spnTimeMultiplier_->setValue(steps.timeStepMultiplier());
   spnTimeTotal_->setValue(steps.totalSimulationTime());
   spnTimeReduction_->setValue(steps.reductionFactor());
+  // A loaded Project can hold values the edit path would refuse; say so now, as Run will
+  lblTimeStepMessage_->setText(QString::fromStdString(steps.baseTimeSteppingMessage()));
 
   // Head Type
   rbPressure_->setChecked(settings.isPressureHead());
