@@ -28,7 +28,7 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 ## Git
 
-Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked.
+Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails.
 
 ## UI Verification
 
