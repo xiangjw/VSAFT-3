@@ -134,6 +134,7 @@ QLabel[role="hintBox"] { color: #aaaaaa; font-style: italic; padding: 5px; }
 QLabel[role="accent"] { color: #ff8c00; font-weight: bold; }
 QLabel[role="accentTitle"] { color: #ff8c00; font-weight: bold; font-size: 12pt; }
 QLabel[role="muted"] { color: #aaaaaa; }
+QLabel[role="error"] { color: #ff6b6b; }
 QLabel[role="rangeText"] { color: #aaaaaa; font-size: 10pt; }
 QLabel[role="rangeTextOk"] { color: #7ddc7d; font-size: 10pt; }
 QLabel[role="minValue"] { color: #6a8cff; }

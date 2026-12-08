@@ -71,6 +71,7 @@ private slots:
   void onViewModeChanged(QAction* action) const;
   void onPropertySelectionChanged(int index) const;
   void rebuildPropertyCombo();
+  void refreshSettingsConsumers(); // everything that follows ModelSettings; used after a Settings edit and a project open
   void showPropertyLegendDialog();
 
 private:

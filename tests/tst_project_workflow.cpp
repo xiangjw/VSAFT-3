@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QDialog>
 #include <QGroupBox>
@@ -185,6 +186,93 @@ private slots:
       QCOMPARE(!timeGroup->isHidden(), settings.usesTimeFile());
       QCOMPARE(!transportGroup->isHidden(), settings.hasTransport());
     }
+  }
+
+  // Regression: editing an unrelated field must not rewrite time steps with the spinboxes' rounded values.
+  void unrelatedSettingsEditLeavesTimeStepsUntouched() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.1234567, 5.0, 1.0123, 123.456, 6)); // finer than the spinboxes show
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* title = panel.findChild<QLineEdit*>();
+    QVERIFY(title);
+    title->setText("renamed");
+
+    QCOMPARE(project.modelSettings().title(), QString("renamed"));
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.1234567);
+    QCOMPARE(project.timeStepData().timeStepMultiplier(), 1.0123);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 123.456);
+  }
+
+  // Regression: a rejected time-step edit keeps the model's last valid values and says why; a later edit that
+  // makes the typed set valid commits it and clears the message.
+  void rejectedTimeStepEditIsReportedAndRecovers() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    const auto doubles = timeGroup->findChildren<QDoubleSpinBox*>(); // initial, maximum, multiplier, total
+    const auto ints = timeGroup->findChildren<QSpinBox*>();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+    QCOMPARE(ints[0]->minimum(), 2); // a reduction factor of 1 is always rejected, so it is not offered
+
+    doubles[0]->setValue(500.0); // initial step beyond the maximum and the total
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[1]->setValue(600.0); // still beyond the total time: the pending initial step is kept, not dropped
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[3]->setValue(1000.0); // now the typed set is valid
+    QCOMPARE(project.timeStepData().initialTimeStep(), 500.0);
+    QCOMPARE(project.timeStepData().maximumTimeStep(), 600.0);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 1000.0);
+    QVERIFY(message->text().isEmpty());
+  }
+
+  // Regression: a Project that loads with invalid time steps (hand-edited or older file) says why as soon as the
+  // panel shows it, not only when Run is pressed.
+  void loadedInvalidTimeStepsAreReportedOnLoad() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(0.1); // as a decoded file would leave it: initial step 0.5 > total
+    panel.loadSettings();
+    QVERIFY(!message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(100.0);
+    panel.loadSettings();
+    QVERIFY(message->text().isEmpty());
   }
 
   void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
@@ -883,6 +971,46 @@ private slots:
     QCOMPARE(view->maxLayerCount(), 0);
     QCOMPARE(hardDataTable->rowCount(), 0);
     QVERIFY(!project.isDirty());
+  }
+
+  // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,
+  // the same as a Settings edit does.
+  void openingProjectsRefreshesHardDataPanelVisibility() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString inversePath = files.filePath("inverse.vsp");
+    const QString forwardPath = files.filePath("forward.vsp");
+    auto& project = Module::ProjectManager::instance();
+    for (const auto type : {Model::ModelSettings::ModelType::Inverse, Model::ModelSettings::ModelType::Forward}) {
+      project.newProject();
+      QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+      auto settings = project.modelSettings();
+      settings.setModelType(type);
+      project.updateModelSettings(settings);
+      const bool inverse = type == Model::ModelSettings::ModelType::Inverse;
+      QVERIFY(Module::saveProjectFile(inverse ? inversePath : forwardPath, {}).ok());
+    }
+    project.newProject(); // Forward: the panel starts hidden
+    project.markClean();
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{inversePath, forwardPath});
+    settings.sync();
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    QVERIFY(panel->isHidden());
+
+    auto* openInverse = recentAction(window, inversePath);
+    QVERIFY(openInverse);
+    openInverse->trigger();
+    QVERIFY(project.modelSettings().isInverse());
+    QVERIFY(!panel->isHidden());
+
+    auto* openForward = recentAction(window, forwardPath);
+    QVERIFY(openForward);
+    openForward->trigger();
+    QVERIFY(!project.modelSettings().isInverse());
+    QVERIFY(panel->isHidden());
   }
 
   void recentProjectLoadReplacesDisplayAndFailedLoadKeepsIt() {

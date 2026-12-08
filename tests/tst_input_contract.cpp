@@ -97,6 +97,26 @@ private slots:
     QVERIFY2(time.readAll().endsWith("6\n" + tail), "time.dat tail");
   }
 
+  // Regression: the edit-time guard must be the same rule eligibility applies at Run, so a value the solver
+  // would refuse never lands in the model.
+  void timeStepEditsUseTheEligibilityRule() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+    QVERIFY(!pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 1));   // reduction factor must exceed 1
+    QVERIFY(!pm.updateTimeStepSettings(200.0, 500.0, 1.01, 100.0, 6)); // initial step beyond total time
+    QVERIFY(!pm.updateTimeStepSettings(std::numeric_limits<double>::quiet_NaN(), 5.0, 1.01, 100.0, 6));
+    QVERIFY(!pm.updateTimeStepSettings(0.5, 5.0, 1.01, std::numeric_limits<double>::infinity(), 6));
+    QCOMPARE(pm.timeStepData().reductionFactor(), 6);
+    QCOMPARE(pm.timeStepData().initialTimeStep(), 0.5);
+    QCOMPARE(pm.timeStepData().totalSimulationTime(), 100.0);
+    std::string message;
+    QVERIFY(!pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 1, &message));
+    QCOMPARE(message, std::string("Reduction factor must be greater than 1"));
+    QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 2, &message));
+    QVERIFY(message.empty());
+  }
+
   void outputControlRejectsUnreachableValues() {
     auto& pm = Module::ProjectManager::instance();
     pm.newProject();

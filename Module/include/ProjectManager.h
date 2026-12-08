@@ -172,8 +172,9 @@ public:
   BCEditResult removeNodeAssignments(const std::vector<long>& nodeIds, int* changedCount = nullptr);
 
   // ========== Time Step Operations ==========
+  /// Commit the five values if TimeStepData accepts them; otherwise change nothing and put the reason in `message`.
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
-                              double totalTime, int reductionFactor);
+                              double totalTime, int reductionFactor, std::string* message = nullptr);
   bool addOutputTime(double time);
   bool removeOutputTime(size_t index);
   /// Replace the whole list, or change nothing and report the first time out of range in `rejected`.
