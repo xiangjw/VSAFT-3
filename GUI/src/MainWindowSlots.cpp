@@ -70,7 +70,7 @@ void MainWindow::onProjectReplaced() {
   if (settingsPanel_) {
     settingsPanel_->loadSettings();
   }
-  rebuildPropertyCombo();
+  refreshSettingsConsumers();
   refreshWells(); // also with no stress, when onCurrentStressChanged did not run
   if (initialConditionPanel_) {
     initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
@@ -95,7 +95,6 @@ void MainWindow::refreshProjectPanels() {
   }
   if (controlPanel_) {
     controlPanel_->refreshWells(); // wells and stresses
-    controlPanel_->refreshInverseControl();
   }
   if (hardDataPanel_) {
     hardDataPanel_->refreshTable();
