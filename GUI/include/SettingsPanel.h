@@ -1,7 +1,9 @@
 ﻿#pragma once
 
+#include <QSet>
 #include <QWidget>
 
+class QLabel;
 class QGroupBox;
 class QLineEdit;
 class QComboBox;
@@ -32,6 +34,8 @@ private slots:
 private:
   void setupUI();
   void saveSettings();
+  /// Commits the time steps the user has typed (and only those) through ProjectManager; shows why if refused.
+  void saveTimeSteps();
   void connectAutoSave();
   void blockAllSignals(bool block) const;
   void updateTransientControls() const;
@@ -59,6 +63,8 @@ private:
   QDoubleSpinBox* spnTimeMultiplier_;
   QDoubleSpinBox* spnTimeTotal_;
   QSpinBox* spnTimeReduction_;
+  QLabel* lblTimeStepMessage_;
+  QSet<const QWidget*> editedTimeSteps_; // spinboxes the user changed since the last load; the rest keep stored values
 
   QGroupBox* headTypeGroup_;
   QRadioButton* rbPressure_;

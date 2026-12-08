@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QDialog>
 #include <QGroupBox>
@@ -157,6 +158,93 @@ private slots:
     QCOMPARE(lines[2].toDouble(), 1.5);
     QCOMPARE(lines[3].toDouble(), 200.0);
     QCOMPARE(lines[4].toInt(), 7);
+  }
+
+  // Regression: editing an unrelated field must not rewrite time steps with the spinboxes' rounded values.
+  void unrelatedSettingsEditLeavesTimeStepsUntouched() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.1234567, 5.0, 1.0123, 123.456, 6)); // finer than the spinboxes show
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* title = panel.findChild<QLineEdit*>();
+    QVERIFY(title);
+    title->setText("renamed");
+
+    QCOMPARE(project.modelSettings().title(), QString("renamed"));
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.1234567);
+    QCOMPARE(project.timeStepData().timeStepMultiplier(), 1.0123);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 123.456);
+  }
+
+  // Regression: a rejected time-step edit keeps the model's last valid values and says why; a later edit that
+  // makes the typed set valid commits it and clears the message.
+  void rejectedTimeStepEditIsReportedAndRecovers() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    const auto doubles = timeGroup->findChildren<QDoubleSpinBox*>(); // initial, maximum, multiplier, total
+    const auto ints = timeGroup->findChildren<QSpinBox*>();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+    QCOMPARE(ints[0]->minimum(), 2); // a reduction factor of 1 is always rejected, so it is not offered
+
+    doubles[0]->setValue(500.0); // initial step beyond the maximum and the total
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[1]->setValue(600.0); // still beyond the total time: the pending initial step is kept, not dropped
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[3]->setValue(1000.0); // now the typed set is valid
+    QCOMPARE(project.timeStepData().initialTimeStep(), 500.0);
+    QCOMPARE(project.timeStepData().maximumTimeStep(), 600.0);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 1000.0);
+    QVERIFY(message->text().isEmpty());
+  }
+
+  // Regression: a Project that loads with invalid time steps (hand-edited or older file) says why as soon as the
+  // panel shows it, not only when Run is pressed.
+  void loadedInvalidTimeStepsAreReportedOnLoad() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(0.1); // as a decoded file would leave it: initial step 0.5 > total
+    panel.loadSettings();
+    QVERIFY(!message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(100.0);
+    panel.loadSettings();
+    QVERIFY(message->text().isEmpty());
   }
 
   void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {

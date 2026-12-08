@@ -131,7 +131,7 @@ void SettingsPanel::setupUI() {
   spnTimeInitial_ = new QDoubleSpinBox(this);
   spnTimeInitial_->setRange(1e-10, 99999.0);
   spnTimeInitial_->setValue(1.0);
-  spnTimeInitial_->setDecimals(3);
+  spnTimeInitial_->setDecimals(6); // small first steps are normal in transient runs
   timeLayout->addRow(tr("Initial time step"), spnTimeInitial_);
 
   spnTimeMaximum_ = new QDoubleSpinBox(this);
@@ -153,9 +153,15 @@ void SettingsPanel::setupUI() {
   timeLayout->addRow("Total Time:", spnTimeTotal_); // Shortened label
 
   spnTimeReduction_ = new QSpinBox(this);
-  spnTimeReduction_->setRange(1, 100);
+  spnTimeReduction_->setRange(2, 100); // the rule needs a factor above 1
   spnTimeReduction_->setValue(5);
   timeLayout->addRow(tr("Max. reductions"), spnTimeReduction_);
+
+  lblTimeStepMessage_ = new QLabel(this);
+  lblTimeStepMessage_->setObjectName("timeStepMessage");
+  lblTimeStepMessage_->setWordWrap(true);
+  Theme::setRole(lblTimeStepMessage_, "error");
+  timeLayout->addRow(lblTimeStepMessage_);
 
   mainLayout->addWidget(timeGroup_);
 
@@ -236,16 +242,9 @@ void SettingsPanel::connectAutoSave() {
           this, &SettingsPanel::saveSettings);
   connect(spnHeadTolerance_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
           this, &SettingsPanel::saveSettings);
-  connect(spnTimeInitial_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeMaximum_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeMultiplier_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeTotal_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeReduction_, QOverload<int>::of(&QSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
+  for (auto* spin : {spnTimeInitial_, spnTimeMaximum_, spnTimeMultiplier_, spnTimeTotal_})
+    connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &SettingsPanel::saveTimeSteps);
+  connect(spnTimeReduction_, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsPanel::saveTimeSteps);
   connect(rbPressure_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
   connect(chkTracePulse_, &QCheckBox::toggled, this, &SettingsPanel::saveSettings);
   connect(spnPartitioning_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
@@ -264,6 +263,7 @@ void SettingsPanel::loadSettings() {
   auto& settings = Module::ProjectManager::instance().modelSettings();
 
   isLoading_ = true;
+  editedTimeSteps_.clear();
 
   // Problem Definition
   txtTitle_->setText(settings.title());
@@ -288,6 +288,8 @@ void SettingsPanel::loadSettings() {
   spnTimeMultiplier_->setValue(steps.timeStepMultiplier());
   spnTimeTotal_->setValue(steps.totalSimulationTime());
   spnTimeReduction_->setValue(steps.reductionFactor());
+  // A loaded Project can hold values the edit path would refuse; say so now, as Run will
+  lblTimeStepMessage_->setText(QString::fromStdString(steps.baseTimeSteppingMessage()));
 
   // Head Type
   rbPressure_->setChecked(settings.isPressureHead());
@@ -310,7 +312,6 @@ void SettingsPanel::saveSettings() {
 
   auto& pm = Module::ProjectManager::instance();
 
-  // Work on a copy so PM can compare and only mark dirty on a real change
   Model::ModelSettings settings = pm.modelSettings();
 
   // Problem Definition
@@ -339,19 +340,41 @@ void SettingsPanel::saveSettings() {
   settings.setEquilibrium(spnEquilibrium_->value());
   settings.setDecay(spnDecay_->value());
 
-  // Time steps commit to TimeStepData only on a real change: updateTimeStepSettings marks the project dirty.
-  const auto& steps = pm.timeStepData();
-  if (spnTimeInitial_->value() != steps.initialTimeStep() || spnTimeMaximum_->value() != steps.maximumTimeStep() ||
-      spnTimeMultiplier_->value() != steps.timeStepMultiplier() ||
-      spnTimeTotal_->value() != steps.totalSimulationTime() || spnTimeReduction_->value() != steps.reductionFactor()) {
-    pm.updateTimeStepSettings(spnTimeInitial_->value(), spnTimeMaximum_->value(), spnTimeMultiplier_->value(),
-                              spnTimeTotal_->value(), spnTimeReduction_->value());
-  }
-
-  // Commit through PM — this marks the project dirty
+  // Commit through PM — this marks the project dirty on every call, changed or not
   pm.updateModelSettings(settings);
 
   emit signalSettingsChanged();
+}
+
+void SettingsPanel::saveTimeSteps() {
+  if (isLoading_)
+    return;
+
+  // TimeStepData is the single owner. Spinboxes show rounded values, so only the ones the user edited are read;
+  // the others keep their stored values. An edit the rule refuses stays in the spinbox and in editedTimeSteps_,
+  // so a later edit of another field commits the whole typed set once it is valid.
+  auto* edited = qobject_cast<QWidget*>(sender());
+  if (edited) editedTimeSteps_.insert(edited);
+
+  auto& pm = Module::ProjectManager::instance();
+  const auto& steps = pm.timeStepData();
+  const auto pick = [this](const QDoubleSpinBox* spin, const double stored) {
+    return editedTimeSteps_.contains(spin) ? spin->value() : stored;
+  };
+  const double initial = pick(spnTimeInitial_, steps.initialTimeStep());
+  const double maximum = pick(spnTimeMaximum_, steps.maximumTimeStep());
+  const double multiplier = pick(spnTimeMultiplier_, steps.timeStepMultiplier());
+  const double total = pick(spnTimeTotal_, steps.totalSimulationTime());
+  const int reduction = editedTimeSteps_.contains(spnTimeReduction_) ? spnTimeReduction_->value()
+                                                                     : steps.reductionFactor();
+
+  std::string message;
+  if (pm.updateTimeStepSettings(initial, maximum, multiplier, total, reduction, &message)) {
+    lblTimeStepMessage_->clear();
+    emit signalSettingsChanged();
+  } else {
+    lblTimeStepMessage_->setText(QString::fromStdString(message));
+  }
 }
 
 void SettingsPanel::blockAllSignals(const bool block) const {

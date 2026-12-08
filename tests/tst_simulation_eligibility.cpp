@@ -146,7 +146,13 @@ private slots:
     settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simulationType));
     pm.updateModelSettings(settings);
     setInverse(pm, inverse);
-    QVERIFY(pm.updateTimeStepSettings(1.0, 5.0, 1.01, totalTime, reductionFactor));
+    // Edits now refuse invalid time steps, so set them directly: eligibility still guards loaded or imported projects.
+    auto& steps = pm.timeStepData();
+    steps.setInitialTimeStep(1.0);
+    steps.setMaximumTimeStep(5.0);
+    steps.setTimeStepMultiplier(1.01);
+    steps.setTotalSimulationTime(totalTime);
+    steps.setReductionFactor(reductionFactor);
     const auto result = Module::assessSimulationInput(pm);
     QCOMPARE(result.canRun(), reason.isEmpty());
     if (!reason.isEmpty()) QVERIFY(result.blocking.join("; ").contains(reason));

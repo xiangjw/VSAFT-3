@@ -407,18 +407,18 @@ BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& node
 
 bool ProjectManager::updateTimeStepSettings(const double initialDt, const double doubleMaxDt, const double multiplier,
                                             const double totalTime,
-                                            const int reductionFactor) {
-  // Validate inputs
-  if (initialDt <= 0.0 || doubleMaxDt < initialDt || multiplier < 1.0 || totalTime <= 0.0 || reductionFactor <= 0) {
-    return false;
-  }
+                                            const int reductionFactor, std::string* message) {
+  // The rule is TimeStepData's own, the one eligibility applies at Run: validate a copy, commit only if it passes.
+  TimeStepData candidate = *timeStepData_;
+  candidate.setInitialTimeStep(initialDt);
+  candidate.setMaximumTimeStep(doubleMaxDt);
+  candidate.setTimeStepMultiplier(multiplier);
+  candidate.setTotalSimulationTime(totalTime);
+  candidate.setReductionFactor(reductionFactor);
+  if (message) *message = candidate.baseTimeSteppingMessage();
+  if (!candidate.baseTimeSteppingMessage().empty()) return false;
 
-  timeStepData_->setInitialTimeStep(initialDt);
-  timeStepData_->setMaximumTimeStep(doubleMaxDt);
-  timeStepData_->setTimeStepMultiplier(multiplier);
-  timeStepData_->setTotalSimulationTime(totalTime);
-  timeStepData_->setReductionFactor(reductionFactor);
-
+  *timeStepData_ = candidate;
   markDirty();
   return true;
 }
