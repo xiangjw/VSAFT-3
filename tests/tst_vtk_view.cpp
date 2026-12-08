@@ -15,6 +15,9 @@
 #include <vtkIdTypeArray.h>
 #include <vtkMapper.h>
 #include <vtkPointData.h>
+#include <vtkPolyData.h>
+#include <vtkIntArray.h>
+#include <vtkUnstructuredGrid.h>
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
@@ -364,6 +367,70 @@ private slots:
     view.setPropertyToVisualize(Model::HydroProperty::Kx);
     QCOMPARE(view.getCurrentPropertyMin(), 2.0);
     QCOMPARE(view.getCurrentPropertyMax(), 6.0);
+  }
+
+  void fullLayerRangeReusesSurfaceGeometryAndRefreshesData() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 2, 1.0, 1.0, 1.0));
+    const int material = project.addMaterial(Model::MaterialDefinition(0, "New material"));
+    QVERIFY(material >= 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    auto* grid = project.gridData().grid();
+    auto* renderer = rendererFor(view);
+    const auto surface = [&]() -> vtkPolyData* {
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* mapper = actor->GetMapper();
+        auto* data = mapper ? vtkPolyData::SafeDownCast(mapper->GetInput()) : nullptr;
+        if (data && data->GetPointData()->GetArray("vtkOriginalPointIds")) return data;
+      }
+      return nullptr;
+    };
+    QVERIFY(surface());
+    vtkSmartPointer<vtkCellArray> fullFaces = surface()->GetPolys();
+    view.setVisibleLayerRange(2, 2);
+    QVERIFY(surface());
+    QVERIFY(surface()->GetPolys() != fullFaces);
+    QVERIFY(project.assignMaterialToCells({0}, material));
+    auto probe = vtkSmartPointer<vtkIntArray>::New();
+    probe->SetName("Probe");
+    probe->SetNumberOfTuples(grid->GetNumberOfPoints());
+    for (vtkIdType id = 0; id < grid->GetNumberOfPoints(); ++id) probe->SetValue(id, static_cast<int>(id + 10));
+    grid->GetPointData()->AddArray(probe);
+
+    view.setVisibleLayerRange(1, 2);
+    auto* restored = surface();
+    QVERIFY(restored);
+    QCOMPARE(restored->GetPolys(), fullFaces.GetPointer());
+    auto* cellIds = vtkIdTypeArray::SafeDownCast(restored->GetCellData()->GetArray("vtkOriginalCellIds"));
+    auto* nodeIds = vtkIdTypeArray::SafeDownCast(restored->GetPointData()->GetArray("vtkOriginalPointIds"));
+    auto* materialIds = restored->GetCellData()->GetArray("MaterialId");
+    auto* colorIndices = restored->GetCellData()->GetArray("MaterialIndex");
+    auto* restoredProbe = restored->GetPointData()->GetArray("Probe");
+    QVERIFY(cellIds && nodeIds && materialIds && colorIndices && restoredProbe);
+    for (vtkIdType i = 0; i < restored->GetNumberOfCells(); ++i) {
+      const auto id = cellIds->GetValue(i);
+      QVERIFY(id >= 0 && id < grid->GetNumberOfCells());
+      if (id == 0) QCOMPARE(materialIds->GetTuple1(i), double(material));
+      QCOMPARE(colorIndices->GetTuple1(i), grid->GetCellData()->GetArray("MaterialIndex")->GetTuple1(id));
+    }
+    for (vtkIdType i = 0; i < restored->GetNumberOfPoints(); ++i) {
+      const auto id = nodeIds->GetValue(i);
+      QVERIFY(id >= 0 && id < grid->GetNumberOfPoints());
+      QCOMPARE(restoredProbe->GetTuple1(i), double(id + 10));
+    }
+
+    view.setVisibleLayerRange(2, 2);
+    auto* points = grid->GetPoints();
+    points->SetPoint(0, -1.0, 0.0, 0.0);
+    points->Modified();
+    view.setVisibleLayerRange(1, 2);
+    QVERIFY(surface());
+    QVERIFY(surface()->GetPolys() != fullFaces);
+    QCOMPARE(surface()->GetBounds()[0], -1.0);
   }
 
   void visibilityIntersectionSurvivesGridRebuild() {
