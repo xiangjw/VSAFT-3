@@ -20,11 +20,38 @@
 #include <vtkPolyData.h>
 
 namespace {
+constexpr char kCombinedVisibility[] = "CombinedVisibility";
+
 // A visibility array only counts when it matches the grid (a stale one after a refinement is ignored).
 bool filtered(vtkDataSet* grid) {
   return VisibleGridIdentity::hasVisibility(grid, "CellVisibility") ||
          VisibleGridIdentity::hasVisibility(grid, "LayerVisibility");
 }
+// Combine the two native byte masks before thresholding, so only the final subset is copied.
+// Keep the threshold connected to the original grid so coloring can still update its arrays.
+bool combineVisibilityMasks(vtkDataSet* grid) {
+  auto* data = grid->GetCellData();
+  auto* materials = vtkUnsignedCharArray::SafeDownCast(data->GetArray("CellVisibility"));
+  auto* layers = vtkUnsignedCharArray::SafeDownCast(data->GetArray("LayerVisibility"));
+  const auto count = grid->GetNumberOfCells();
+  const auto isMask = [count](vtkUnsignedCharArray* mask) {
+    return mask && mask->GetNumberOfComponents() == 1 && mask->GetNumberOfTuples() == count;
+  };
+  if (count == 0 || !isMask(materials) || !isMask(layers)) {
+    data->RemoveArray(kCombinedVisibility);
+    return false;
+  }
+
+  vtkNew<vtkUnsignedCharArray> combined;
+  combined->SetName(kCombinedVisibility);
+  auto* values = combined->WritePointer(0, count);
+  const auto* material = materials->GetPointer(0);
+  const auto* layer = layers->GetPointer(0);
+  for (vtkIdType i = 0; i < count; ++i) values[i] = (material[i] == 1) & (layer[i] == 1);
+  data->AddArray(combined);
+  return true;
+}
+
 // A Layer change modifies the grid's arrays, not its mesh. Keep only the full hexahedral
 // surface geometry and its ID maps; forward fresh attributes on every pipeline update.
 class FullGridSurfaceFilter : public vtkDataSetSurfaceFilter {
@@ -112,6 +139,7 @@ void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
     rebuildWithVisibility(renderer, grid);
     return;
   }
+  grid->GetCellData()->RemoveArray(kCombinedVisibility);
   VisibleGridIdentity::untag(grid);
   showDataSet(renderer, grid);
 }
@@ -120,6 +148,7 @@ void GridRenderer::showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* outpu
   removeActors(renderer);
 
   surfFilter_ = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+  surfFilter_->DelegationOn();  // Use threaded surface extraction for linear cells.
   surfFilter_->SetInputConnection(output);
   surfFilter_->PassThroughCellIdsOn();
   surfFilter_->PassThroughPointIdsOn();
@@ -160,13 +189,13 @@ bool GridRenderer::rebuildWithVisibility(vtkRenderer* renderer, vtkDataSet* grid
     camera->GetViewUp(camViewUp);
   }
 
-  // One live pipeline: material threshold -> layer threshold -> surface
   vtkAlgorithmOutput* out = nullptr;
   vtkSmartPointer<vtkThreshold> last;
   if (filtered(grid)) VisibleGridIdentity::tag(grid);
   else VisibleGridIdentity::untag(grid);
-  for (const char* name : {"CellVisibility", "LayerVisibility"}) {
-    if (!VisibleGridIdentity::hasVisibility(grid, name)) continue;
+  const bool combined = combineVisibilityMasks(grid);
+  for (const char* name : {combined ? kCombinedVisibility : "CellVisibility", combined ? nullptr : "LayerVisibility"}) {
+    if (!name || !VisibleGridIdentity::hasVisibility(grid, name)) continue;
     auto threshold = vtkSmartPointer<vtkThreshold>::New();
     if (out) {
       threshold->SetInputConnection(out);

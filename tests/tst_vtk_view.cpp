@@ -613,7 +613,9 @@ private slots:
       }
       QFAIL("No grid mapper");
     };
+    auto* cellData = project.gridData().grid()->GetCellData();
     verifyVisibleIds({3});
+    QVERIFY(cellData->GetArray("CombinedVisibility"));
 
     configurePicking(view);
     QSignalSpy cells(&view, &VTKView::signalCellPicked);
@@ -626,6 +628,12 @@ private slots:
 
     view.setVisibleLayerRange(1, view.maxLayerCount());
     verifyVisibleIds({1, 3, 5});
+    QVERIFY(!cellData->GetArray("CombinedVisibility"));
+
+    view.setVisibleLayerRange(2, 2);
+    view.setMaterialVisibilityStates({});
+    verifyVisibleIds({2, 3});
+    QVERIFY(!cellData->GetArray("CombinedVisibility"));
   }
 
   void filteredPickingAndSelectionInvalidation() {
