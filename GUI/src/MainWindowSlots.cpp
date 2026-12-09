@@ -179,8 +179,8 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
     }
 
     // Panels refreshed from projectReplaced; the layer range is view state, reset here.
-    if (viewPanel_) {
-      viewPanel_->updateLayerRange(nz); // Top view shows Z-layers
+    if (viewPanel_ && vtkView_) {
+      viewPanel_->updateLayerRange(vtkView_->maxLayerCount()); // the current view's axis, not always Z
     }
     // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();
