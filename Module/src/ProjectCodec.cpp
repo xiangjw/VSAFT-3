@@ -136,6 +136,113 @@ void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& mat
   }
 }
 
+// ---- Time step data (section 4) and model settings (section 7): each encode beside its decode ----
+
+static void encodeTimeSteps(QDataStream& ds, const ProjectManager& pm) {
+  const auto& steps = pm.timeStepData();
+  ds << steps.initialTimeStep() << steps.maximumTimeStep() << steps.timeStepMultiplier()
+     << steps.totalSimulationTime();
+  ds << steps.reductionFactor();
+  const auto& outputTimes = steps.outputTimes();
+  ds << static_cast<qint32>(outputTimes.size());
+  for (double t : outputTimes)
+    ds << t;
+}
+
+static bool decodeTimeSteps(QDataStream& ds, ProjectContents& c) {
+  double idt, maxdt, mult, total;
+  qint32 redFactor;
+  ds >> idt >> maxdt >> mult >> total >> redFactor;
+  c.timeStepData->setInitialTimeStep(idt);
+  c.timeStepData->setMaximumTimeStep(maxdt);
+  c.timeStepData->setTimeStepMultiplier(mult);
+  c.timeStepData->setTotalSimulationTime(total);
+  c.timeStepData->setReductionFactor(redFactor);
+  c.timeStepData->clearOutputTimes();
+  qint32 numOutputTimes;
+  ds >> numOutputTimes;
+  if (!countFits(ds, numOutputTimes, 8)) return false;
+  for (qint32 i = 0; i < numOutputTimes; ++i) {
+    double t;
+    ds >> t;
+    c.timeStepData->addOutputTime(t);
+  }
+  return true;
+}
+
+static void encodeSettings(QDataStream& ds, const ProjectManager& pm) {
+  const auto& s = pm.modelSettings();
+  ds << s.title();
+  ds << static_cast<int>(s.simulationType());
+  ds << static_cast<int>(s.modelType());
+  ds << static_cast<quint8>(s.isPicard() ? 1 : 0);
+  ds << s.storageScheme();
+  ds << static_cast<quint8>(s.isConstantConductivity() ? 1 : 0);
+  ds << s.maxIterations();
+  ds << s.headTolerance();
+  // Time stepping is owned by TimeStepData (section 4). These five slots keep their place in the
+  // layout so existing files still parse; load reads them and drops them.
+  const auto& steps = pm.timeStepData();
+  ds << steps.initialTimeStep() << steps.maximumTimeStep() << steps.timeStepMultiplier()
+     << steps.totalSimulationTime();
+  ds << static_cast<qint32>(steps.reductionFactor());
+  ds << static_cast<quint8>(s.isPressureHead() ? 1 : 0);
+  ds << static_cast<quint8>(s.tracePulse() ? 1 : 0);
+  ds << s.partitioning() << s.forwardRate() << s.backwardRate() << s.equilibrium() << s.decay();
+  // Output directory, VTK and Tecplot flags and interval: nothing reads them. The slots stay for the format;
+  // saved as the old defaults so older builds read the file as before.
+  ds << QString() << static_cast<quint8>(1) << static_cast<quint8>(0) << static_cast<qint32>(10);
+}
+
+// Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
+// view offset, and must not load as "no settings" (it would keep the open project's settings).
+static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
+  QString title;
+  ds >> title;
+  qint32 simType, modType;
+  ds >> simType >> modType;
+  quint8 isPicard;
+  ds >> isPicard;
+  qint32 storScheme;
+  ds >> storScheme;
+  quint8 isConstCond;
+  ds >> isConstCond;
+  qint32 maxIter;
+  ds >> maxIter;
+  double headTol;
+  ds >> headTol;
+  double tsInit, tsMax, tsMult, tsTotal;
+  ds >> tsInit >> tsMax >> tsMult >> tsTotal;
+  qint32 maxTsRed;
+  ds >> maxTsRed;
+  quint8 pressHead, tracePulse;
+  ds >> pressHead >> tracePulse;
+  double partitioning, fwdRate, bwdRate, equil, decay;
+  ds >> partitioning >> fwdRate >> bwdRate >> equil >> decay;
+  QString unusedOutputDirectory;
+  quint8 unusedSaveVtk, unusedSaveTecplot;
+  qint32 unusedOutputInterval;
+  ds >> unusedOutputDirectory >> unusedSaveVtk >> unusedSaveTecplot >> unusedOutputInterval; // slots kept for the format
+  if (ds.status() != QDataStream::Ok) return false; // the settings block has no check of its own
+
+  c.modelSettings.setTitle(title);
+  c.modelSettings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
+  c.modelSettings.setModelType(static_cast<Model::ModelSettings::ModelType>(modType));
+  c.modelSettings.setIsPicard(isPicard != 0);
+  c.modelSettings.setStorageScheme(storScheme);
+  c.modelSettings.setIsConstantConductivity(isConstCond != 0);
+  c.modelSettings.setMaxIterations(maxIter);
+  c.modelSettings.setHeadTolerance(headTol);
+  c.modelSettings.setIsPressureHead(pressHead != 0);
+  c.modelSettings.setTracePulse(tracePulse != 0);
+  c.modelSettings.setPartitioning(partitioning);
+  c.modelSettings.setForwardRate(fwdRate);
+  c.modelSettings.setBackwardRate(bwdRate);
+  c.modelSettings.setEquilibrium(equil);
+  c.modelSettings.setDecay(decay);
+  return true;
+}
+
 void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   // ---- 1. Grid ----
   quint8 hasGrid = pm.gridData().isInitialized() ? 1 : 0;
@@ -239,15 +346,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   }
 
   // ---- 4. Time Step Data ----
-  ds << pm.timeStepData().initialTimeStep()
-      << pm.timeStepData().maximumTimeStep()
-      << pm.timeStepData().timeStepMultiplier()
-      << pm.timeStepData().totalSimulationTime();
-  ds << pm.timeStepData().reductionFactor();
-  const auto& outputTimes = pm.timeStepData().outputTimes();
-  ds << static_cast<qint32>(outputTimes.size());
-  for (double t : outputTimes)
-    ds << t;
+  encodeTimeSteps(ds, pm);
 
   // ---- 5. Wells ----
   const auto& wells = pm.wellData().getAllWells();
@@ -290,27 +389,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   }
 
   // ---- 7. Model Settings ----
-  const auto& s = pm.modelSettings();
-  ds << s.title();
-  ds << static_cast<int>(s.simulationType());
-  ds << static_cast<int>(s.modelType());
-  ds << static_cast<quint8>(s.isPicard() ? 1 : 0);
-  ds << s.storageScheme();
-  ds << static_cast<quint8>(s.isConstantConductivity() ? 1 : 0);
-  ds << s.maxIterations();
-  ds << s.headTolerance();
-  // Time stepping is owned by TimeStepData (section 4). These five slots keep their place in the
-  // layout so existing files still parse; load reads them and drops them.
-  const auto& steps = pm.timeStepData();
-  ds << steps.initialTimeStep() << steps.maximumTimeStep() << steps.timeStepMultiplier()
-     << steps.totalSimulationTime();
-  ds << static_cast<qint32>(steps.reductionFactor());
-  ds << static_cast<quint8>(s.isPressureHead() ? 1 : 0);
-  ds << static_cast<quint8>(s.tracePulse() ? 1 : 0);
-  ds << s.partitioning() << s.forwardRate() << s.backwardRate() << s.equilibrium() << s.decay();
-  // Output directory, VTK and Tecplot flags and interval: nothing reads them. The slots stay for the format;
-  // saved as the old defaults so older builds read the file as before.
-  ds << QString() << static_cast<quint8>(1) << static_cast<quint8>(0) << static_cast<qint32>(10);
+  encodeSettings(ds, pm);
 
   // ---- 8. Optional sections ----
   // Each is checked and encoded before anything is written, so a bad one leaves nothing half-written. The
@@ -552,25 +631,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   }
 
   // ---- 4. Time Step Data ----
-  {
-    double idt, maxdt, mult, total;
-    qint32 redFactor;
-    ds >> idt >> maxdt >> mult >> total >> redFactor;
-    c.timeStepData->setInitialTimeStep(idt);
-    c.timeStepData->setMaximumTimeStep(maxdt);
-    c.timeStepData->setTimeStepMultiplier(mult);
-    c.timeStepData->setTotalSimulationTime(total);
-    c.timeStepData->setReductionFactor(redFactor);
-    c.timeStepData->clearOutputTimes();
-    qint32 numOutputTimes;
-    ds >> numOutputTimes;
-    if (!countFits(ds, numOutputTimes, 8)) return false;
-    for (qint32 i = 0; i < numOutputTimes; ++i) {
-      double t;
-      ds >> t;
-      c.timeStepData->addOutputTime(t);
-    }
-  }
+  if (!decodeTimeSteps(ds, c)) return false;
 
   // ---- 5. Wells ----
   {
@@ -681,54 +742,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // ---- 7. Model Settings ----
   // Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
   // view offset, and must not load as "no settings" (it would keep the open project's settings).
-  {
-    QString title;
-    ds >> title;
-    qint32 simType, modType;
-    ds >> simType >> modType;
-    quint8 isPicard;
-    ds >> isPicard;
-    qint32 storScheme;
-    ds >> storScheme;
-    quint8 isConstCond;
-    ds >> isConstCond;
-    qint32 maxIter;
-    ds >> maxIter;
-    double headTol;
-    ds >> headTol;
-    double tsInit, tsMax, tsMult, tsTotal;
-    ds >> tsInit >> tsMax >> tsMult >> tsTotal;
-    qint32 maxTsRed;
-    ds >> maxTsRed;
-    quint8 pressHead, tracePulse;
-    ds >> pressHead >> tracePulse;
-    double partitioning, fwdRate, bwdRate, equil, decay;
-    ds >> partitioning >> fwdRate >> bwdRate >> equil >> decay;
-    QString unusedOutputDirectory;
-    quint8 unusedSaveVtk, unusedSaveTecplot;
-    qint32 unusedOutputInterval;
-    ds >> unusedOutputDirectory >> unusedSaveVtk >> unusedSaveTecplot >> unusedOutputInterval; // slots kept for the format
-
-    c.modelSettings.setTitle(title);
-    c.modelSettings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simType));
-    c.modelSettings.setModelType(static_cast<Model::ModelSettings::ModelType>(modType));
-    c.modelSettings.setIsPicard(isPicard != 0);
-    c.modelSettings.setStorageScheme(storScheme);
-    c.modelSettings.setIsConstantConductivity(isConstCond != 0);
-    c.modelSettings.setMaxIterations(maxIter);
-    c.modelSettings.setHeadTolerance(headTol);
-    c.modelSettings.setIsPressureHead(pressHead != 0);
-    c.modelSettings.setTracePulse(tracePulse != 0);
-    c.modelSettings.setPartitioning(partitioning);
-    c.modelSettings.setForwardRate(fwdRate);
-    c.modelSettings.setBackwardRate(bwdRate);
-    c.modelSettings.setEquilibrium(equil);
-    c.modelSettings.setDecay(decay);
-  }
-
-  if (ds.status() != QDataStream::Ok) {
-    return false; // the settings block has no check of its own
-  }
+  if (!decodeSettings(ds, c)) return false;
 
   // ---- 8. Optional sections ----
   // Written after the settings, in this order, each only when it has content. A body that ends after the settings
