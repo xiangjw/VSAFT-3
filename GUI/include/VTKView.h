@@ -235,7 +235,6 @@ private:
 
   // NEW: Track current view direction for layer filtering
   ViewDirection currentViewDirection_{ViewDirection::Top};
-
   // NEW: Polygon selection members
 
   // Node selection visualization

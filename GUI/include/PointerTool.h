@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <optional>
 #include "PickingService.h"
 #include "SelectionController.h"
 #include "Types.h"
@@ -44,6 +45,8 @@ public:
     vtkActor* surfaceActor;
     vtkActor* volumeActor;
     vtkActor* bcNodeActor;  ///< the BC node spheres, or null
+    std::optional<ViewDirection> view;  ///< polygon picks only the layer nearest this view; none = no layer filter
+    GridLayers::Dims dims{};                 ///< project grid size
   };
 
   /** What the mouse is over, nearest first: a BC node, a volume cell or a surface cell. */

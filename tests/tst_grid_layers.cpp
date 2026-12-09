@@ -84,6 +84,14 @@ private slots:
     QCOMPARE(cellLayer(7, Axis::Y, dims), 1);
     QCOMPARE(cellLayer(7, Axis::Z, dims), 2);
   }
+  void nodeLayerIsOneBasedWithOneMoreNodeThanCellsAlongEachAxis() {
+    // 2x3x2 cells: node strides are 3 and 4. Node 17 is i=2, j=1, k=1.
+    const Dims small{2, 3, 2};
+    QCOMPARE(nodeLayer(17, Axis::X, small), 3);
+    QCOMPARE(nodeLayer(17, Axis::Y, small), 2);
+    QCOMPARE(nodeLayer(17, Axis::Z, small), 2);
+    for (const auto axis : {Axis::X, Axis::Y, Axis::Z}) QCOMPARE(nodeLayer(0, axis, {0, 0, 0}), 0);
+  }
   void cellLayerHasNoLayerWithoutAGrid() {
     for (const auto axis : {Axis::X, Axis::Y, Axis::Z}) {
       QCOMPARE(cellLayer(0, axis, {0, 0, 0}), 0);
