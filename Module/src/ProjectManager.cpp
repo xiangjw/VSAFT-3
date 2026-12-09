@@ -453,13 +453,15 @@ bool ProjectManager::removeOutputTime(const size_t index) {
   return true;
 }
 
-bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const double interval) {
+bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const double interval,
+                                      std::string* message) {
   TimeStepData candidate = *timeStepData_;
   candidate.setOutputMode(mode);
   candidate.setOutputInterval(interval);
-  if (mode == TimeStepData::OutputMode::Interval && !candidate.outputControlMessage().empty()) {
-    return false;
-  }
+  // Only the interval is checked here: user-specified times are guarded as they are added.
+  const auto reason = mode == TimeStepData::OutputMode::Interval ? candidate.outputControlMessage() : std::string();
+  if (message) *message = reason;
+  if (!reason.empty()) return false;
   if (candidate.outputMode() == timeStepData_->outputMode() && interval == timeStepData_->outputInterval()
       && timeStepData_->hasChosenOutputMode()) {
     return true;

@@ -9,6 +9,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **Simulation type** (`ModelSettings::SimulationType`): steady-state flow; transient flow; steady flow with transient transport; transient flow with transient transport. "Transport" means solute transport.
 - **Model type** (`ModelSettings::ModelType`): **Forward** predicts states from known properties. **Inverse** estimates properties from measurements (hard data and monitoring wells).
 - **Time stepping** (`TimeStepData`): initial and maximum time step, multiplier, reduction factor, total simulation time, output times. Only meaningful for transient runs.
+- **Output control** (`TimeStepData::OutputMode`, `ModelSettings::usesOutputControl`): the schedule of result times written to `time.dat`: final time only, an interval, or user-specified times. Applies only to forward runs that write `time.dat`. An inverse run takes its times from the observations.
 
 ## Grid
 

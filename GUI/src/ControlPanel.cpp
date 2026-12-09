@@ -222,12 +222,9 @@ void ControlPanel::onOutputOptionChanged() {
   if (refreshingOutputControl_) return;
   auto& project = Module::ProjectManager::instance();
   const auto mode = static_cast<Model::TimeStepData::OutputMode>(cmbOutputOption_->currentIndex());
-  if (!project.setOutputControl(mode, spnTimeInterval_->value())) {
-    auto probe = project.timeStepData();
-    probe.setOutputMode(mode);
-    probe.setOutputInterval(spnTimeInterval_->value());
-    emit statusMessage(QString::fromStdString(probe.outputControlMessage()), 5000);
-  }
+  std::string message;
+  if (!project.setOutputControl(mode, spnTimeInterval_->value(), &message))
+    emit statusMessage(QString::fromStdString(message), 5000);
   refreshOutputControl(); // shows what the project holds, including after a rejected interval
 }
 
@@ -295,8 +292,7 @@ void ControlPanel::refreshOutputControl() {
   btnAddTime_->setEnabled(user);
   btnRemoveTime_->setEnabled(user);
   btnImportTimes_->setEnabled(user);
-  // Only a forward run writes time.dat, and only for transient flow or transport; an inverse run takes its times from the observations.
-  outputGroup_->setVisible(!settings.isInverse() && (settings.isTransient() || settings.hasTransport()));
+  outputGroup_->setVisible(settings.usesOutputControl());
 }
 
 void ControlPanel::refreshInverseControl() {

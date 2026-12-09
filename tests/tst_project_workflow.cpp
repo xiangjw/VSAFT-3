@@ -830,6 +830,7 @@ private slots:
     settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
                                   : Model::ModelSettings::ModelType::Forward);
     project.updateModelSettings(settings);
+    QCOMPARE(settings.usesOutputControl(), shown); // the panel, eligibility and time.dat all ask this one rule
     ControlPanel panel;
     QGroupBox* output = nullptr;
     for (auto* group : panel.findChildren<QGroupBox*>())
