@@ -330,6 +330,30 @@ private slots:
         QCOMPARE(spread(true), size_t(1));
     }
 
+    // A file saved before the Estimate rule change holds no field for an Estimate property. Turning Estimate off
+    // must generate the missing field, not keep the mean.
+    void disablingEstimateRegeneratesMissingField() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        material.setPropertyEstimation(Model::HydroProperty::Kx, true);
+        QVERIFY(pm.updateMaterial(id, material));
+        pm.materialData().clearRandomFieldsForMaterial(id);
+
+        material.setPropertyEstimation(Model::HydroProperty::Kx, false);
+        QVERIFY(pm.updateMaterial(id, material));
+        std::set<double> values;
+        for (int cell = 0; cell < 4; ++cell)
+            values.insert(pm.materialData().getCellPropertyValue(cell, id, Model::HydroProperty::Kx, false));
+        QVERIFY2(values.size() > 1, "Disabling Estimate left every Cell at the mean");
+    }
+
     // Stored Cell values follow the model type: an estimated property uses its mean in an inverse run and its
     // random field in a forward run. Explicit overrides stay.
     void modelTypeSwitchRefreshesInheritedCellValues() {
