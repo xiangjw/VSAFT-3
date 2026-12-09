@@ -205,6 +205,21 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
   return newId;
 }
 
+// Re-inherits the Material value of each assigned cell in `cells`, keeping explicit overrides. Callers own the
+// signal and the dirty flag, so their timing stays as it was.
+static void refreshCellsFromMaterial(Model::GridData& grid, const Model::MaterialData& materials,
+                                     const std::vector<long>& cells, const bool inverse) {
+  const auto baseCellId = grid.baseCellMap();
+  for (const long cellId : cells) {
+    const int materialId = materials.getCellMaterialId(cellId);
+    if (materialId == 0) continue;
+    grid.setCellProperties(
+        static_cast<int>(cellId),
+        inheritMaterial({}, grid.cellProperties()[cellId], grid.cellPropertyMask(cellId), materials,
+                        static_cast<int>(baseCellId(cellId)), materialId, inverse));
+  }
+}
+
 bool ProjectManager::updateMaterial(const int materialId, const MaterialDefinition& material) {
   const auto* current = materialData_->getMaterial(materialId);
   if (!current || !material.isValid()) {
@@ -266,14 +281,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                uniformDx, uniformDy, uniformDz);
 
   if (success && gridExists) {
-    for (const long cellId : affectedCells) {
-      // Inherited properties follow the Material; explicit overrides stay as the user set them.
-      const auto mask = gridData_->cellPropertyMask(cellId);
-      gridData_->setCellProperties(
-          static_cast<int>(cellId),
-          inheritMaterial({}, gridData_->cellProperties()[cellId], mask, *materialData_,
-                          static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem));
-    }
+    refreshCellsFromMaterial(*gridData_, *materialData_, affectedCells, isInverseProblem);
     emit gridData_->cellPropertiesChanged();
   }
   if (success) {
@@ -528,16 +536,9 @@ void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (inverseChanged && gridData_->isInitialized()) {
     // An estimated property reads its mean in an inverse run and its random field otherwise: inherited Cell
     // values follow the model type, explicit overrides stay.
-    const auto baseCellId = gridData_->baseCellMap();
-    const bool inverse = modelSettings_.isInverse();
-    for (long cellId = 0; cellId < gridData_->cellPropertyCount(); ++cellId) {
-      const int materialId = materialData_->getCellMaterialId(cellId);
-      if (materialId == 0) continue;
-      gridData_->setCellProperties(
-          static_cast<int>(cellId),
-          inheritMaterial({}, gridData_->cellProperties()[cellId], gridData_->cellPropertyMask(cellId),
-                          *materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
-    }
+    std::vector<long> cells(gridData_->cellPropertyCount());
+    std::iota(cells.begin(), cells.end(), 0L);
+    refreshCellsFromMaterial(*gridData_, *materialData_, cells, modelSettings_.isInverse());
     emit gridData_->cellPropertiesChanged();
   }
   markDirty();
