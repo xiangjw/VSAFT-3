@@ -3897,6 +3897,24 @@ private slots:
         }
     }
 
+    // A refused grid says why, so the GUI can show the reason instead of a generic failure.
+    void createNewGrid_refusalNamesTheCellLimit() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        std::string reason;
+        QVERIFY(!pm.createNewGrid(500, 500, 200, 1.0, 1.0, 1.0, &reason)); // 50,000,000 cells
+        QVERIFY2(reason.find("1,000,000") != std::string::npos, reason.c_str());
+        QVERIFY(!pm.gridData().isInitialized());
+    }
+
+    void createVariableGrid_refusalNamesTheBadSpacing() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        std::string reason;
+        QVERIFY(!pm.createVariableGrid({-1.0, 2.0}, {1.0}, {1.0}, 0.0, 0.0, 0.0, &reason));
+        QVERIFY2(reason.find("positive") != std::string::npos, reason.c_str());
+    }
+
     void refineGridCells_refusesCollapsedMidpointWithoutStateChange() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

@@ -208,43 +208,65 @@ bool ProjectUndoStack::step(const bool forward) {
 namespace {
 // A cell size must be finite and positive: inf or NaN would build infinite coordinates.
 bool validSize(const double size) { return std::isfinite(size) && size > 0.0; }
+
+void setReason(std::string* message, const std::string& reason) {
+  if (message) *message = reason;
+}
 } // namespace
+
+std::int64_t ProjectManager::maxGridCells() { return kInteractiveGridSizeLimit; }
+
+std::string ProjectManager::gridLimitMessage() {
+  return "Grid exceeds the limit of 1,000,000 cells. Reduce the grid dimensions.";
+}
 
 // ========== Grid Operations ==========
 
 bool ProjectManager::createNewGrid(const int nx, const int ny, const int nz, const double dx, const double dy,
-                                   const double dz) try {
+                                   const double dz, std::string* message) try {
   // Check the dimensions before allocating spacing vectors.
   if (!checkedGridProduct({nx, ny, nz}, kInteractiveGridSizeLimit)) {
+    setReason(message, nx <= 0 || ny <= 0 || nz <= 0 ? "Grid dimensions must be positive." : gridLimitMessage());
     return false;
   }
-  return createVariableGrid(std::vector<double>(nx, dx), std::vector<double>(ny, dy), std::vector<double>(nz, dz));
+  return createVariableGrid(std::vector<double>(nx, dx), std::vector<double>(ny, dy), std::vector<double>(nz, dz),
+                            0.0, 0.0, 0.0, message);
 } catch (const std::bad_alloc&) {
+  setReason(message, "Not enough memory for the grid.");
   return false;
 }
 
 bool ProjectManager::createVariableGrid(const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
                                         const std::vector<double>& zSpacing, const double originX,
-                                        const double originY, const double originZ) try {
+                                        const double originY, const double originZ, std::string* message) try {
   // Match the load limit so a newly created grid can be reopened.
-  if (!checkedGridProduct({std::ssize(xSpacing), std::ssize(ySpacing), std::ssize(zSpacing)}, kInteractiveGridSizeLimit) ||
-      !std::ranges::all_of(xSpacing, validSize) || !std::ranges::all_of(ySpacing, validSize) ||
+  const std::array<std::int64_t, 3> dimensions{std::ssize(xSpacing), std::ssize(ySpacing), std::ssize(zSpacing)};
+  if (!checkedGridProduct(dimensions, kInteractiveGridSizeLimit)) {
+    const bool empty = std::ranges::any_of(dimensions, [](const std::int64_t d) { return d <= 0; });
+    setReason(message, empty ? "Grid dimensions must be positive." : gridLimitMessage());
+    return false;
+  }
+  if (!std::ranges::all_of(xSpacing, validSize) || !std::ranges::all_of(ySpacing, validSize) ||
       !std::ranges::all_of(zSpacing, validSize)) {
+    setReason(message, "Cell sizes must be finite and positive.");
     return false;
   }
   const auto x = Model::axisCoordinates(originX, xSpacing);
   const auto y = Model::axisCoordinates(originY, ySpacing);
   const auto z = Model::axisCoordinates(originZ, zSpacing);
   if (!Model::axisRepresentable(x) || !Model::axisRepresentable(y) || !Model::axisRepresentable(z)) {
+    setReason(message, "Grid coordinates are too large to represent.");
     return false;
   }
   auto grid = GridBuilder::BuildHexGridFromCoordinates(x, y, z);
   if (!grid) {
+    setReason(message, "The grid could not be built.");
     return false;
   }
   replaceGrid(grid, xSpacing, ySpacing, zSpacing, originX, originY, originZ);
   return true;
 } catch (const std::bad_alloc&) {
+  setReason(message, "Not enough memory for the grid.");
   return false;
 }
 
