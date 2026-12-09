@@ -27,11 +27,6 @@ public:
    */
   void rebuild(vtkRenderer* renderer, vtkDataSet* grid);
 
-  /** Shows only what `output` produces, e.g. a threshold over the layers. Replaces filter and actors. */
-  void showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output);
-  /** As `showFiltered`, for a data set that exists already. */
-  void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
-
   /**
    * Rebuilds both actors from the grid, keeping only cells whose "CellVisibility" (material/legend)
    * and "LayerVisibility" (layer range) arrays are both 1; a missing array keeps everything. A filter
@@ -64,6 +59,10 @@ public:
   vtkDataSetSurfaceFilter* surfaceFilter() const { return surfFilter_; }
 
 private:
+  /** Shows only what `output` produces, e.g. a threshold over the layers. Replaces filter and actors. */
+  void showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output);
+  /** As `showFiltered`, for a data set that exists already. */
+  void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
   void useFullSurface(vtkDataSet* grid);
   void installActors(vtkRenderer* renderer, vtkPolyDataMapper* surface, vtkDataSetMapper* volume);
 

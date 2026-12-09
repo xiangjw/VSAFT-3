@@ -124,7 +124,7 @@ half of `onLeftButtonPress` and `onMouseMove`, the projection half of
 The interface sketches were written before the extractions. What was built:
 
 - `PickingService` has `pickCell(x, y, actor)`, `pickSurfaceNode(...)`, `pickAnyActor(x, y)`, `nodesInPolygon`, `cellsInPolygon`, `volumeCellOf` and `isNodeOnBoundary`. There is no `pickWell` or `pickBCNode`: wells are found with `pickAnyActor`, and BC node hover is `closestBCNode` in `Hover.h`.
-- `GridRenderer` has `rebuild`, `showFiltered`, `showDataSet`, `rebuildWithVisibility`, `setMaterialVisibility`, `setEdges` and the clip filters. The selection, BC-node and polygon overlays are in a separate `Overlays` module.
+- `GridRenderer` has `rebuild`, `rebuildWithVisibility`, `setMaterialVisibility`, `setEdges` and the clip filters. `showFiltered` and `showDataSet` are private. The selection, BC-node and polygon overlays are in a separate `Overlays` module.
 - `GridColoring` has `syncMaterials`, `showMaterials`, `applyProperty`, `setCustomRange` and the legend. There is no `showProperty` or `setBCColor`.
 - Modules added after the table: `Hover` (hover labels and closest BC node), `WorldAxes`, `Overlays`, `PointerTool` (step 3.5h) and `SelectionAssign` (applies a material or BC to the selection, with the active-stress check and its warning dialog).
 - There is no `WellRenderer`; `WellVisualizer` took the well work, as planned in the table.
