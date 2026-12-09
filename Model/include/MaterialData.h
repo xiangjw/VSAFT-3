@@ -111,6 +111,15 @@ public:
                                             int nx, int ny, int nz,
                                             double dx, double dy, double dz);
   /**
+   * @brief The one rule for "this property has a random field": non-homogeneous, random, variance above zero.
+   * It does not depend on the model type or the Estimate flag, so a field exists whatever the run kind.
+   * getCellPropertyValue decides whether to use it (an estimated property uses its mean in an inverse run).
+   */
+  static bool needsRandomField(const MaterialDefinition& material, HydroProperty property) {
+    const RandomValue& value = material.getProperty(property);
+    return !material.isHomogeneous() && value.isRandom && value.variance > 0.0;
+  }
+  /**
    * @brief Get property value for a cell (includes random field if applicable)
    * @param cellId Cell index
    * @param materialId Material ID for this cell

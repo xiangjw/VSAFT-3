@@ -85,10 +85,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
       const RandomValue& oldRV = oldMaterial.getProperty(prop);
       const RandomValue& newRV = updated.getProperty(prop);
 
-      bool oldNeedsField = !oldMaterial.isHomogeneous() && oldRV.isRandom && oldRV.variance > 0.0 &&
-                           !oldMaterial.isPropertyEstimated(prop);
-
-      bool newNeedsField = newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop);
+      const bool oldNeedsField = needsRandomField(oldMaterial, prop);
+      const bool newNeedsField = needsRandomField(updated, prop);
 
       if (newNeedsField) {
         bool parametersChanged =
@@ -111,9 +109,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
     // Material became non-homogeneous - mark all random properties for generation
     for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
       auto prop = static_cast<HydroProperty>(i);
-      const RandomValue& newRV = updated.getProperty(prop);
 
-      if (newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop)) {
+      if (needsRandomField(updated, prop)) {
         propsNeedingRegeneration.push_back(prop);
       }
     }
@@ -541,8 +538,8 @@ double MaterialData::getCellPropertyValue(const int cellId, const int materialId
   double value = rv.mean; // Default to mean
 
   // Check if we should use random field
-  if (!material->isHomogeneous() && rv.isRandom && rv.variance > 0) {
-    bool isEstimated = isInverseProblem && material->isPropertyEstimated(property);
+  if (needsRandomField(*material, property)) {
+    const bool isEstimated = isInverseProblem && material->isPropertyEstimated(property);
 
     if (!isEstimated) {
       // Use cached random field value

@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 #ifdef Q_OS_WIN
@@ -307,6 +308,30 @@ private slots:
 
     // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that
     // equals the Material value: assignment resets to Material and clears the mask.
+    void estimateFlagIsIgnoredInForwardRuns() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        material.setPropertyEstimation(Model::HydroProperty::Kx, true);
+        QVERIFY(pm.updateMaterial(id, material));
+        const auto spread = [&](const bool inverse) {
+            std::vector<double> values;
+            for (int cell = 0; cell < 4; ++cell)
+                values.push_back(pm.materialData().getCellPropertyValue(cell, id, Model::HydroProperty::Kx, inverse));
+            return std::set<double>(values.begin(), values.end()).size();
+        };
+        // Forward: Estimate is not in effect, so the property varies from cell to cell.
+        QVERIFY(spread(false) > 1);
+        // Inverse: an estimated property uses its mean.
+        QCOMPARE(spread(true), size_t(1));
+    }
+
     void sameMaterialReassignClearsOverrideThatMatchesMaterial() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

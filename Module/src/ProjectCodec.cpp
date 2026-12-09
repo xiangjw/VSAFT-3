@@ -760,11 +760,9 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     const auto& ySpacing = c.gridData->ySpacing();
     const auto& zSpacing = c.gridData->zSpacing();
     for (const auto& material : c.materialData->getAllMaterials()) {
-      if (material.isHomogeneous()) continue;
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         const auto property = static_cast<Model::HydroProperty>(index);
-        const auto& value = material.getProperty(property);
-        if (value.isRandom && value.variance > 0.0 && !material.isPropertyEstimated(property) &&
+        if (Model::MaterialData::needsRandomField(material, property) &&
             !c.materialData->generateRandomFieldForSingleProperty(
                 material.id(), property, c.gridData->nx(), c.gridData->ny(), c.gridData->nz(),
                 xSpacing[0], ySpacing[0], zSpacing[0])) return false;

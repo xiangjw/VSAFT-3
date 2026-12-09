@@ -25,7 +25,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 - **Homogeneous / non-homogeneous**: a homogeneous material gives every cell the same value. A non-homogeneous one can vary per cell.
 - **Hydraulic property** (`HydroProperty`): one of 20 soil/flow parameters (e.g. porosity, specific storage). Each is either deterministic (fixed value) or random (mean plus `RandomValue` statistics).
 - **Provenance** (`CellProvenance.h`): whether a cell's property value is an **explicit override** (set by the user, kept when the material changes) or **inherited** from its material. One rule decides it for save, load, undo and material edit. Writing a cell from its material has two named operations: `resetToMaterial` (material value, mask cleared; assignment and project load) and `inheritMaterial` (material value, explicit overrides kept; undo, material edit and snapshot restore). Both return the value; the caller writes it.
-- **Random field** (`Random3D`): a spatially correlated random property field made by FFT spectral synthesis (Gaussian, exponential or spherical correlation, anisotropic lengths in x, y, z). In inverse runs, properties being estimated use their mean.
+- **Random field** (`Random3D`): a spatially correlated random property field made by FFT spectral synthesis (Gaussian, exponential or spherical correlation, anisotropic lengths in x, y, z). A field exists for every random property of a non-homogeneous material (`MaterialData::needsRandomField`), whatever the model type. In inverse runs, properties being estimated use their mean; the Estimate flag is ignored in forward runs.
 
 ## Conditions and sources
 
