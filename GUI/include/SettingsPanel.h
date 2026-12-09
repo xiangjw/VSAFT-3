@@ -1,7 +1,9 @@
-﻿#pragma once
+#pragma once
 
 #include <QSet>
 #include <QWidget>
+#include <functional>
+#include <vector>
 
 class QLabel;
 class QGroupBox;
@@ -11,6 +13,13 @@ class QRadioButton;
 class QCheckBox;
 class QSpinBox;
 class QDoubleSpinBox;
+namespace Model { class ModelSettings; }
+
+/// One Settings widget wired to one ModelSettings value.
+struct SettingsField {
+  std::function<void(const Model::ModelSettings&)> load;
+  std::function<void(Model::ModelSettings&)> save;
+};
 
 /**
  * @brief Settings panel for General tab
@@ -36,7 +45,7 @@ private:
   void saveSettings();
   /// Commits the time steps the user has typed (and only those) through ProjectManager; shows why if refused.
   void saveTimeSteps();
-  void connectAutoSave();
+  void buildFields();
   void updateTransientControls() const;
   void updateTransportControls() const;
 
@@ -77,5 +86,6 @@ private:
   QDoubleSpinBox* spnEquilibrium_;
   QDoubleSpinBox* spnDecay_;
 
+  std::vector<SettingsField> fields_; // every field except the time steps
   bool isLoading_{false};  // Loading flag
 };

@@ -12,6 +12,7 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QRadioButton>
 #include <QScopeGuard>
 #include <QAbstractButton>
 #include <QSettings>
@@ -208,6 +209,69 @@ private slots:
     QCOMPARE(project.timeStepData().initialTimeStep(), 0.1234567);
     QCOMPARE(project.timeStepData().timeStepMultiplier(), 1.0123);
     QCOMPARE(project.timeStepData().totalSimulationTime(), 123.456);
+  }
+
+  // Every non-time-step field goes panel -> ModelSettings -> panel. Widgets are found by type in creation order.
+  void settingsPanelFieldsRoundTripThroughTheModel() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    SettingsPanel panel;
+    panel.loadSettings();
+    const auto combos = panel.findChildren<QComboBox*>();     // [simulation type, storage scheme]
+    const auto radios = panel.findChildren<QRadioButton*>();  // [forward, inverse, picard, NR, constant, linear, pressure, total]
+    const auto ints = panel.findChildren<QSpinBox*>();        // [max iterations, time reduction]
+    const auto doubles = panel.findChildren<QDoubleSpinBox*>(); // [head tol, t initial, t max, t mult, t total, partitioning, fwd, bwd, eq, decay]
+    const auto checks = panel.findChildren<QCheckBox*>();     // [trace pulse]
+    QCOMPARE(combos.size(), 2);
+    QCOMPARE(radios.size(), 8);
+    QCOMPARE(ints.size(), 2);
+    QCOMPARE(doubles.size(), 10);
+    QCOMPARE(checks.size(), 1);
+
+    auto* title = panel.findChild<QLineEdit*>();
+    QVERIFY(title);
+    title->setText("round trip");
+    combos[1]->setCurrentIndex(1);
+    radios[3]->setChecked(true);  // Newton-Raphson
+    radios[5]->setChecked(true);  // Linear
+    radios[7]->setChecked(true);  // Total head
+    ints[0]->setValue(17);
+    doubles[0]->setValue(0.0005);
+    doubles[5]->setValue(0.25);
+    doubles[6]->setValue(0.5);
+    doubles[7]->setValue(0.75);
+    doubles[8]->setValue(1.5);
+    doubles[9]->setValue(0.125);
+    checks[0]->setChecked(true);
+
+    const auto& settings = project.modelSettings();
+    QCOMPARE(settings.title(), QString("round trip"));
+    QCOMPARE(settings.storageScheme(), 1);
+    QVERIFY(!settings.isPicard());
+    QVERIFY(!settings.isConstantConductivity());
+    QVERIFY(!settings.isPressureHead());
+    QCOMPARE(settings.maxIterations(), 17);
+    QCOMPARE(settings.headTolerance(), 0.0005);
+    QVERIFY(settings.tracePulse());
+    QCOMPARE(settings.partitioning(), 0.25);
+    QCOMPARE(settings.forwardRate(), 0.5);
+    QCOMPARE(settings.backwardRate(), 0.75);
+    QCOMPARE(settings.equilibrium(), 1.5);
+    QCOMPARE(settings.decay(), 0.125);
+
+    // A fresh panel shows what the model holds.
+    SettingsPanel reloaded;
+    reloaded.loadSettings();
+    const auto reloadedDoubles = reloaded.findChildren<QDoubleSpinBox*>();
+    const auto reloadedRadios = reloaded.findChildren<QRadioButton*>();
+    QCOMPARE(reloaded.findChild<QLineEdit*>()->text(), QString("round trip"));
+    QCOMPARE(reloadedRadios[3]->isChecked(), true);
+    QCOMPARE(reloadedRadios[5]->isChecked(), true);
+    QCOMPARE(reloadedRadios[7]->isChecked(), true);
+    QCOMPARE(reloaded.findChildren<QSpinBox*>()[0]->value(), 17);
+    QCOMPARE(reloadedDoubles[0]->value(), 0.0005);
+    QCOMPARE(reloadedDoubles[9]->value(), 0.125);
+    QVERIFY(reloaded.findChildren<QCheckBox*>()[0]->isChecked());
   }
 
   // Regression: a rejected time-step edit keeps the model's last valid values and says why; a later edit that
