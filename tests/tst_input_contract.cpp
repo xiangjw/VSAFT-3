@@ -18,6 +18,31 @@ using Model::ModelSettings;
 class TstInputContract : public QObject {
   Q_OBJECT
 private slots:
+  void inverseControlLimitsAreInclusive() {
+    using Control = ModelSettings::InverseControl;
+    const auto valid = [](auto set) { Control c; set(c); return c.isValid(); };
+    const auto& iterations = Control::kMaxIterations;
+    QVERIFY(valid([&](Control& c) { c.maxIterations = iterations.min; }));
+    QVERIFY(valid([&](Control& c) { c.maxIterations = iterations.max; }));
+    QVERIFY(!valid([&](Control& c) { c.maxIterations = iterations.min - 1; }));
+    QVERIFY(!valid([&](Control& c) { c.maxIterations = iterations.max + 1; }));
+    for (const double v : {Control::kTolerance.min, Control::kTolerance.max}) {
+      QVERIFY(valid([&](Control& c) { c.varianceTolerance = c.headTolerance = v; }));
+    }
+    for (const double v : {Control::kTolerance.min / 2, Control::kTolerance.max * 2}) {
+      QVERIFY(!valid([&](Control& c) { c.varianceTolerance = v; }));
+      QVERIFY(!valid([&](Control& c) { c.headTolerance = v; }));
+    }
+    for (const double v : {Control::kStabilizer.min, Control::kStabilizer.max}) {
+      QVERIFY(valid([&](Control& c) { c.conductivityStabilizer = c.headStabilizer = c.dynamicStabilizer = v; }));
+    }
+    for (const double v : {Control::kStabilizer.min / 2, Control::kStabilizer.max * 2}) {
+      QVERIFY(!valid([&](Control& c) { c.conductivityStabilizer = v; }));
+      QVERIFY(!valid([&](Control& c) { c.headStabilizer = v; }));
+      QVERIFY(!valid([&](Control& c) { c.dynamicStabilizer = v; }));
+    }
+  }
+
   void inverseControlsReachSolverFiles() {
     auto& pm = Module::ProjectManager::instance();
     pm.newProject();
