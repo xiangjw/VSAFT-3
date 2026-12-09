@@ -1,12 +1,13 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace Model {
 
 // The one rule for a layer's refinement level: the stored split count, or 1 (unsplit) when it is missing, 0 or 1.
-inline int refinementLevel(const std::vector<unsigned char>& levels, const size_t layer) {
+inline int refinementLevel(const std::vector<unsigned char>& levels, const std::size_t layer) {
   return layer < levels.size() && levels[layer] > 1 ? levels[layer] : 1;
 }
 
