@@ -45,7 +45,7 @@ public:
     vtkActor* surfaceActor;
     vtkActor* volumeActor;
     vtkActor* bcNodeActor;  ///< the BC node spheres, or null
-    std::optional<ViewDirection> view{ViewDirection::Top};  ///< polygon picks only the layer nearest this view; none = free camera
+    std::optional<ViewDirection> view;  ///< polygon picks only the layer nearest this view; none = no layer filter
     GridLayers::Dims dims{};                 ///< project grid size
   };
 
