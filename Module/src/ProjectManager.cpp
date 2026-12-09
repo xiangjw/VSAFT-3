@@ -24,6 +24,7 @@
 #include <QUndoStack>
 #include <QScopedValueRollback>
 #include <numeric>
+#include <ranges>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -208,7 +209,7 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
 // Re-inherits the Material value of each assigned cell in `cells`, keeping explicit overrides. Callers own the
 // signal and the dirty flag, so their timing stays as it was.
 static void refreshCellsFromMaterial(Model::GridData& grid, const Model::MaterialData& materials,
-                                     const std::vector<long>& cells, const bool inverse) {
+                                     const std::ranges::input_range auto& cells, const bool inverse) {
   const auto baseCellId = grid.baseCellMap();
   for (const long cellId : cells) {
     const int materialId = materials.getCellMaterialId(cellId);
@@ -536,9 +537,8 @@ void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (inverseChanged && gridData_->isInitialized()) {
     // An estimated property reads its mean in an inverse run and its random field otherwise: inherited Cell
     // values follow the model type, explicit overrides stay.
-    std::vector<long> cells(gridData_->cellPropertyCount());
-    std::iota(cells.begin(), cells.end(), 0L);
-    refreshCellsFromMaterial(*gridData_, *materialData_, cells, modelSettings_.isInverse());
+    refreshCellsFromMaterial(*gridData_, *materialData_, std::views::iota(0L, gridData_->cellPropertyCount()),
+                             modelSettings_.isInverse());
     emit gridData_->cellPropertiesChanged();
   }
   markDirty();
