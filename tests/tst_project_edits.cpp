@@ -306,8 +306,6 @@ private slots:
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
-    // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that
-    // equals the Material value: assignment resets to Material and clears the mask.
     void estimateFlagIsIgnoredInForwardRuns() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -332,6 +330,46 @@ private slots:
         QCOMPARE(spread(true), size_t(1));
     }
 
+    // Stored Cell values follow the model type: an estimated property uses its mean in an inverse run and its
+    // random field in a forward run. Explicit overrides stay.
+    void modelTypeSwitchRefreshesInheritedCellValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        material.setPropertyEstimation(Model::HydroProperty::Kx, true);
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
+        auto edited = pm.getCellProperties(3);
+        edited.setValue(Model::HydroProperty::Kx, 7.0);
+        pm.setCellProperties(3, edited); // explicit override
+        const auto spread = [&] {
+            std::set<double> values;
+            for (long cell = 0; cell < 3; ++cell) values.insert(kx(pm, cell));
+            return values.size();
+        };
+        QVERIFY(spread() > 1);
+
+        auto settings = pm.modelSettings();
+        settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+        pm.updateModelSettings(settings);
+        QCOMPARE(spread(), size_t(1));
+        QCOMPARE(kx(pm, 0), 1e-3);
+        QCOMPARE(kx(pm, 3), 7.0);
+
+        settings.setModelType(Model::ModelSettings::ModelType::Forward);
+        pm.updateModelSettings(settings);
+        QVERIFY(spread() > 1);
+        QCOMPARE(kx(pm, 3), 7.0);
+    }
+
+    // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that
+    // equals the Material value: assignment resets to Material and clears the mask.
     void sameMaterialReassignClearsOverrideThatMatchesMaterial() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
