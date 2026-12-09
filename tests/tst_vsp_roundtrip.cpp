@@ -133,6 +133,80 @@ private:
     QTemporaryDir dir_;
 
 private slots:
+    // Guards the settings block layout before its encode and decode are paired: every field gets a distinct value
+    // (so a swap of same-typed fields shows), and the legacy slots stay where older builds read them.
+    void settingsBlockRoundTripsAndKeepsItsLegacySlots() {
+        using S = Model::ModelSettings;
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateTimeStepSettings(0.25, 3.5, 1.5, 90.0, 7));
+        auto s = pm.modelSettings();
+        s.setTitle("distinct");
+        s.setSimulationType(S::SimulationType::SteadyFlowTransientTransport);
+        s.setModelType(S::ModelType::Forward);
+        s.setIsPicard(false);
+        s.setStorageScheme(1);
+        s.setIsConstantConductivity(false);
+        s.setMaxIterations(37);
+        s.setHeadTolerance(0.0031);
+        s.setIsPressureHead(false);
+        s.setTracePulse(true);
+        s.setPartitioning(1.25);
+        s.setForwardRate(2.5);
+        s.setBackwardRate(3.75);
+        s.setEquilibrium(4.5);
+        s.setDecay(5.125);
+        pm.updateModelSettings(s);
+        const auto bytes = savedBytes(false);
+        QVERIFY(!bytes.isEmpty());
+
+        // The settings block repeats the time-step values (section 4 holds the first copy), so the last copy is
+        // the legacy slots: five time-step values, two flags, five transport values, four unused output slots.
+        QByteArray pattern;
+        QDataStream(&pattern, QIODevice::WriteOnly) << 0.25 << 3.5 << 1.5 << 90.0 << qint32(7);
+        const auto slotStart = bytes.lastIndexOf(pattern);
+        QVERIFY(slotStart > 0);
+        QVERIFY(bytes.indexOf(pattern) < slotStart); // section 4's own copy comes first
+        QDataStream tail(bytes.mid(slotStart));
+        double a, b, c, d;
+        qint32 reduction;
+        tail >> a >> b >> c >> d >> reduction;
+        QCOMPARE(a, 0.25);
+        QCOMPARE(b, 3.5);
+        QCOMPARE(c, 1.5);
+        QCOMPARE(d, 90.0);
+        QCOMPARE(reduction, 7);
+        tail.skipRawData(2 + 40);
+        QString dirSlot;
+        quint8 vtk, tecplot;
+        qint32 interval;
+        tail >> dirSlot >> vtk >> tecplot >> interval;
+        QVERIFY(dirSlot.isEmpty());
+        QCOMPARE(int(vtk), 1);
+        QCOMPARE(int(tecplot), 0);
+        QCOMPARE(interval, 10);
+
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(dir_.filePath("good.vsp")).ok());
+        const auto& r = pm.modelSettings();
+        QCOMPARE(r.title(), QString("distinct"));
+        QCOMPARE(int(r.simulationType()), int(S::SimulationType::SteadyFlowTransientTransport));
+        QCOMPARE(int(r.modelType()), int(S::ModelType::Forward));
+        QVERIFY(!r.isPicard());
+        QCOMPARE(r.storageScheme(), 1);
+        QVERIFY(!r.isConstantConductivity());
+        QCOMPARE(r.maxIterations(), 37);
+        QCOMPARE(r.headTolerance(), 0.0031);
+        QVERIFY(!r.isPressureHead());
+        QVERIFY(r.tracePulse());
+        QCOMPARE(r.partitioning(), 1.25);
+        QCOMPARE(r.forwardRate(), 2.5);
+        QCOMPARE(r.backwardRate(), 3.75);
+        QCOMPARE(r.equilibrium(), 4.5);
+        QCOMPARE(r.decay(), 5.125);
+        QCOMPARE(pm.timeStepData().reductionFactor(), 7);
+    }
+
     void hardDataSurvivesSaveAndLoad() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
