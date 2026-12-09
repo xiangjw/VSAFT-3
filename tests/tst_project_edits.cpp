@@ -305,6 +305,37 @@ private slots:
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
+    // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that
+    // equals the Material value: assignment resets to Material and clears the mask.
+    void sameMaterialReassignClearsOverrideThatMatchesMaterial() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition sand(0, "sand");
+        sand.setProperty(Model::HydroProperty::Kx, 1.0);
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.assignMaterialToCells({0}, sandId));
+        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        QVERIFY(pm.gridData().cellPropertyMask(0).test(static_cast<size_t>(Model::HydroProperty::Kx)));
+
+        int changed = -1;
+        QVERIFY(pm.assignMaterialToCells({0}, sandId, &changed));
+        QCOMPARE(changed, 1);
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+
+        sand.setProperty(Model::HydroProperty::Kx, 2.0);
+        QVERIFY(pm.updateMaterial(sandId, sand));
+        QCOMPARE(kx(pm, 0), 2.0);
+
+        // Material edits are not on the undo stack: undo reverts the re-assign, and its override comes back.
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.gridData().cellPropertyMask(0).test(static_cast<size_t>(Model::HydroProperty::Kx)));
+        QCOMPARE(kx(pm, 0), 1.0);
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+        QCOMPARE(kx(pm, 0), 2.0);
+    }
+
     // One NaN rule: a cell value bit-identical to its Material default is inherited, NaN or not, in every path.
     void nanMaterialDefaultStaysInheritedThroughGridUndo() {
         auto& pm = Module::ProjectManager::instance();
@@ -1947,7 +1978,7 @@ private slots:
         QVERIFY(kx(pm, 0) != 17.0);
     }
 
-    void mixedMaterialAssignmentPreservesMatchingExplicitOverrides() {
+    void mixedMaterialAssignmentClearsMatchingExplicitOverrides() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
@@ -1965,16 +1996,18 @@ private slots:
         pm.markClean();
 
         int changed = -1;
+        // An override equal to its Material value is still an override: re-assigning clears it.
         QVERIFY(pm.assignMaterialToCells({0}, material, &changed));
-        QCOMPARE(changed, 0);
-        QVERIFY(!pm.isDirty());
+        QCOMPARE(changed, 1);
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
+        QCOMPARE(kx(pm, 0), matching);
+        QVERIFY(pm.isDirty());
         QVERIFY(!pm.assignMaterialToCells({1, 3}, material, &changed));
         QCOMPARE(changed, 0);
         QCOMPARE(pm.materialData().getCellMaterialId(1), other);
-        QVERIFY(!pm.isDirty());
 
         QVERIFY(pm.assignMaterialToCells({0, 1, 2}, material, &changed));
-        QVERIFY(pm.gridData().cellPropertyMask(0) == matchingMask);
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
         QCOMPARE(changed, 2);
         QCOMPARE(pm.materialData().getCellMaterialId(1), material);
         QCOMPARE(kx(pm, 2), matching);
@@ -1984,11 +2017,10 @@ private slots:
         QCOMPARE(kx(pm, 1), previous);
         QCOMPARE(kx(pm, 2), 42.0);
         QVERIFY(pm.gridData().cellPropertyMask(2).test(static_cast<size_t>(property)));
-        QVERIFY(!pm.isDirty());
+        QVERIFY(pm.isDirty()); // the first assignment is still on the stack
         QVERIFY(pm.assignMaterialToCells({0, 0}, material, &changed));
         QCOMPARE(changed, 0);
         QVERIFY(pm.undoStack()->canRedo());
-        QVERIFY(!pm.isDirty());
 
         pm.setCellProperty(1, property, 17.0);
         const auto interveningMask = pm.gridData().cellPropertyMask(1);
@@ -1999,7 +2031,7 @@ private slots:
         QCOMPARE(kx(pm, 1), 17.0);
         QVERIFY(pm.gridData().cellPropertyMask(1) == interveningMask);
         QCOMPARE(kx(pm, 0), matching);
-        QVERIFY(pm.gridData().cellPropertyMask(0) == matchingMask);
+        QVERIFY(pm.gridData().cellPropertyMask(0).none());
 
         QVERIFY(pm.assignMaterialToCells({1, 1}, material, &changed));
         QCOMPARE(changed, 1);
