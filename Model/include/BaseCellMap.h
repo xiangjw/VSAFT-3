@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AxisCoordinates.h"
 #include <algorithm>
 #include <cstddef>
 #include <vector>
@@ -21,7 +22,7 @@ public:
       const auto& levels = *axes[axis];
       baseCount_[axis] = static_cast<long>(levels.size());
       for (std::size_t layer = 0; layer < levels.size(); ++layer) {
-        const int level = std::max<int>(1, levels[layer]);
+        const int level = refinementLevel(levels, layer);
         identity_ = identity_ && level == 1;
         base_[axis].insert(base_[axis].end(), level, static_cast<long>(layer));
       }

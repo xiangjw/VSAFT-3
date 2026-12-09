@@ -1,9 +1,15 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace Model {
+
+// The one rule for a layer's refinement level: the stored split count, or 1 (unsplit) when it is missing, 0 or 1.
+inline int refinementLevel(const std::vector<unsigned char>& levels, const std::size_t layer) {
+  return layer < levels.size() && levels[layer] > 1 ? levels[layer] : 1;
+}
 
 // The one place node coordinates along an axis are computed: GridBuilder builds from it and ProjectManager
 // validates with it, so validation checks exactly the coordinates that get built. VTK-free, double.
@@ -20,7 +26,7 @@ inline std::vector<double> axisCoordinates(const double origin, const std::vecto
   double start = origin;
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
     const double end = start + spacing[layer];
-    const int parts = layer < subdivisions.size() && subdivisions[layer] > 1 ? subdivisions[layer] : 1;
+    const int parts = refinementLevel(subdivisions, layer);
     // Each point is start + width * (k / parts): equivalent fractions (1/2, 3/6) give the same double, so a node
     // keeps its coordinate when the split changes. Half-values keep it finite when end - start overflows.
     const double width = end - start;
