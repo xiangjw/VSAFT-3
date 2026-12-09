@@ -12,6 +12,23 @@
 #include "MaterialData.h"
 #include "SelectionController.h"
 
+namespace {
+
+// The cell layer nearest the viewer among `cells`, the visible ones: a hidden front layer passes the pick on to
+// the next visible one. 0 when none is visible or the grid size is unknown (`cellLayer` gives 0 then).
+template <typename Cells>
+int frontVisibleCellLayer(const ViewDirection view, const GridLayers::Dims dims, Cells&& forEachVisibleCell) {
+  const auto p = GridLayers::forView(view, dims);
+  int front = 0;
+  forEachVisibleCell([&](const long cellId) {
+    const int layer = cellId < 0 ? 0 : GridLayers::cellLayer(cellId, p.axis, dims);
+    if (layer > 0 && (front == 0 || (p.increasing ? layer < front : layer > front))) front = layer;
+  });
+  return front;
+}
+
+}  // namespace
+
 PickingService::PickingService(vtkRenderer* renderer) : renderer_(renderer) {
   cellPicker_ = vtkSmartPointer<vtkCellPicker>::New();
   cellPicker_->SetTolerance(0.0005);
@@ -111,9 +128,15 @@ std::vector<long long> PickingService::nodesInPolygon(const SelectionController&
   const auto ids = VisibleGridIdentity::pointIds(surfaceOutput);
   if (!ids) return inside;
 
-  // Only the node layer nearest the viewer is pickable
-  const auto axis = GridLayers::forView(view, dims).axis;
-  const int front = GridLayers::frontNodeLayer(view, dims);
+  // Only the node plane facing the viewer on the nearest drawn cell layer is pickable
+  const auto p = GridLayers::forView(view, dims);
+  const int frontCells = frontVisibleCellLayer(view, dims, [&](auto&& see) {
+    for (vtkIdType face = 0; face < surfaceOutput->GetNumberOfCells(); ++face)
+      see(VisibleGridIdentity::cellId(surfaceOutput, static_cast<long>(face)));
+  });
+  if (frontCells == 0) return inside;
+  const auto axis = p.axis;
+  const int front = p.increasing ? frontCells : frontCells + 1;
   for (vtkIdType i = 0; i < surfaceOutput->GetNumberOfPoints() && i < ids->GetNumberOfTuples(); ++i) {
     if (GridLayers::nodeLayer(ids->GetValue(i), axis, dims) != front) continue;
     double p[3];
@@ -129,11 +152,15 @@ std::vector<long> PickingService::cellsInPolygon(const SelectionController& poly
   std::vector<long> inside;
   if (!grid || polygon.polygon().empty()) return inside;
 
-  // Only the cell layer nearest the viewer is pickable
+  // Only the visible cell layer nearest the viewer is pickable
   const auto axis = GridLayers::forView(view, dims).axis;
-  const int front = GridLayers::frontCellLayer(view, dims);
   const vtkIdType numCells = grid->GetNumberOfCells();
   const VisibleGridIdentity::CellVisibility visibility(grid);
+  const int front = frontVisibleCellLayer(view, dims, [&](auto&& see) {
+    for (vtkIdType cellId = 0; cellId < numCells; ++cellId)
+      if (visibility.contains(cellId)) see(static_cast<long>(cellId));
+  });
+  if (front == 0) return inside;
   for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
     if (!visibility.contains(cellId)) continue;
     if (GridLayers::cellLayer(static_cast<long>(cellId), axis, dims) != front) continue;

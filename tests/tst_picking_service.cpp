@@ -244,6 +244,24 @@ private slots:
     const auto nodes = picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), ViewDirection::Top, dims);
     QCOMPARE(nodes.size(), size_t(4));
     for (const auto node : nodes) QVERIFY(node >= 8 && node <= 11);
+
+    // A hidden front layer passes the pick to the nearest visible layer: the top face of cell 0.
+    visibility->SetValue(1, 0);
+    visibility->Modified();
+    QVERIFY(display.rebuildWithVisibility(renderer, grid));
+    const auto hiddenTop = picking.cellsInPolygon(polygon, grid, ViewDirection::Top, dims);
+    QCOMPARE(hiddenTop.size(), size_t(1));
+    QCOMPARE(hiddenTop.front(), 0L);
+    const auto hiddenTopNodes =
+        picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), ViewDirection::Top, dims);
+    QCOMPARE(hiddenTopNodes.size(), size_t(4));
+    for (const auto node : hiddenTopNodes) QVERIFY(node >= 4 && node <= 7);
+
+    // No grid size: cells and nodes agree on picking nothing.
+    QVERIFY(picking.cellsInPolygon(polygon, grid, ViewDirection::Top, {0, 0, 0}).empty());
+    QVERIFY(picking.cellsInPolygon(polygon, grid, ViewDirection::Bottom, {0, 0, 0}).empty());
+    QVERIFY(
+        picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), ViewDirection::Top, {0, 0, 0}).empty());
   }
 };
 
