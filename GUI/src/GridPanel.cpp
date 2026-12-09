@@ -1,4 +1,5 @@
 ﻿#include "GridPanel.h"
+#include "AxisCoordinates.h"
 #include <algorithm>
 #include <limits>
 #include "ThemeLoader.h"
@@ -265,8 +266,7 @@ void GridPanel::fillSpacingTable() {
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
-    const int level = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
-    auto* itemRefine = new QTableWidgetItem(QString::number(level));
+    auto* itemRefine = new QTableWidgetItem(QString::number(Model::refinementLevel(splits, i)));
     itemRefine->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 2, itemRefine);
   }
@@ -377,7 +377,7 @@ void GridPanel::updateGridInfo() {
   double minCell = std::numeric_limits<double>::max(), maxCell = 0.0;
   const auto scan = [&](const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
     for (size_t i = 0; i < spacing.size(); ++i) {
-      const double level = i < levels.size() && levels[i] > 1 ? levels[i] : 1;
+      const double level = Model::refinementLevel(levels, i);
       minCell = std::min(minCell, spacing[i] / level);
       maxCell = std::max(maxCell, spacing[i] / level);
     }

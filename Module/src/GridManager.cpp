@@ -761,7 +761,7 @@ GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, 
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
     const int requested = subdivisions[layer];
     // An unchanged loaded count may exceed the interactive editing limit.
-    if (requested == std::max<int>(1, storedSplits[layer])) continue;
+    if (requested == Model::refinementLevel(storedSplits, layer)) continue;
     if (requested == 1) {
       return {GridAxisEditStatus::CannotRemoveRefinement, static_cast<int>(layer)};
     }
