@@ -48,6 +48,15 @@ Look lookFor(ViewDirection view);
 /** 1-based layer of a cell along `axis`. */
 int cellLayer(long cellId, Axis axis, Dims dims);
 
+/** 1-based layer of a node along `axis` (node layers number one more than cell layers). */
+int nodeLayer(long long nodeId, Axis axis, Dims dims);
+
+/** The cell layer nearest the viewer for a view: the only layer a polygon may pick. */
+int frontCellLayer(ViewDirection view, Dims dims);
+
+/** The node layer nearest the viewer for a view. */
+int frontNodeLayer(ViewDirection view, Dims dims);
+
 /** Every cell on the line through each picked cell, from the picked layer away from the viewer. */
 std::vector<long> propagateCells(const std::unordered_set<long>& cells, ViewDirection view, Dims dims);
 

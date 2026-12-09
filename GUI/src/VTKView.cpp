@@ -236,7 +236,8 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 
 PointerTool::Scene VTKView::pickScene() const {
   auto* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
-  return {grid_, surfaceOutput, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor()};
+  return {grid_, surfaceOutput, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor(),
+          currentViewDirection_, layerDims()};
 }
 
 void VTKView::applyPointerResult(const PointerTool::Result& result) {

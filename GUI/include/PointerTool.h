@@ -44,6 +44,8 @@ public:
     vtkActor* surfaceActor;
     vtkActor* volumeActor;
     vtkActor* bcNodeActor;  ///< the BC node spheres, or null
+    ViewDirection view{ViewDirection::Top};  ///< polygon picks only the layer nearest this view
+    GridLayers::Dims dims{};                 ///< project grid size
   };
 
   /** What the mouse is over, nearest first: a BC node, a volume cell or a surface cell. */

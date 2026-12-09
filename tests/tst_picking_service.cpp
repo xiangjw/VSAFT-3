@@ -119,11 +119,13 @@ private slots:
     polygon.addPoint(10000, -10000);
     polygon.addPoint(10000, 10000);
     polygon.addPoint(-10000, 10000);
-    const auto cells = picking.cellsInPolygon(polygon, grid);
+    const auto cells = picking.cellsInPolygon(polygon, grid, ViewDirection::Top, {3, 1, 1});
     QCOMPARE(cells.size(), size_t(1));
     QCOMPARE(cells.front(), 2L);
-    const auto nodes = picking.nodesInPolygon(polygon, surface);
-    QVERIFY(std::unordered_set<vtkIdType>(nodes.begin(), nodes.end()) == expected);
+    const auto nodes = picking.nodesInPolygon(polygon, surface, ViewDirection::Top, {3, 1, 1});
+    // Top view reaches only the top node plane: 4 of the cell's 8 nodes
+    QCOMPARE(nodes.size(), size_t(4));
+    for (const auto node : nodes) QVERIFY(expected.contains(static_cast<vtkIdType>(node)));
   }
 
   void surfacePicksFollowVisibilityRebuilds() {
@@ -203,9 +205,45 @@ private slots:
     polygon.addPoint(10000, 10000);
     polygon.addPoint(-10000, 10000);
 
-    const auto selected = picking.cellsInPolygon(polygon, grid);
+    const auto selected = picking.cellsInPolygon(polygon, grid, ViewDirection::Top, {2, 1, 1});
     QCOMPARE(selected.size(), size_t(1));
     QCOMPARE(selected.front(), 0L);
+  }
+
+  // Polygon picks reach only the layer nearest the viewer: Top sees the highest Z layer, Bottom the lowest.
+  void polygonSelectsOnlyFrontLayer() {
+    auto grid = Model::GridBuilder::BuildStructuredHexGrid(1, 1, 2, 1.0, 1.0, 1.0);
+    auto window = vtkSmartPointer<vtkRenderWindow>::New();
+    window->SetSize(400, 400);
+    auto renderer = vtkSmartPointer<vtkRenderer>::New();
+    window->AddRenderer(renderer);
+    PickingService picking(renderer);
+    SelectionController polygon;
+    polygon.addPoint(-10000, -10000);
+    polygon.addPoint(10000, -10000);
+    polygon.addPoint(10000, 10000);
+    polygon.addPoint(-10000, 10000);
+    const GridLayers::Dims dims{1, 1, 2};
+
+    const auto top = picking.cellsInPolygon(polygon, grid, ViewDirection::Top, dims);
+    QCOMPARE(top.size(), size_t(1));
+    QCOMPARE(top.front(), 1L);
+
+    const auto bottom = picking.cellsInPolygon(polygon, grid, ViewDirection::Bottom, dims);
+    QCOMPARE(bottom.size(), size_t(1));
+    QCOMPARE(bottom.front(), 0L);
+
+    // Nodes: only the top face of the highest layer (4 of the 12 nodes) when viewed from Top.
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("CellVisibility");
+    visibility->InsertNextValue(1);
+    visibility->InsertNextValue(1);
+    grid->GetCellData()->AddArray(visibility);
+    GridRenderer display;
+    QVERIFY(display.rebuildWithVisibility(renderer, grid));
+    const auto nodes = picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), ViewDirection::Top, dims);
+    QCOMPARE(nodes.size(), size_t(4));
+    for (const auto node : nodes) QVERIFY(node >= 8 && node <= 11);
   }
 };
 

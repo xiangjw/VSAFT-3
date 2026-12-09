@@ -48,6 +48,29 @@ int cellLayer(const long cellId, const Axis axis, const Dims dims) {
   return 1;
 }
 
+int nodeLayer(const long long nodeId, const Axis axis, const Dims dims) {
+  if (dims.nx <= 0 || dims.ny <= 0 || dims.nz <= 0) return 0;
+  const long long sx = dims.nx + 1, sy = dims.ny + 1;
+  switch (axis) {
+    case Axis::X: return static_cast<int>(nodeId % sx) + 1;
+    case Axis::Y: return static_cast<int>(nodeId % (sx * sy) / sx) + 1;
+    case Axis::Z: return static_cast<int>(nodeId / (sx * sy)) + 1;
+  }
+  return 1;
+}
+
+// Propagation runs away from the viewer, so the viewer's side is layer 1 when it runs upward and the last layer
+// when it runs downward.
+int frontCellLayer(const ViewDirection view, const Dims dims) {
+  const auto p = forView(view, dims);
+  return p.increasing ? 1 : p.maxCellLayers;
+}
+
+int frontNodeLayer(const ViewDirection view, const Dims dims) {
+  const auto p = forView(view, dims);
+  return p.increasing ? 1 : p.maxCellLayers + 1;
+}
+
 namespace {
 
 // The same walk serves cells and nodes: `sx` is the number of ids along x
