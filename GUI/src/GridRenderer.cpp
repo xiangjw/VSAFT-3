@@ -134,6 +134,7 @@ void GridRenderer::installActors(vtkRenderer* renderer, vtkPolyDataMapper* surfa
 }
 
 void GridRenderer::rebuild(vtkRenderer* renderer, vtkDataSet* grid) {
+  if (fullSurfaceFilter_ && fullSurfaceFilter_->GetInput() != grid) fullSurfaceFilter_ = nullptr;
   if (filtered(grid)) {
     rebuildWithVisibility(renderer, grid);
     return;
