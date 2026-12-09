@@ -7,7 +7,7 @@
 // One rule each:
 //  - Overridden: the explicit mask bit is set, or the value is not bit-identical to the base value.
 //  - NaN: compared bitwise, so a NaN equal to a NaN base is inherited, never overridden.
-//  - Inverse model: the base value comes from MaterialData with the inverse flag; use isInverseModel() for it.
+//  - Inverse model: the base value comes from MaterialData with the inverse flag; use ModelSettings::isInverse() for it.
 
 #include "GridData.h"
 #include "MaterialData.h"
@@ -18,10 +18,6 @@
 #include <vector>
 
 namespace Module {
-
-inline bool isInverseModel(const Model::ModelSettings& settings) {
-  return settings.modelType() == Model::ModelSettings::ModelType::Inverse;
-}
 
 inline bool sameProperty(const Model::RandomValue& a, const Model::RandomValue& b) {
   const auto bits = [](double value) { return std::bit_cast<std::uint64_t>(value); };

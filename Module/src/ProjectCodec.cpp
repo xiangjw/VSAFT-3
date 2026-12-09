@@ -758,7 +758,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     }
   }
   // Restore material-derived values before applying saved per-cell overrides.
-  refreshCellProperties(*c.gridData, *c.materialData, isInverseModel(c.modelSettings));
+  refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings.isInverse());
   if (nextSection == ProjectSection::CellProperties) {
     if (!Sections::decodeCellProperties(ds, c)) return false;
     nextSection = readProjectSection(ds);

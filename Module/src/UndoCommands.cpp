@@ -31,7 +31,7 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
 void AssignMaterialCommand::undo() {
   // Restore old assignments; the per-cell call does not signal, one signal is emitted below
   auto& materials = manager_->materialData();
-  const bool inverse = isInverseModel(manager_->modelSettings());
+  const bool inverse = manager_->modelSettings().isInverse();
   const auto& grid = manager_->gridData();
   const auto baseCellId = grid.baseCellMap();
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
@@ -48,7 +48,7 @@ void AssignMaterialCommand::redo() {
   // Captured here, not at construction: cell properties can be edited by hand between an undo and this redo,
   // and the next undo must restore what this redo actually overwrites.
   auto& materials = manager_->materialData();
-  const bool inverse = isInverseModel(manager_->modelSettings());
+  const bool inverse = manager_->modelSettings().isInverse();
   const auto& grid = manager_->gridData();
   const auto baseCellId = grid.baseCellMap();
   const auto& allAssignments = materials.getAllCellAssignments();

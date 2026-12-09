@@ -32,7 +32,7 @@ SimulationEligibility assessSimulationInput(const ProjectManager& pm, const Mode
   }
 
   const auto& settings = pm.modelSettings();
-  const bool inverse = isInverseModel(settings);
+  const bool inverse = settings.isInverse();
   if (settings.usesTimeFile()) {
     const auto& time = pm.timeStepData();
     auto message = time.baseTimeSteppingMessage();

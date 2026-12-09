@@ -171,7 +171,7 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
-  const bool inverse = isInverseModel(modelSettings_);
+  const bool inverse = modelSettings_.isInverse();
   const auto baseCellId = gridData_->baseCellMap();
   const auto cellChanges = [&](const long cellId) {
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
@@ -210,7 +210,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
 
   bool gridExists = gridData_->isInitialized();
-  bool isInverseProblem = isInverseModel(modelSettings_);
+  bool isInverseProblem = modelSettings_.isInverse();
 
   // Check every cell has a property slot before touching the material: a write failing after the
   // definition changed would leave the update half applied.
