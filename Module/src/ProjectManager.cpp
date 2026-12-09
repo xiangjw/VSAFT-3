@@ -174,7 +174,9 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
   const bool inverse = modelSettings_.isInverse();
   const auto baseCellId = gridData_->baseCellMap();
   const auto cellChanges = [&](const long cellId) {
+    // An override counts even when it equals the Material value: assignment clears it (resetToMaterial).
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
+    if (gridData_->cellPropertyMask(cellId).any()) return true;
     return !sameProperties(gridData_->getCellProperties(static_cast<int>(cellId)),
                            baseProperties(*materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
   };
