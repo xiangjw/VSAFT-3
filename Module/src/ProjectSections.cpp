@@ -81,7 +81,7 @@ QByteArray taggedSection(const QDataStream& like, const ProjectSection tag, Writ
 template <class Visit>
 void visitCellOverrides(const ProjectManager& pm, const Visit& visit) {
   const auto baseCellId = pm.gridData().baseCellMap();
-  const bool inverse = isInverseModel(pm.modelSettings());
+  const bool inverse = pm.modelSettings().isInverse();
   for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
     const auto baseline = baseProperties(pm.materialData(), static_cast<int>(baseCellId(cell)),
                                          pm.materialData().getCellMaterialId(cell), inverse);

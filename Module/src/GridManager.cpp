@@ -58,7 +58,7 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
 void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
                              const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
   cellCount = static_cast<int>(properties.size());
-  const bool inverse = isInverseModel(manager.modelSettings());
+  const bool inverse = manager.modelSettings().isInverse();
   const Model::BaseCellMap baseCellId(refinement);
   const auto& materials = manager.materialData();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
@@ -105,7 +105,7 @@ static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const 
 void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
                                   const std::span<Model::HydroPropertySet> properties,
                                   Model::CellPropertyMasks& masks) const {
-  const bool inverse = isInverseModel(manager.modelSettings());
+  const bool inverse = manager.modelSettings().isInverse();
   const Model::BaseCellMap baseCellId(refinement);
   auto saved = cellOverrides.begin();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
@@ -280,7 +280,7 @@ void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& gri
                          static_cast<int>(zSpacing.size()), xSpacing, ySpacing, zSpacing);
   replacement.setOrigin(originX, originY, originZ);
   replacement.setGrid(grid);
-  auto state = prepareReplacementState(replacement.totalCells(), *materialData_, isInverseModel(modelSettings_));
+  auto state = prepareReplacementState(replacement.totalCells(), *materialData_, modelSettings_.isInverse());
   if (gridEditCommitProbe_) gridEditCommitProbe_();
 
   // Publish the history reset only after the entire project describes the replacement.
@@ -582,7 +582,7 @@ struct PreparedGridEdit : ReplaceableState {
     if (!withCells) properties = grid.cellProperties();
     const auto& currentAssignments = withCells ? assignments : materials.getAllCellAssignments();
     const Model::BaseCellMap baseCellId(refinement);
-    const bool inverse = isInverseModel(manager.modelSettings());
+    const bool inverse = manager.modelSettings().isInverse();
     for (size_t cellId = 0; cellId < properties.size(); ++cellId) {
       const auto assignment = currentAssignments.find(static_cast<long>(cellId));
       if (assignment == currentAssignments.end()) continue;
@@ -675,7 +675,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       });
       const auto& live = grid.cellProperties();
       const Model::BaseCellMap baseCellId(leaving->refinement);
-      const bool inverse = isInverseModel(manager.modelSettings());
+      const bool inverse = manager.modelSettings().isInverse();
       forEachMappedCell(axes, [&](long targetId, long sourceId) {
         Model::HydroPropertySet previous;
         const auto assigned = oldAssignments.find(sourceId);
