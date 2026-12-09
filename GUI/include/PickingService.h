@@ -50,13 +50,14 @@ public:
   static long volumeCellOf(vtkDataSet* surfaceOutput, long surfaceCellId);
 
   /** Volume nodes whose screen position is inside the polygon: drawn surface nodes on the layer nearest the viewer
-   *  (for `view`), none when the surface has no ids. */
+   *  (for `view`), none when the surface has no ids. No `view` (free camera): every drawn node. */
   std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput,
-                                        ViewDirection view, GridLayers::Dims dims);
+                                        std::optional<ViewDirection> view, GridLayers::Dims dims);
 
-  /** Volume cells whose centre is inside the polygon, on the layer nearest the viewer (for `view`). */
-  std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid, ViewDirection view,
-                                   GridLayers::Dims dims);
+  /** Volume cells whose centre is inside the polygon, on the one layer nearest the viewer (for `view`).
+   *  No `view` (free camera): every drawn cell. */
+  std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid,
+                                   std::optional<ViewDirection> view, GridLayers::Dims dims);
 
   /** Volume node ids that appear in the surface output (its original point ids). Build once per loop. */
   static std::unordered_set<vtkIdType> surfaceNodeIds(vtkDataSet* surfaceOutput);

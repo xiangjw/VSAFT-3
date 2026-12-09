@@ -59,8 +59,6 @@ int nodeLayer(const long long nodeId, const Axis axis, const Dims dims) {
   return 1;
 }
 
-// Propagation runs away from the viewer, so the viewer's side is layer 1 when it runs upward and the last layer
-// when it runs downward.
 namespace {
 
 // The same walk serves cells and nodes: `sx` is the number of ids along x

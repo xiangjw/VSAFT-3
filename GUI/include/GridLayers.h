@@ -24,6 +24,8 @@ struct Propagation {
   bool increasing;    ///< true: picked layer to the last layer; false: layer 1 to picked layer.
 };
 
+/** Propagation runs away from the viewer, so the viewer's side is layer 1 when it runs upward and the last layer
+ *  when it runs downward. */
 Propagation forView(ViewDirection view, Dims dims);
 
 struct LayerRange {

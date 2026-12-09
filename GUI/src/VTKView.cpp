@@ -155,7 +155,8 @@ bool VTKView::cameraMatchesNamedView() const {
 }
 
 void VTKView::onEndInteraction(vtkObject*, unsigned long, void*) {
-  if (!cameraMatchesNamedView()) emit signalViewRotated();
+  viewIsPreset_ = cameraMatchesNamedView();
+  if (!viewIsPreset_) emit signalViewRotated();
 }
 
 // ========== ENABLE PICKING MODES ==========
@@ -237,7 +238,7 @@ void VTKView::onRightButtonPress(vtkObject*, unsigned long, void*) {
 PointerTool::Scene VTKView::pickScene() const {
   auto* surfaceOutput = display_.surfaceFilter() ? display_.surfaceFilter()->GetOutput() : nullptr;
   return {grid_, surfaceOutput, display_.surfaceActor(), display_.volumeActor(), overlays_.bcNodeActor(),
-          currentViewDirection_, layerDims()};
+          viewIsPreset_ ? std::optional{currentViewDirection_} : std::nullopt, layerDims()};
 }
 
 void VTKView::applyPointerResult(const PointerTool::Result& result) {
@@ -560,6 +561,7 @@ void VTKView::setView(const ViewDirection direction) {
 
   // Store the current view direction
   currentViewDirection_ = direction;
+  viewIsPreset_ = true;
 
   vtkCamera* camera = renderer_->GetActiveCamera();
 

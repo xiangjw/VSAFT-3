@@ -235,6 +235,7 @@ private:
 
   // NEW: Track current view direction for layer filtering
   ViewDirection currentViewDirection_{ViewDirection::Top};
+  bool viewIsPreset_{true};  ///< false once the camera is rotated off the named view (polygon picks stop filtering layers)
 
   // NEW: Polygon selection members
 

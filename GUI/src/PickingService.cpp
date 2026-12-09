@@ -119,7 +119,8 @@ std::optional<std::array<double, 3>> PickingService::pickPoint(const int x, cons
 }
 
 std::vector<long long> PickingService::nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput,
-                                                      const ViewDirection view, const GridLayers::Dims dims) {
+                                                      const std::optional<ViewDirection> view,
+                                                      const GridLayers::Dims dims) {
   std::vector<long long> inside;
   if (polygon.polygon().empty()) return inside;
 
@@ -128,42 +129,52 @@ std::vector<long long> PickingService::nodesInPolygon(const SelectionController&
   const auto ids = VisibleGridIdentity::pointIds(surfaceOutput);
   if (!ids) return inside;
 
-  // Only the node plane facing the viewer on the nearest drawn cell layer is pickable
-  const auto p = GridLayers::forView(view, dims);
-  const int frontCells = frontVisibleCellLayer(view, dims, [&](auto&& see) {
-    for (vtkIdType face = 0; face < surfaceOutput->GetNumberOfCells(); ++face)
-      see(VisibleGridIdentity::cellId(surfaceOutput, static_cast<long>(face)));
-  });
-  if (frontCells == 0) return inside;
-  const auto axis = p.axis;
-  const int front = p.increasing ? frontCells : frontCells + 1;
+  // With a preset view, only the node plane facing the viewer on the nearest drawn cell layer is pickable
+  Axis axis{};
+  int front = 0;
+  if (view) {
+    const auto propagation = GridLayers::forView(*view, dims);
+    const int frontCells = frontVisibleCellLayer(*view, dims, [&](auto&& see) {
+      for (vtkIdType face = 0; face < surfaceOutput->GetNumberOfCells(); ++face)
+        see(VisibleGridIdentity::cellId(surfaceOutput, static_cast<long>(face)));
+    });
+    if (frontCells == 0) return inside;
+    axis = propagation.axis;
+    front = propagation.increasing ? frontCells : frontCells + 1;
+  }
   for (vtkIdType i = 0; i < surfaceOutput->GetNumberOfPoints() && i < ids->GetNumberOfTuples(); ++i) {
-    if (GridLayers::nodeLayer(ids->GetValue(i), axis, dims) != front) continue;
-    double p[3];
-    surfaceOutput->GetPoint(i, p);
-    const auto [x, y] = toDisplay(p[0], p[1], p[2]);
+    if (view && GridLayers::nodeLayer(ids->GetValue(i), axis, dims) != front) continue;
+    double pt[3];
+    surfaceOutput->GetPoint(i, pt);
+    const auto [x, y] = toDisplay(pt[0], pt[1], pt[2]);
     if (polygon.contains(x, y)) inside.push_back(ids->GetValue(i));
   }
   return inside;
 }
 
 std::vector<long> PickingService::cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid,
-                                                 const ViewDirection view, const GridLayers::Dims dims) {
+                                                 const std::optional<ViewDirection> view,
+                                                 const GridLayers::Dims dims) {
   std::vector<long> inside;
   if (!grid || polygon.polygon().empty()) return inside;
 
-  // Only the visible cell layer nearest the viewer is pickable
-  const auto axis = GridLayers::forView(view, dims).axis;
+  // With a preset view, one layer for the whole grid is pickable: the visible one nearest the viewer.
+  // Cells showing through a partly hidden front layer are not.
   const vtkIdType numCells = grid->GetNumberOfCells();
   const VisibleGridIdentity::CellVisibility visibility(grid);
-  const int front = frontVisibleCellLayer(view, dims, [&](auto&& see) {
-    for (vtkIdType cellId = 0; cellId < numCells; ++cellId)
-      if (visibility.contains(cellId)) see(static_cast<long>(cellId));
-  });
-  if (front == 0) return inside;
+  Axis axis{};
+  int front = 0;
+  if (view) {
+    axis =GridLayers::forView(*view, dims).axis;
+    front = frontVisibleCellLayer(*view, dims, [&](auto&& see) {
+      for (vtkIdType cellId = 0; cellId < numCells; ++cellId)
+        if (visibility.contains(cellId)) see(static_cast<long>(cellId));
+    });
+    if (front == 0) return inside;
+  }
   for (vtkIdType cellId = 0; cellId < numCells; ++cellId) {
     if (!visibility.contains(cellId)) continue;
-    if (GridLayers::cellLayer(static_cast<long>(cellId), axis, dims) != front) continue;
+    if (view && GridLayers::cellLayer(static_cast<long>(cellId), axis, dims) != front) continue;
     vtkCell* cell = grid->GetCell(cellId);
     if (!cell) continue;
 

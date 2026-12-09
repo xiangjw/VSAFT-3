@@ -233,6 +233,9 @@ private slots:
     QCOMPARE(bottom.size(), size_t(1));
     QCOMPARE(bottom.front(), 0L);
 
+    // A freely rotated camera has no preset view: every drawn cell is pickable.
+    QCOMPARE(picking.cellsInPolygon(polygon, grid, std::nullopt, dims).size(), size_t(2));
+
     // Nodes: only the top face of the highest layer (4 of the 12 nodes) when viewed from Top.
     auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
     visibility->SetName("CellVisibility");
@@ -262,6 +265,33 @@ private slots:
     QVERIFY(picking.cellsInPolygon(polygon, grid, ViewDirection::Bottom, {0, 0, 0}).empty());
     QVERIFY(
         picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), ViewDirection::Top, {0, 0, 0}).empty());
+    QCOMPARE(picking.nodesInPolygon(polygon, display.surfaceFilter()->GetOutput(), std::nullopt, dims).size(),
+             size_t(8));
+  }
+
+  // One front layer for the whole grid: where the top layer is hidden in only some columns, the lower cells
+  // showing through the hole are not pickable.
+  void polygonUsesOneFrontLayerForWholeGrid() {
+    auto grid = Model::GridBuilder::BuildStructuredHexGrid(2, 1, 2, 1.0, 1.0, 1.0);
+    auto window = vtkSmartPointer<vtkRenderWindow>::New();
+    window->SetSize(400, 400);
+    auto renderer = vtkSmartPointer<vtkRenderer>::New();
+    window->AddRenderer(renderer);
+    PickingService picking(renderer);
+    SelectionController polygon;
+    polygon.addPoint(-10000, -10000);
+    polygon.addPoint(10000, -10000);
+    polygon.addPoint(10000, 10000);
+    polygon.addPoint(-10000, 10000);
+
+    auto visibility = vtkSmartPointer<vtkUnsignedCharArray>::New();
+    visibility->SetName("CellVisibility");
+    for (const unsigned char v : {1, 1, 0, 1}) visibility->InsertNextValue(v);  // cell 2, top of column 0, hidden
+    grid->GetCellData()->AddArray(visibility);
+
+    const auto top = picking.cellsInPolygon(polygon, grid, ViewDirection::Top, {2, 1, 2});
+    QCOMPARE(top.size(), size_t(1));
+    QCOMPARE(top.front(), 3L);
   }
 };
 

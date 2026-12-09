@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <optional>
 #include "PickingService.h"
 #include "SelectionController.h"
 #include "Types.h"
@@ -44,7 +45,7 @@ public:
     vtkActor* surfaceActor;
     vtkActor* volumeActor;
     vtkActor* bcNodeActor;  ///< the BC node spheres, or null
-    ViewDirection view{ViewDirection::Top};  ///< polygon picks only the layer nearest this view
+    std::optional<ViewDirection> view{ViewDirection::Top};  ///< polygon picks only the layer nearest this view; none = free camera
     GridLayers::Dims dims{};                 ///< project grid size
   };
 
