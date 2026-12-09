@@ -172,23 +172,24 @@ void ControlPanel::setupUI() {
   sleGroup_ = new QGroupBox(tr("Inverse Control (SLE)"), this);
   auto* sleLayout = new QFormLayout(sleGroup_);
   spnMaxIterations_ = new QSpinBox(sleGroup_);
-  spnMaxIterations_->setRange(1, 10000);
+  using Limits = Model::ModelSettings::InverseControl;
+  spnMaxIterations_->setRange(Limits::kMaxIterations.min, Limits::kMaxIterations.max);
   sleLayout->addRow(tr("Max Iter:"), spnMaxIterations_);
   connect(spnMaxIterations_, &QSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
 
-  const auto addNumber = [&](const QString& label, double minimum, double maximum, int decimals) {
+  const auto addNumber = [&](const QString& label, const Limits::Range<double>& range, int decimals) {
     auto* field = new QDoubleSpinBox(sleGroup_);
     field->setDecimals(decimals);
-    field->setRange(minimum, maximum);
+    field->setRange(range.min, range.max);
     sleLayout->addRow(label, field);
     connect(field, &QDoubleSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
     return field;
   };
-  spnConductivityStabilizer_ = addNumber(tr("Cond. Stab:"), 0.01, 1000.0, 4);
-  spnHeadStabilizer_ = addNumber(tr("Head Stab:"), 0.01, 1000.0, 4);
-  spnDynamicStabilizer_ = addNumber(tr("Dyn. Stab:"), 0.01, 1000.0, 4);
-  spnVarianceTolerance_ = addNumber(tr("Var. Tol:"), 1e-10, 1.0, 10);
-  spnHeadTolerance_ = addNumber(tr("Head Tol:"), 1e-10, 1.0, 10);
+  spnConductivityStabilizer_ = addNumber(tr("Cond. Stab:"), Limits::kStabilizer, 4);
+  spnHeadStabilizer_ = addNumber(tr("Head Stab:"), Limits::kStabilizer, 4);
+  spnDynamicStabilizer_ = addNumber(tr("Dyn. Stab:"), Limits::kStabilizer, 4);
+  spnVarianceTolerance_ = addNumber(tr("Var. Tol:"), Limits::kTolerance, 10);
+  spnHeadTolerance_ = addNumber(tr("Head Tol:"), Limits::kTolerance, 10);
 
   chkInvertConductivity_ = new QCheckBox(tr("Invert hydraulic conductivity (K)"), sleGroup_);
   chkInvertStorage_ = new QCheckBox(tr("Invert specific storage (Ss)"), sleGroup_);

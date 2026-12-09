@@ -35,6 +35,12 @@ public:
   };
 
   struct InverseControl {
+    // The one set of limits: isValid enforces them and the Inverse Control spin boxes use them as their ranges.
+    template <typename T> struct Range { T min; T max; };
+    static constexpr Range<int> kMaxIterations{1, 10000};
+    static constexpr Range<double> kTolerance{1e-10, 1.0};
+    static constexpr Range<double> kStabilizer{0.01, 1000.0};
+
     int maxIterations{200};
     double varianceTolerance{1e-8};
     double headTolerance{1e-8};
@@ -47,9 +53,9 @@ public:
     bool operator==(const InverseControl&) const = default;
 
     bool isValid() const {
-      const auto validTolerance = [](double value) { return value >= 1e-10 && value <= 1.0; };
-      const auto validStabilizer = [](double value) { return value >= 0.01 && value <= 1000.0; };
-      return maxIterations >= 1 && maxIterations <= 10000 &&
+      const auto validTolerance = [](double value) { return value >= kTolerance.min && value <= kTolerance.max; };
+      const auto validStabilizer = [](double value) { return value >= kStabilizer.min && value <= kStabilizer.max; };
+      return maxIterations >= kMaxIterations.min && maxIterations <= kMaxIterations.max &&
              validTolerance(varianceTolerance) && validTolerance(headTolerance) &&
              validStabilizer(conductivityStabilizer) && validStabilizer(headStabilizer) &&
              validStabilizer(dynamicStabilizer);
