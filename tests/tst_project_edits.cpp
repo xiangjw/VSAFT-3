@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 #ifdef Q_OS_WIN
@@ -303,6 +304,68 @@ private slots:
         QVERIFY(pm.updateMaterial(originalId, original));
         QVERIFY(pm.undoStack()->undo());
         QCOMPARE(kx(pm, 0), 1.0);
+    }
+
+    void estimateFlagIsIgnoredInForwardRuns() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        material.setPropertyEstimation(Model::HydroProperty::Kx, true);
+        QVERIFY(pm.updateMaterial(id, material));
+        const auto spread = [&](const bool inverse) {
+            std::vector<double> values;
+            for (int cell = 0; cell < 4; ++cell)
+                values.push_back(pm.materialData().getCellPropertyValue(cell, id, Model::HydroProperty::Kx, inverse));
+            return std::set<double>(values.begin(), values.end()).size();
+        };
+        // Forward: Estimate is not in effect, so the property varies from cell to cell.
+        QVERIFY(spread(false) > 1);
+        // Inverse: an estimated property uses its mean.
+        QCOMPARE(spread(true), size_t(1));
+    }
+
+    // Stored Cell values follow the model type: an estimated property uses its mean in an inverse run and its
+    // random field in a forward run. Explicit overrides stay.
+    void modelTypeSwitchRefreshesInheritedCellValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        material.setPropertyEstimation(Model::HydroProperty::Kx, true);
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
+        auto edited = pm.getCellProperties(3);
+        edited.setValue(Model::HydroProperty::Kx, 7.0);
+        pm.setCellProperties(3, edited); // explicit override
+        const auto spread = [&] {
+            std::set<double> values;
+            for (long cell = 0; cell < 3; ++cell) values.insert(kx(pm, cell));
+            return values.size();
+        };
+        QVERIFY(spread() > 1);
+
+        auto settings = pm.modelSettings();
+        settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+        pm.updateModelSettings(settings);
+        QCOMPARE(spread(), size_t(1));
+        QCOMPARE(kx(pm, 0), 1e-3);
+        QCOMPARE(kx(pm, 3), 7.0);
+
+        settings.setModelType(Model::ModelSettings::ModelType::Forward);
+        pm.updateModelSettings(settings);
+        QVERIFY(spread() > 1);
+        QCOMPARE(kx(pm, 3), 7.0);
     }
 
     // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that

@@ -523,7 +523,23 @@ void ProjectManager::replaceContents(ProjectContents& c) {
 }
 
 void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+  const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
+  if (inverseChanged && gridData_->isInitialized()) {
+    // An estimated property reads its mean in an inverse run and its random field otherwise: inherited Cell
+    // values follow the model type, explicit overrides stay.
+    const auto baseCellId = gridData_->baseCellMap();
+    const bool inverse = modelSettings_.isInverse();
+    for (long cellId = 0; cellId < gridData_->cellPropertyCount(); ++cellId) {
+      const int materialId = materialData_->getCellMaterialId(cellId);
+      if (materialId == 0) continue;
+      gridData_->setCellProperties(
+          static_cast<int>(cellId),
+          inheritMaterial({}, gridData_->cellProperties()[cellId], gridData_->cellPropertyMask(cellId),
+                          *materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
+    }
+    emit gridData_->cellPropertiesChanged();
+  }
   markDirty();
 }
 

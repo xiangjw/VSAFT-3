@@ -589,8 +589,7 @@ struct PreparedGridEdit : ReplaceableState {
       if (saved || material.isHomogeneous()) continue;
       for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
         const auto property = static_cast<Model::HydroProperty>(index);
-        const auto& value = material.getProperty(property);
-        if (!value.isRandom || value.variance <= 0.0 || material.isPropertyEstimated(property)) continue;
+        if (!Model::MaterialData::needsRandomField(material, property)) continue;
         if (!regenerated.generateRandomFieldForSingleProperty(
                 material.id(), property, static_cast<int>(spacing[0].size()), static_cast<int>(spacing[1].size()),
                 static_cast<int>(spacing[2].size()), spacing[0][0], spacing[1][0], spacing[2][0])) {
