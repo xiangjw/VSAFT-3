@@ -4,7 +4,7 @@
 
 Run `check.bat` (build, ctest, lint-ui) before every commit, from PowerShell: Bash builds nothing and exits quietly, leaving a stale binary. If any step is skipped or fails, say so in the final message and include the relevant output. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
 
-For focused tests, large legacy grid cases, and the Windows environment, see [local verification](docs/CI.md#local-verification).
+Focused run, failing QtTest assertion, large legacy grid cases, or Windows environment: see [local verification](docs/CI.md#local-verification).
 
 ## GUI smoke tests
 
@@ -28,7 +28,7 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 ## Git
 
-Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails.
+Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/code-review` on its diff against `main`. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
 
 ## UI Verification
 
