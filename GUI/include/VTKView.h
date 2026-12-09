@@ -235,8 +235,6 @@ private:
 
   // NEW: Track current view direction for layer filtering
   ViewDirection currentViewDirection_{ViewDirection::Top};
-  int visibleMinLayer_{1};
-  int visibleMaxLayer_{1};
 
   // NEW: Polygon selection members
 

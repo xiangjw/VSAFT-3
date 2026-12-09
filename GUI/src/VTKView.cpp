@@ -825,8 +825,6 @@ void VTKView::setVisibleLayerRange(int minLayer, int maxLayer) {
   const auto layers = GridLayers::forView(currentViewDirection_, dims);
   // Both ends inside [1, layer count]: a saved 0-0 would otherwise hide every cell
   const auto range = GridLayers::clampRange(minLayer, maxLayer, layers.maxCellLayers);
-  visibleMinLayer_ = range.min;
-  visibleMaxLayer_ = range.max;
   GridRenderer::setLayerVisibility(grid_, dims, layers, range);
 
   // The renderer composes this with the legend's material visibility and tags full-grid ids for picking

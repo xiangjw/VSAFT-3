@@ -31,6 +31,7 @@
 #include <vtkRenderWindowInteractor.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridData.h"
+#include "GridPanel.h"
 #include "BoundaryConditionData.h"
 #include "ControlPanel.h"
 #include "HardData.h"
@@ -825,6 +826,30 @@ private slots:
     verify(1, 2, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
     panel->setLayerRange(2, 2);
     verify(2, 2, {1, 3, 5, 7, 9});
+  }
+
+  void newGridKeepsViewDirectionAndShowsEveryLayerOfItsAxis() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    auto* gridPanel = window.findChild<GridPanel*>();
+    QVERIFY(view && panel && gridPanel);
+    view->buildGrid();
+    panel->updateLayerRange(view->maxLayerCount());
+    auto* direction = panel->findChild<QComboBox*>();
+    QVERIFY(direction);
+    const int left = direction->findData(static_cast<int>(ViewDirection::Left));
+    direction->setCurrentIndex(left);
+
+    emit gridPanel->signalCreateGrid(5, 3, 2, 1.0, 1.0, 1.0);
+
+    QCOMPARE(direction->currentIndex(), left);
+    QCOMPARE(panel->getMinLayer(), 1);
+    QCOMPARE(panel->getMaxLayer(), 5);
+    QCOMPARE(visibleCellIds(*view).size(), 30);
   }
 
   void defaultViewRestoresTopLayersAndPreservesProjectHistory() {
