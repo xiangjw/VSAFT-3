@@ -5,7 +5,7 @@
            Name="VSAFT3"
            UpgradeCode="{BDE618E4-4530-45D5-B212-0824F75CB750}"
            Manufacturer="Dr. Yeh"
-           Version="1.0.8.0"
+           Version="1.0.9.0"
            InstallerVersion="301"
            Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of VSAFT3 is already installed." />
