@@ -95,7 +95,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
             oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance ||
             oldRV.mean != newRV.mean;
 
-        bool becameRandom = !oldNeedsField;
+        // Older files saved no field for Estimate properties, so a missing cache also needs generating
+        bool becameRandom = !oldNeedsField || !randomFieldCache_.count(RandomFieldKey{materialId, prop});
 
         if (becameRandom || parametersChanged) {
           propsNeedingRegeneration.push_back(prop);
