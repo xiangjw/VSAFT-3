@@ -171,7 +171,8 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
                                    const double dz) {
   // 1. Create grid in ProjectManager
 
-  if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
+  std::string reason;
+  if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz, &reason)) {
     // 2. Build grid in VTKView
     if (vtkView_) {
       vtkView_->buildGrid();
@@ -186,7 +187,8 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
     updateSaveState();
     statusBar()->showMessage("Grid created");
   } else {
-    QMessageBox::warning(this, "Error", "Failed to create grid");
+    QMessageBox::warning(this, "Error",
+                         reason.empty() ? QStringLiteral("Failed to create grid") : QString::fromStdString(reason));
   }
 }
 

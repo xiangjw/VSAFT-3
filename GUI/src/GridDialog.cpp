@@ -1,4 +1,5 @@
 ﻿#include "GridDialog.h"
+#include "ProjectManager.h"
 #include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
@@ -343,9 +344,8 @@ bool GridDialog::validateInput() {
 
   if (currentTab == 0) {
     // Uniform
-    if (spinNX_->value() * spinNY_->value() * spinNZ_->value() > 1000000) {
-      QMessageBox::warning(this, "Too Many Cells",
-                           "Total number of cells exceeds 1,000,000. Please reduce grid dimensions.");
+    if (spinNX_->value() * spinNY_->value() * spinNZ_->value() > Module::ProjectManager::maxGridCells()) {
+      QMessageBox::warning(this, "Too Many Cells", QString::fromStdString(Module::ProjectManager::gridLimitMessage()));
       return false;
     }
     return true;

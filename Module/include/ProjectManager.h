@@ -105,14 +105,20 @@ public:
   Model::TimeStepData& timeStepData() { return *timeStepData_; }
 
   // ========== Grid Operations ==========
-  bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz);
+  // The interactive cell limit, and the message that states it. The grid dialog shows the same text.
+  static std::int64_t maxGridCells();
+  static std::string gridLimitMessage();
+
+  // On refusal returns false and, when `message` is given, the reason to show the user.
+  bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz, std::string* message = nullptr);
 
   bool createVariableGrid(const std::vector<double>& xSpacing,
                           const std::vector<double>& ySpacing,
                           const std::vector<double>& zSpacing,
                           double originX = 0.0,
                           double originY = 0.0,
-                          double originZ = 0.0);
+                          double originZ = 0.0,
+                          std::string* message = nullptr);
 
   // Largest subdivision count one layer accepts.
   static constexpr int kMaxRefinementLevel = 10;
