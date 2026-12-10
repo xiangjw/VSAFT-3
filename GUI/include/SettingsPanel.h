@@ -72,6 +72,7 @@ private:
   QDoubleSpinBox* spnTimeTotal_;
   QSpinBox* spnTimeReduction_;
   QLabel* lblTimeStepMessage_;
+  QLabel* lblSettingsMessage_;
   QSet<const QWidget*> editedTimeSteps_; // spinboxes the user changed since the last load; the rest keep stored values
 
   QGroupBox* headTypeGroup_;

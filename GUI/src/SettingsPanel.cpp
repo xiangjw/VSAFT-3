@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QSpinBox>
 #include <functional>
+#include <QScopedValueRollback>
 
 SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
@@ -93,19 +94,24 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(tr("Conductivity"), conductivityWidget);
 
   spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setRange(1, 99999);
+  spnMaxIterations_->setRange(Model::ModelSettings::kSolverIterations.min, Model::ModelSettings::kSolverIterations.max);
   spnMaxIterations_->setValue(1000);
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
-  spnHeadTolerance_->setRange(1e-10, 1.0);
+  spnHeadTolerance_->setRange(Model::ModelSettings::kHeadTolerance.min, Model::ModelSettings::kHeadTolerance.max);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(1e-6);
   spnHeadTolerance_->setSingleStep(0.00001);
   spnHeadTolerance_->setToolTip("Convergence tolerance for head");
   controlLayout->addRow(tr("Head tolerance"), spnHeadTolerance_);
 
+  lblSettingsMessage_ = new QLabel(this);
+  lblSettingsMessage_->setObjectName("settingsMessage");
+  lblSettingsMessage_->setWordWrap(true);
+  Theme::setRole(lblSettingsMessage_, "error");
+  controlLayout->addRow(lblSettingsMessage_);
   mainLayout->addWidget(controlGroup_);
   Theme::makeCollapsible(controlGroup_, false);
 
@@ -131,31 +137,31 @@ void SettingsPanel::setupUI() {
   auto* timeLayout = new QFormLayout(timeGroup_);
 
   spnTimeInitial_ = new QDoubleSpinBox(this);
-  spnTimeInitial_->setRange(1e-10, 99999.0);
+  spnTimeInitial_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeInitial_->setValue(1.0);
   spnTimeInitial_->setDecimals(6); // small first steps are normal in transient runs
   timeLayout->addRow(tr("Initial time step"), spnTimeInitial_);
 
   spnTimeMaximum_ = new QDoubleSpinBox(this);
-  spnTimeMaximum_->setRange(1e-10, 99999.0);
+  spnTimeMaximum_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeMaximum_->setValue(100.0);
   spnTimeMaximum_->setDecimals(3);
   timeLayout->addRow(tr("Max. time step"), spnTimeMaximum_);
 
   spnTimeMultiplier_ = new QDoubleSpinBox(this);
-  spnTimeMultiplier_->setRange(1.0, 10.0);
+  spnTimeMultiplier_->setRange(1.0, Model::TimeStepData::kMaxMultiplier);
   spnTimeMultiplier_->setValue(1.2);
   spnTimeMultiplier_->setDecimals(2);
   timeLayout->addRow("Multiplier:", spnTimeMultiplier_); // Shortened label
 
   spnTimeTotal_ = new QDoubleSpinBox(this);
-  spnTimeTotal_->setRange(1e-10, 999999.0);
+  spnTimeTotal_->setRange(1e-10, Model::TimeStepData::kMaxTotalTime);
   spnTimeTotal_->setValue(1000.0);
   spnTimeTotal_->setDecimals(2);
   timeLayout->addRow("Total Time:", spnTimeTotal_); // Shortened label
 
   spnTimeReduction_ = new QSpinBox(this);
-  spnTimeReduction_->setRange(2, 100); // the rule needs a factor above 1
+  spnTimeReduction_->setRange(2, Model::TimeStepData::kMaxReductionFactor); // the rule needs a factor above 1
   spnTimeReduction_->setValue(5);
   timeLayout->addRow(tr("Max. reductions"), spnTimeReduction_);
 
@@ -180,31 +186,31 @@ void SettingsPanel::setupUI() {
   auto* transportFormLayout = new QFormLayout();
 
   spnPartitioning_ = new QDoubleSpinBox(this);
-  spnPartitioning_->setRange(0.0, 100.0);
+  spnPartitioning_->setRange(Model::ModelSettings::kPartitioning.min, Model::ModelSettings::kPartitioning.max);
   spnPartitioning_->setValue(0.0);
   spnPartitioning_->setDecimals(5);
   transportFormLayout->addRow(tr("Partitioning"), spnPartitioning_);
 
   spnForwardRate_ = new QDoubleSpinBox(this);
-  spnForwardRate_->setRange(0.0, 1000.0);
+  spnForwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnForwardRate_->setValue(0.0);
   spnForwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Forward rate"), spnForwardRate_);
 
   spnBackwardRate_ = new QDoubleSpinBox(this);
-  spnBackwardRate_->setRange(0.0, 1000.0);
+  spnBackwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnBackwardRate_->setValue(0.0);
   spnBackwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Backward rate"), spnBackwardRate_);
 
   spnEquilibrium_ = new QDoubleSpinBox(this);
-  spnEquilibrium_->setRange(0.0, 1000.0);
+  spnEquilibrium_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnEquilibrium_->setValue(0.0);
   spnEquilibrium_->setDecimals(5);
   transportFormLayout->addRow(tr("Equilibrium"), spnEquilibrium_);
 
   spnDecay_ = new QDoubleSpinBox(this);
-  spnDecay_->setRange(0.0, 1000.0);
+  spnDecay_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnDecay_->setValue(0.0);
   spnDecay_->setDecimals(5);
   transportFormLayout->addRow("Decay:", spnDecay_);
@@ -337,7 +343,14 @@ void SettingsPanel::saveSettings() {
   for (const auto& field : fields_) field.save(settings);
 
   // Commit through PM — this marks the project dirty on every call, changed or not
-  pm.updateModelSettings(settings);
+  if (!pm.updateModelSettings(settings)) {
+    // Show what the model kept, in the model fields only: refused time-step entries stay for the user to correct.
+    lblSettingsMessage_->setText(tr("A setting is outside its limits and was not saved."));
+    const QScopedValueRollback loading(isLoading_, true);
+    for (const auto& field : fields_) field.load(pm.modelSettings());
+    return;
+  }
+  lblSettingsMessage_->clear();
 
   emit signalSettingsChanged();
 }
