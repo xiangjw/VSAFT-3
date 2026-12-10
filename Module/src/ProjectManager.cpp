@@ -711,8 +711,7 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->getStress(stressId)) {
     return false;
   }
-  stressData_->moveStress(stressId, newPosition);
-  markDirty();
+  if (stressData_->moveStress(stressId, newPosition)) markDirty(); // a move to the same place changes nothing
   return true;
 }
 
@@ -773,7 +772,9 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
   if (!current || !well.isValid()) {
     return false;
   }
-  if (*current == well) {
+  auto normalized = well;
+  normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
+  if (*current == normalized) {
     return true; // writing back the stored value changes nothing, so the project stays clean
   }
 

@@ -67,7 +67,7 @@ public:
   const std::vector<Stress>& getAllStresses() const { return stresses_; }
 
   // Reorder stresses
-  void moveStress(int stressId, int newPosition);
+  bool moveStress(int stressId, int newPosition); // false when the order does not change
 
   // ========== Statistics ==========
 

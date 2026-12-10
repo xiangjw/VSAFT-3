@@ -699,6 +699,28 @@ private slots:
         QVERIFY(pm.modelSettings().inverseControl().isValid());
     }
 
+    // Moving a stress to the place it already holds, or writing back a well whose id is unset, leaves the project clean.
+    void noOpOrderAndUnsetIdWritesLeaveProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        QVERIFY(stressId >= 0);
+        pm.markClean();
+        // A new stress is appended, so moving it to the last position leaves the order unchanged.
+        QVERIFY(pm.moveStress(stressId, pm.stressData().getStressCount() - 1));
+        QVERIFY(!pm.isDirty());
+
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellDefinition unsetId = *pm.wellData().getWell(wellId);
+        unsetId.setId(0);
+        pm.markClean();
+        QVERIFY(pm.updateWell(wellId, unsetId));
+        QVERIFY(!pm.isDirty());
+    }
+
     // Every write method that takes an id or index refuses an unknown one: false, and the project stays clean.
     void writeMethodsRefuseUnknownIds() {
         auto& pm = Module::ProjectManager::instance();
