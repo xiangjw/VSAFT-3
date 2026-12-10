@@ -686,6 +686,19 @@ private slots:
         QVERIFY(pm.updateTimeStepSettings(1.0, 99999.0, 10.0, 999999.0, 100, &why));
     }
 
+    // Inverse Control is limited at the model like the other settings, so ControlPanel edits can be refused.
+    void updateModelSettings_refusesOutOfRangeInverseControl() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::ModelSettings settings = pm.modelSettings();
+        auto control = settings.inverseControl();
+        control.varianceTolerance = 5.0; // above the limit of 1.0
+        settings.setInverseControl(control);
+        QVERIFY(!settings.isValid());
+        QVERIFY(!pm.updateModelSettings(settings));
+        QVERIFY(pm.modelSettings().inverseControl().isValid());
+    }
+
     // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
     void loadProject_toleratesLegacySettingsAndTimeSteps() {
         auto& pm = Module::ProjectManager::instance();

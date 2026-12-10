@@ -125,14 +125,14 @@ public:
   // The one set of limits: isValid enforces them, and the Settings spin boxes use them as their ranges.
   // The solver requires itermx >= 2.
   template <typename T> struct Range { T min; T max; };
-  static constexpr Range<int> kMaxIterations{2, 99999};
+  static constexpr Range<int> kSolverIterations{2, 99999}; // not InverseControl::kMaxIterations
   static constexpr Range<double> kHeadTolerance{1e-10, 1.0};
   static constexpr Range<double> kPartitioning{0.0, 100.0};
   static constexpr Range<double> kRate{0.0, 1000.0}; // forward, backward, equilibrium and decay
   bool isValid() const {
     const auto in = [](double v, Range<double> r) { return v >= r.min && v <= r.max; };
-    return maxIterations_ >= kMaxIterations.min && maxIterations_ <= kMaxIterations.max &&
-           in(headTolerance_, kHeadTolerance) && in(partitioning_, kPartitioning) && in(forwardRate_, kRate) &&
+    return maxIterations_ >= kSolverIterations.min && maxIterations_ <= kSolverIterations.max &&
+           inverseControl_.isValid() && in(headTolerance_, kHeadTolerance) && in(partitioning_, kPartitioning) && in(forwardRate_, kRate) &&
            in(backwardRate_, kRate) && in(equilibrium_, kRate) && in(decay_, kRate);
   }
   void setHeadTolerance(const double value) { headTolerance_ = value; }

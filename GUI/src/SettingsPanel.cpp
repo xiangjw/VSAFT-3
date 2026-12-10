@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QSpinBox>
 #include <functional>
+#include <QScopedValueRollback>
 
 SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
@@ -93,7 +94,7 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(tr("Conductivity"), conductivityWidget);
 
   spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setRange(Model::ModelSettings::kMaxIterations.min, Model::ModelSettings::kMaxIterations.max);
+  spnMaxIterations_->setRange(Model::ModelSettings::kSolverIterations.min, Model::ModelSettings::kSolverIterations.max);
   spnMaxIterations_->setValue(1000);
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);
@@ -338,7 +339,9 @@ void SettingsPanel::saveSettings() {
 
   // Commit through PM — this marks the project dirty on every call, changed or not
   if (!pm.updateModelSettings(settings)) {
-    loadSettings(); // show what the model kept
+    // Show what the model kept, in the model fields only: refused time-step entries stay for the user to correct.
+    const QScopedValueRollback loading(isLoading_, true);
+    for (const auto& field : fields_) field.load(pm.modelSettings());
     return;
   }
 
