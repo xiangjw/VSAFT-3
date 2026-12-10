@@ -513,7 +513,7 @@ void ProjectManager::replaceContents(ProjectContents& c) {
 }
 
 bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
-  if (!settings.hasValidIterations()) {
+  if (!settings.isValid()) {
     return false;
   }
   const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();

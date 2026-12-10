@@ -654,6 +654,26 @@ void updateModelSettings_refusesOutOfRangeIterations() {
     QVERIFY(!pm.isDirty());
 }
 
+// Every model-settings field the Settings panel edits is limited at the model, so a bad value is refused.
+void updateModelSettings_refusesOutOfRangeTransportAndTolerance() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    Model::ModelSettings headBad = pm.modelSettings();
+    headBad.setHeadTolerance(0.0);
+    QVERIFY(!headBad.isValid());
+    QVERIFY(!pm.updateModelSettings(headBad));
+
+    Model::ModelSettings partBad = pm.modelSettings();
+    partBad.setPartitioning(150.0); // the panel allows 0 to 100
+    QVERIFY(!partBad.isValid());
+    QVERIFY(!pm.updateModelSettings(partBad));
+
+    Model::ModelSettings good = pm.modelSettings();
+    good.setPartitioning(100.0);
+    QVERIFY(good.isValid());
+    QVERIFY(pm.updateModelSettings(good));
+}
+
 void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

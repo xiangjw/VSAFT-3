@@ -93,13 +93,13 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(tr("Conductivity"), conductivityWidget);
 
   spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setRange(Model::ModelSettings::kMinIterations, 99999);
+  spnMaxIterations_->setRange(Model::ModelSettings::kMaxIterations.min, Model::ModelSettings::kMaxIterations.max);
   spnMaxIterations_->setValue(1000);
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
-  spnHeadTolerance_->setRange(1e-10, 1.0);
+  spnHeadTolerance_->setRange(Model::ModelSettings::kHeadTolerance.min, Model::ModelSettings::kHeadTolerance.max);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(1e-6);
   spnHeadTolerance_->setSingleStep(0.00001);
@@ -180,31 +180,31 @@ void SettingsPanel::setupUI() {
   auto* transportFormLayout = new QFormLayout();
 
   spnPartitioning_ = new QDoubleSpinBox(this);
-  spnPartitioning_->setRange(0.0, 100.0);
+  spnPartitioning_->setRange(Model::ModelSettings::kPartitioning.min, Model::ModelSettings::kPartitioning.max);
   spnPartitioning_->setValue(0.0);
   spnPartitioning_->setDecimals(5);
   transportFormLayout->addRow(tr("Partitioning"), spnPartitioning_);
 
   spnForwardRate_ = new QDoubleSpinBox(this);
-  spnForwardRate_->setRange(0.0, 1000.0);
+  spnForwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnForwardRate_->setValue(0.0);
   spnForwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Forward rate"), spnForwardRate_);
 
   spnBackwardRate_ = new QDoubleSpinBox(this);
-  spnBackwardRate_->setRange(0.0, 1000.0);
+  spnBackwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnBackwardRate_->setValue(0.0);
   spnBackwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Backward rate"), spnBackwardRate_);
 
   spnEquilibrium_ = new QDoubleSpinBox(this);
-  spnEquilibrium_->setRange(0.0, 1000.0);
+  spnEquilibrium_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnEquilibrium_->setValue(0.0);
   spnEquilibrium_->setDecimals(5);
   transportFormLayout->addRow(tr("Equilibrium"), spnEquilibrium_);
 
   spnDecay_ = new QDoubleSpinBox(this);
-  spnDecay_->setRange(0.0, 1000.0);
+  spnDecay_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnDecay_->setValue(0.0);
   spnDecay_->setDecimals(5);
   transportFormLayout->addRow("Decay:", spnDecay_);

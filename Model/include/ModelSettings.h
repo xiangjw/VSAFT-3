@@ -122,9 +122,19 @@ public:
   void setStorageScheme(const int scheme) { storageScheme_ = scheme; }
   void setIsConstantConductivity(const bool constant) { isConstantConductivity_ = constant; }
   void setMaxIterations(const int value) { maxIterations_ = value; }
-  // The solver requires itermx >= 2. The Settings spin box uses this as its minimum, so the panel and the model agree.
-  static constexpr int kMinIterations = 2;
-  bool hasValidIterations() const { return maxIterations_ >= kMinIterations; }
+  // The one set of limits: isValid enforces them, and the Settings spin boxes use them as their ranges.
+  // The solver requires itermx >= 2.
+  template <typename T> struct Range { T min; T max; };
+  static constexpr Range<int> kMaxIterations{2, 99999};
+  static constexpr Range<double> kHeadTolerance{1e-10, 1.0};
+  static constexpr Range<double> kPartitioning{0.0, 100.0};
+  static constexpr Range<double> kRate{0.0, 1000.0}; // forward, backward, equilibrium and decay
+  bool isValid() const {
+    const auto in = [](double v, Range<double> r) { return v >= r.min && v <= r.max; };
+    return maxIterations_ >= kMaxIterations.min && maxIterations_ <= kMaxIterations.max &&
+           in(headTolerance_, kHeadTolerance) && in(partitioning_, kPartitioning) && in(forwardRate_, kRate) &&
+           in(backwardRate_, kRate) && in(equilibrium_, kRate) && in(decay_, kRate);
+  }
   void setHeadTolerance(const double value) { headTolerance_ = value; }
 
   // Time stepping lives in TimeStepData (ProjectManager::timeStepData), not here.

@@ -240,6 +240,7 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setBackwardRate(bwdRate);
   c.modelSettings.setEquilibrium(equil);
   c.modelSettings.setDecay(decay);
+  if (!c.modelSettings.isValid()) return false; // a file with out-of-range settings is refused, like other bad data
   return true;
 }
 
