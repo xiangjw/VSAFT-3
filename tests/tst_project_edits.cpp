@@ -731,6 +731,31 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress A"));
     }
 
+    // One whitespace rule for every save path: a name of tabs, vertical tabs or form feeds is blank.
+    void updateStress_rejectsControlWhitespaceName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "\v\f\t";
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+    }
+
+    // A refused save says why, so the panel does not have to guess the cause.
+    void updateStress_reportsWhyRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = " ";
+        std::string why;
+        QVERIFY(!pm.updateStress(stressId, edited, &why));
+        QVERIFY2(why.find("name") != std::string::npos, why.c_str());
+        QVERIFY(!pm.updateStress(stressId + 100, edited, &why));
+        QVERIFY2(why.find("removed") != std::string::npos, why.c_str());
+    }
+
     // A well assignment the model refuses must report false and leave the stress unchanged.
     void assignWellToStressReportsRefusal() {
         auto& pm = Module::ProjectManager::instance();

@@ -43,8 +43,10 @@ public:
   // Remove well assignment
   void removeWellAssignment(int wellId);
 
-  // Remove assignments with no pumping and no monitoring. They read as Not Assigned and carry no data.
-  void dropUnusedWellAssignments();
+  // The form every save stores and validates: the name trimmed of whitespace (" \t\n\v\f\r") and every
+  // well entry with no pumping, monitoring, measured data or injection dropped. All such entries are dropped,
+  // not only new ones, on purpose: they hold no data, and isValid would refuse the whole stress over one.
+  Stress preparedForSave() const;
 
   // Check if well is assigned
   bool hasWell(int wellId) const;

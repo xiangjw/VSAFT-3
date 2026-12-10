@@ -252,7 +252,8 @@ public:
   // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
   // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
   // when the stress is unknown or invalid after that.
-  bool updateStress(int stressId, const Model::Stress& stress);
+  // On refusal, *whyNot (if given) gets a message for the user.
+  bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr);
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   void moveStress(int stressId, int newPosition);
 

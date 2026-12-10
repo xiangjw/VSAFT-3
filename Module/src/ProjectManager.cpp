@@ -679,26 +679,17 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   return id;
 }
 
-// Stored names are trimmed so every save path (dialog or API) follows one rule.
-static std::string trimmedName(const std::string& name) {
-  const auto first = name.find_first_not_of(" \t\r\n");
-  if (first == std::string::npos) {
-    return "";
-  }
-  return name.substr(first, name.find_last_not_of(" \t\r\n") - first + 1);
-}
-
-bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
+bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
   const auto* current = stressData_->getStress(stressId);
   if (!current) {
+    if (whyNot) *whyNot = "The stress was removed.";
     return false;
   }
 
   // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
-  Model::Stress candidate = stress;
-  candidate.name = trimmedName(candidate.name);
-  candidate.dropUnusedWellAssignments();
+  const Model::Stress candidate = stress.preparedForSave();
   if (!candidate.isValid()) {
+    if (whyNot) *whyNot = candidate.validationMessage();
     return false;
   }
 

@@ -191,7 +191,7 @@ const std::map<int, Model::WellStressAssignment>& WellAssignDialog::getAssignmen
 }
 
 QString WellAssignDialog::getStressName() const {
-  return txtName_->text().trimmed();
+  return txtName_->text();
 }
 
 void WellAssignDialog::setupUI() {
@@ -289,21 +289,20 @@ void WellAssignDialog::setupUI() {
       reject();
       return;
     }
-    if (txtName_->text().trimmed().isEmpty()) {
-      QMessageBox::warning(this, "Invalid Input", "The stress needs a name.");
-      txtName_->setFocus();
-      return;
-    }
     saveCurrentWell();
-    // Refuse here, while the dialog is still open, so the user can fix the well instead of losing every edit.
-    Model::Stress candidate = *stress;
-    candidate.name = getStressName().toStdString();
-    candidate.wellAssignments = *assignments_;
-    candidate.dropUnusedWellAssignments();
+    // Refuse here, while the dialog is still open, so the user can fix the input instead of losing every edit.
+    // Same rule as ProjectManager::updateStress, so a stress that passes here is saved.
+    Model::Stress edited = *stress;
+    edited.name = getStressName().toStdString();
+    edited.wellAssignments = *assignments_;
+    const Model::Stress candidate = edited.preparedForSave();
     if (!candidate.isValid()) {
       QString message = QString::fromStdString(candidate.validationMessage());
+      if (candidate.name.empty()) {
+        txtName_->setFocus();
+      }
       for (const auto& [wellId, assignment] : candidate.wellAssignments) {
-        if (assignment.isValid()) {
+        if (candidate.name.empty() || assignment.isValid()) {
           continue;
         }
         const auto* well = Module::ProjectManager::instance().wellData().getWell(wellId);
