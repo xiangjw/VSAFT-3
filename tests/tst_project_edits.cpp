@@ -797,6 +797,37 @@ private slots:
         QCOMPARE(pm.stressData().getStress(id)->name, std::string("Stress A"));
     }
 
+    // The reason for a refused save must name the failing well, not show its internal id.
+    void updateStress_namesFailingWellInReason() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition pump;
+        pump.setName("Pump");
+        const int wellId = pm.addWell(pump);
+        Model::WellStressAssignment broken;
+        broken.setWellId(wellId);
+        broken.setActive(true);
+        broken.addPumpingRate(1.0, 1.0);
+        broken.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(stressId)->assignWell(wellId, broken);
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed";
+        std::string why;
+        QVERIFY(!pm.updateStress(stressId, edited, &why));
+        QVERIFY2(why.find("Pump") != std::string::npos, why.c_str());
+    }
+
+    // A blank name is refused when a stress is created too, not just when it is edited.
+    void addStressRejectsBlankName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress stress;
+        stress.name = "   ";
+        QCOMPARE(pm.addStress(stress), -1);
+    }
+
     // A refused save says why, so the panel does not have to guess the cause.
     void updateStress_reportsWhyRefused() {
         auto& pm = Module::ProjectManager::instance();

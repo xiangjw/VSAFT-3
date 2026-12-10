@@ -679,6 +679,16 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   return id;
 }
 
+std::string ProjectManager::refusalReason(const Model::Stress& candidate) const {
+  const auto badWell = candidate.firstInvalidWellId();
+  if (!candidate.hasValidName() || !badWell || *badWell < 0) {
+    return candidate.validationMessage();
+  }
+  const auto& assignment = candidate.wellAssignments.at(*badWell);
+  const auto* well = wellData_->getWell(*badWell);
+  return "Well '" + (well ? well->name() : std::to_string(*badWell)) + "': " + assignment.validationMessage();
+}
+
 bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
   const auto* current = stressData_->getStress(stressId);
   if (!current) {
@@ -688,8 +698,9 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
 
   // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
   const Model::Stress candidate = stress.preparedForSave();
+  // A stored stress that is already invalid cannot be saved even unchanged. This matches the rule for new input.
   if (!candidate.isValid()) {
-    if (whyNot) *whyNot = candidate.validationMessage();
+    if (whyNot) *whyNot = refusalReason(candidate);
     return false;
   }
 

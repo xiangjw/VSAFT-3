@@ -4,6 +4,7 @@
 #include "WellStressAssignment.h"
 #include <string>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Model {
@@ -61,6 +62,10 @@ public:
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  // True when the name is not blank. Stored and saved names are trimmed first (see preparedForSave).
+  bool hasValidName() const;
+  // The first well entry that fails validation (a negative id counts), or nullopt when all pass.
+  std::optional<int> firstInvalidWellId() const;
 };
 
 } // namespace Model

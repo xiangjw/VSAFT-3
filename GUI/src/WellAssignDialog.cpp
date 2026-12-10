@@ -297,21 +297,11 @@ void WellAssignDialog::setupUI() {
     edited.wellAssignments = *assignments_;
     const Model::Stress candidate = edited.preparedForSave();
     if (!candidate.isValid()) {
-      QString message = QString::fromStdString(candidate.validationMessage());
-      if (candidate.name.empty()) {
+      if (!candidate.hasValidName()) {
         txtName_->setFocus();
       }
-      for (const auto& [wellId, assignment] : candidate.wellAssignments) {
-        if (candidate.name.empty() || assignment.isValid()) {
-          continue;
-        }
-        const auto* well = Module::ProjectManager::instance().wellData().getWell(wellId);
-        message = QString("Well '%1': %2")
-                      .arg(well ? QString::fromStdString(well->name()) : QString::number(wellId),
-                           QString::fromStdString(assignment.validationMessage()));
-        break;
-      }
-      QMessageBox::warning(this, "Invalid Input", message);
+      QMessageBox::warning(this, "Invalid Input",
+                           QString::fromStdString(Module::ProjectManager::instance().refusalReason(candidate)));
       return;
     }
     accept();

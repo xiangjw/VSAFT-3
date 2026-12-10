@@ -105,6 +105,19 @@ Stress Stress::preparedForSave() const {
 
 // ========== Validation ==========
 
+bool Stress::hasValidName() const {
+  return !isBlank(name);
+}
+
+std::optional<int> Stress::firstInvalidWellId() const {
+  for (const auto& [wellId, assignment] : wellAssignments) {
+    if (wellId < 0 || !assignment.isValid()) {
+      return wellId;
+    }
+  }
+  return std::nullopt;
+}
+
 bool Stress::isValid() const {
   if (isBlank(name)) {
     return false;
