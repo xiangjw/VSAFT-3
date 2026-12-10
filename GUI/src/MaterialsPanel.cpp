@@ -301,7 +301,10 @@ void MaterialsPanel::onDefineMaterial() {
   MaterialPropertiesDialog dialog(materialCopy, false, this); // ✅ Pass copy
   if (dialog.exec() == QDialog::Accepted) {
     // ✅ Now materialCopy contains the modified values, original is untouched
-    Module::ProjectManager::instance().updateMaterial(materialId, materialCopy);
+    if (!Module::ProjectManager::instance().updateMaterial(materialId, materialCopy)) {
+      QMessageBox::warning(this, "Material Not Updated", "The material could not be updated.");
+      return;
+    }
 
     // Re-select the material
     for (int i = 0; i < tblMaterials_->rowCount(); ++i) {

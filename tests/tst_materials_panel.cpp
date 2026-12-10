@@ -4,6 +4,7 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
+#include "MaterialPropertiesDialog.h"
 #include "MaterialsPanel.h"
 #include "ProjectManager.h"
 
@@ -107,6 +108,28 @@ private slots:
         QVERIFY(!del->isEnabled());
         QVERIFY(!button(panel, "Edit")->isEnabled());
         QMetaObject::invokeMethod(&panel, "onRemoveMaterial"); // no row: must return quietly
+    }
+
+    // The porosity spin box allows 0 and 1, which the Material rejects: OK must name the problem.
+    void dialogRejectsPorosityOutsideOpenRange_data() {
+        QTest::addColumn<double>("porosity");
+        QTest::addColumn<bool>("valid");
+        QTest::newRow("zero") << 0.0 << false;
+        QTest::newRow("one") << 1.0 << false;
+        QTest::newRow("typical") << 0.3 << true;
+    }
+    void dialogRejectsPorosityOutsideOpenRange() {
+        QFETCH(double, porosity);
+        QFETCH(bool, valid);
+        Model::MaterialDefinition mat(1, "M");
+        mat.setKx(1e-5); mat.setKy(1e-5); mat.setKz(1e-6);
+        mat.setSpecificStorage(1e-5);
+        mat.setPorosity(porosity);
+        MaterialPropertiesDialog dialog(mat, false);
+        const QString message = dialog.validate();
+        QCOMPARE(message.isEmpty(), valid);
+        if (!valid)
+            QVERIFY(message.contains("Porosity"));
     }
 };
 
