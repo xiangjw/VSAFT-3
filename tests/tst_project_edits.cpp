@@ -721,6 +721,16 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    void updateStress_trimsName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "  Stress A  ";
+        QVERIFY(pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress A"));
+    }
+
     // A well assignment the model refuses must report false and leave the stress unchanged.
     void assignWellToStressReportsRefusal() {
         auto& pm = Module::ProjectManager::instance();

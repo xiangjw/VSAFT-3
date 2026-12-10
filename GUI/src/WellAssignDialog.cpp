@@ -281,6 +281,14 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+    // The stress was removed while the dialog was open (for example by undo). Nothing can be saved into it,
+    // so say so and close without the "saved" path, rather than validating a default stress.
+    const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_);
+    if (!stress) {
+      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
+      reject();
+      return;
+    }
     if (txtName_->text().trimmed().isEmpty()) {
       QMessageBox::warning(this, "Invalid Input", "The stress needs a name.");
       txtName_->setFocus();
@@ -288,10 +296,7 @@ void WellAssignDialog::setupUI() {
     }
     saveCurrentWell();
     // Refuse here, while the dialog is still open, so the user can fix the well instead of losing every edit.
-    Model::Stress candidate;
-    if (const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_)) {
-      candidate = *stress;
-    }
+    Model::Stress candidate = *stress;
     candidate.name = getStressName().toStdString();
     candidate.wellAssignments = *assignments_;
     candidate.dropUnusedWellAssignments();

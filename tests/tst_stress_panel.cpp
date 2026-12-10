@@ -94,6 +94,28 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted);
     }
 
+    void dialogRefusesWhenStressWasRemoved() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QVERIFY(pm.removeStress(id));
+
+        bool warned = false;
+        QTimer::singleShot(0, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned); // the user is told why the edits cannot be saved
+        QVERIFY(dialog.result() != QDialog::Accepted); // nothing to save into, so the dialog must not close as saved
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
