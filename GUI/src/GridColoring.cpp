@@ -133,6 +133,8 @@ void GridColoring::syncMaterialIds(vtkDataSet* grid, const Model::MaterialData& 
     arr->SetNumberOfTuples(grid->GetNumberOfCells());
     cd->AddArray(arr);
     matId = arr;
+  } else if (matId->GetNumberOfTuples() != grid->GetNumberOfCells()) {
+    matId->SetNumberOfTuples(grid->GetNumberOfCells());  // every value is written below
   }
 
   for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
