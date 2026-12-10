@@ -321,7 +321,8 @@ void ControlPanel::saveInverseControl() {
                               spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
                               spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
                               chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
-  // Show what the model kept. The spin-box ranges match the model limits, so a refusal is not reachable from the UI today.
+  // Show what the model kept. Not reachable today, so no message: the spin-box ranges match the model
+  // limits, and load refuses a project whose stored settings are out of range (decodeSettings).
   if (!project.updateModelSettings(settings)) refreshInverseControl();
 }
 

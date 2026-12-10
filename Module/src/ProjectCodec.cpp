@@ -240,7 +240,10 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setBackwardRate(bwdRate);
   c.modelSettings.setEquilibrium(equil);
   c.modelSettings.setDecay(decay);
-  if (!c.modelSettings.isValid()) return false; // a file with out-of-range settings is refused, like other bad data
+  // Unlike time steps (one panel, which can show and repair a bad value), model settings are a hard load
+  // error: the Settings and Inverse Control panels each write the whole ModelSettings, so a bad field
+  // owned by one panel would make every write from the other refuse.
+  if (!c.modelSettings.isValid()) return false;
   return true;
 }
 

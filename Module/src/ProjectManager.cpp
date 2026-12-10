@@ -778,7 +778,7 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
     return true; // writing back the stored value changes nothing, so the project stays clean
   }
 
-  wellData_->updateWell(wellId, well);
+  wellData_->updateWell(wellId, normalized);
   markDirty();
   return true;
 }
