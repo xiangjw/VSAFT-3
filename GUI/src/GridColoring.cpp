@@ -119,9 +119,7 @@ void GridColoring::showMaterials(const Scene& scene, const std::vector<Model::Ma
   applyMaterialPalette(scene, materials);
 }
 
-void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& assignments,
-                                 const std::vector<Model::MaterialDefinition>& materials) const {
-  vtkDataSet* grid = scene.grid;
+void GridColoring::syncMaterialIds(vtkDataSet* grid, const Model::MaterialData& assignments) {
   if (!grid) return;
 
   auto cd = grid->GetCellData();
@@ -135,12 +133,24 @@ void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& 
     arr->SetNumberOfTuples(grid->GetNumberOfCells());
     cd->AddArray(arr);
     matId = arr;
+  } else if (matId->GetNumberOfTuples() != grid->GetNumberOfCells()) {
+    matId->SetNumberOfTuples(grid->GetNumberOfCells());  // every value is written below
   }
 
   for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
     const auto it = cellAssignments.find(i);
     matId->SetValue(i, it != cellAssignments.end() ? it->second : 0);  // 0 = Not_Used
   }
+  matId->Modified();
+}
+
+void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& assignments,
+                                 const std::vector<Model::MaterialDefinition>& materials) const {
+  vtkDataSet* grid = scene.grid;
+  if (!grid) return;
+
+  syncMaterialIds(grid, assignments);
+  auto cd = grid->GetCellData();
 
   // Property arrays are not created here: only when switching to the property view.
   refreshMaterialIndex(grid, materials);

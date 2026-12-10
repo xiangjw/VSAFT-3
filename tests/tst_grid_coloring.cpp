@@ -82,6 +82,43 @@ private slots:
             QCOMPARE(indices->GetComponent(face, 0), ids->GetComponent(face, 0));
     }
 
+    // The one writer of the MaterialId array: creates it when missing, overwrites it, 0 for unassigned cells.
+    void syncMaterialIdsIsTheSingleWriterOfMaterialId() {
+        Model::MaterialData materials;
+        const int first = materials.addMaterial(Model::MaterialDefinition(0, "first"));
+        materials.assignMaterialToCell(1, first);
+        auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
+        grid->GetCellData()->RemoveArray("MaterialId");
+        GridColoring::syncMaterialIds(grid, materials);
+        auto* ids = vtkIntArray::SafeDownCast(grid->GetCellData()->GetArray("MaterialId"));
+        QVERIFY(ids);
+        QCOMPARE(ids->GetValue(0), 0);
+        QCOMPARE(ids->GetValue(1), first);
+        QCOMPARE(ids->GetValue(2), 0);
+        materials.assignMaterialToCell(1, 0);
+        GridColoring::syncMaterialIds(grid, materials);
+        QCOMPARE(ids->GetValue(1), 0);
+    }
+
+    // A MaterialId array shorter than the grid is resized, never written past its end.
+    void syncMaterialIdsResizesAShortArray() {
+        Model::MaterialData materials;
+        const int first = materials.addMaterial(Model::MaterialDefinition(0, "first"));
+        materials.assignMaterialToCell(2, first);
+        auto grid = Model::GridBuilder::BuildStructuredHexGrid(3, 1, 1, 1.0, 1.0, 1.0);
+        grid->GetCellData()->RemoveArray("MaterialId");
+        vtkNew<vtkIntArray> shortIds;
+        shortIds->SetName("MaterialId");
+        shortIds->SetNumberOfTuples(1);
+        grid->GetCellData()->AddArray(shortIds);
+        GridColoring::syncMaterialIds(grid, materials);
+        auto* ids = vtkIntArray::SafeDownCast(grid->GetCellData()->GetArray("MaterialId"));
+        QVERIFY(ids);
+        QCOMPARE(ids->GetNumberOfTuples(), grid->GetNumberOfCells());
+        QCOMPARE(ids->GetValue(0), 0);
+        QCOMPARE(ids->GetValue(2), first);
+    }
+
     void propertyRefreshKeepsCustomScale() {
         Model::GridData data;
         data.initialize(1, 1, 1, 1.0, 1.0, 1.0);

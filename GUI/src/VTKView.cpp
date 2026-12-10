@@ -790,24 +790,7 @@ GridLayers::Dims VTKView::layerDims() const {
 }
 
 void VTKView::syncMaterialIdsFromProject() const {
-  const auto& cellAssignments = Module::ProjectManager::instance().materialData().getAllCellAssignments();
-  auto cd = grid_->GetCellData();
-
-  auto matId = vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"));
-  if (!matId) {
-    auto arr = vtkSmartPointer<vtkIntArray>::New();
-    arr->SetName("MaterialId");
-    arr->SetNumberOfComponents(1);
-    arr->SetNumberOfTuples(grid_->GetNumberOfCells());
-    cd->AddArray(arr);
-    matId = arr;
-  }
-
-  for (vtkIdType i = 0; i < grid_->GetNumberOfCells(); ++i) {
-    auto it = cellAssignments.find(i);
-    matId->SetValue(i, it != cellAssignments.end() ? it->second : 0);
-  }
-
+  GridColoring::syncMaterialIds(grid_, Module::ProjectManager::instance().materialData());
   refreshMaterialIndexArray();
   grid_->Modified();
 }
