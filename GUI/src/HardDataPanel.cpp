@@ -405,10 +405,12 @@ void HardDataPanel::showEditDialog(const int index) {
       return;
     }
 
-    if (isEdit) {
-      Module::ProjectManager::instance().updateHardDataPoint(index, point);
-    } else {
-      Module::ProjectManager::instance().addHardDataPoint(point);
+    const bool saved = isEdit
+        ? Module::ProjectManager::instance().updateHardDataPoint(index, point)
+        : Module::ProjectManager::instance().addHardDataPoint(point) >= 0;
+    if (!saved) {
+      QMessageBox::warning(this, "Invalid Data", "The data point could not be saved.");
+      return;
     }
 
     refreshTable();

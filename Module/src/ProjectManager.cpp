@@ -713,14 +713,21 @@ void ProjectManager::moveStress(const int stressId, const int newPosition) {
 // ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
+  if (!point.isValid()) {
+    return -1;
+  }
   int index = hardData_->addDataPoint(point);
   markDirty();
   return index;
 }
 
-void ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
+bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
+  if (!point.isValid() || !hardData_->getDataPoint(index)) {
+    return false;
+  }
   hardData_->updateDataPoint(index, point);
   markDirty();
+  return true;
 }
 
 void ProjectManager::removeHardDataPoint(const int index) {

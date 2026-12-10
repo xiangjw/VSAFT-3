@@ -1,5 +1,6 @@
 #include "SimulationEligibility.h"
 #include <QtTest/QtTest>
+#include <cmath>
 #include "GridAxisEdit.h"
 #include <QUndoStack>
 #include <QTemporaryDir>
@@ -4431,6 +4432,35 @@ private slots:
         QVERIFY(seen.dirtyChangedPublished);
         QVERIFY(pm.isDirty());
         QCOMPARE(pm.undoStack()->count(), 0);
+    }
+
+    // Hard data follows the same seam rule as materials, BCs and stresses: an invalid point is refused.
+    void addHardDataPoint_rejectsInvalidPoint() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint bad;
+        bad.x = std::nan("");
+        QCOMPARE(pm.addHardDataPoint(bad), -1);
+        QVERIFY(!pm.hardData().getDataPoint(0));
+        QVERIFY(!pm.isDirty());
+    }
+
+    void updateHardDataPoint_rejectsInvalidPointAndKeepsStored() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint good;
+        good.x = 1.0;
+        good.y = 2.0;
+        good.z = 3.0;
+        const int id = pm.addHardDataPoint(good);
+        QVERIFY(id >= 0);
+        Model::HardDataPoint bad = good;
+        bad.x = std::nan("");
+        QVERIFY(!pm.updateHardDataPoint(id, bad));
+        QVERIFY(!pm.updateHardDataPoint(99, good)); // index past the end
+        QVERIFY(!pm.updateHardDataPoint(-1, good)); // negative index
+        QCOMPARE(pm.hardData().getDataPoint(id)->x, 1.0);
+        QVERIFY(pm.updateHardDataPoint(id, good));
     }
 
 };
