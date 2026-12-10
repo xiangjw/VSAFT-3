@@ -4457,6 +4457,8 @@ private slots:
         Model::HardDataPoint bad = good;
         bad.x = std::nan("");
         QVERIFY(!pm.updateHardDataPoint(id, bad));
+        QVERIFY(!pm.updateHardDataPoint(99, good)); // index past the end
+        QVERIFY(!pm.updateHardDataPoint(-1, good)); // negative index
         QCOMPARE(pm.hardData().getDataPoint(id)->x, 1.0);
         QVERIFY(pm.updateHardDataPoint(id, good));
     }
