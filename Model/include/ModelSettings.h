@@ -122,6 +122,9 @@ public:
   void setStorageScheme(const int scheme) { storageScheme_ = scheme; }
   void setIsConstantConductivity(const bool constant) { isConstantConductivity_ = constant; }
   void setMaxIterations(const int value) { maxIterations_ = value; }
+  // The solver requires itermx >= 2. The Settings spin box uses this as its minimum, so the panel and the model agree.
+  static constexpr int kMinIterations = 2;
+  bool hasValidIterations() const { return maxIterations_ >= kMinIterations; }
   void setHeadTolerance(const double value) { headTolerance_ = value; }
 
   // Time stepping lives in TimeStepData (ProjectManager::timeStepData), not here.

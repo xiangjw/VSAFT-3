@@ -206,7 +206,7 @@ public:
   const Model::ModelSettings& modelSettings() const { return modelSettings_; }
 
   // Update model settings and mark project dirty
-  void updateModelSettings(const Model::ModelSettings& settings);
+  bool updateModelSettings(const Model::ModelSettings& settings); // false, and nothing stored, if a value is out of range
 
   // Add initial condition access
   Model::InitialConditionData& initialConditionData() {

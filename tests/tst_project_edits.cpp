@@ -642,7 +642,19 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
     }
 
-    void wellAssignmentInStressEditorCanBeUndone() {
+    // Model settings outside the solver limits are refused, and the stored settings stay unchanged.
+void updateModelSettings_refusesOutOfRangeIterations() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    const int before = pm.modelSettings().maxIterations();
+    Model::ModelSettings settings = pm.modelSettings();
+    settings.setMaxIterations(1); // below the minimum of 2 the solver accepts
+    QVERIFY(!pm.updateModelSettings(settings));
+    QCOMPARE(pm.modelSettings().maxIterations(), before);
+    QVERIFY(!pm.isDirty());
+}
+
+void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         const int stressId = pm.addStress(Model::Stress());

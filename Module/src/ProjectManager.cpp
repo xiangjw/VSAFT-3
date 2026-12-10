@@ -512,7 +512,10 @@ void ProjectManager::replaceContents(ProjectContents& c) {
   notify([&] { emit projectReplaced(); });
 }
 
-void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+  if (!settings.hasValidIterations()) {
+    return false;
+  }
   const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
   if (inverseChanged && gridData_->isInitialized()) {
@@ -523,6 +526,7 @@ void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
     emit gridData_->cellPropertiesChanged();
   }
   markDirty();
+  return true;
 }
 
 long ProjectManager::initialConditionNodeCount() const {

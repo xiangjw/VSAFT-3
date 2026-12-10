@@ -93,7 +93,7 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(tr("Conductivity"), conductivityWidget);
 
   spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setRange(1, 99999);
+  spnMaxIterations_->setRange(Model::ModelSettings::kMinIterations, 99999);
   spnMaxIterations_->setValue(1000);
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);

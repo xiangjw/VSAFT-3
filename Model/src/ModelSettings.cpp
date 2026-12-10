@@ -142,7 +142,7 @@ bool ModelSettings::exportSimulationFile(const std::string& filepath, std::strin
   out << (isPicard_ ? 1 : 2) << "\n"
       << storageScheme_ << "\n"
       << (isConstantConductivity_ ? 0 : 1) << "\n"
-      << std::max(maxIterations_, 2) << "\n"
+      << maxIterations_ << "\n"
       << "1.0\n1.0\n"
       << QString::number(headTolerance_, 'g', 10) << "\n"
       << "1.0e-10\n1.0e-10\n1.0e-10\n";
