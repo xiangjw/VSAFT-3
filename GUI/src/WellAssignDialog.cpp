@@ -18,6 +18,7 @@
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "Stress.h"
+#include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
 namespace {
@@ -44,8 +45,7 @@ const SeriesInfo kSeries[] = {
     {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
      &Assignment::setMeasuredConcentrationFlux},
 };
-// Index ranges into kSeries for each group of tabs.
-constexpr int kPumping = 0, kInjection = 1, kFlowFirst = 2, kTransportFirst = 7, kEnd = 9;
+// Indices into kSeries are WellClassifier::kPumping etc.
 
 const SeriesInfo* findSeries(const QString& name) {
   for (const auto& s : kSeries) {
@@ -334,23 +334,8 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  const auto& assign = (*assignments_)[currentWellId_];
-
-  const auto addSeries = [this](const int first, const int end) {
-    for (int s = first; s < end; ++s) addEditorTab(kSeries[s].name, kSeries[s].unit);
-  };
-
-  // Pumping tab if pumping is enabled, plus injection concentration with transport
-  if (assign.hasPumping()) {
-    addSeries(kPumping, kPumping + 1);
-    if (hasTransport) addSeries(kInjection, kInjection + 1);
-  }
-
-  // Monitoring tabs if monitoring is enabled and inverse problem
-  if (assign.isMonitoring() && isInverse) {
-    addSeries(kFlowFirst, kTransportFirst);
-    if (hasTransport) addSeries(kTransportFirst, kEnd);
-  }
+  for (const int s : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
+    addEditorTab(kSeries[s].name, kSeries[s].unit);
 
   // Load data for the first tab
   if (editorTabs_->count() > 0) {
