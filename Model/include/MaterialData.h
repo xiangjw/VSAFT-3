@@ -119,6 +119,14 @@ public:
     const RandomValue& value = material.getProperty(property);
     return !material.isHomogeneous() && value.isRandom && value.variance > 0.0;
   }
+  /** The base-grid inputs of a random field: dimensions, and the first spacing of each axis as the uniform spacing. */
+  struct FieldGrid {
+    int nx, ny, nz;
+    double dx, dy, dz;  ///< 0 when an axis has no spacing (no grid)
+  };
+  /** The one place that picks the field inputs from a grid. Uniform spacing is assumed (base grid TODO). */
+  static FieldGrid fieldGridFor(int nx, int ny, int nz, const std::vector<double>& xSpacing,
+                                const std::vector<double>& ySpacing, const std::vector<double>& zSpacing);
   /**
    * @brief Get property value for a cell (includes random field if applicable)
    * @param cellId Cell index

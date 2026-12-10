@@ -677,6 +677,19 @@ std::vector<double> MaterialData::generateRandomFieldForProperty(const HydroProp
   return normalizedLnField;
 }
 
+MaterialData::FieldGrid MaterialData::fieldGridFor(const int nx, const int ny, const int nz,
+                                                   const std::vector<double>& xSpacing,
+                                                   const std::vector<double>& ySpacing,
+                                                   const std::vector<double>& zSpacing) {
+  FieldGrid grid{nx, ny, nz, 0.0, 0.0, 0.0};
+  if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
+    grid.dx = xSpacing[0];
+    grid.dy = ySpacing[0];
+    grid.dz = zSpacing[0];
+  }
+  return grid;
+}
+
 bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) {
   // Regenerate only if spatial parameters changed (not mean/variance)
   return oldRV.seed != newRV.seed ||
