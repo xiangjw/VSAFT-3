@@ -458,18 +458,13 @@ void MaterialPropertiesDialog::updateEstimateCheckboxVisibility() const {
   }
 }
 
-void MaterialPropertiesDialog::onAccept() {
+QString MaterialPropertiesDialog::validate() {
+  Model::MaterialDefinition candidate = material_; // commit only when valid
   QString name = editName_->text().trimmed();
-  if (name.isEmpty()) {
-    QMessageBox::warning(this, "Invalid Input", "Material name cannot be empty.");
-    editName_->setFocus();
-    return;
-  }
-
-  material_.setName(name.toStdString());
-  material_.setColor(currentColor_);
-  material_.setHomogeneous(chkHomogeneous_->isChecked());
-  material_.setConstitutiveModel(
+  candidate.setName(name.toStdString());
+  candidate.setColor(currentColor_);
+  candidate.setHomogeneous(chkHomogeneous_->isChecked());
+  candidate.setConstitutiveModel(
       static_cast<Model::ConstitutiveModel>(cmbConstitutiveModel_->currentData().toInt()));
 
   const auto fields = [](const Model::RandomValue& value) {
@@ -481,14 +476,28 @@ void MaterialPropertiesDialog::onAccept() {
     const auto& widgets = propertyWidgets_[index];
     auto value = widgets.readValue();
     if (fields(value) != fields(widgets.initialValue)) {
-      value.property = material_.getProperty(property).property;
-      material_.setProperty(property, value);
+      value.property = candidate.getProperty(property).property;
+      candidate.setProperty(property, value);
     }
     const bool estimate = widgets.chkEstimate->isChecked();
-    if (estimate != material_.isPropertyEstimated(property)) {
-      material_.setPropertyEstimation(property, estimate);
+    if (estimate != candidate.isPropertyEstimated(property)) {
+      candidate.setPropertyEstimation(property, estimate);
     }
   }
 
+  if (!candidate.isValid())
+    return QString::fromStdString(candidate.validationMessage());
+  material_ = candidate;
+  return QString();
+}
+
+void MaterialPropertiesDialog::onAccept() {
+  const QString problem = validate();
+  if (!problem.isEmpty()) {
+    QMessageBox::warning(this, "Invalid Input", problem);
+    if (editName_->text().trimmed().isEmpty())
+      editName_->setFocus();
+    return;
+  }
   accept();
 }
