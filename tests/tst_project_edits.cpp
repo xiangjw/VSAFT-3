@@ -642,6 +642,46 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
     }
 
+    // The stress dialog copies an empty assignment (no pumping, no monitoring) for every well not yet in the stress.
+    // Such an entry must not make the whole save fail; the rename should be kept and the empty entry dropped.
+    void updateStress_dropsEmptyWellAssignmentAndKeepsRename() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Unused");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed";
+        Model::WellStressAssignment empty;
+        empty.setWellId(wellId);
+        empty.setActive(false);
+        edited.assignWell(wellId, empty);
+        pm.updateStress(stressId, edited);
+
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Renamed"));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+    }
+
+    // A stress that fails validation must be refused, reported to the caller, and leave the stored stress unchanged.
+    void updateStress_refusesInvalidStressAndReportsIt() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name.clear();
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(!pm.undoStack()->canUndo());
+    }
+
     void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

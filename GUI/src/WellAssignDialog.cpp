@@ -281,6 +281,11 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+    if (txtName_->text().isEmpty()) {
+      QMessageBox::warning(this, "Invalid Input", "The stress needs a name.");
+      txtName_->setFocus();
+      return;
+    }
     saveCurrentWell();
     accept();
   });

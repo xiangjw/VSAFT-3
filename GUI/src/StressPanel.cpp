@@ -138,7 +138,11 @@ void StressPanel::showStressEditDialog(const int stressId) {
       updated.name = name.toStdString();
       updated.wellAssignments = assignments;
 
-      Module::ProjectManager::instance().updateStress(stressId, updated); // stressesChanged rebuilds the table
+      // stressesChanged rebuilds the table. A refused save is reported, since the dialog has already closed.
+      if (!Module::ProjectManager::instance().updateStress(stressId, updated)) {
+        QMessageBox::warning(this, "Stress Not Saved",
+                             "The stress could not be saved. Check its name and each well's pumping and monitoring settings.");
+      }
     }
   }
 }

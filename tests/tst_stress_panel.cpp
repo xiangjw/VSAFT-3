@@ -1,7 +1,13 @@
 #include <QtTest/QtTest>
+#include <QApplication>
+#include <QDialogButtonBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QTimer>
 #include <QUndoStack>
 #include "StressPanel.h"
+#include "WellAssignDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
 #include "StressData.h"
@@ -23,6 +29,36 @@ private slots:
         panel.refreshTable();
         QCOMPARE(pm.stressData().getCurrentStressId(), id);
     }
+    // The stress edit dialog must not close on OK with an empty name; it warns and stays open for correction.
+    void emptyStressNameKeepsDialogOpen() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        const QString original = QString::fromStdString(pm.stressData().getStress(id)->name);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QLineEdit* name = nullptr;
+        for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+            if (edit->text() == original) name = edit;
+        }
+        QVERIFY(name);
+        name->clear();
+
+        bool warned = false;
+        QTimer::singleShot(0, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

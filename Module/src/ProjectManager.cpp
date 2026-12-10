@@ -26,6 +26,7 @@
 #include <numeric>
 #include <ranges>
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <map>
 #include <limits>
@@ -679,16 +680,29 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   return id;
 }
 
-void ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
+bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
   const auto* current = stressData_->getStress(stressId);
-  if (!current || !stress.isValid()) {
-    return;
+  if (!current) {
+    return false;
+  }
+
+  // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the
+  // stress. Those carry no data and read as Not Assigned, so drop them before validating.
+  Model::Stress candidate = stress;
+  for (auto it = candidate.wellAssignments.begin(); it != candidate.wellAssignments.end();) {
+    it = it->second.hasFunction() ? std::next(it) : candidate.wellAssignments.erase(it);
+  }
+  if (!candidate.isValid()) {
+    return false;
   }
 
   // Node BCs have their own undoable commands; this edits name, active and wells only.
-  if (current->name == stress.name && current->active == stress.active &&
-      current->wellAssignments == stress.wellAssignments) return;
-  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, stress));
+  if (current->name == candidate.name && current->active == candidate.active &&
+      current->wellAssignments == candidate.wellAssignments) {
+    return true;
+  }
+  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, candidate));
+  return true;
 }
 
 bool ProjectManager::removeStress(const int stressId) {
