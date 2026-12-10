@@ -270,66 +270,6 @@ std::string MaterialData::validationMessage() const {
   return "Valid";
 }
 
-void MaterialData::serialize(std::ostream& out) const {
-  // Write material count
-  out << materials_.size() << "\n";
-
-  // Write each material
-  for (const auto& material : materials_) {
-    material.serialize(out);
-    out << "\n"; // Extra newline between materials
-  }
-
-  // Write cell assignments
-  out << cellMaterialAssignments_.size() << "\n";
-  for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
-    out << cellId << " " << materialId << "\n";
-  }
-}
-
-bool MaterialData::deserialize(std::istream& in) {
-  materials_.clear();
-  cellMaterialAssignments_.clear();
-
-  // Read material count
-  size_t materialCount;
-  in >> materialCount;
-  if (in.fail())
-    return false;
-
-  // Read each material
-  for (size_t i = 0; i < materialCount; ++i) {
-    MaterialDefinition material;
-    if (!material.deserialize(in)) {
-      return false;
-    }
-    materials_.push_back(material);
-
-    // Update next ID
-    if (material.id() >= nextMaterialId_) {
-      nextMaterialId_ = material.id() + 1;
-    }
-  }
-
-  // Read cell assignments
-  size_t assignmentCount;
-  in >> assignmentCount;
-  if (in.fail())
-    return false;
-
-  for (size_t i = 0; i < assignmentCount; ++i) {
-    long cellId;
-    int materialId;
-    in >> cellId >> materialId;
-    if (in.fail())
-      return false;
-
-    cellMaterialAssignments_[cellId] = materialId;
-  }
-
-  return true;
-}
-
 void MaterialData::initializeWithDefaultMaterial(int numCells) {
   // Only initialize materials if they don't exist yet
   // This allows materials to persist across grid changes

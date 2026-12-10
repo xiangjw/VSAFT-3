@@ -1,6 +1,5 @@
 ﻿#include "MaterialDefinition.h"
 #include <stdexcept>
-#include <sstream>
 
 namespace Model {
 
@@ -120,80 +119,6 @@ std::string MaterialDefinition::validationMessage() const {
   }
 
   return "Valid";
-}
-
-void MaterialDefinition::serialize(std::ostream& out) const {
-  out << id_ << " " << name_ << " ";
-  out << color_.red() << " "
-      << color_.green() << " "
-      << color_.blue() << " ";
-  out << (isHomogeneous_ ? 1 : 0) << " ";
-  out << static_cast<int>(constitutiveModel_) << "\n";
-
-  // Write properties
-  for (const auto& [property, value] : properties_) {
-    out << static_cast<int>(property) << " ";
-    out << (value.isRandom ? 1 : 0) << " ";
-    out << value.mean << " " << value.variance << " ";
-
-    if (value.isRandom) {
-      out << value.seed << " " << static_cast<int>(value.covarianceType) << " ";
-      out << value.correlationScaleX << " "
-          << value.correlationScaleY << " "
-          << value.correlationScaleZ;
-    }
-    out << "\n";
-  }
-}
-
-bool MaterialDefinition::deserialize(std::istream& in) {
-  int r, g, b, homogeneous, constModel;
-  in >> id_ >> name_ >> r >> g >> b >> homogeneous >> constModel;
-
-  if (in.fail())
-    return false;
-
-  // Set RGB color values
-  color_.setRed(r);
-  color_.setGreen(g);
-  color_.setBlue(b);
-
-  isHomogeneous_ = homogeneous != 0;
-  constitutiveModel_ = static_cast<ConstitutiveModel>(constModel);
-
-  // Read properties until next material or EOF
-  properties_.clear();
-  std::string line;
-  while (std::getline(in, line) && !line.empty()) {
-    std::istringstream lineStream(line);
-    int propInt, isRandom;
-    double mean, variance;
-
-    lineStream >> propInt >> isRandom >> mean >> variance;
-    if (lineStream.fail())
-      continue;
-
-    auto prop = static_cast<HydroProperty>(propInt);
-    RandomValue rv(mean);
-    rv.isRandom = isRandom != 0;
-    rv.variance = variance;
-
-    if (rv.isRandom) {
-      int covType;
-      lineStream >> rv.seed >> covType
-          >> rv.correlationScaleX
-          >> rv.correlationScaleY
-          >> rv.correlationScaleZ;
-
-      if (lineStream.fail())
-        continue;
-      rv.covarianceType = static_cast<CovarianceType>(covType);
-    }
-
-    properties_[prop] = rv;
-  }
-
-  return true;
 }
 
 bool MaterialDefinition::isPropertyEstimated(const HydroProperty property) const {
