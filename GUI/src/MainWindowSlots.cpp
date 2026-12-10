@@ -158,10 +158,7 @@ void MainWindow::onOpenRecentFile() {
       return;
     }
 
-    QString fileName = action->data().toString();
-    if (loadFile(fileName)) {
-      setCurrentFile(fileName);
-    }
+    openProjectFile(action->data().toString());
   }
 }
 

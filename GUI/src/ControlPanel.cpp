@@ -321,7 +321,8 @@ void ControlPanel::saveInverseControl() {
                               spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
                               spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
                               chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
-  if (!project.updateModelSettings(settings)) refreshInverseControl(); // show what the model kept
+  // Show what the model kept. The spin-box ranges match the model limits, so a refusal is not reachable from the UI today.
+  if (!project.updateModelSettings(settings)) refreshInverseControl();
 }
 
 void ControlPanel::refreshWells() const {
