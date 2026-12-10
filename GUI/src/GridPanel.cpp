@@ -188,20 +188,8 @@ void GridPanel::setupUI() {
 }
 
 void GridPanel::onCreateUniformGrid() {
-  nx_ = spinNX_->value();
-  ny_ = spinNY_->value();
-  nz_ = spinNZ_->value();
-  dx_ = spinDX_->value();
-  dy_ = spinDY_->value();
-  dz_ = spinDZ_->value();
-
-  // Initialize uniform spacing
-  xSpacing_.assign(nx_, dx_);
-  ySpacing_.assign(ny_, dy_);
-  zSpacing_.assign(nz_, dz_);
-
-  emit signalCreateGrid(nx_, ny_, nz_, dx_, dy_, dz_);
-
+  emit signalCreateGrid(spinNX_->value(), spinNY_->value(), spinNZ_->value(), spinDX_->value(), spinDY_->value(),
+                        spinDZ_->value());
 }
 
 void GridPanel::promptNewGrid() {
@@ -228,7 +216,8 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 
-  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& spacing = currentDirection_ == 'X' ? grid.xSpacing() : currentDirection_ == 'Y' ? grid.ySpacing() : grid.zSpacing();
   if (spacing.empty()) {
     QMessageBox::information(this, "No Grid",
                              "Please create a grid first before editing spacing.");
@@ -241,10 +230,10 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   btnApplySpacing_->setEnabled(true);
 }
 
-// Rows for the current direction from the cached spacing; Refine shows the layer's stored split (1 = none).
+// Rows for the current direction from the project's spacing; Refine shows the layer's stored split (1 = none).
 void GridPanel::fillSpacingTable() {
-  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
   const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& spacing = currentDirection_ == 'X' ? grid.xSpacing() : currentDirection_ == 'Y' ? grid.ySpacing() : grid.zSpacing();
   const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
                      : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
   const int count = static_cast<int>(spacing.size());
@@ -334,17 +323,14 @@ void GridPanel::onApplySpacing() try {
 void GridPanel::updateGridInfo() {
   // The project owns the grid; a loaded project never went through onCreateUniformGrid.
   const auto& grid = Module::ProjectManager::instance().gridData();
-  nx_ = grid.nx();
-  ny_ = grid.ny();
-  nz_ = grid.nz();
-  xSpacing_ = grid.xSpacing();
-  ySpacing_ = grid.ySpacing();
-  zSpacing_ = grid.zSpacing();
+  const auto& xSpacing = grid.xSpacing();
+  const auto& ySpacing = grid.ySpacing();
+  const auto& zSpacing = grid.zSpacing();
 
-  const bool hasGrid = !xSpacing_.empty() && !ySpacing_.empty() && !zSpacing_.empty();
+  const bool hasGrid = !xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty();
   if (editorOpen_) {
     if (hasGrid) {
-      fillSpacingTable(); // an open editor follows the project (undo, load, new), not its own cache
+      fillSpacingTable(); // an open editor follows the project (undo, load, new), not a copy
     } else { // File -> New: nothing to edit, and Apply on an empty table would do nothing useful
       editorOpen_ = false;
       spacingTable_->setRowCount(0);
@@ -366,11 +352,11 @@ void GridPanel::updateGridInfo() {
   const int totalCells = grid.totalRefinedCells();
 
   double domainX = 0.0, domainY = 0.0, domainZ = 0.0;
-  for (double dx : xSpacing_)
+  for (double dx : xSpacing)
     domainX += dx;
-  for (double dy : ySpacing_)
+  for (double dy : ySpacing)
     domainY += dy;
-  for (double dz : zSpacing_)
+  for (double dz : zSpacing)
     domainZ += dz;
 
   // A layer split into n parts has cells of size/n (0 counts as unrefined)
@@ -382,9 +368,9 @@ void GridPanel::updateGridInfo() {
       maxCell = std::max(maxCell, spacing[i] / level);
     }
   };
-  scan(xSpacing_, grid.xRefinement());
-  scan(ySpacing_, grid.yRefinement());
-  scan(zSpacing_, grid.zRefinement());
+  scan(xSpacing, grid.xRefinement());
+  scan(ySpacing, grid.yRefinement());
+  scan(zSpacing, grid.zRefinement());
 
   // Update labels - No unit suffixes
   lblGridDimensions_->setText(QString("%1 × %2 × %3")
