@@ -231,7 +231,7 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setIsPicard(isPicard != 0);
   c.modelSettings.setStorageScheme(storScheme);
   c.modelSettings.setIsConstantConductivity(isConstCond != 0);
-  c.modelSettings.setMaxIterations(std::max<qint32>(maxIter, Model::ModelSettings::kSolverIterations.min)); // old builds allowed 1 and exported 2; only the lower bound is repaired, a value above the maximum is refused below
+  c.modelSettings.setMaxIterations(maxIter == 1 ? 2 : maxIter); // old builds allowed 1 and exported 2; any other out-of-range value is refused below
   c.modelSettings.setHeadTolerance(headTol);
   c.modelSettings.setIsPressureHead(pressHead != 0);
   c.modelSettings.setTracePulse(tracePulse != 0);
@@ -240,7 +240,10 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setBackwardRate(bwdRate);
   c.modelSettings.setEquilibrium(equil);
   c.modelSettings.setDecay(decay);
-  if (!c.modelSettings.isValid()) return false; // a file with out-of-range settings is refused, like other bad data
+  // Unlike time steps (one panel, which can show and repair a bad value), model settings are a hard load
+  // error: the Settings and Inverse Control panels each write the whole ModelSettings, so a bad field
+  // owned by one panel would make every write from the other refuse.
+  if (!c.modelSettings.isValid()) return false;
   return true;
 }
 

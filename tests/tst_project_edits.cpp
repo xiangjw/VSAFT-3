@@ -699,6 +699,74 @@ private slots:
         QVERIFY(pm.modelSettings().inverseControl().isValid());
     }
 
+    // Moving a stress to the place it already holds, or writing back a well whose id is unset, leaves the project clean.
+    void noOpOrderAndUnsetIdWritesLeaveProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        QVERIFY(stressId >= 0);
+        pm.markClean();
+        // A new stress is appended, so moving it to the last position leaves the order unchanged.
+        QVERIFY(pm.moveStress(stressId, pm.stressData().getStressCount() - 1));
+        QVERIFY(!pm.isDirty());
+
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellDefinition unsetId = *pm.wellData().getWell(wellId);
+        unsetId.setId(0);
+        pm.markClean();
+        QVERIFY(pm.updateWell(wellId, unsetId));
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Every write method that takes an id or index refuses an unknown one: false, and the project stays clean.
+    void writeMethodsRefuseUnknownIds() {
+        auto& pm = Module::ProjectManager::instance();
+        constexpr int unknown = 999;
+        Model::WellDefinition well;
+        well.setName("Observation");
+        Model::BoundaryCondition bc("Head", Model::BCType::Head);
+        bc.getFlowBC().setConstantValue(100.0);
+        pm.newProject();
+        QVERIFY(!pm.updateWell(unknown, well));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.removeWell(unknown));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.removeHardDataPoint(unknown));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.moveStress(unknown, 0));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.updateBC(unknown, bc));
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Writing back stored values is accepted and leaves the project clean.
+    void writesOfStoredValuesLeaveProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateModelSettings(pm.modelSettings()));
+        QVERIFY(!pm.isDirty());
+        const auto steps = pm.timeStepData();
+        QVERIFY(pm.updateTimeStepSettings(steps.initialTimeStep(), steps.maximumTimeStep(),
+                                          steps.timeStepMultiplier(), steps.totalSimulationTime(),
+                                          steps.reductionFactor(), nullptr));
+        QVERIFY(!pm.isDirty());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        pm.markClean();
+        const auto stored = *pm.wellData().getWell(wellId);
+        QVERIFY(pm.updateWell(wellId, stored));
+        QVERIFY(!pm.isDirty());
+    }
+
     // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
     void loadProject_toleratesLegacySettingsAndTimeSteps() {
         auto& pm = Module::ProjectManager::instance();
@@ -726,6 +794,21 @@ private slots:
         const auto corrupt = directory.filePath("corrupt-settings.vsp");
         QVERIFY(Module::saveProjectFile(corrupt, {}).ok());
         QVERIFY(!Module::loadProjectFile(corrupt).ok());
+    }
+
+    // Only the old builds' value 1 is repaired; a zero or negative iteration count is corrupt and refused on load.
+    void loadProject_refusesNonpositiveIterationCount() {
+        auto& pm = Module::ProjectManager::instance();
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        for (const int count : {0, -7}) {
+            pm.newProject();
+            const_cast<Model::ModelSettings&>(pm.modelSettings()).setMaxIterations(count);
+            const auto path = directory.filePath(QStringLiteral("iterations-%1.vsp").arg(count));
+            QVERIFY(Module::saveProjectFile(path, {}).ok());
+            pm.newProject();
+            QVERIFY(!Module::loadProjectFile(path).ok());
+        }
     }
 
     // The solver needs itermx >= 2, so an export of invalid settings fails instead of writing it.
@@ -2514,7 +2597,10 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(!pm.isDirty());
-        pm.updateModelSettings(pm.modelSettings());
+        // A real change marks the project dirty; writing back the stored settings does not (see writesOfStoredValuesLeaveProjectClean).
+        auto changed = pm.modelSettings();
+        changed.setMaxIterations(changed.maxIterations() + 1);
+        QVERIFY(pm.updateModelSettings(changed));
         QVERIFY(pm.isDirty());
     }
 

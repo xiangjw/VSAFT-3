@@ -20,6 +20,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolBar>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
 #include <vtkCamera.h>
@@ -1251,6 +1252,53 @@ private slots:
     int ones = 0;
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
+  }
+  // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
+  void openingGridlessProjectDisablesRunAndSaveAs() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("gridless.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    project.newProject();
+    MainWindow window;
+    const auto action = [&](const QString& statusTip) -> QAction* {
+      for (auto* candidate : window.findChildren<QAction*>())
+        if (candidate->statusTip() == statusTip) return candidate;
+      return nullptr;
+    };
+    QAction* run = action("Run groundwater flow simulation");
+    QAction* saveAs = action("Save project under a new name");
+    QVERIFY(run);
+    QVERIFY(saveAs);
+
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    QVERIFY(window.windowTitle().contains("gridless"));
+    QCOMPARE(project.gridData().nx(), 0);
+    QVERIFY(!run->isEnabled());
+    QVERIFY(!saveAs->isEnabled());
+  }
+  // Regression: the toolbar built its own Save and Save As actions, so they ignored the grid and dirty rules.
+  void toolbarSaveButtonsFollowTheMenuRules() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    QAction* save = nullptr;
+    QAction* saveAs = nullptr;
+    for (auto* toolbar : window.findChildren<QToolBar*>())
+      for (auto* action : toolbar->actions()) {
+        const QString text = QString(action->text()).remove('&');
+        if (text == "Save") save = action;
+        if (text.startsWith("Save As")) saveAs = action;
+      }
+    QVERIFY(save);
+    QVERIFY(saveAs);
+    QVERIFY(!save->isEnabled()); // clean project, no file
+    QVERIFY(saveAs->isEnabled()); // grid loaded
+    QCOMPARE(save->toolTip(), QStringLiteral("Save current project"));
+    QCOMPARE(saveAs->toolTip(), QStringLiteral("Save project under a new name"));
   }
 };
 

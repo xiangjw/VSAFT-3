@@ -409,6 +409,7 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
   candidate.setReductionFactor(reductionFactor);
   if (message) *message = candidate.baseTimeSteppingMessage();
   if (!candidate.baseTimeSteppingMessage().empty()) return false;
+  if (candidate == *timeStepData_) return true; // writing back the stored values changes nothing
 
   *timeStepData_ = candidate;
   markDirty();
@@ -515,6 +516,9 @@ void ProjectManager::replaceContents(ProjectContents& c) {
 bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (!settings.isValid()) {
     return false;
+  }
+  if (settings == modelSettings_) {
+    return true; // writing back the stored value changes nothing, so the project stays clean
   }
   const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
@@ -703,9 +707,12 @@ bool ProjectManager::removeStress(const int stressId) {
   return true;
 }
 
-void ProjectManager::moveStress(const int stressId, const int newPosition) {
-  stressData_->moveStress(stressId, newPosition);
-  markDirty();
+bool ProjectManager::moveStress(const int stressId, const int newPosition) {
+  if (!stressData_->getStress(stressId)) {
+    return false;
+  }
+  if (stressData_->moveStress(stressId, newPosition)) markDirty(); // a move to the same place changes nothing
+  return true;
 }
 
 
@@ -729,9 +736,13 @@ bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataP
   return true;
 }
 
-void ProjectManager::removeHardDataPoint(const int index) {
+bool ProjectManager::removeHardDataPoint(const int index) {
+  if (!hardData_->getDataPoint(index)) {
+    return false;
+  }
   hardData_->removeDataPoint(index);
   markDirty();
+  return true;
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
@@ -757,16 +768,25 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
 }
 
 bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {
-  if (!well.isValid()) {
+  const auto* current = wellData_->getWell(wellId);
+  if (!current || !well.isValid()) {
     return false;
   }
+  auto normalized = well;
+  normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
+  if (*current == normalized) {
+    return true; // writing back the stored value changes nothing, so the project stays clean
+  }
 
-  wellData_->updateWell(wellId, well);
+  wellData_->updateWell(wellId, normalized);
   markDirty();
   return true;
 }
 
 bool ProjectManager::removeWell(const int wellId) {
+  if (!wellData_->getWell(wellId)) {
+    return false;
+  }
   commitHistoryClearingEdit([&] {
     stressData_->removeWellFromAllStresses(wellId);
     wellData_->removeWell(wellId);

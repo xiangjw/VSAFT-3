@@ -330,6 +330,7 @@ void SettingsPanel::loadSettings() {
   spnTimeReduction_->setValue(steps.reductionFactor());
   // A loaded Project can hold values the edit path would refuse; say so now, as Run will
   lblTimeStepMessage_->setText(QString::fromStdString(steps.baseTimeSteppingMessage()));
+  lblSettingsMessage_->clear(); // a refusal from the previous Project does not apply to this one
 
   isLoading_ = false;
 }
@@ -342,7 +343,7 @@ void SettingsPanel::saveSettings() {
   Model::ModelSettings settings = pm.modelSettings();
   for (const auto& field : fields_) field.save(settings);
 
-  // Commit through PM — this marks the project dirty on every call, changed or not
+  // Commit through PM; a write that changes nothing leaves the project clean
   if (!pm.updateModelSettings(settings)) {
     // Show what the model kept, in the model fields only: refused time-step entries stay for the user to correct.
     lblSettingsMessage_->setText(tr("A setting is outside its limits and was not saved."));
@@ -380,6 +381,7 @@ void SettingsPanel::saveTimeSteps() {
   std::string message;
   if (pm.updateTimeStepSettings(initial, maximum, multiplier, total, reduction, &message)) {
     lblTimeStepMessage_->clear();
+    lblSettingsMessage_->clear(); // a successful write from this panel replaces an earlier model-settings refusal
     emit signalSettingsChanged();
   } else {
     lblTimeStepMessage_->setText(QString::fromStdString(message));

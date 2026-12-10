@@ -321,7 +321,9 @@ void ControlPanel::saveInverseControl() {
                               spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
                               spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
                               chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
-  if (!project.updateModelSettings(settings)) refreshInverseControl(); // show what the model kept
+  // Show what the model kept. Not reachable today, so no message: the spin-box ranges match the model
+  // limits, and load refuses a project whose stored settings are out of range (decodeSettings).
+  if (!project.updateModelSettings(settings)) refreshInverseControl();
 }
 
 void ControlPanel::refreshWells() const {

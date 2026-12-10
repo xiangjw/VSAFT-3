@@ -36,10 +36,6 @@ void MainWindow::onNewProject() {
   Module::ProjectManager::instance().newProject();
   setCurrentFile(QString());
 
-  if (actRun_) {
-    actRun_->setEnabled(false);
-  }
-
   updateMenuState();
   updateSaveState();
 
@@ -114,12 +110,14 @@ void MainWindow::onOpenProject() {
       );
 
   if (!fileName.isEmpty()) {
-    if (loadFile(fileName)) {
-      setCurrentFile(fileName);
-      if (actRun_) {
-        actRun_->setEnabled(true);
-      }
-    }
+    openProjectFile(fileName);
+  }
+}
+
+void MainWindow::openProjectFile(const QString& fileName) {
+  // loadFile() ends with updateSaveState(), which enables Run and Save As only when the project has a grid.
+  if (loadFile(fileName)) {
+    setCurrentFile(fileName);
   }
 }
 
@@ -160,10 +158,7 @@ void MainWindow::onOpenRecentFile() {
       return;
     }
 
-    QString fileName = action->data().toString();
-    if (loadFile(fileName)) {
-      setCurrentFile(fileName);
-    }
+    openProjectFile(action->data().toString());
   }
 }
 

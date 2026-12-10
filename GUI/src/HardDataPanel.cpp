@@ -430,9 +430,9 @@ void HardDataPanel::onRemovePoint() {
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    Module::ProjectManager::instance().removeHardDataPoint(index);
-    refreshTable();
-    emit signalHardDataChanged();
+    const bool removed = Module::ProjectManager::instance().removeHardDataPoint(index);
+    refreshTable(); // the table follows the model, which refused a stale index
+    if (removed) emit signalHardDataChanged();
   }
 }
 

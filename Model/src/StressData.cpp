@@ -63,12 +63,14 @@ Stress* StressData::getStress(const int stressId) {
   return it != stresses_.end() ? &*it : nullptr;
 }
 
-void StressData::moveStress(const int stressId, int newPosition) {
+bool StressData::moveStress(const int stressId, int newPosition) {
   auto it = findStress(stressId);
   if (it == stresses_.end())
-    return;
+    return false;
 
   newPosition = std::clamp(newPosition, 0, static_cast<int>(stresses_.size()) - 1);
+  if (std::distance(stresses_.begin(), it) == newPosition)
+    return false; // already there: the order does not change
 
   // Option 1: std::rotate (best for container reordering)
   if (std::distance(stresses_.begin(), it) < newPosition) {
@@ -77,6 +79,7 @@ void StressData::moveStress(const int stressId, int newPosition) {
     std::rotate(stresses_.begin() + newPosition, it, it + 1);
   }
   emit stressesChanged();
+  return true;
 }
 
 bool StressData::isValid() const {
