@@ -250,7 +250,12 @@ public:
 
   int addStress(const Model::Stress& stress);
   // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
-  void updateStress(int stressId, const Model::Stress& stress);
+  // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
+  // when the stress is unknown or invalid after that.
+  // On refusal, *whyNot (if given) gets a message for the user.
+  bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr);
+  // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
+  std::string refusalReason(const Model::Stress& candidate) const;
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   bool moveStress(int stressId, int newPosition);
 
@@ -266,8 +271,10 @@ public:
   bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 
   // Well assignments in stress
-  void assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
-  void removeWellFromStress(int stressId, int wellId);
+  // On refusal, *whyNot (if given) gets a message for the user, as for updateStress.
+  bool assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment,
+                          std::string* whyNot = nullptr);
+  bool removeWellFromStress(int stressId, int wellId, std::string* whyNot = nullptr);
 
   Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;

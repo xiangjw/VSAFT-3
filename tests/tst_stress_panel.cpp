@@ -1,7 +1,13 @@
 #include <QtTest/QtTest>
+#include <QApplication>
+#include <QDialogButtonBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QTimer>
 #include <QUndoStack>
 #include "StressPanel.h"
+#include "WellAssignDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
 #include "StressData.h"
@@ -23,6 +29,118 @@ private slots:
         panel.refreshTable();
         QCOMPARE(pm.stressData().getCurrentStressId(), id);
     }
+    // The stress edit dialog must not close on OK with an empty name; it warns and stays open for correction.
+    void emptyStressNameKeepsDialogOpen() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        const QString original = QString::fromStdString(pm.stressData().getStress(id)->name);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QLineEdit* name = nullptr;
+        for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+            if (edit->text() == original) name = edit;
+        }
+        QVERIFY(name);
+        name->clear();
+
+        bool warned = false;
+        QTimer::singleShot(0, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
+    // OK with a well whose assignment the model refuses must stay open and say why, not close and lose the edit.
+    void refusedWellAssignmentKeepsDialogOpen() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        Model::WellDefinition well;
+        well.setName("Pump");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setActive(true);
+        bad.addPumpingRate(1.0, 1.0);
+        bad.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(id)->assignWell(wellId, bad);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        bool warned = false;
+        QString message;
+        QTimer::singleShot(0, [&warned, &message] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                message = box->text();
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY2(message.contains("Pump"), qPrintable(message)); // the user sees well names, not internal ids
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
+    void dialogRefusesWhenStressWasRemoved() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QVERIFY(pm.removeStress(id));
+
+        bool warned = false;
+        QTimer::singleShot(0, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned); // the user is told why the edits cannot be saved
+        QVERIFY(dialog.result() != QDialog::Accepted); // nothing to save into, so the dialog must not close as saved
+    }
+
+    // A legacy project can hold a stress whose name is only spaces. The dialog must say why it cannot save.
+    void legacyBlankNameShowsNeedsNameWarning() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        pm.stressData().getStress(id)->name = "   ";
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        bool warned = false;
+        QString message;
+        QTimer::singleShot(0, [&warned, &message] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                message = box->text();
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY2(message.contains("needs a name"), qPrintable(message));
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

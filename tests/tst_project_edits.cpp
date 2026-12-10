@@ -642,6 +642,221 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
     }
 
+    // The stress dialog copies an empty assignment (no pumping, no monitoring) for every well not yet in the stress.
+    // Such an entry must not make the whole save fail; the rename should be kept and the empty entry dropped.
+    void updateStress_dropsEmptyWellAssignmentAndKeepsRename() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Unused");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed";
+        Model::WellStressAssignment empty;
+        empty.setWellId(wellId);
+        empty.setActive(false);
+        edited.assignWell(wellId, empty);
+        pm.updateStress(stressId, edited);
+
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Renamed"));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+    }
+
+    // A stress that fails validation must be refused, reported to the caller, and leave the stored stress unchanged.
+    void updateStress_refusesInvalidStressAndReportsIt() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name.clear();
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(!pm.undoStack()->canUndo());
+    }
+
+    // A monitoring well switched off but still holding measured data is not unused: the save must be refused, not drop the data.
+    void updateStress_keepsWellWithMeasuredDataWhenMonitoringOff() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment monitored;
+        monitored.setWellId(wellId);
+        monitored.setActive(true);
+        monitored.setMonitoring(true);
+        monitored.setMeasuredHeads({Model::TimeValue{1.0, 2.0}});
+        pm.stressData().getStress(stressId)->assignWell(wellId, monitored);
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.getWellAssignment(wellId)->setMonitoring(false);
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QCOMPARE(pm.stressData().getStress(stressId)->getWellAssignment(wellId)->measuredHeads().size(), size_t(1));
+        QVERIFY(!pm.isDirty());
+    }
+
+    // A name made only of spaces is not a name: the save must be refused and the stored name kept.
+    void updateStress_rejectsBlankName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "   ";
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+        QVERIFY(!pm.isDirty());
+    }
+
+    void updateStress_trimsName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "  Stress A  ";
+        QVERIFY(pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress A"));
+    }
+
+    // One whitespace rule for every save path: a name of tabs, vertical tabs or form feeds is blank.
+    void updateStress_rejectsControlWhitespaceName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "\v\f\t";
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+    }
+
+    // A save drops every well entry that holds no data, so an empty entry left in a stored stress goes too.
+    void assignWellToStressDropsEmptyEntryForOtherWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition a;
+        a.setName("A");
+        const int wellA = pm.addWell(a);
+        Model::WellDefinition b;
+        b.setName("B");
+        const int wellB = pm.addWell(b);
+        pm.stressData().getStress(stressId)->wellAssignments[wellB] = Model::WellStressAssignment();
+
+        Model::WellStressAssignment monitoring;
+        monitoring.setWellId(wellA);
+        monitoring.setMonitoring(true);
+        QVERIFY(pm.assignWellToStress(stressId, wellA, monitoring));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellA));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellB));
+    }
+
+    // A refused well edit must say why, even when the refusal comes from another well's entry.
+    void removeWellFromStressReportsWhyRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition bad;
+        bad.setName("Bad");
+        const int badId = pm.addWell(bad);
+        Model::WellDefinition other;
+        other.setName("Other");
+        const int otherId = pm.addWell(other);
+        Model::WellStressAssignment broken;
+        broken.setWellId(badId);
+        broken.setActive(true);
+        broken.addPumpingRate(1.0, 1.0);
+        broken.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(stressId)->assignWell(badId, broken);
+
+        std::string why;
+        QVERIFY(!pm.removeWellFromStress(stressId, otherId, &why));
+        QVERIFY2(!why.empty(), "a refusal must carry a reason");
+    }
+
+    // A name is trimmed when a stress is created, so the stored name matches what later saves store.
+    void addStressTrimsName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress stress;
+        stress.name = "  Stress A  ";
+        const int id = pm.addStress(stress);
+        QVERIFY(id >= 0);
+        QCOMPARE(pm.stressData().getStress(id)->name, std::string("Stress A"));
+    }
+
+    // The reason for a refused save must name the failing well, not show its internal id.
+    void updateStress_namesFailingWellInReason() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition pump;
+        pump.setName("Pump");
+        const int wellId = pm.addWell(pump);
+        Model::WellStressAssignment broken;
+        broken.setWellId(wellId);
+        broken.setActive(true);
+        broken.addPumpingRate(1.0, 1.0);
+        broken.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(stressId)->assignWell(wellId, broken);
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed";
+        std::string why;
+        QVERIFY(!pm.updateStress(stressId, edited, &why));
+        QVERIFY2(why.find("Pump") != std::string::npos, why.c_str());
+    }
+
+    // A blank name is refused when a stress is created too, not just when it is edited.
+    void addStressRejectsBlankName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress stress;
+        stress.name = "   ";
+        QCOMPARE(pm.addStress(stress), -1);
+    }
+
+    // A refused save says why, so the panel does not have to guess the cause.
+    void updateStress_reportsWhyRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = " ";
+        std::string why;
+        QVERIFY(!pm.updateStress(stressId, edited, &why));
+        QVERIFY2(why.find("name") != std::string::npos, why.c_str());
+        QVERIFY(!pm.updateStress(stressId + 100, edited, &why));
+        QVERIFY2(why.find("removed") != std::string::npos, why.c_str());
+    }
+
+    // A well assignment the model refuses must report false and leave the stress unchanged.
+    void assignWellToStressReportsRefusal() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment none; // no pumping and no monitoring
+        none.setWellId(wellId);
+        QVERIFY(!pm.assignWellToStress(stressId, wellId, none));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+    }
+
     // Model settings outside the solver limits are refused, and the stored settings stay unchanged.
     void updateModelSettings_refusesOutOfRangeIterations() {
         auto& pm = Module::ProjectManager::instance();

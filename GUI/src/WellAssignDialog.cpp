@@ -281,7 +281,29 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+    // The stress was removed while the dialog was open (for example by undo). Nothing can be saved into it,
+    // so say so and close without the "saved" path, rather than validating a default stress.
+    const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_);
+    if (!stress) {
+      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
+      reject();
+      return;
+    }
     saveCurrentWell();
+    // Refuse here, while the dialog is still open, so the user can fix the input instead of losing every edit.
+    // Same rule as ProjectManager::updateStress, so a stress that passes here is saved.
+    Model::Stress edited = *stress;
+    edited.name = getStressName().toStdString();
+    edited.wellAssignments = *assignments_;
+    const Model::Stress candidate = edited.preparedForSave();
+    if (!candidate.isValid()) {
+      if (!candidate.hasValidName()) {
+        txtName_->setFocus();
+      }
+      QMessageBox::warning(this, "Invalid Input",
+                           QString::fromStdString(Module::ProjectManager::instance().refusalReason(candidate)));
+      return;
+    }
     accept();
   });
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);

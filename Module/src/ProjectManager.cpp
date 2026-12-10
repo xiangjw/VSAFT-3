@@ -683,20 +683,42 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
   // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
   int id = -1;
-  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress); });
+  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress.preparedForSave()); });
   return id;
 }
 
-void ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
+std::string ProjectManager::refusalReason(const Model::Stress& candidate) const {
+  const auto badWell = candidate.firstInvalidWellId();
+  if (!candidate.hasValidName() || !badWell || *badWell < 0) {
+    return candidate.validationMessage();
+  }
+  const auto& assignment = candidate.wellAssignments.at(*badWell);
+  const auto* well = wellData_->getWell(*badWell);
+  return "Well '" + (well ? well->name() : std::to_string(*badWell)) + "': " + assignment.validationMessage();
+}
+
+bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
   const auto* current = stressData_->getStress(stressId);
-  if (!current || !stress.isValid()) {
-    return;
+  if (!current) {
+    if (whyNot) *whyNot = "The stress was removed.";
+    return false;
+  }
+
+  // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
+  const Model::Stress candidate = stress.preparedForSave();
+  // A stored stress that is already invalid cannot be saved even unchanged. This matches the rule for new input.
+  if (!candidate.isValid()) {
+    if (whyNot) *whyNot = refusalReason(candidate);
+    return false;
   }
 
   // Node BCs have their own undoable commands; this edits name, active and wells only.
-  if (current->name == stress.name && current->active == stress.active &&
-      current->wellAssignments == stress.wellAssignments) return;
-  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, stress));
+  if (current->name == candidate.name && current->active == candidate.active &&
+      current->wellAssignments == candidate.wellAssignments) {
+    return true;
+  }
+  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, candidate));
+  return true;
 }
 
 bool ProjectManager::removeStress(const int stressId) {
@@ -808,28 +830,29 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
 
 // Single-assignment edits, one undo step each. Tested directly and used to build test fixtures;
 // the GUI's stress dialog saves a whole stress through updateStress instead.
-void ProjectManager::assignWellToStress(const int stressId, const int wellId,
-                                        const Model::WellStressAssignment& assignment) {
+bool ProjectManager::assignWellToStress(const int stressId, const int wellId,
+                                        const Model::WellStressAssignment& assignment, std::string* whyNot) {
   auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
-
-  if (!assignment.isValid())
-    return;
+  if (!stress || !assignment.isValid()) {
+    if (whyNot) *whyNot = !stress ? "The stress was removed." : assignment.validationMessage();
+    return false;
+  }
 
   auto updated = *stress;
   updated.assignWell(wellId, assignment);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated, whyNot);
 }
 
-void ProjectManager::removeWellFromStress(const int stressId, const int wellId) {
+bool ProjectManager::removeWellFromStress(const int stressId, const int wellId, std::string* whyNot) {
   auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
+  if (!stress) {
+    if (whyNot) *whyNot = "The stress was removed.";
+    return false;
+  }
 
   auto updated = *stress;
   updated.removeWellAssignment(wellId);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated, whyNot);
 }
 
 Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) {

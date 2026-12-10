@@ -4,6 +4,7 @@
 #include "WellStressAssignment.h"
 #include <string>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Model {
@@ -43,6 +44,11 @@ public:
   // Remove well assignment
   void removeWellAssignment(int wellId);
 
+  // The form every save stores and validates: the name trimmed of whitespace (" \t\n\v\f\r") and every
+  // well entry with no pumping, monitoring, measured data or injection dropped. All such entries are dropped,
+  // not only new ones, on purpose: they hold no data, and isValid would refuse the whole stress over one.
+  Stress preparedForSave() const;
+
   // Check if well is assigned
   bool hasWell(int wellId) const;
 
@@ -56,6 +62,10 @@ public:
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  // True when the name is not blank. Stored and saved names are trimmed first (see preparedForSave).
+  bool hasValidName() const;
+  // The first well entry that fails validation (a negative id counts), or nullopt when all pass.
+  std::optional<int> firstInvalidWellId() const;
 };
 
 } // namespace Model

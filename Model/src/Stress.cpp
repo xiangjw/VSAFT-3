@@ -1,6 +1,7 @@
 #include "Stress.h"
 #include "WellStressAssignment.h"
 #include <algorithm>
+#include <iterator>
 
 namespace Model {
 
@@ -82,10 +83,43 @@ int Stress::assignedWellCount() const {
   );
 }
 
+static constexpr const char* kWhitespace = " \t\n\v\f\r";
+
+static bool isBlank(const std::string& s) {
+  return s.find_first_not_of(kWhitespace) == std::string::npos;
+}
+
+Stress Stress::preparedForSave() const {
+  Stress saved = *this;
+  const auto first = name.find_first_not_of(kWhitespace);
+  saved.name = first == std::string::npos ? "" : name.substr(first, name.find_last_not_of(kWhitespace) - first + 1);
+  auto& wellAssignments = saved.wellAssignments;
+  for (auto it = wellAssignments.begin(); it != wellAssignments.end();) {
+    const auto& a = it->second;
+    const bool empty = !a.hasFunction() && !a.hasFlowMeasurements() && !a.hasTransportMeasurements() &&
+                       !a.hasInjectionConcentration();
+    it = empty ? wellAssignments.erase(it) : std::next(it);
+  }
+  return saved;
+}
+
 // ========== Validation ==========
 
+bool Stress::hasValidName() const {
+  return !isBlank(name);
+}
+
+std::optional<int> Stress::firstInvalidWellId() const {
+  for (const auto& [wellId, assignment] : wellAssignments) {
+    if (wellId < 0 || !assignment.isValid()) {
+      return wellId;
+    }
+  }
+  return std::nullopt;
+}
+
 bool Stress::isValid() const {
-  if (name.empty()) {
+  if (isBlank(name)) {
     return false;
   }
 
@@ -103,8 +137,8 @@ bool Stress::isValid() const {
 }
 
 std::string Stress::validationMessage() const {
-  if (name.empty()) {
-    return "Stress name cannot be empty";
+  if (isBlank(name)) {
+    return "The stress needs a name.";
   }
 
   // Validate well assignments
