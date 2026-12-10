@@ -126,7 +126,6 @@ public:
   bool isValid() const;
   std::string validationMessage() const;
 
-
 private:
   int id_{0};
   std::string name_{"Material"};
