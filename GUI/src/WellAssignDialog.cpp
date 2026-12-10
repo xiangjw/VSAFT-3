@@ -15,6 +15,7 @@
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
+#include <iterator>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "Stress.h"
@@ -45,7 +46,8 @@ const SeriesInfo kSeries[] = {
     {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
      &Assignment::setMeasuredConcentrationFlux},
 };
-// Indices into kSeries are WellClassifier::kPumping etc.
+// Indices into kSeries are WellClassifier::kPumping etc.; editorSeries returns them, so the table must match.
+static_assert(std::size(kSeries) == WellClassifier::kSeriesCount, "kSeries and WellClassifier indices diverged");
 
 const SeriesInfo* findSeries(const QString& name) {
   for (const auto& s : kSeries) {

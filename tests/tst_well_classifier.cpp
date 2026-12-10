@@ -4,6 +4,21 @@
 
 using namespace WellClassifier;
 
+namespace {
+Model::WellStressAssignment well(bool active, bool pumping, bool monitoring) {
+  Model::WellStressAssignment a;
+  a.setActive(active);
+  if (pumping) a.enablePumping();
+  a.setMonitoring(monitoring);
+  return a;
+}
+std::vector<int> range(int first, int end) {
+  std::vector<int> v;
+  for (int i = first; i < end; ++i) v.push_back(i);
+  return v;
+}
+}  // namespace
+
 class TstWellClassifier : public QObject {
   Q_OBJECT
 
@@ -84,18 +99,6 @@ private slots:
     add(4, false, true, false);  // inactive: not counted
     add(5, true, false, false);  // active with no role: not counted
     QCOMPARE(stress.assignedWellCount(), 3);
-  }
-  static Model::WellStressAssignment well(bool active, bool pumping, bool monitoring) {
-    Model::WellStressAssignment a;
-    a.setActive(active);
-    if (pumping) a.enablePumping();
-    a.setMonitoring(monitoring);
-    return a;
-  }
-  static std::vector<int> range(int first, int end) {
-    std::vector<int> v;
-    for (int i = first; i < end; ++i) v.push_back(i);
-    return v;
   }
   void tabsFlowOnlyIsPumpingRate() {
     QCOMPARE(editorSeries(well(true, true, false), false, false), (std::vector<int>{kPumping}));
