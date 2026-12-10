@@ -95,7 +95,7 @@ void MainWindow::createMenus() {
   actSave_->setEnabled(false);
   connect(actSave_, &QAction::triggered, this, &MainWindow::onSaveProject);
 
-  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Save.png"));
+  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Saveas.png"));
   actSaveAs_ = fileMenu->addAction(saveAsIcon, "Save &As...");
   actSaveAs_->setShortcuts(QKeySequence::SaveAs);
   actSaveAs_->setStatusTip("Save project under a new name");
@@ -379,13 +379,9 @@ void MainWindow::createToolbar() {
   actOpen->setToolTip("Open an existing project");
   connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
-  auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
-  actSave->setToolTip("Save current project");
-  connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
-
-  auto actSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
-  actSaveAs->setToolTip("Save project under a new name");
-  connect(actSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
+  // The menu actions, so the grid and dirty rules apply to the toolbar buttons too.
+  toolbar->addAction(actSave_);
+  toolbar->addAction(actSaveAs_);
 
   toolbar->addSeparator();
 

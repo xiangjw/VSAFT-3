@@ -20,6 +20,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolBar>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
 #include <vtkCamera.h>
@@ -1277,6 +1278,24 @@ private slots:
     QCOMPARE(project.gridData().nx(), 0);
     QVERIFY(!run->isEnabled());
     QVERIFY(!saveAs->isEnabled());
+  }
+  // Regression: the toolbar built its own Save and Save As actions, so they ignored the grid and dirty rules.
+  void toolbarSaveButtonsFollowTheMenuRules() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    MainWindow window;
+    QAction* save = nullptr;
+    QAction* saveAs = nullptr;
+    for (auto* toolbar : window.findChildren<QToolBar*>())
+      for (auto* action : toolbar->actions()) {
+        const QString text = QString(action->text()).remove('&');
+        if (text == "Save") save = action;
+        if (text.startsWith("Save As")) saveAs = action;
+      }
+    QVERIFY(save);
+    QVERIFY(saveAs);
+    QVERIFY(!save->isEnabled()); // clean project, no file
+    QVERIFY(!saveAs->isEnabled()); // no grid
   }
 };
 
