@@ -52,4 +52,20 @@ void Counts::add(const Category category) {
   }
 }
 
+std::vector<int> editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
+  std::vector<int> series;
+  const auto addRange = [&series](int first, int end) {
+    for (int s = first; s < end; ++s) series.push_back(s);
+  };
+  if (assignment.hasPumping()) {
+    series.push_back(kPumping);
+    if (hasTransport) series.push_back(kInjection);
+  }
+  if (assignment.isMonitoring() && isInverse) {
+    addRange(kFlowFirst, kTransportFirst);
+    if (hasTransport) addRange(kTransportFirst, kSeriesCount);
+  }
+  return series;
+}
+
 }  // namespace WellClassifier

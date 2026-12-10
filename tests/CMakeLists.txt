@@ -238,6 +238,7 @@ target_link_libraries(tst_project_status_bar PRIVATE Qt6::Widgets Qt6::Test)
 add_executable(tst_stress_panel tst_stress_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/StressPanel.h
     ${PROJECT_SOURCE_DIR}/GUI/include/WellAssignDialog.h)
