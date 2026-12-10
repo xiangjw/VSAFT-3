@@ -682,6 +682,45 @@ private slots:
         QVERIFY(!pm.undoStack()->canUndo());
     }
 
+    // A monitoring well switched off but still holding measured data is not unused: the save must be refused, not drop the data.
+    void updateStress_keepsWellWithMeasuredDataWhenMonitoringOff() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment monitored;
+        monitored.setWellId(wellId);
+        monitored.setActive(true);
+        monitored.setMonitoring(true);
+        monitored.setMeasuredHeads({Model::TimeValue{1.0, 2.0}});
+        pm.stressData().getStress(stressId)->assignWell(wellId, monitored);
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.getWellAssignment(wellId)->setMonitoring(false);
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QCOMPARE(pm.stressData().getStress(stressId)->getWellAssignment(wellId)->measuredHeads().size(), size_t(1));
+        QVERIFY(!pm.isDirty());
+    }
+
+    // A name made only of spaces is not a name: the save must be refused and the stored name kept.
+    void updateStress_rejectsBlankName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        pm.markClean();
+
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = "   ";
+        QVERIFY(!pm.updateStress(stressId, edited));
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+        QVERIFY(!pm.isDirty());
+    }
+
     // A well assignment the model refuses must report false and leave the stress unchanged.
     void assignWellToStressReportsRefusal() {
         auto& pm = Module::ProjectManager::instance();

@@ -79,14 +79,17 @@ private slots:
         WellAssignDialog dialog(id);
         dialog.show();
         bool warned = false;
-        QTimer::singleShot(0, [&warned] {
+        QString message;
+        QTimer::singleShot(0, [&warned, &message] {
             if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
                 warned = true;
+                message = box->text();
                 box->accept();
             }
         });
         dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
         QVERIFY(warned);
+        QVERIFY2(message.contains("Pump"), qPrintable(message)); // the user sees well names, not internal ids
         QVERIFY(dialog.isVisible());
         QVERIFY(dialog.result() != QDialog::Accepted);
     }

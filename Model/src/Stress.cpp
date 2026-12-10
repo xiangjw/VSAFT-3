@@ -83,16 +83,23 @@ int Stress::assignedWellCount() const {
   );
 }
 
+static bool isBlank(const std::string& s) {
+  return s.find_first_not_of(" \t\r\n") == std::string::npos;
+}
+
 void Stress::dropUnusedWellAssignments() {
   for (auto it = wellAssignments.begin(); it != wellAssignments.end();) {
-    it = it->second.hasFunction() ? std::next(it) : wellAssignments.erase(it);
+    const auto& a = it->second;
+    const bool empty = !a.hasFunction() && !a.hasFlowMeasurements() && !a.hasTransportMeasurements() &&
+                       !a.hasInjectionConcentration();
+    it = empty ? wellAssignments.erase(it) : std::next(it);
   }
 }
 
 // ========== Validation ==========
 
 bool Stress::isValid() const {
-  if (name.empty()) {
+  if (isBlank(name)) {
     return false;
   }
 
@@ -110,7 +117,7 @@ bool Stress::isValid() const {
 }
 
 std::string Stress::validationMessage() const {
-  if (name.empty()) {
+  if (isBlank(name)) {
     return "Stress name cannot be empty";
   }
 

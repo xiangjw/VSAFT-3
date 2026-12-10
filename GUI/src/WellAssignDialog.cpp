@@ -191,7 +191,7 @@ const std::map<int, Model::WellStressAssignment>& WellAssignDialog::getAssignmen
 }
 
 QString WellAssignDialog::getStressName() const {
-  return txtName_->text();
+  return txtName_->text().trimmed();
 }
 
 void WellAssignDialog::setupUI() {
@@ -281,7 +281,7 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
-    if (txtName_->text().isEmpty()) {
+    if (txtName_->text().trimmed().isEmpty()) {
       QMessageBox::warning(this, "Invalid Input", "The stress needs a name.");
       txtName_->setFocus();
       return;
@@ -292,11 +292,22 @@ void WellAssignDialog::setupUI() {
     if (const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_)) {
       candidate = *stress;
     }
-    candidate.name = txtName_->text().toStdString();
+    candidate.name = getStressName().toStdString();
     candidate.wellAssignments = *assignments_;
     candidate.dropUnusedWellAssignments();
     if (!candidate.isValid()) {
-      QMessageBox::warning(this, "Invalid Input", QString::fromStdString(candidate.validationMessage()));
+      QString message = QString::fromStdString(candidate.validationMessage());
+      for (const auto& [wellId, assignment] : candidate.wellAssignments) {
+        if (assignment.isValid()) {
+          continue;
+        }
+        const auto* well = Module::ProjectManager::instance().wellData().getWell(wellId);
+        message = QString("Well '%1': %2")
+                      .arg(well ? QString::fromStdString(well->name()) : QString::number(wellId),
+                           QString::fromStdString(assignment.validationMessage()));
+        break;
+      }
+      QMessageBox::warning(this, "Invalid Input", message);
       return;
     }
     accept();
