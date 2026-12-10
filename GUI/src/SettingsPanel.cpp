@@ -107,6 +107,11 @@ void SettingsPanel::setupUI() {
   spnHeadTolerance_->setToolTip("Convergence tolerance for head");
   controlLayout->addRow(tr("Head tolerance"), spnHeadTolerance_);
 
+  lblSettingsMessage_ = new QLabel(this);
+  lblSettingsMessage_->setObjectName("settingsMessage");
+  lblSettingsMessage_->setWordWrap(true);
+  Theme::setRole(lblSettingsMessage_, "error");
+  controlLayout->addRow(lblSettingsMessage_);
   mainLayout->addWidget(controlGroup_);
   Theme::makeCollapsible(controlGroup_, false);
 
@@ -340,10 +345,12 @@ void SettingsPanel::saveSettings() {
   // Commit through PM — this marks the project dirty on every call, changed or not
   if (!pm.updateModelSettings(settings)) {
     // Show what the model kept, in the model fields only: refused time-step entries stay for the user to correct.
+    lblSettingsMessage_->setText(tr("A setting is outside its limits and was not saved."));
     const QScopedValueRollback loading(isLoading_, true);
     for (const auto& field : fields_) field.load(pm.modelSettings());
     return;
   }
+  lblSettingsMessage_->clear();
 
   emit signalSettingsChanged();
 }

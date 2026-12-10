@@ -51,7 +51,7 @@ private slots:
     settings.setSimulationType(ModelSettings::SimulationType::TransientFlow);
     ModelSettings::InverseControl control{42, 0.125, 0.25, 3.0, 4.0, 5.0, false, true};
     settings.setInverseControl(control);
-    pm.updateModelSettings(settings);
+    QVERIFY(pm.updateModelSettings(settings));
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const auto path = dir.filePath("inverse.vsp");
@@ -236,7 +236,7 @@ private slots:
     QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
     auto settings = pm.modelSettings();
     settings.setSimulationType(ModelSettings::SimulationType::TransientFlow);
-    pm.updateModelSettings(settings);
+    QVERIFY(pm.updateModelSettings(settings));
     Model::BoundaryCondition headBoundary("Head", Model::BCType::Head);
     headBoundary.getFlowBC().setConstantValue(100.0);
     const int bc = pm.bcData().addBC(headBoundary);
@@ -378,7 +378,7 @@ private slots:
       control.invertStorage = true;
       settings.setInverseControl(control);
     }
-    pm.updateModelSettings(settings);
+    QVERIFY(pm.updateModelSettings(settings));
     {
       const double dt = pm.timeStepData().initialTimeStep();
       const double tmax = pm.timeStepData().totalSimulationTime();
