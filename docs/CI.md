@@ -16,7 +16,7 @@ Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge 
 
 ## Local verification
 
-After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. Run it from PowerShell or `cmd /c ".\check.bat"`; Bash `cmd //c check.bat` fails. For a focused run, pass the CMake build target and a CTest name regex. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
+After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. Run it from PowerShell or `cmd /c ".\check.bat"`; Bash `cmd //c check.bat` fails. For a focused run, pass the CMake build target and a CTest name regex. To build one target without running tests (for example, to refresh `binaries\Release\VSaft3.exe` for a GUI check), pass only the target: `.\check.bat VSaft3`. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error.
 
 Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. After deleting a Fortran source, delete the generated `build/win-intel-release/SLE3D/CMakeFiles/SLE3D.dir/exports.def` before rebuilding, or the link fails with unresolved externals.
 

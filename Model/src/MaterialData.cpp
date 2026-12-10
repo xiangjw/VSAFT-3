@@ -1,10 +1,9 @@
-﻿#include "MaterialData.h"
+#include "MaterialData.h"
 #include "HydroProperties.h"
 #include "SimulationMesh.h"
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
-#include <Qdebug>
 #include <QFile>
 #include <QTextStream>
 #include "SimulationFileWrite.h"
@@ -358,9 +357,6 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
 
     // Set next ID to 2 (for next material to be added)
     nextMaterialId_ = 2;
-
-    qDebug() << "MaterialData: Initialized with default materials";
-    qDebug() << "  Materials count:" << materials_.size();
   }
 
   // Assign all cells to Material1 (ID 1) if we have cells
@@ -369,9 +365,6 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     for (int i = 0; i < numCells; ++i) {
       cellMaterialAssignments_[i] = kDefaultMaterialId;
     }
-
-    qDebug() << "MaterialData: Assigned" << numCells << "cells to Material1";
-    qDebug() << "  Cell assignments:" << cellMaterialAssignments_.size();
   }
   emit materialsChanged();
   emit materialAssignmentsChanged();
