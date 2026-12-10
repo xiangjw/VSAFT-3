@@ -742,6 +742,61 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
     }
 
+    // A save drops every well entry that holds no data, so an empty entry left in a stored stress goes too.
+    void assignWellToStressDropsEmptyEntryForOtherWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition a;
+        a.setName("A");
+        const int wellA = pm.addWell(a);
+        Model::WellDefinition b;
+        b.setName("B");
+        const int wellB = pm.addWell(b);
+        pm.stressData().getStress(stressId)->wellAssignments[wellB] = Model::WellStressAssignment();
+
+        Model::WellStressAssignment monitoring;
+        monitoring.setWellId(wellA);
+        monitoring.setMonitoring(true);
+        QVERIFY(pm.assignWellToStress(stressId, wellA, monitoring));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellA));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellB));
+    }
+
+    // A refused well edit must say why, even when the refusal comes from another well's entry.
+    void removeWellFromStressReportsWhyRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition bad;
+        bad.setName("Bad");
+        const int badId = pm.addWell(bad);
+        Model::WellDefinition other;
+        other.setName("Other");
+        const int otherId = pm.addWell(other);
+        Model::WellStressAssignment broken;
+        broken.setWellId(badId);
+        broken.setActive(true);
+        broken.addPumpingRate(1.0, 1.0);
+        broken.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(stressId)->assignWell(badId, broken);
+
+        std::string why;
+        QVERIFY(!pm.removeWellFromStress(stressId, otherId, &why));
+        QVERIFY2(!why.empty(), "a refusal must carry a reason");
+    }
+
+    // A name is trimmed when a stress is created, so the stored name matches what later saves store.
+    void addStressTrimsName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress stress;
+        stress.name = "  Stress A  ";
+        const int id = pm.addStress(stress);
+        QVERIFY(id >= 0);
+        QCOMPARE(pm.stressData().getStress(id)->name, std::string("Stress A"));
+    }
+
     // A refused save says why, so the panel does not have to guess the cause.
     void updateStress_reportsWhyRefused() {
         auto& pm = Module::ProjectManager::instance();
