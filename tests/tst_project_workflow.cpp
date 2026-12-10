@@ -1252,6 +1252,32 @@ private slots:
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
   }
+  // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
+  void openingGridlessProjectDisablesRunAndSaveAs() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("gridless.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    project.newProject();
+    MainWindow window;
+    const auto action = [&](const QString& statusTip) -> QAction* {
+      for (auto* candidate : window.findChildren<QAction*>())
+        if (candidate->statusTip() == statusTip) return candidate;
+      return nullptr;
+    };
+    QAction* run = action("Run groundwater flow simulation");
+    QAction* saveAs = action("Save project under a new name");
+    QVERIFY(run);
+    QVERIFY(saveAs);
+
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    QVERIFY(window.windowTitle().contains("gridless"));
+    QCOMPARE(project.gridData().nx(), 0);
+    QVERIFY(!run->isEnabled());
+    QVERIFY(!saveAs->isEnabled());
+  }
 };
 
 QTEST_MAIN(TstProjectWorkflow)

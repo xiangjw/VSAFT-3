@@ -45,6 +45,7 @@ private slots:
   // File operations
   void onNewProject();
   void onOpenProject();
+  void openProjectFile(const QString& fileName);
   void onSaveProject();
   void onSaveAsProject();
   void onOpenRecentFile();
