@@ -618,6 +618,26 @@ private slots:
         QCOMPARE(pm.initialConditionData().getNodeState(0).flux().value_or(0.0), 0.125);
     }
 
+    // updateStress edits name, active and wells; node BCs have their own commands, so a stale copy must not revert them.
+    void updateStress_keepsLiveNodeBCsAndStaysUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress stale = *pm.stressData().getStress(stressId);
+        pm.stressData().getStress(stressId)->assignBCToNode(5, 1); // live node BC the stale copy lacks
+        pm.markClean();
+
+        stale.name = "Renamed";
+        pm.updateStress(stressId, stale);
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Renamed"));
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
+        QVERIFY(pm.undoStack()->canUndo());
+        pm.undoStack()->undo();
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
+        QVERIFY(!pm.isDirty());
+    }
+
     void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
