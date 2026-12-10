@@ -116,6 +116,31 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted); // nothing to save into, so the dialog must not close as saved
     }
 
+    // A legacy project can hold a stress whose name is only spaces. The dialog must say why it cannot save.
+    void legacyBlankNameShowsNeedsNameWarning() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        pm.stressData().getStress(id)->name = "   ";
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        bool warned = false;
+        QString message;
+        QTimer::singleShot(0, [&warned, &message] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                message = box->text();
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY2(message.contains("needs a name"), qPrintable(message));
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
