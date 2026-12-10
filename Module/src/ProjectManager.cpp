@@ -253,11 +253,10 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
 
   // Base grid (ignoring refinement) as the random fields see it
-  const auto field = gridExists ? Model::MaterialData::fieldGridFor(gridData_->nx(), gridData_->ny(), gridData_->nz(),
-                                                                    gridData_->xSpacing(), gridData_->ySpacing(),
-                                                                    gridData_->zSpacing())
-                                : Model::MaterialData::FieldGrid{gridData_->nx(), gridData_->ny(), gridData_->nz(),
-                                                                 0.0, 0.0, 0.0};
+  // (updateMaterial ignores it when !gridExists)
+  const auto field = Model::MaterialData::fieldGridFor(gridData_->nx(), gridData_->ny(), gridData_->nz(),
+                                                       gridData_->xSpacing(), gridData_->ySpacing(),
+                                                       gridData_->zSpacing());
 
   // MaterialData handles all the update logic internally with uniform spacing
   bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem, field.nx,

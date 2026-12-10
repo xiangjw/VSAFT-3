@@ -122,7 +122,7 @@ public:
   /** The base-grid inputs of a random field: dimensions, and the first spacing of each axis as the uniform spacing. */
   struct FieldGrid {
     int nx, ny, nz;
-    double dx, dy, dz;  ///< 0 when an axis has no spacing (no grid)
+    double dx, dy, dz;  ///< 0 when an axis has no spacing; generation then refuses the grid
   };
   /** The one place that picks the field inputs from a grid. Uniform spacing is assumed (base grid TODO). */
   static FieldGrid fieldGridFor(int nx, int ny, int nz, const std::vector<double>& xSpacing,

@@ -514,6 +514,10 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
   if (!rv.isRandom || rv.variance <= 0.0) {
     return false;
   }
+  // No cells or no spacing: there is no grid for a field to live on
+  if (nx <= 0 || ny <= 0 || nz <= 0 || !(dx > 0.0) || !(dy > 0.0) || !(dz > 0.0)) {
+    return false;
+  }
 
   // Clear old cache and generate new field
   RandomFieldKey key{materialId, property};
