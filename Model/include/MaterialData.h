@@ -183,9 +183,6 @@ public:
   bool isValid() const;
   std::string validationMessage() const;
 
-  // ========== Serialization ==========
-  void serialize(std::ostream& out) const;
-  bool deserialize(std::istream& in);
   /**
    * @brief Initialize with default materials
    * Creates "Not_Used" (ID 0) and "Material1" (ID 1, red)

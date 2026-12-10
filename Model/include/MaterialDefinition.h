@@ -126,9 +126,6 @@ public:
   bool isValid() const;
   std::string validationMessage() const;
 
-  // ========== Serialization ==========
-  void serialize(std::ostream& out) const;
-  bool deserialize(std::istream& in);
 
 private:
   int id_{0};
