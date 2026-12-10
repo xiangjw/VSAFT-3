@@ -514,6 +514,10 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
   if (!rv.isRandom || rv.variance <= 0.0) {
     return false;
   }
+  // No cells or no spacing: there is no grid for a field to live on
+  if (nx <= 0 || ny <= 0 || nz <= 0 || !(dx > 0.0) || !(dy > 0.0) || !(dz > 0.0)) {
+    return false;
+  }
 
   // Clear old cache and generate new field
   RandomFieldKey key{materialId, property};
@@ -675,6 +679,19 @@ std::vector<double> MaterialData::generateRandomFieldForProperty(const HydroProp
 
   // ✅ Return normalized field (mean will be applied on retrieval)
   return normalizedLnField;
+}
+
+MaterialData::FieldGrid MaterialData::fieldGridFor(const int nx, const int ny, const int nz,
+                                                   const std::vector<double>& xSpacing,
+                                                   const std::vector<double>& ySpacing,
+                                                   const std::vector<double>& zSpacing) {
+  FieldGrid grid{nx, ny, nz, 0.0, 0.0, 0.0};
+  if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
+    grid.dx = xSpacing[0];
+    grid.dy = ySpacing[0];
+    grid.dz = zSpacing[0];
+  }
+  return grid;
 }
 
 bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) {

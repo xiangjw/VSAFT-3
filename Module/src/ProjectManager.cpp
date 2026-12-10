@@ -252,34 +252,15 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     return true;
   }
 
-  // ✅ Extract BASE grid parameters (ignoring refinement)
-  int baseNx = gridData_->nx(); // Base grid dimensions
-  int baseNy = gridData_->ny();
-  int baseNz = gridData_->nz();
+  // Base grid (ignoring refinement) as the random fields see it
+  // (updateMaterial ignores it when !gridExists)
+  const auto field = Model::MaterialData::fieldGridFor(gridData_->nx(), gridData_->ny(), gridData_->nz(),
+                                                       gridData_->xSpacing(), gridData_->ySpacing(),
+                                                       gridData_->zSpacing());
 
-  // ✅ Calculate uniform base grid spacing
-  // TODO: Later will enforce uniform spacing requirement for base grid
-  // For now, use first element as representative uniform spacing
-  double uniformDx = 0.0;
-  double uniformDy = 0.0;
-  double uniformDz = 0.0;
-
-  if (gridExists) {
-    const auto& xSpacing = gridData_->xSpacing();
-    const auto& ySpacing = gridData_->ySpacing();
-    const auto& zSpacing = gridData_->zSpacing();
-
-    if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
-      uniformDx = xSpacing[0];
-      uniformDy = ySpacing[0];
-      uniformDz = zSpacing[0];
-    }
-  }
-
-  // ✅ MaterialData handles all the update logic internally with uniform spacing
-  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem,
-                                               baseNx, baseNy, baseNz,
-                                               uniformDx, uniformDy, uniformDz);
+  // MaterialData handles all the update logic internally with uniform spacing
+  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem, field.nx,
+                                               field.ny, field.nz, field.dx, field.dy, field.dz);
 
   if (success && gridExists) {
     refreshCellsFromMaterial(*gridData_, *materialData_, affectedCells, isInverseProblem);
