@@ -321,7 +321,7 @@ void ControlPanel::saveInverseControl() {
                               spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
                               spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
                               chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
-  project.updateModelSettings(settings);
+  if (!project.updateModelSettings(settings)) refreshInverseControl(); // show what the model kept
 }
 
 void ControlPanel::refreshWells() const {

@@ -167,7 +167,7 @@ static bool decodeTimeSteps(QDataStream& ds, ProjectContents& c) {
     ds >> t;
     c.timeStepData->addOutputTime(t);
   }
-  return true;
+  return true; // a project with bad steps still opens: the Settings panel says why and Run refuses
 }
 
 static void encodeSettings(QDataStream& ds, const ProjectManager& pm) {
@@ -231,7 +231,7 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setIsPicard(isPicard != 0);
   c.modelSettings.setStorageScheme(storScheme);
   c.modelSettings.setIsConstantConductivity(isConstCond != 0);
-  c.modelSettings.setMaxIterations(maxIter);
+  c.modelSettings.setMaxIterations(std::max<qint32>(maxIter, Model::ModelSettings::kSolverIterations.min)); // old builds allowed 1 and exported 2; only the lower bound is repaired, a value above the maximum is refused below
   c.modelSettings.setHeadTolerance(headTol);
   c.modelSettings.setIsPressureHead(pressHead != 0);
   c.modelSettings.setTracePulse(tracePulse != 0);
@@ -240,6 +240,7 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setBackwardRate(bwdRate);
   c.modelSettings.setEquilibrium(equil);
   c.modelSettings.setDecay(decay);
+  if (!c.modelSettings.isValid()) return false; // a file with out-of-range settings is refused, like other bad data
   return true;
 }
 

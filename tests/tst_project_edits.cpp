@@ -642,6 +642,103 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
     }
 
+    // Model settings outside the solver limits are refused, and the stored settings stay unchanged.
+    void updateModelSettings_refusesOutOfRangeIterations() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int before = pm.modelSettings().maxIterations();
+        Model::ModelSettings settings = pm.modelSettings();
+        settings.setMaxIterations(1); // below the minimum of 2 the solver accepts
+        QVERIFY(!pm.updateModelSettings(settings));
+        QCOMPARE(pm.modelSettings().maxIterations(), before);
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Every model-settings field the Settings panel edits is limited at the model, so a bad value is refused.
+    void updateModelSettings_refusesOutOfRangeTransportAndTolerance() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::ModelSettings headBad = pm.modelSettings();
+        headBad.setHeadTolerance(0.0);
+        QVERIFY(!headBad.isValid());
+        QVERIFY(!pm.updateModelSettings(headBad));
+
+        Model::ModelSettings partBad = pm.modelSettings();
+        partBad.setPartitioning(150.0); // the panel allows 0 to 100
+        QVERIFY(!partBad.isValid());
+        QVERIFY(!pm.updateModelSettings(partBad));
+
+        Model::ModelSettings good = pm.modelSettings();
+        good.setPartitioning(100.0);
+        QVERIFY(good.isValid());
+        QVERIFY(pm.updateModelSettings(good));
+    }
+
+    // Time-stepping values the Settings panel cannot enter are refused at the model too.
+    void updateTimeStepSettings_refusesOutOfRangeValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        std::string why;
+        QVERIFY(!pm.updateTimeStepSettings(1.0, 100000.0, 1.5, 200000.0, 10, &why)); // maximum step above 99999
+        QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 11.0, 200000.0, 10, &why));    // multiplier above 10
+        QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 1.5, 2000000.0, 10, &why));    // total time above 999999
+        QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 1.5, 200000.0, 101, &why));    // reduction factor above 100
+        QVERIFY(pm.updateTimeStepSettings(1.0, 99999.0, 10.0, 999999.0, 100, &why));
+    }
+
+    // Inverse Control is limited at the model like the other settings, so ControlPanel edits can be refused.
+    void updateModelSettings_refusesOutOfRangeInverseControl() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::ModelSettings settings = pm.modelSettings();
+        auto control = settings.inverseControl();
+        control.varianceTolerance = 5.0; // above the limit of 1.0
+        settings.setInverseControl(control);
+        QVERIFY(!settings.isValid());
+        QVERIFY(!pm.updateModelSettings(settings));
+        QVERIFY(pm.modelSettings().inverseControl().isValid());
+    }
+
+    // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
+    void loadProject_toleratesLegacySettingsAndTimeSteps() {
+        auto& pm = Module::ProjectManager::instance();
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        pm.newProject();
+        const_cast<Model::ModelSettings&>(pm.modelSettings()).setMaxIterations(1); // old builds allowed 1 and exported 2
+        const auto legacySettings = directory.filePath("legacy-settings.vsp");
+        QVERIFY(Module::saveProjectFile(legacySettings, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(legacySettings).ok());
+        QCOMPARE(pm.modelSettings().maxIterations(), 2);
+
+        pm.newProject();
+        pm.timeStepData().setTimeStepMultiplier(50.0); // the Settings panel shows the message, Run refuses
+        const auto steps = directory.filePath("legacy-steps.vsp");
+        QVERIFY(Module::saveProjectFile(steps, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(steps).ok());
+        QCOMPARE(pm.timeStepData().timeStepMultiplier(), 50.0);
+
+        pm.newProject();
+        const_cast<Model::ModelSettings&>(pm.modelSettings()).setHeadTolerance(0.0); // corrupt, not legacy
+        const auto corrupt = directory.filePath("corrupt-settings.vsp");
+        QVERIFY(Module::saveProjectFile(corrupt, {}).ok());
+        QVERIFY(!Module::loadProjectFile(corrupt).ok());
+    }
+
+    // The solver needs itermx >= 2, so an export of invalid settings fails instead of writing it.
+    void exportSimulationFile_refusesInvalidSettings() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        Model::ModelSettings settings;
+        settings.setMaxIterations(1);
+        std::string error;
+        QVERIFY(!settings.exportSimulationFile(directory.filePath("simulation.dat").toStdString(), error));
+        QVERIFY(!error.empty());
+    }
+
     void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
