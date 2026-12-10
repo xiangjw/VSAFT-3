@@ -1283,6 +1283,7 @@ private slots:
   void toolbarSaveButtonsFollowTheMenuRules() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
     MainWindow window;
     QAction* save = nullptr;
     QAction* saveAs = nullptr;
@@ -1295,7 +1296,9 @@ private slots:
     QVERIFY(save);
     QVERIFY(saveAs);
     QVERIFY(!save->isEnabled()); // clean project, no file
-    QVERIFY(!saveAs->isEnabled()); // no grid
+    QVERIFY(saveAs->isEnabled()); // grid loaded
+    QCOMPARE(save->toolTip(), QStringLiteral("Save current project"));
+    QCOMPARE(saveAs->toolTip(), QStringLiteral("Save project under a new name"));
   }
 };
 

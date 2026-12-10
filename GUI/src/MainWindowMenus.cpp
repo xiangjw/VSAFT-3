@@ -379,9 +379,21 @@ void MainWindow::createToolbar() {
   actOpen->setToolTip("Open an existing project");
   connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
-  // The menu actions, so the grid and dirty rules apply to the toolbar buttons too.
-  toolbar->addAction(actSave_);
-  toolbar->addAction(actSaveAs_);
+  // Toolbar copies of the File menu's Save and Save As. The menu actions hold the rule; the copies follow their enabled state.
+  // Separate actions keep the toolbar tint off the menu icons.
+  const auto mirrorEnabled = [](QAction* source, QAction* copy) {
+    copy->setEnabled(source->isEnabled());
+    QObject::connect(source, &QAction::changed, copy, [source, copy] { copy->setEnabled(source->isEnabled()); });
+  };
+  auto actToolSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
+  actToolSave->setToolTip("Save current project");
+  mirrorEnabled(actSave_, actToolSave);
+  connect(actToolSave, &QAction::triggered, this, &MainWindow::onSaveProject);
+
+  auto actToolSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
+  actToolSaveAs->setToolTip("Save project under a new name");
+  mirrorEnabled(actSaveAs_, actToolSaveAs);
+  connect(actToolSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
 
   toolbar->addSeparator();
 

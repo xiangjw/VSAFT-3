@@ -796,6 +796,21 @@ private slots:
         QVERIFY(!Module::loadProjectFile(corrupt).ok());
     }
 
+    // Only the old builds' value 1 is repaired; a zero or negative iteration count is corrupt and refused on load.
+    void loadProject_refusesNonpositiveIterationCount() {
+        auto& pm = Module::ProjectManager::instance();
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        for (const int count : {0, -7}) {
+            pm.newProject();
+            const_cast<Model::ModelSettings&>(pm.modelSettings()).setMaxIterations(count);
+            const auto path = directory.filePath(QStringLiteral("iterations-%1.vsp").arg(count));
+            QVERIFY(Module::saveProjectFile(path, {}).ok());
+            pm.newProject();
+            QVERIFY(!Module::loadProjectFile(path).ok());
+        }
+    }
+
     // The solver needs itermx >= 2, so an export of invalid settings fails instead of writing it.
     void exportSimulationFile_refusesInvalidSettings() {
         QTemporaryDir directory;

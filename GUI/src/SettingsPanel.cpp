@@ -381,6 +381,7 @@ void SettingsPanel::saveTimeSteps() {
   std::string message;
   if (pm.updateTimeStepSettings(initial, maximum, multiplier, total, reduction, &message)) {
     lblTimeStepMessage_->clear();
+    lblSettingsMessage_->clear(); // a successful write from this panel replaces an earlier model-settings refusal
     emit signalSettingsChanged();
   } else {
     lblTimeStepMessage_->setText(QString::fromStdString(message));
