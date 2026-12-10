@@ -23,7 +23,8 @@ public:
                                     QWidget* parent = nullptr);
   ~MaterialPropertiesDialog() override = default;
 
-  // Applies the widgets to the material and returns why it is invalid (empty when valid).
+  // Returns why the widgets describe an invalid material (empty when valid); the material is
+  // updated only when valid.
   QString validate();
 
 private slots:

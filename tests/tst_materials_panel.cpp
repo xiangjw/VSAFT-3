@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QInputDialog>
 #include <QPushButton>
 #include <QTableWidget>
@@ -130,6 +131,25 @@ private slots:
         QCOMPARE(message.isEmpty(), valid);
         if (!valid)
             QVERIFY(message.contains("Porosity"));
+    }
+
+    // A rejected OK must not leave its bad value behind: restoring the field must make OK pass.
+    void dialogAcceptsRestoredValueAfterRejection() {
+        Model::MaterialDefinition mat(1, "M");
+        mat.setKx(1e-5); mat.setKy(1e-5); mat.setKz(1e-6);
+        mat.setSpecificStorage(1e-5);
+        mat.setPorosity(0.3);
+        MaterialPropertiesDialog dialog(mat, false);
+        QDoubleSpinBox* porosity = nullptr;
+        for (auto* spin : dialog.findChildren<QDoubleSpinBox*>())
+            if (spin->maximum() == 1.0 && qFuzzyCompare(spin->value(), 0.3))
+                porosity = spin;
+        QVERIFY(porosity);
+        porosity->setValue(1.0);
+        QVERIFY(!dialog.validate().isEmpty());
+        QCOMPARE(mat.getPropertyValue(Model::HydroProperty::Porosity), 0.3); // caller's material untouched
+        porosity->setValue(0.3);
+        QVERIFY(dialog.validate().isEmpty());
     }
 };
 
