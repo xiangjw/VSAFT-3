@@ -287,6 +287,18 @@ void WellAssignDialog::setupUI() {
       return;
     }
     saveCurrentWell();
+    // Refuse here, while the dialog is still open, so the user can fix the well instead of losing every edit.
+    Model::Stress candidate;
+    if (const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_)) {
+      candidate = *stress;
+    }
+    candidate.name = txtName_->text().toStdString();
+    candidate.wellAssignments = *assignments_;
+    candidate.dropUnusedWellAssignments();
+    if (!candidate.isValid()) {
+      QMessageBox::warning(this, "Invalid Input", QString::fromStdString(candidate.validationMessage()));
+      return;
+    }
     accept();
   });
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);

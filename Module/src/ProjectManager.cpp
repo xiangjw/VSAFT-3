@@ -26,7 +26,6 @@
 #include <numeric>
 #include <ranges>
 #include <algorithm>
-#include <iterator>
 #include <cmath>
 #include <map>
 #include <limits>
@@ -686,12 +685,9 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
     return false;
   }
 
-  // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the
-  // stress. Those carry no data and read as Not Assigned, so drop them before validating.
+  // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
   Model::Stress candidate = stress;
-  for (auto it = candidate.wellAssignments.begin(); it != candidate.wellAssignments.end();) {
-    it = it->second.hasFunction() ? std::next(it) : candidate.wellAssignments.erase(it);
-  }
+  candidate.dropUnusedWellAssignments();
   if (!candidate.isValid()) {
     return false;
   }
@@ -798,28 +794,25 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
 
 // Single-assignment edits, one undo step each. Tested directly and used to build test fixtures;
 // the GUI's stress dialog saves a whole stress through updateStress instead.
-void ProjectManager::assignWellToStress(const int stressId, const int wellId,
+bool ProjectManager::assignWellToStress(const int stressId, const int wellId,
                                         const Model::WellStressAssignment& assignment) {
   auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
-
-  if (!assignment.isValid())
-    return;
+  if (!stress || !assignment.isValid())
+    return false;
 
   auto updated = *stress;
   updated.assignWell(wellId, assignment);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated);
 }
 
-void ProjectManager::removeWellFromStress(const int stressId, const int wellId) {
+bool ProjectManager::removeWellFromStress(const int stressId, const int wellId) {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
-    return;
+    return false;
 
   auto updated = *stress;
   updated.removeWellAssignment(wellId);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated);
 }
 
 Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) {

@@ -682,6 +682,21 @@ private slots:
         QVERIFY(!pm.undoStack()->canUndo());
     }
 
+    // A well assignment the model refuses must report false and leave the stress unchanged.
+    void assignWellToStressReportsRefusal() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment none; // no pumping and no monitoring
+        none.setWellId(wellId);
+        QVERIFY(!pm.assignWellToStress(stressId, wellId, none));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+    }
+
     void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

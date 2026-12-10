@@ -59,6 +59,38 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted);
     }
 
+    // OK with a well whose assignment the model refuses must stay open and say why, not close and lose the edit.
+    void refusedWellAssignmentKeepsDialogOpen() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        Model::WellDefinition well;
+        well.setName("Pump");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setActive(true);
+        bad.addPumpingRate(1.0, 1.0);
+        bad.addPumpingRate(1.0, 2.0); // duplicate time: refused by the model
+        pm.stressData().getStress(id)->assignWell(wellId, bad);
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        bool warned = false;
+        QTimer::singleShot(0, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(warned);
+        QVERIFY(dialog.isVisible());
+        QVERIFY(dialog.result() != QDialog::Accepted);
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

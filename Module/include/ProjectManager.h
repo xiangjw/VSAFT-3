@@ -268,8 +268,8 @@ public:
   bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 
   // Well assignments in stress
-  void assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
-  void removeWellFromStress(int stressId, int wellId);
+  bool assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
+  bool removeWellFromStress(int stressId, int wellId);
 
   Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;

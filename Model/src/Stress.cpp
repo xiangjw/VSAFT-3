@@ -1,6 +1,7 @@
 #include "Stress.h"
 #include "WellStressAssignment.h"
 #include <algorithm>
+#include <iterator>
 
 namespace Model {
 
@@ -80,6 +81,12 @@ int Stress::assignedWellCount() const {
                     return p.second.activeRole() != WellStressAssignment::Role::None;
                   })
   );
+}
+
+void Stress::dropUnusedWellAssignments() {
+  for (auto it = wellAssignments.begin(); it != wellAssignments.end();) {
+    it = it->second.hasFunction() ? std::next(it) : wellAssignments.erase(it);
+  }
 }
 
 // ========== Validation ==========

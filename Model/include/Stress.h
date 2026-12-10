@@ -43,6 +43,9 @@ public:
   // Remove well assignment
   void removeWellAssignment(int wellId);
 
+  // Remove assignments with no pumping and no monitoring. They read as Not Assigned and carry no data.
+  void dropUnusedWellAssignments();
+
   // Check if well is assigned
   bool hasWell(int wellId) const;
 
