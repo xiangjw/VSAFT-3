@@ -636,6 +636,9 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Stress01"));
         QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
         QVERIFY(!pm.isDirty());
+        pm.undoStack()->redo();
+        QCOMPARE(pm.stressData().getStress(stressId)->name, std::string("Renamed"));
+        QCOMPARE(pm.stressData().getStress(stressId)->nodeBCAssignments.size(), size_t(1));
     }
 
     void wellAssignmentInStressEditorCanBeUndone() {

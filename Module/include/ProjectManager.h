@@ -249,6 +249,7 @@ public:
   const Model::StressData& stressData() const { return *stressData_; }
 
   int addStress(const Model::Stress& stress);
+  // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
   void updateStress(int stressId, const Model::Stress& stress);
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   void moveStress(int stressId, int newPosition);
