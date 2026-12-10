@@ -699,6 +699,52 @@ private slots:
         QVERIFY(pm.modelSettings().inverseControl().isValid());
     }
 
+    // Every write method that takes an id or index refuses an unknown one: false, and the project stays clean.
+    void writeMethodsRefuseUnknownIds() {
+        auto& pm = Module::ProjectManager::instance();
+        constexpr int unknown = 999;
+        Model::WellDefinition well;
+        well.setName("Observation");
+        Model::BoundaryCondition bc("Head", Model::BCType::Head);
+        bc.getFlowBC().setConstantValue(100.0);
+        pm.newProject();
+        QVERIFY(!pm.updateWell(unknown, well));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.removeWell(unknown));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.removeHardDataPoint(unknown));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.moveStress(unknown, 0));
+        QVERIFY(!pm.isDirty());
+        pm.newProject();
+        QVERIFY(!pm.updateBC(unknown, bc));
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Writing back stored values is accepted and leaves the project clean.
+    void writesOfStoredValuesLeaveProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateModelSettings(pm.modelSettings()));
+        QVERIFY(!pm.isDirty());
+        const auto steps = pm.timeStepData();
+        QVERIFY(pm.updateTimeStepSettings(steps.initialTimeStep(), steps.maximumTimeStep(),
+                                          steps.timeStepMultiplier(), steps.totalSimulationTime(),
+                                          steps.reductionFactor(), nullptr));
+        QVERIFY(!pm.isDirty());
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        pm.markClean();
+        const auto stored = *pm.wellData().getWell(wellId);
+        QVERIFY(pm.updateWell(wellId, stored));
+        QVERIFY(!pm.isDirty());
+    }
+
     // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
     void loadProject_toleratesLegacySettingsAndTimeSteps() {
         auto& pm = Module::ProjectManager::instance();
@@ -2514,7 +2560,10 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(!pm.isDirty());
-        pm.updateModelSettings(pm.modelSettings());
+        // A real change marks the project dirty; writing back the stored settings does not (see writesOfStoredValuesLeaveProjectClean).
+        auto changed = pm.modelSettings();
+        changed.setMaxIterations(changed.maxIterations() + 1);
+        QVERIFY(pm.updateModelSettings(changed));
         QVERIFY(pm.isDirty());
     }
 

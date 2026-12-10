@@ -68,6 +68,8 @@ public:
   static constexpr double kMaxTotalTime = 999999.0;
   static constexpr int kMaxReductionFactor = 100;
 
+  bool operator==(const TimeStepData&) const = default;
+
   // Validation
   bool isValid() const;
   std::string validationMessage() const;

@@ -37,6 +37,8 @@ public:
   void setZ(const double z) { z_ = z; }
 
   // Validation
+  bool operator==(const WellDefinition&) const = default;
+
   bool isValid() const;
   std::string validationMessage() const;
 

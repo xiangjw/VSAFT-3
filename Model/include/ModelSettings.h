@@ -129,6 +129,7 @@ public:
   static constexpr Range<double> kHeadTolerance{1e-10, 1.0};
   static constexpr Range<double> kPartitioning{0.0, 100.0};
   static constexpr Range<double> kRate{0.0, 1000.0}; // forward, backward, equilibrium and decay
+  bool operator==(const ModelSettings&) const = default;
   bool isValid() const {
     const auto in = [](double v, Range<double> r) { return v >= r.min && v <= r.max; };
     return maxIterations_ >= kSolverIterations.min && maxIterations_ <= kSolverIterations.max &&

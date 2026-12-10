@@ -252,7 +252,7 @@ public:
   // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
   void updateStress(int stressId, const Model::Stress& stress);
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
-  void moveStress(int stressId, int newPosition);
+  bool moveStress(int stressId, int newPosition);
 
   // Hard data operations
   Model::HardData& hardData() { return *hardData_; }
@@ -260,7 +260,7 @@ public:
 
   int addHardDataPoint(const Model::HardDataPoint& point);
   bool updateHardDataPoint(int index, const Model::HardDataPoint& point);
-  void removeHardDataPoint(int index);
+  bool removeHardDataPoint(int index);
 
   bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
   bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
