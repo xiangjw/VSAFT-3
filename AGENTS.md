@@ -2,7 +2,7 @@
 
 ## Verify
 
-Run `check.bat` (build, ctest, lint-ui) before every commit, from PowerShell: Bash builds nothing and exits quietly, leaving a stale binary. If any step is skipped or fails, say so in the final message and include the relevant output. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
+Run `.\check.bat` (build, ctest, lint-ui) before every commit, from PowerShell: Bash builds nothing and exits quietly, leaving a stale binary. If any step is skipped or fails, say so in the final message and include the relevant output. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
 
 Focused run, failing QtTest assertion, large legacy grid cases, or Windows environment: see [local verification](docs/CI.md#local-verification).
 
