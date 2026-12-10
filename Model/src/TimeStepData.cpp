@@ -65,6 +65,14 @@ std::string TimeStepData::baseTimeSteppingMessage() const {
     return "Initial time step must be <= total simulation time";
   if (reductionFactor_ <= 1)
     return "Reduction factor must be greater than 1";
+  if (initialTimeStep_ > kMaxTimeStep || maximumTimeStep_ > kMaxTimeStep)
+    return "Time steps must be at most " + std::to_string(static_cast<int>(kMaxTimeStep));
+  if (timeStepMultiplier_ > kMaxMultiplier)
+    return "Time step multiplier must be at most " + std::to_string(static_cast<int>(kMaxMultiplier));
+  if (totalSimulationTime_ > kMaxTotalTime)
+    return "Total simulation time must be at most " + std::to_string(static_cast<int>(kMaxTotalTime));
+  if (reductionFactor_ > kMaxReductionFactor)
+    return "Reduction factor must be at most " + std::to_string(kMaxReductionFactor);
   return {};
 }
 

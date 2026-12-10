@@ -62,6 +62,12 @@ public:
   double outputInterval() const { return outputInterval_; }
   void setOutputInterval(const double value) { outputInterval_ = value; }
 
+  // The one set of upper limits: baseTimeSteppingMessage enforces them and the Settings spin boxes use them.
+  static constexpr double kMaxTimeStep = 99999.0;       // initial and maximum step
+  static constexpr double kMaxMultiplier = 10.0;
+  static constexpr double kMaxTotalTime = 999999.0;
+  static constexpr int kMaxReductionFactor = 100;
+
   // Validation
   bool isValid() const;
   std::string validationMessage() const;

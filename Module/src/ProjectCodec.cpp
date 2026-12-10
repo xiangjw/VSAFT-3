@@ -167,7 +167,7 @@ static bool decodeTimeSteps(QDataStream& ds, ProjectContents& c) {
     ds >> t;
     c.timeStepData->addOutputTime(t);
   }
-  return true;
+  return c.timeStepData->baseTimeSteppingMessage().empty();
 }
 
 static void encodeSettings(QDataStream& ds, const ProjectManager& pm) {

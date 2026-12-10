@@ -131,31 +131,31 @@ void SettingsPanel::setupUI() {
   auto* timeLayout = new QFormLayout(timeGroup_);
 
   spnTimeInitial_ = new QDoubleSpinBox(this);
-  spnTimeInitial_->setRange(1e-10, 99999.0);
+  spnTimeInitial_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeInitial_->setValue(1.0);
   spnTimeInitial_->setDecimals(6); // small first steps are normal in transient runs
   timeLayout->addRow(tr("Initial time step"), spnTimeInitial_);
 
   spnTimeMaximum_ = new QDoubleSpinBox(this);
-  spnTimeMaximum_->setRange(1e-10, 99999.0);
+  spnTimeMaximum_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeMaximum_->setValue(100.0);
   spnTimeMaximum_->setDecimals(3);
   timeLayout->addRow(tr("Max. time step"), spnTimeMaximum_);
 
   spnTimeMultiplier_ = new QDoubleSpinBox(this);
-  spnTimeMultiplier_->setRange(1.0, 10.0);
+  spnTimeMultiplier_->setRange(1.0, Model::TimeStepData::kMaxMultiplier);
   spnTimeMultiplier_->setValue(1.2);
   spnTimeMultiplier_->setDecimals(2);
   timeLayout->addRow("Multiplier:", spnTimeMultiplier_); // Shortened label
 
   spnTimeTotal_ = new QDoubleSpinBox(this);
-  spnTimeTotal_->setRange(1e-10, 999999.0);
+  spnTimeTotal_->setRange(1e-10, Model::TimeStepData::kMaxTotalTime);
   spnTimeTotal_->setValue(1000.0);
   spnTimeTotal_->setDecimals(2);
   timeLayout->addRow("Total Time:", spnTimeTotal_); // Shortened label
 
   spnTimeReduction_ = new QSpinBox(this);
-  spnTimeReduction_->setRange(2, 100); // the rule needs a factor above 1
+  spnTimeReduction_->setRange(2, Model::TimeStepData::kMaxReductionFactor); // the rule needs a factor above 1
   spnTimeReduction_->setValue(5);
   timeLayout->addRow(tr("Max. reductions"), spnTimeReduction_);
 

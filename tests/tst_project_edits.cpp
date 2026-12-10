@@ -674,6 +674,42 @@ void updateModelSettings_refusesOutOfRangeTransportAndTolerance() {
     QVERIFY(pm.updateModelSettings(good));
 }
 
+// Time-stepping values the Settings panel cannot enter are refused at the model too.
+void updateTimeStepSettings_refusesOutOfRangeValues() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    std::string why;
+    QVERIFY(!pm.updateTimeStepSettings(1.0, 100000.0, 1.5, 200000.0, 10, &why)); // maximum step above 99999
+    QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 11.0, 200000.0, 10, &why));    // multiplier above 10
+    QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 1.5, 2000000.0, 10, &why));    // total time above 999999
+    QVERIFY(!pm.updateTimeStepSettings(1.0, 10.0, 1.5, 200000.0, 101, &why));    // reduction factor above 100
+    QVERIFY(pm.updateTimeStepSettings(1.0, 99999.0, 10.0, 999999.0, 100, &why));
+}
+
+// A project file holding settings the panel could never enter is refused on load, not half-loaded.
+void loadProject_refusesOutOfRangeSettingsAndTimeSteps() {
+    auto& pm = Module::ProjectManager::instance();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    pm.newProject();
+    const auto goodPath = directory.filePath("good.vsp");
+    QVERIFY(Module::saveProjectFile(goodPath, {}).ok());
+    QVERIFY(Module::loadProjectFile(goodPath).ok());
+
+    pm.newProject();
+    const_cast<Model::ModelSettings&>(pm.modelSettings()).setMaxIterations(1); // the solver needs at least 2
+    const auto badSettings = directory.filePath("bad-settings.vsp");
+    QVERIFY(Module::saveProjectFile(badSettings, {}).ok());
+    QVERIFY(!Module::loadProjectFile(badSettings).ok());
+
+    pm.newProject();
+    pm.timeStepData().setTimeStepMultiplier(50.0); // the panel allows at most 10
+    const auto badSteps = directory.filePath("bad-steps.vsp");
+    QVERIFY(Module::saveProjectFile(badSteps, {}).ok());
+    QVERIFY(!Module::loadProjectFile(badSteps).ok());
+}
+
 void wellAssignmentInStressEditorCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
