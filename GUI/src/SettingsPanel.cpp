@@ -337,7 +337,10 @@ void SettingsPanel::saveSettings() {
   for (const auto& field : fields_) field.save(settings);
 
   // Commit through PM — this marks the project dirty on every call, changed or not
-  pm.updateModelSettings(settings);
+  if (!pm.updateModelSettings(settings)) {
+    loadSettings(); // show what the model kept
+    return;
+  }
 
   emit signalSettingsChanged();
 }

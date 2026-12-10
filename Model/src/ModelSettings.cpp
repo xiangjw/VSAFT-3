@@ -131,6 +131,10 @@ bool ModelSettings::exportInverseFiles(const std::string& directory, std::string
 }
 
 bool ModelSettings::exportSimulationFile(const std::string& filepath, std::string& errorMessage) const {
+  if (!isValid()) {
+    errorMessage = "Model settings are outside the solver's limits";
+    return false;
+  }
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create simulation.dat";

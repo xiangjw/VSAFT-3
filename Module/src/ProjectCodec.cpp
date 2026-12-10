@@ -167,7 +167,7 @@ static bool decodeTimeSteps(QDataStream& ds, ProjectContents& c) {
     ds >> t;
     c.timeStepData->addOutputTime(t);
   }
-  return c.timeStepData->baseTimeSteppingMessage().empty();
+  return true; // a project with bad steps still opens: the Settings panel says why and Run refuses
 }
 
 static void encodeSettings(QDataStream& ds, const ProjectManager& pm) {
@@ -231,7 +231,7 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   c.modelSettings.setIsPicard(isPicard != 0);
   c.modelSettings.setStorageScheme(storScheme);
   c.modelSettings.setIsConstantConductivity(isConstCond != 0);
-  c.modelSettings.setMaxIterations(maxIter);
+  c.modelSettings.setMaxIterations(std::max<qint32>(maxIter, Model::ModelSettings::kMaxIterations.min)); // old builds allowed 1 and exported 2
   c.modelSettings.setHeadTolerance(headTol);
   c.modelSettings.setIsPressureHead(pressHead != 0);
   c.modelSettings.setTracePulse(tracePulse != 0);
