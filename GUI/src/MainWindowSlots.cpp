@@ -67,7 +67,9 @@ void MainWindow::onProjectReplaced() {
     settingsPanel_->loadSettings();
   }
   refreshSettingsConsumers();
-  refreshWells(); // also with no stress, when onCurrentStressChanged did not run
+  if (stressData.getStressCount() == 0) {
+    refreshWells(); // with no stress, onCurrentStressChanged did not run, so nothing above refreshed the wells
+  }
   if (initialConditionPanel_) {
     initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
   }
