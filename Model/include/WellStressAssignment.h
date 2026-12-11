@@ -243,11 +243,16 @@ public:
   // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
   std::string seriesProblem() const;
 
+  // Earlier builds could save injection concentration without pumping rates. Removes that series and returns true
+  // when it did so; the load uses this to keep the well and say what was dropped.
+  bool dropInjectionWithoutPumping();
+
   // Validation: seriesProblem() plus the requirement of a function (pumping or monitoring).
   bool isValid() const { return validationMessage().empty(); }
   std::string validationMessage() const; // empty when valid
 
 private:
+  bool injectionWithoutPumping() const;
   int wellId_{0};
   bool isActive_{true}; // Can disable temporarily
 

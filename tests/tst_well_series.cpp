@@ -77,6 +77,20 @@ private slots:
     QVERIFY(!a.isValid());
   }
 
+  // Injection needs pumping. The drop removes only the orphaned series, says so once, and is then a no-op.
+  void injectionWithoutPumpingIsDroppedAndOnlyThat() {
+    WellStressAssignment a;
+    a.setMonitoring(true);
+    a.setMeasuredHeads({{1.0, 10.0}});
+    a.setInjectionConcentrations({{0.0, 1.0}});
+    QVERIFY(!a.seriesProblem().empty());
+    QVERIFY(a.dropInjectionWithoutPumping());
+    QVERIFY(!a.hasInjectionConcentration());
+    QCOMPARE(a.measuredHeads().size(), size_t(1));
+    QVERIFY(a.seriesProblem().empty());
+    QVERIFY(!a.dropInjectionWithoutPumping());
+  }
+
   void everySeriesRefusesNonFiniteValue() {
     for (const auto& s : WellStressAssignment::series()) {
       const auto a = withSeries(s, {{0.0, std::nan("")}});

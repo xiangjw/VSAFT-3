@@ -53,11 +53,21 @@ std::string WellStressAssignment::Series::problem(const std::vector<TimeValue>& 
   return {};
 }
 
+bool WellStressAssignment::injectionWithoutPumping() const {
+  return hasInjectionConcentration() && !hasPumping();
+}
+
+bool WellStressAssignment::dropInjectionWithoutPumping() {
+  if (!injectionWithoutPumping()) return false;
+  setInjectionConcentrations({});
+  return true;
+}
+
 std::string WellStressAssignment::seriesProblem() const {
   for (const auto& s : series()) {
     if (auto problem = s.problem((this->*s.get)()); !problem.empty()) return problem;
   }
-  if (hasInjectionConcentration() && !hasPumping()) {
+  if (injectionWithoutPumping()) {
     return "Cannot have injection concentration without pumping rates";
   }
   return {};

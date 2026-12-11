@@ -726,13 +726,11 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
         }
         (wa.*s.set)(values);
       }
-      // Each series passed its rule above; the one rule across series is that injection needs pumping. Earlier
-      // builds could save injection data without it (removing the last pumping row kept it), so the load drops
-      // the orphaned series and says so, rather than refusing the project or keeping data no save would accept.
-      if (wa.hasInjectionConcentration() && !wa.hasPumping()) {
-        wa.setInjectionConcentrations({});
-        c.notice += wellSeriesError(*c.wellData, wellId, stress,
-                                    "Injection Concentration dropped: it had no pumping rates") + "\n";
+      // Each series passed its rule above. Across series, injection needs pumping: earlier builds could save
+      // injection data without it, so the load drops that series and reports it instead of refusing the project.
+      if (wa.dropInjectionWithoutPumping()) {
+        c.notices.push_back(wellSeriesError(*c.wellData, wellId, stress,
+                                            "Injection Concentration dropped: it had no pumping rates"));
       }
 
       stress.wellAssignments[wellId] = wa;

@@ -1207,6 +1207,8 @@ private slots:
         QVERIFY2(r.notice.contains("Observation"), qPrintable(r.notice));
         QVERIFY2(r.notice.contains("Injection Concentration"), qPrintable(r.notice));
         QVERIFY(r.detail.isEmpty());
+        // The file on disk still has the orphaned data, so the open project must count as changed.
+        QVERIFY(pm.isDirty());
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {

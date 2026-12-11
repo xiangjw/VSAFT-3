@@ -501,13 +501,15 @@ void WellAssignDialog::onRemovePoint() {
   if (selected.isEmpty())
     return;
 
-  // The Model owns the rules across series (injection needs pumping): ask it about the series after the removal.
+  // The Model owns the rules across series (injection needs pumping): ask it about the well after the removal.
+  // Only a removal that creates a problem is refused; a problem already in the well is not this edit's to block.
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  auto trial = assignments_->at(currentWellId_);
+  const auto& current = assignments_->at(currentWellId_);
+  auto trial = current;
   (trial.*tab.descriptor->set)(after);
-  if (const auto problem = trial.seriesProblem(); !problem.empty()) {
+  if (const auto problem = trial.seriesProblem(); !problem.empty() && current.seriesProblem().empty()) {
     QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
     return;
   }

@@ -114,8 +114,13 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.viewBlock.clear();
     return r;
   }
-  r.notice = QString::fromStdString(contents->notice).trimmed();
+  for (const auto& n : contents->notices) {
+    if (!r.notice.isEmpty()) r.notice += '\n';
+    r.notice += QString::fromStdString(n);
+  }
   ProjectManager::instance().replaceContents(*contents);
+  // The file on disk still holds the dropped data, so the open project counts as changed until it is saved.
+  if (!r.notice.isEmpty()) ProjectManager::instance().markDirty();
   return r;
 }
 
