@@ -112,7 +112,12 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
     return false;
 
   if (index.column() == 0) {
-    // Changing time
+    // Changing time: a series may hold one row per time, so refuse a time another row already has
+    const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
+      return tv.time == newValue && &tv != &timeSeries_[index.row()];
+    });
+    if (clashes)
+      return false;
     timeSeries_[index.row()].time = newValue;
     // Re-sort to maintain order
     std::sort(timeSeries_.begin(), timeSeries_.end());

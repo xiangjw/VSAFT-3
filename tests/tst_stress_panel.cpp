@@ -198,6 +198,17 @@ private slots:
         QCOMPARE(model.getData()[1].value, 2.0);
     }
 
+    void timeEditRejectsDuplicateTime() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
+        QCOMPARE(model.getData().size(), size_t(2));
+        QCOMPARE(model.getData()[0].time, 0.0);
+        QCOMPARE(model.getData()[1].time, 10.0);
+        // Editing a row to its own time is not a duplicate.
+        QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
+    }
+
     void clearEmitsTimeSeriesChanged() {
         TimeSeriesModel model;
         model.setData({Model::TimeValue{0.0, 1.0}});
