@@ -30,6 +30,19 @@ class TstSimulationMaterialRows : public QObject {
     assignAllCellsTo(pm, pm.addMaterial(material));
   }
 
+  // Values that identify the cell they were requested for: Kx = cell + 1.
+  static Model::HydroPropertySet valuesForCell(vtkIdType cell) {
+    Model::HydroPropertySet set;
+    set.setValue(Model::HydroProperty::Kx, static_cast<double>(cell + 1));
+    return set;
+  }
+
+  static void verifyValuesInCellOrder(const std::vector<Model::HydroPropertySet>& values) {
+    QCOMPARE(values.size(), size_t(3));
+    for (size_t i = 0; i < values.size(); ++i)
+      QCOMPARE(values[i].getValue(Model::HydroProperty::Kx), double(i + 1));
+  }
+
 private slots:
   void forwardHomogeneousExportsOneRowPerMaterial() {
     auto& pm = Module::ProjectManager::instance();
@@ -38,7 +51,7 @@ private slots:
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     const auto rows = pm.materialData().simulationMaterialRows(
-        mesh, /*isForward*/ true, [](vtkIdType) { return false; }, [](vtkIdType) { return Model::HydroPropertySet{}; });
+        mesh, /*isForward*/ true, [](vtkIdType) { return false; }, valuesForCell);
     // One row per defined material (the default one and "homogeneous"); every cell shares the second.
     QCOMPARE(rows.rows.size(), size_t(2));
     QVERIFY(rows.cellRowNumbers == (std::vector<vtkIdType>{2, 2, 2}));
@@ -57,10 +70,10 @@ private slots:
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     const auto rows = pm.materialData().simulationMaterialRows(
-        mesh, true, [](vtkIdType) { return false; }, [](vtkIdType) { return Model::HydroPropertySet{}; });
+        mesh, true, [](vtkIdType) { return false; }, valuesForCell);
     QCOMPARE(rows.rows.size(), size_t(3));
     QVERIFY(rows.cellRowNumbers == (std::vector<vtkIdType>{1, 2, 3}));
-    QCOMPARE(rows.values.size(), size_t(3));
+    verifyValuesInCellOrder(rows.values);
   }
 
   void forwardCellOverrideExportsOneRowPerCell() {
@@ -71,10 +84,10 @@ private slots:
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     // Only cell 1 carries an override, so the export must still go per element with values for every cell.
     const auto rows = pm.materialData().simulationMaterialRows(
-        mesh, true, [](vtkIdType cell) { return cell == 1; }, [](vtkIdType) { return Model::HydroPropertySet{}; });
+        mesh, true, [](vtkIdType cell) { return cell == 1; }, valuesForCell);
     QCOMPARE(rows.rows.size(), size_t(3));
     QVERIFY(rows.cellRowNumbers == (std::vector<vtkIdType>{1, 2, 3}));
-    QCOMPARE(rows.values.size(), size_t(3));
+    verifyValuesInCellOrder(rows.values);
   }
 
   void inverseExportsOneRowPerCellWithoutValues() {
