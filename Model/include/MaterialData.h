@@ -4,6 +4,7 @@
 #include "MaterialDefinition.h"
 #include "HydroProperties.h"
 #include <QObject>
+#include <functional>
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -198,10 +199,17 @@ public:
   struct SimulationMaterialRows {
     std::vector<const MaterialDefinition*> rows;
     std::vector<vtkIdType> cellRowNumbers;
+    std::vector<HydroPropertySet> values; // per row; empty = use each definition's mean
   };
 
+  // True if a represented material has a random field in effect (forward run).
+  bool hasRandomFieldInMesh(const SimulationMesh& mesh) const;
+
   // perElement: one material row per cell (required by the inverse solver, nmat == nelem).
-  SimulationMaterialRows simulationMaterialRows(const SimulationMesh& mesh, bool perElement) const;
+  // cellValues, with perElement, supplies each row's realized values by grid cell id.
+  SimulationMaterialRows simulationMaterialRows(
+      const SimulationMesh& mesh, bool perElement,
+      const std::function<HydroPropertySet(vtkIdType)>& cellValues = {}) const;
   bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const SimulationMesh& mesh,
                          const SimulationMaterialRows& materials, std::string& errorMessage) const;
   bool exportMaterialFile(const std::string& filepath, bool hasTransport,
