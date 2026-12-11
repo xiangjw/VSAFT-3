@@ -49,15 +49,15 @@ std::string WellStressAssignment::seriesProblem() const {
   for (const auto& s : series()) {
     if (auto problem = s.problem((this->*s.get)()); !problem.empty()) return problem;
   }
+  if (hasInjectionConcentration() && !hasPumping()) {
+    return "Cannot have injection concentration without pumping rates";
+  }
   return {};
 }
 
 std::string WellStressAssignment::validationMessage() const {
   if (!hasFunction()) {
     return "Well assignment must have pumping rate or monitoring enabled";
-  }
-  if (hasInjectionConcentration() && !hasPumping()) {
-    return "Cannot have injection concentration without pumping rates";
   }
   return seriesProblem();
 }

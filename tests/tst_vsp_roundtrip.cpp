@@ -1127,6 +1127,29 @@ private slots:
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
     }
 
+    // Rule: injection concentration needs pumping. updateStress refuses to save such a stress, so a loaded one could
+    // never be edited again; the load refuses it instead.
+    void injectionWithoutPumpingIsRefusedOnLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setMonitoring(true);
+        bad.setInjectionConcentrations({{0.0, 1.0}});
+        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = bad;
+        const QByteArray bytes = savedBytes(false);
+        pm.newProject();
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::BadBody);
+        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains("pumping"), qPrintable(r.detail));
+    }
+
     void refinedMaterialPropertiesRoundTrip_data() {
         QTest::addColumn<bool>("refined");
         QTest::newRow("base") << false;

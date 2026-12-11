@@ -81,9 +81,9 @@ private slots:
     injectionOnly.setInjectionConcentrations({{0.0, 1.0}});
     QVERIFY(!injectionOnly.isValid());
     QVERIFY(!injectionOnly.validationMessage().empty());
-    // Neither is a series problem: a loaded project keeps such assignments.
+    // Injection without pumping is refused on load (it could never be saved again); having no function is kept.
     QVERIFY(WellStressAssignment().seriesProblem().empty());
-    QVERIFY(injectionOnly.seriesProblem().empty());
+    QVERIFY(!injectionOnly.seriesProblem().empty());
   }
 };
 

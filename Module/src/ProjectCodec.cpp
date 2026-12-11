@@ -716,6 +716,13 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
         }
         (wa.*s.set)(values);
       }
+      // Rules across series (injection needs pumping): such an assignment could never be saved again.
+      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
+        const auto* well = c.wellData->getWell(wellId);
+        whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
+                 "': " + problem;
+        return false;
+      }
 
       stress.wellAssignments[wellId] = wa;
     }

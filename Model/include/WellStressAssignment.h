@@ -230,10 +230,10 @@ public:
   };
   static const std::array<Series, 9>& series();
 
-  // The first Well series problem, empty when every series keeps the rule. A loaded project must pass this.
+  // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
   std::string seriesProblem() const;
 
-  // Validation: the series rule plus the assignment's own (a function; injection only with pumping).
+  // Validation: seriesProblem() plus the requirement of a function (pumping or monitoring).
   bool isValid() const { return validationMessage().empty(); }
   std::string validationMessage() const; // empty when valid
 
