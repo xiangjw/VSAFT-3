@@ -1084,6 +1084,49 @@ private slots:
         pm.newProject();
     }
 
+    // The 16 bytes of one saved time-value record.
+    static QByteArray timeValueRecord(double t, double v) {
+        QByteArray b;
+        QDataStream ds(&b, QIODevice::WriteOnly);
+        ds << t << v;
+        return b;
+    }
+
+    // Saves a monitoring well whose measured-head series is (1,10),(2,20), then returns the file with the two
+    // records replaced by `replacement`. The series is contiguous in the file, so the pattern occurs once.
+    QByteArray headSeriesFile(const QByteArray& replacement) {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment watch;
+        watch.setWellId(wellId);
+        watch.setMonitoring(true);
+        watch.setMeasuredHeads({{1.0, 10.0}, {2.0, 20.0}});
+        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = watch;
+        QByteArray bytes = savedBytes(false);
+        const QByteArray inOrder = timeValueRecord(1.0, 10.0) + timeValueRecord(2.0, 20.0);
+        QCOMPARE(bytes.count(inOrder), 1);
+        bytes.replace(inOrder, replacement);
+        pm.newProject();
+        return bytes;
+    }
+
+    // Rule: times are sorted. A hand-edited file with out-of-order times is refused, not silently re-sorted.
+    void wellSeriesOutOfOrderIsRefusedOnLoad() {
+        const QByteArray bytes = headSeriesFile(timeValueRecord(2.0, 20.0) + timeValueRecord(1.0, 10.0));
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+    }
+
+    // A NaN time must be refused before the setter sorts the series (a NaN breaks the ordering std::sort relies on).
+    void wellSeriesNaNTimeIsRefusedOnLoad() {
+        const QByteArray bytes = headSeriesFile(timeValueRecord(qQNaN(), 10.0) + timeValueRecord(2.0, 20.0));
+        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+    }
+
     void refinedMaterialPropertiesRoundTrip_data() {
         QTest::addColumn<bool>("refined");
         QTest::newRow("base") << false;

@@ -706,14 +706,15 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
       std::vector<Model::TimeValue> values;
       for (const auto& s : Model::WellStressAssignment::series()) {
         if (!readTimeValues(ds, values)) return false;
+        // Checked on the raw values, before the setter sorts them: a NaN time would break the sort's ordering,
+        // and out-of-order times must be refused rather than silently re-sorted.
+        if (const auto problem = s.problem(values); !problem.empty()) {
+          const auto* well = c.wellData->getWell(wellId);
+          whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
+                   "': " + problem;
+          return false;
+        }
         (wa.*s.set)(values);
-      }
-      // The Well series rule holds on every entry point; a hand-edited file is refused, not loaded half-valid.
-      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
-        const auto* well = c.wellData->getWell(wellId);
-        whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
-                 "': " + problem;
-        return false;
       }
 
       stress.wellAssignments[wellId] = wa;

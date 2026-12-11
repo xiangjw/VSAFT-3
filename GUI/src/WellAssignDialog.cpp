@@ -25,33 +25,15 @@
 #include "WellStressAssignment.h"
 
 namespace {
-using Series = std::vector<Model::TimeValue>;
 using Assignment = Model::WellStressAssignment;
 
-// Every time series the dialog can edit: label, unit and where it lives in a WellStressAssignment.
-struct SeriesInfo {
-  const char* name;
-  const char* unit;
-  const Series& (Assignment::*get)() const;
-  void (Assignment::*set)(const Series&);
-};
-
-const SeriesInfo kSeries[] = {
-    {"Pumping Rates", "m³/day", &Assignment::pumpingRates, &Assignment::setPumpingRates},
-    {"Injection Concentration", "mg/L", &Assignment::injectionConcentrations, &Assignment::setInjectionConcentrations},
-    {"Measured Head", "m", &Assignment::measuredHeads, &Assignment::setMeasuredHeads},
-    {"Measured Flux X", "m³/day", &Assignment::measuredFluxX, &Assignment::setMeasuredFluxX},
-    {"Measured Flux Y", "m³/day", &Assignment::measuredFluxY, &Assignment::setMeasuredFluxY},
-    {"Measured Flux Z", "m³/day", &Assignment::measuredFluxZ, &Assignment::setMeasuredFluxZ},
-    {"Measured Moisture", "-", &Assignment::measuredMoisture, &Assignment::setMeasuredMoisture},
-    {"Measured Concentration", "mg/L", &Assignment::measuredConcentrations, &Assignment::setMeasuredConcentrations},
-    {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
-     &Assignment::setMeasuredConcentrationFlux},
-};
+// Every time series the dialog can edit. Label, unit and accessors come from the Model's Well series table.
+const auto& kSeries = Assignment::series();
 // Indices into kSeries are WellClassifier::kPumping etc.; editorSeries returns them, so the table must match.
-static_assert(std::size(kSeries) == WellClassifier::kSeriesCount, "kSeries and WellClassifier indices diverged");
+static_assert(std::tuple_size_v<std::remove_cvref_t<decltype(Assignment::series())>> == WellClassifier::kSeriesCount,
+              "the Well series table and WellClassifier indices diverged");
 
-const SeriesInfo* findSeries(const QString& name) {
+const Assignment::Series* findSeries(const QString& name) {
   for (const auto& s : kSeries) {
     if (name == QLatin1String(s.name)) return &s;
   }

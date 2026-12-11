@@ -31,12 +31,15 @@ const std::array<WellStressAssignment::Series, 9>& WellStressAssignment::series(
 }
 
 std::string WellStressAssignment::Series::problem(const std::vector<TimeValue>& values) const {
+  // The message is built only when a check fails: valid series are the common case and are checked on every save.
+  const auto at = [this](const char* what, size_t i) {
+    return std::string(what) + " in " + name + " series at index " + std::to_string(i);
+  };
   for (size_t i = 0; i < values.size(); ++i) {
     const auto& tv = values[i];
-    const std::string at = " in " + std::string(name) + " series at index " + std::to_string(i);
-    if (!std::isfinite(tv.time) || tv.time < 0.0) return "Invalid time" + at;
-    if (!std::isfinite(tv.value)) return "Invalid value" + at;
-    if (!allowNegative && tv.value < 0.0) return "Negative value not allowed" + at;
+    if (!std::isfinite(tv.time) || tv.time < 0.0) return at("Invalid time", i);
+    if (!std::isfinite(tv.value)) return at("Invalid value", i);
+    if (!allowNegative && tv.value < 0.0) return at("Negative value not allowed", i);
     if (i > 0 && tv.time <= values[i - 1].time) return std::string(name) + " times must be in ascending order";
   }
   return {};
