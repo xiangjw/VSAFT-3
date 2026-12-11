@@ -94,6 +94,30 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted);
     }
 
+    // A valid edit is saved by the dialog itself on OK: accepted, stored, and one undo step.
+    void validEditSavesOnOk() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        const QString original = QString::fromStdString(pm.stressData().getStress(id)->name);
+        const int undoBefore = pm.undoStack()->count();
+
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QLineEdit* name = nullptr;
+        for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+            if (edit->text() == original) name = edit;
+        }
+        QVERIFY(name);
+        name->setText("Renamed");
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QCOMPARE(QString::fromStdString(pm.stressData().getStress(id)->name), QString("Renamed"));
+        QCOMPARE(pm.undoStack()->count(), undoBefore + 1);
+    }
+
     void dialogRefusesWhenStressWasRemoved() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

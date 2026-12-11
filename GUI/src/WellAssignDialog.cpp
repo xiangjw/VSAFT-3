@@ -186,14 +186,6 @@ WellAssignDialog::WellAssignDialog(const int stressId, QWidget* parent)
 
 WellAssignDialog::~WellAssignDialog() = default;
 
-const std::map<int, Model::WellStressAssignment>& WellAssignDialog::getAssignments() const {
-  return *assignments_;
-}
-
-QString WellAssignDialog::getStressName() const {
-  return txtName_->text();
-}
-
 void WellAssignDialog::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
 
@@ -290,18 +282,16 @@ void WellAssignDialog::setupUI() {
       return;
     }
     saveCurrentWell();
-    // Refuse here, while the dialog is still open, so the user can fix the input instead of losing every edit.
-    // Same rule as ProjectManager::updateStress, so a stress that passes here is saved.
+    // Save here, while the dialog is still open, so a refused edit can be fixed instead of lost.
     Model::Stress edited = *stress;
-    edited.name = getStressName().toStdString();
+    edited.name = txtName_->text().toStdString();
     edited.wellAssignments = *assignments_;
-    const Model::Stress candidate = edited.preparedForSave();
-    if (!candidate.isValid()) {
-      if (!candidate.hasValidName()) {
+    std::string whyNot;
+    if (!Module::ProjectManager::instance().updateStress(stressId_, edited, &whyNot)) {
+      if (!edited.preparedForSave().hasValidName()) {
         txtName_->setFocus();
       }
-      QMessageBox::warning(this, "Invalid Input",
-                           QString::fromStdString(Module::ProjectManager::instance().refusalReason(candidate)));
+      QMessageBox::warning(this, "Invalid Input", QString::fromStdString(whyNot));
       return;
     }
     accept();
