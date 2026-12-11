@@ -106,11 +106,9 @@ ProjectLoadResult loadProjectFile(const QString& path) {
   const qint64 bodyEnd = hasView ? static_cast<qint64>(viewOffset) : file.size();
   ProjectBodyDevice body(file, kProjectHeaderBytes, bodyEnd - kProjectHeaderBytes);
   QDataStream bodyStream(&body);
-  std::string whyNot;
-  auto contents = decodeProject(bodyStream, &whyNot);
+  auto contents = decodeProject(bodyStream);
   if (!contents || bodyStream.status() != QDataStream::Ok) {
     r.error = ProjectLoadError::BadBody;
-    r.detail = QString::fromStdString(whyNot);
     r.viewBlock.clear();
     return r;
   }

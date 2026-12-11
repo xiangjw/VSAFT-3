@@ -423,7 +423,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
   for (const auto& section : later) ds.writeRawData(section->constData(), section->size());
 }
 
-static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot) {
+static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // ---- 1. Grid ----
   quint8 hasGrid = 0;
   ds >> hasGrid;
@@ -790,16 +790,11 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
   return !nextSection && ds.status() == QDataStream::Ok;
 }
 
-std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds, std::string* whyNot) {
-  if (whyNot) whyNot->clear();
+std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds) {
   if (!ds.device() || ds.device()->isSequential()) return nullptr;
   try {
     auto contents = std::make_unique<ProjectContents>();
-    std::string reason;
-    if (!decodeBody(ds, *contents, reason) || ds.status() != QDataStream::Ok) {
-      if (whyNot) *whyNot = reason;
-      return nullptr;
-    }
+    if (!decodeBody(ds, *contents) || ds.status() != QDataStream::Ok) return nullptr;
     return contents;
   } catch (const std::exception&) {
     return nullptr;

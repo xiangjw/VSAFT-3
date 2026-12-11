@@ -291,6 +291,13 @@ void WellAssignDialog::setupUI() {
       return;
     }
     saveCurrentWell();
+    if (!wellsRepairedOnLoad_.empty()) {
+      const auto answer = QMessageBox::question(this, "Rows Left Out",
+                                                "Some rows were left out when a well's series was loaded, because they broke "
+                                                "the series rule or repeated a time. Save without them?",
+                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+      if (answer != QMessageBox::Yes) return;
+    }
     // Save here, while the dialog is still open, so a refused edit can be fixed instead of lost.
     Model::Stress edited = *stress;
     edited.name = txtName_->text().toStdString();
@@ -448,7 +455,10 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
     return;
 
   const auto& tab = tabs_.at(tabName);
-  tab.model->setData(tab.wellSeries->read((*assignments_)[currentWellId_]));
+  const auto stored = tab.wellSeries->read((*assignments_)[currentWellId_]);
+  tab.model->setData(stored);
+  // The model leaves out rows that break the rule; the editor shows the cause, and OK asks before saving the rest.
+  if (tab.model->getData().size() < stored.size()) wellsRepairedOnLoad_.insert(currentWellId_);
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)

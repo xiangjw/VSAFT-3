@@ -3,6 +3,7 @@
 #include <QtCharts>
 #include <map>
 #include <memory>
+#include <set>
 #include "WellStressAssignment.h"
 
 /**
@@ -97,6 +98,7 @@ private:
   int stressId_;
   int currentWellId_{-1};
   std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
+  std::set<int> wellsRepairedOnLoad_; // wells whose series lost rows when loaded into the editor; OK asks first
 
   // UI Components - Stress Info
   QLineEdit* txtName_;

@@ -1094,18 +1094,14 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    void decodeClearsPreviousErrorDetail() {
+    void decodeAcceptsSavedBodyAndRejectsNoDevice() {
         Module::ProjectManager::instance().newProject();
         const QByteArray bytes = savedBytes(false);
         QDataStream valid(bytes.mid(Module::kProjectHeaderBytes));
-        std::string whyNot = "Previous failure";
-        QVERIFY(Module::decodeProject(valid, &whyNot));
-        QVERIFY(whyNot.empty());
+        QVERIFY(Module::decodeProject(valid));
 
         QDataStream noDevice;
-        whyNot = "Previous failure";
-        QVERIFY(!Module::decodeProject(noDevice, &whyNot));
-        QVERIFY(whyNot.empty());
+        QVERIFY(!Module::decodeProject(noDevice));
     }
 
     // Earlier builds loaded any series, so a file can hold rows the rule now forbids (here a negative time). The load
