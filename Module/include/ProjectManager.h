@@ -254,8 +254,6 @@ public:
   // when the stress is unknown or invalid after that.
   // On refusal, *whyNot (if given) gets a message for the user.
   bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr);
-  // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
-  std::string refusalReason(const Model::Stress& candidate) const;
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   bool moveStress(int stressId, int newPosition);
 
@@ -296,6 +294,8 @@ signals:
 
 private:
   ProjectManager();
+  // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
+  std::string refusalReason(const Model::Stress& candidate) const;
   // Commits initial-condition overrides as one undoable edit; see the .cpp for the rules.
   bool commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired);
 

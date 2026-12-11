@@ -45,9 +45,6 @@ public:
   explicit WellAssignDialog(int stressId, QWidget* parent = nullptr);
   ~WellAssignDialog() override;
 
-  const std::map<int, Model::WellStressAssignment>& getAssignments() const;
-  QString getStressName() const;
-
 private slots:
   void onWellSelectionChanged();
   void onActiveToggled(bool checked);

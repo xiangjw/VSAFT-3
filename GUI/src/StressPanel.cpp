@@ -124,28 +124,8 @@ void StressPanel::showStressEditDialog(const int stressId) {
   // Use the combined WellAssignDialog which now includes stress properties
   WellAssignDialog dialog(stressId, this);
 
-  if (dialog.exec() == QDialog::Accepted) {
-    // Get modified assignments
-    const auto& assignments = dialog.getAssignments();
-
-    // Get stress properties
-    QString name = dialog.getStressName();
-
-    // Update stress
-    auto& stressData = Module::ProjectManager::instance().stressData();
-    if (const auto* stress = stressData.getStress(stressId)) {
-      Model::Stress updated = *stress;
-      updated.name = name.toStdString();
-      updated.wellAssignments = assignments;
-
-      // stressesChanged rebuilds the table. A refused save is reported, since the dialog has already closed.
-      std::string whyNot;
-      if (!Module::ProjectManager::instance().updateStress(stressId, updated, &whyNot)) {
-        QMessageBox::warning(this, "Stress Not Saved",
-                             "The stress could not be saved. " + QString::fromStdString(whyNot));
-      }
-    }
-  }
+  // The dialog saves on OK; stressesChanged rebuilds the table.
+  dialog.exec();
 }
 
 void StressPanel::onDuplicateStress() {
