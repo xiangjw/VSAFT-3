@@ -6,7 +6,9 @@ A release is an x64 Windows installer (`VSAFT3.msi`) built from a commit on `mai
 
 1. Branch from an up-to-date `main`: `git checkout -b release/installer-v1.0.N main`.
 2. Set the version in `version.txt` and `Install/Product.wxs` (`Version="1.0.N.0"`).
-3. From PowerShell, run `check.bat`. Once it passes, commit as "Set application version to 1.0.N" and open a PR to `main`. Merge once the local `check.bat` passes. The GitHub `Check` workflow needs a self-hosted `vsaft-build` runner (see [CI runner](CI.md)); until one is registered, its runs stay queued and do not gate the merge. The PR contains the version changes, not the generated MSI.
+3. From PowerShell, run `check.bat`. Continue only when it passes.
+4. Run `/code-review` on the branch diff against `main`, before pushing. Continue only when every finding is fixed or named in the PR body as not applicable.
+5. Commit as "Set application version to 1.0.N" and open a PR to `main`. Merge once the local `check.bat` passes. The GitHub `Check` workflow needs a self-hosted `vsaft-build` runner (see [CI runner](CI.md)); until one is registered, its runs stay queued and do not gate the merge. The PR contains the version changes, not the generated MSI.
 
 ## Build and verify
 
