@@ -70,6 +70,8 @@ public:
    * @brief Update wells visualization based on current stress assignments
    */
   void updateWellsVisualization(); // MOVED FROM PRIVATE TO PUBLIC
+  /// How many times the wells were drawn; tests read it to see that a project replace draws them once.
+  [[nodiscard]] int wellDrawCount() const { return wellDrawCount_; }
 
   void setHoverEnabled(const bool enabled) { hoverEnabled_ = enabled; }
 
@@ -175,6 +177,7 @@ private:
   GridRenderer display_;  // surface filter and the two grid actors
   std::unique_ptr<PickingService> picking_;
   std::unique_ptr<WellVisualizer> wellVisualizer_;
+  int wellDrawCount_ = 0;
   std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
   WorldAxes axes_; // corner marker and model axes
   QLabel* emptyHint_ = nullptr; // centered message until a grid exists

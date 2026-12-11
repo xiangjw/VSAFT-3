@@ -1253,6 +1253,43 @@ private slots:
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
   }
+  // A replace draws the 3D wells once: the viewport redraw in updateGrid covers the stress change that follows.
+  void openingProjectDrawsWellsOnce() {
+    for (const bool withGrid : {true, false}) {
+      QTemporaryDir files;
+      QVERIFY(files.isValid());
+      const QString path = files.filePath("wells.vsp");
+      auto& project = Module::ProjectManager::instance();
+      project.newProject();
+      if (withGrid) QVERIFY(project.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+      Model::WellDefinition well;
+      well.setName("W1");
+      const int wellId = project.addWell(well);
+      Model::Stress edited = *project.stressData().getCurrentStress();
+      Model::WellStressAssignment assignment;
+      assignment.setWellId(wellId);
+      assignment.enablePumping();
+      edited.wellAssignments[wellId] = assignment;
+      project.updateStress(edited.id, edited);
+      QVERIFY(Module::saveProjectFile(path, {}).ok());
+      project.newProject();
+      QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+      settings.setValue("Files/recentFileList", QStringList{path});
+      settings.sync();
+      MainWindow window;
+      auto* view = window.findChild<VTKView*>();
+      QVERIFY(view);
+      auto* load = recentAction(window, path);
+      QVERIFY(load);
+      const int before = view->wellDrawCount();
+      load->trigger();
+      QVERIFY2(project.wellData().getAllWells().size() == 1, "the well was not loaded");
+      QCOMPARE(view->wellDrawCount() - before, 1);
+      int ones = 0;  // the legend still counts the pumping well
+      for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
+      QVERIFY(ones >= 1);
+    }
+  }
   // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
   void openingGridlessProjectDisablesRunAndSaveAs() {
     QTemporaryDir files;

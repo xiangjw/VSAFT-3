@@ -48,12 +48,12 @@ void MainWindow::onNewProject() {
 void MainWindow::onProjectReplaced() {
   auto& pm = Module::ProjectManager::instance();
   if (vtkView_) {
-    vtkView_->updateGrid(); // the mesh first, including when the project has no grid
+    vtkView_->updateGrid(); // the mesh first, including when the project has no grid; it also draws BC nodes and wells
   }
   auto& stressData = pm.stressData();
   const int currentStressId = stressData.getCurrentStressId();
   if (currentStressId >= 0) {
-    onCurrentStressChanged(currentStressId);
+    showCurrentStress(); // updateGrid drew the viewport for this stress
   } else if (stressData.getStressCount() > 0) {
     stressData.setCurrentStress(stressData.getAllStresses()[0].id); // emits currentStressChanged
   }
@@ -67,8 +67,8 @@ void MainWindow::onProjectReplaced() {
     settingsPanel_->loadSettings();
   }
   refreshSettingsConsumers();
-  if (stressData.getStressCount() == 0) {
-    refreshWells(); // with no stress, onCurrentStressChanged did not run, so nothing above refreshed the wells
+  if (stressData.getStressCount() == 0 && legendPanel_) {
+    legendPanel_->refreshWellCounts(); // no stress to show; updateGrid drew the wells, the legend counts remain
   }
   if (initialConditionPanel_) {
     initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
