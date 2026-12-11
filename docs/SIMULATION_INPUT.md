@@ -1,0 +1,13 @@
+# Simulation input files
+
+Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. Solver reader and validation: `solver/src code/check_input.for` (`material.dat` at line 263). Test: `tests/tst_input_contract.cpp`.
+
+## material.dat
+
+- **Forward run**: one row per material. One row per element when the mesh uses a random field (`MaterialData::hasRandomFieldInMesh`) or any cell has a per-cell override (`GridData::cellPropertyMask`). Rows hold realized values from `GridData::getCellProperties`.
+- **Inverse run**: one row per element (`nmat == nelem`), always the material mean. The solver estimates the parameters from measured water levels starting at the mean, so realized random-field values are intentionally not written. Do not file this as a bug (#178 was closed for this reason).
+- Materials not used by any mesh cell do not trigger per-element rows.
+
+## Other files
+
+`grid-material.dat` is read by the solver for inverse runs only. Element node order is the solver order `{0,1,5,4,3,2,6,7}` (`exportElementFile`).

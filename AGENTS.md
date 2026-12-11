@@ -12,6 +12,10 @@ Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewpor
 
 For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
+## Simulation input
+
+Before changing an exported solver input file, read [simulation input](docs/SIMULATION_INPUT.md).
+
 ## Release
 
 Follow [docs/RELEASE.md](docs/RELEASE.md) for any installer or version bump.

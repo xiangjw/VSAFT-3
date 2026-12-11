@@ -135,6 +135,8 @@ public:
    * @param property Hydraulic property
    * @param isInverseProblem Whether this is inverse problem
    * @return Property value (mean or mean + random component)
+   * @note Inverse export intentionally writes means only: the solver estimates the parameters
+   *       from measured water levels. See docs/SIMULATION_INPUT.md.
    */
   double getCellPropertyValue(int cellId, int materialId, HydroProperty property, bool isInverseProblem) const;
 
