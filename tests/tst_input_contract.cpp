@@ -378,6 +378,61 @@ private slots:
     QVERIFY2(kx.size() > 1, "Every element was exported with the same Kx");
   }
 
+  // A random material no cell uses must not turn the export into one row per element.
+  void unusedRandomMaterialKeepsOneRowPerMaterial() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+    auto settings = pm.modelSettings();
+    settings.setSimulationType(ModelSettings::SimulationType::SteadyStateFlow);
+    QVERIFY(pm.updateModelSettings(settings));
+    Model::BoundaryCondition headBoundary("Head", Model::BCType::Head);
+    headBoundary.getFlowBC().setConstantValue(100.0);
+    const int bc = pm.bcData().addBC(headBoundary);
+    QCOMPARE(pm.assignBCToNodes(bc, {6, 7, 8, 15, 16, 17, 24, 25, 26}), Module::BCEditResult::Changed);
+    Model::BoundaryCondition lowerHead("Lower head", Model::BCType::Head);
+    lowerHead.getFlowBC().setConstantValue(99.0);
+    const int lowerBc = pm.bcData().addBC(lowerHead);
+    QCOMPARE(pm.assignBCToNodes(lowerBc, {0, 1, 2, 9, 10, 11, 18, 19, 20}), Module::BCEditResult::Changed);
+    using Property = Model::HydroProperty;
+    for (auto material : pm.materialData().getAllMaterials()) {
+      for (const auto conductivity : {Property::Kx, Property::Ky, Property::Kz})
+        material.setProperty(conductivity, 1.0);
+      material.setProperty(Property::Ss, 0.001);
+      material.setProperty(Property::BetaX, 0.0);
+      material.setProperty(Property::BetaM, 0.0);
+      material.setProperty(Property::SaturatedContent, 0.39);
+      material.setProperty(Property::ResidualContent, 0.15);
+      QVERIFY(pm.updateMaterial(material.id(), material));
+    }
+    Model::MaterialDefinition unused(0, "unused random");
+    const int unusedId = pm.addMaterial(unused);
+    unused.setHomogeneous(false);
+    unused.setProperty(Property::Kx, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, Property::Kx));
+    QVERIFY(pm.updateMaterial(unusedId, unused));
+    Model::WellDefinition well;
+    well.setName("Observation");
+    well.setX(1.0);
+    well.setY(1.0);
+    well.setZ(1.0);
+    const int wellId = pm.addWell(well);
+    QVERIFY(wellId >= 0);
+    Model::WellStressAssignment watch;
+    watch.setActive(true);
+    watch.setMonitoring(true);
+    pm.assignWellToStress(pm.stressData().getCurrentStressId(), wellId, watch);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    QFile file(dir.filePath("material.dat"));
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    // Forward keeps a row per defined material (here 2), not one per element (8).
+    QCOMPARE(QString::fromLatin1(file.readLine()).trimmed().toInt(), 2);
+  }
+
   void exportedInputPassesSolverCheck_data() {
     QTest::addColumn<int>("simulationType");
     QTest::addColumn<bool>("inverse");

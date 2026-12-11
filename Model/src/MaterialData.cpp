@@ -330,7 +330,7 @@ std::vector<const MaterialDefinition*> MaterialData::representedSimulationMateri
 }
 
 bool MaterialData::hasRandomFieldInMesh(const SimulationMesh& mesh) const {
-  for (const auto* material : representedSimulationMaterials(mesh, false)) {
+  for (const auto* material : representedSimulationMaterials(mesh, true)) {
     for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i)
       if (needsRandomField(*material, static_cast<HydroProperty>(i))) return true;
   }
