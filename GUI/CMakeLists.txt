@@ -12,6 +12,7 @@ set(GUI_SOURCES
     src/GridLayers.cpp
     src/SelectionEdit.cpp
     src/WellClassifier.cpp
+    src/TimeSeriesCsv.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
     src/GridColoring.cpp

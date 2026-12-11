@@ -18,6 +18,7 @@
 #include <iterator>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
+#include "TimeSeriesCsv.h"
 #include "Stress.h"
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
@@ -525,22 +526,20 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  std::vector<Model::TimeValue> data;
-
-  while (!in.atEnd()) {
-    QString line = in.readLine();
-    QStringList parts = line.split(',');
-    if (parts.size() >= 2) {
-      bool ok1, ok2;
-      double time = parts[0].toDouble(&ok1);
-      double value = parts[1].toDouble(&ok2);
-      if (ok1 && ok2) {
-        data.emplace_back(time, value);
-      }
-    }
+  const auto result = TimeSeriesCsv::parse(in.readAll());
+  // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
+  if (result.points.empty()) {
+    QMessageBox::warning(this, "Import Failed",
+                         "No time,value rows were found in the file, so the existing data was kept.");
+    return;
   }
-
-  tab.model->setData(data);
+  tab.model->setData(result.points);
+  if (result.skippedLines > 0) {
+    QMessageBox::information(this, "Import Finished",
+                             QString("Imported %1 rows. Skipped %2 lines that are not time,value pairs.")
+                                 .arg(static_cast<int>(result.points.size()))
+                                 .arg(result.skippedLines));
+  }
 }
 
 void WellAssignDialog::onExportData() {
