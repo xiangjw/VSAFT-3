@@ -60,6 +60,12 @@ quint64 availableLoadMemory() {
 }
 
 
+std::string wellSeriesError(const Model::WellData& wells, int wellId, const Model::Stress& stress,
+                            const std::string& problem) {
+  const auto* well = wells.getWell(wellId);
+  return "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name + "': " + problem;
+}
+
 void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& series) {
   ds << static_cast<qint32>(series.size());
   for (const auto& tv : series) {
@@ -247,7 +253,8 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   return true;
 }
 
-void encodeProject(QDataStream& ds, const ProjectManager& pm) {
+void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
+  if (whyNot) whyNot->clear();
   // ---- 1. Grid ----
   quint8 hasGrid = pm.gridData().isInitialized() ? 1 : 0;
   ds << hasGrid;
@@ -377,6 +384,11 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
 
     ds << static_cast<qint32>(stress.wellAssignments.size());
     for (const auto& [wellId, wa] : stress.wellAssignments) {
+      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
+        if (whyNot) *whyNot = wellSeriesError(pm.wellData(), wellId, stress, problem);
+        ds.setStatus(QDataStream::WriteFailed);
+        return;
+      }
       ds << wellId;
       ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
       ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
@@ -709,18 +721,14 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
         // Checked on the raw values, before the setter sorts them: a NaN time would break the sort's ordering,
         // and out-of-order times must be refused rather than silently re-sorted.
         if (const auto problem = s.problem(values); !problem.empty()) {
-          const auto* well = c.wellData->getWell(wellId);
-          whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
-                   "': " + problem;
+          whyNot = wellSeriesError(*c.wellData, wellId, stress, problem);
           return false;
         }
         (wa.*s.set)(values);
       }
       // Rules across series (injection needs pumping): such an assignment could never be saved again.
       if (const auto problem = wa.seriesProblem(); !problem.empty()) {
-        const auto* well = c.wellData->getWell(wellId);
-        whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
-                 "': " + problem;
+        whyNot = wellSeriesError(*c.wellData, wellId, stress, problem);
         return false;
       }
 
@@ -780,6 +788,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
 }
 
 std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds, std::string* whyNot) {
+  if (whyNot) whyNot->clear();
   if (!ds.device() || ds.device()->isSequential()) return nullptr;
   try {
     auto contents = std::make_unique<ProjectContents>();

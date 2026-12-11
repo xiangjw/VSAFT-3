@@ -2,10 +2,10 @@
 
 #include <QString>
 #include <vector>
+#include "WellStressAssignment.h"
 
 namespace Model {
 class Stress;
-class WellStressAssignment;
 }
 
 /** Pure well classification, shared by the 3D view and the legend toggles (no VTK, no widgets). */
@@ -29,12 +29,9 @@ QString label(Category category);
 /** Key persisted in the project's well-type visibility map. Do not change: it is in saved projects. */
 QString visibilityKey(Category category);
 
-/** Indices of the editable time series, in the order the well dialog lists them. */
-constexpr int kPumping = 0, kInjection = 1, kFlowFirst = 2, kTransportFirst = 7, kSeriesCount = 9;
-
-/** The series tabs the well dialog shows, in order: pumping (+ injection with transport) when the well pumps, and
- *  the measured flow (+ transport) series when it monitors in an inverse model. Ignores the active flag. */
-std::vector<int> editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse);
+/** Entries from the Model series table for the well dialog, in table order. Ignores the active flag. */
+std::vector<const Model::WellStressAssignment::Series*>
+editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse);
 
 struct Counts {
   int notAssigned{0};

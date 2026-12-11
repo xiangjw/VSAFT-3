@@ -35,7 +35,8 @@ struct MODULE_API ProjectContents {
 };
 
 // The project body format. Section order and checks live here and nowhere else.
-MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project);
+// Sets WriteFailed for invalid project data and fills whyNot when a specific reason is available.
+MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project, std::string* whyNot = nullptr);
 // Null when the stream is bad, truncated or inconsistent. The device must be random-access.
 // On a refusal with a reason for the user (a Well series breaking its rule), *whyNot gets it; otherwise it is empty.
 MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds, std::string* whyNot = nullptr);

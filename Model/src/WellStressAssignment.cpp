@@ -15,17 +15,20 @@ bool WellStressAssignment::isInjection() const {
 
 const std::array<WellStressAssignment::Series, 9>& WellStressAssignment::series() {
   using A = WellStressAssignment;
+  using enum Series::Role;
   static const std::array<Series, 9> table{{
-      {"Pumping Rates", "m³/day", true, &A::pumpingRates, &A::setPumpingRates},
-      {"Injection Concentration", "mg/L", false, &A::injectionConcentrations, &A::setInjectionConcentrations},
-      {"Measured Head", "m", true, &A::measuredHeads, &A::setMeasuredHeads},
-      {"Measured Flux X", "m³/day", true, &A::measuredFluxX, &A::setMeasuredFluxX},
-      {"Measured Flux Y", "m³/day", true, &A::measuredFluxY, &A::setMeasuredFluxY},
-      {"Measured Flux Z", "m³/day", true, &A::measuredFluxZ, &A::setMeasuredFluxZ},
-      {"Measured Moisture", "-", false, &A::measuredMoisture, &A::setMeasuredMoisture},
-      {"Measured Concentration", "mg/L", false, &A::measuredConcentrations, &A::setMeasuredConcentrations},
-      {"Measured Concentration Flux", "mg/day", true, &A::measuredConcentrationFlux,
-       &A::setMeasuredConcentrationFlux},
+      {"Pumping Rates", "m³/day", true, Pumping, false, &A::pumpingRates, &A::setPumpingRates},
+      {"Injection Concentration", "mg/L", false, Pumping, true,
+       &A::injectionConcentrations, &A::setInjectionConcentrations},
+      {"Measured Head", "m", true, Monitoring, false, &A::measuredHeads, &A::setMeasuredHeads},
+      {"Measured Flux X", "m³/day", true, Monitoring, false, &A::measuredFluxX, &A::setMeasuredFluxX},
+      {"Measured Flux Y", "m³/day", true, Monitoring, false, &A::measuredFluxY, &A::setMeasuredFluxY},
+      {"Measured Flux Z", "m³/day", true, Monitoring, false, &A::measuredFluxZ, &A::setMeasuredFluxZ},
+      {"Measured Moisture", "-", false, Monitoring, false, &A::measuredMoisture, &A::setMeasuredMoisture},
+      {"Measured Concentration", "mg/L", false, Monitoring, true,
+       &A::measuredConcentrations, &A::setMeasuredConcentrations},
+      {"Measured Concentration Flux", "mg/day", true, Monitoring, true,
+       &A::measuredConcentrationFlux, &A::setMeasuredConcentrationFlux},
   }};
   return table;
 }

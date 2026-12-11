@@ -74,7 +74,7 @@ private:
 
   // Editor management
   void updateEditorTabs();
-  void addEditorTab(const QString& name, const QString& unit);
+  void addEditorTab(const Model::WellStressAssignment::Series& descriptor);
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);
@@ -83,8 +83,7 @@ private:
 
   // Tab structure
   struct EditorTab {
-    QString name;
-    QString unit;
+    const Model::WellStressAssignment::Series* descriptor;
     QWidget* widget;
     TimeSeriesModel* model;
     QTableView* tableView;

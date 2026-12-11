@@ -24,22 +24,6 @@
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
-namespace {
-using Assignment = Model::WellStressAssignment;
-
-// Every time series the dialog can edit. Label, unit and accessors come from the Model's Well series table.
-const auto& kSeries = Assignment::series();
-// Indices into kSeries are WellClassifier::kPumping etc.; editorSeries returns them, so the table must match.
-static_assert(std::tuple_size_v<std::remove_cvref_t<decltype(Assignment::series())>> == WellClassifier::kSeriesCount,
-              "the Well series table and WellClassifier indices diverged");
-
-const Assignment::Series* findSeries(const QString& name) {
-  for (const auto& s : kSeries) {
-    if (name == QLatin1String(s.name)) return &s;
-  }
-  return nullptr;
-}
-}  // namespace
 // ========== TimeSeriesModel Implementation ==========
 
 TimeSeriesModel::TimeSeriesModel(QObject* parent) : QAbstractTableModel(parent) {}
@@ -357,8 +341,8 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  for (const int s : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
-    addEditorTab(kSeries[s].name, kSeries[s].unit);
+  for (const auto* descriptor : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
+    addEditorTab(*descriptor);
 
   // Load data for the first tab
   if (editorTabs_->count() > 0) {
@@ -366,17 +350,18 @@ void WellAssignDialog::updateEditorTabs() {
   }
 }
 
-void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
+void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::Series& descriptor) {
+  const auto name = QString::fromUtf8(descriptor.name);
+  const auto unit = QString::fromUtf8(descriptor.unit);
   EditorTab tab;
-  tab.name = name;
-  tab.unit = unit;
+  tab.descriptor = &descriptor;
   tab.widget = new QWidget(this);
 
   auto* layout = new QHBoxLayout(tab.widget);
 
   tab.tableView = new QTableView(this);
   tab.model = new TimeSeriesModel(this);
-  tab.model->setSeries(findSeries(name));
+  tab.model->setSeries(tab.descriptor);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
@@ -440,18 +425,18 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 }
 
 void WellAssignDialog::loadTabData(const QString& tabName) {
-  const auto* series = findSeries(tabName);
-  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
+  if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  tabs_[tabName].model->setData(((*assignments_)[currentWellId_].*series->get)());
+  const auto& tab = tabs_.at(tabName);
+  tab.model->setData(((*assignments_)[currentWellId_].*tab.descriptor->get)());
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
-  const auto* series = findSeries(tabName);
-  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
+  if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  ((*assignments_)[currentWellId_].*series->set)(tabs_[tabName].model->getData());
+  const auto& tab = tabs_.at(tabName);
+  ((*assignments_)[currentWellId_].*tab.descriptor->set)(tab.model->getData());
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
@@ -529,7 +514,7 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  const auto result = TimeSeriesCsv::parse(in.readAll(), findSeries(currentTabName_));
+  const auto result = TimeSeriesCsv::parse(in.readAll(), tab.descriptor);
   // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
   if (result.points.empty()) {
     QString why = "No time,value rows were found in the file";

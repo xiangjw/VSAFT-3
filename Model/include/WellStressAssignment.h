@@ -220,9 +220,13 @@ public:
 
   // One of the nine time series, in saved order: label, unit, whether values may be negative, and its accessors.
   struct MODEL_EXPORT Series {
+    enum class Role { Pumping, Monitoring };
+
     const char* name;
     const char* unit;
     bool allowNegative;
+    Role role;
+    bool requiresTransport;
     const std::vector<TimeValue>& (WellStressAssignment::*get)() const;
     void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
     // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): "" when kept, else a short reason.

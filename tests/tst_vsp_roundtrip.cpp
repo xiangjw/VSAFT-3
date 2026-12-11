@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include "ProjectFile.h"
+#include "ProjectCodec.h"
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
 #include "GridData.h"
@@ -1056,9 +1057,14 @@ private slots:
         QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
     }
 
-    // A Well series that breaks the rule (here a negative time) is refused on load, naming the well and series,
-    // and the open project is left as it was.
-    void badWellSeriesIsRefusedOnLoadWithWellAndSeriesNamed() {
+    void invalidWellSeriesSavePreservesExistingFile_data() {
+        QTest::addColumn<bool>("injectionWithoutPumping");
+        QTest::newRow("negative-time") << false;
+        QTest::newRow("injection-without-pumping") << true;
+    }
+
+    void invalidWellSeriesSavePreservesExistingFile() {
+        QFETCH(bool, injectionWithoutPumping);
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
@@ -1066,15 +1072,49 @@ private slots:
         well.setName("Observation");
         const int wellId = pm.addWell(well);
         QVERIFY(wellId >= 0);
+        auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        stress->name = "Test Stress";
+        const QByteArray good = savedBytes(false);
+        QVERIFY(!good.isEmpty());
         Model::WellStressAssignment bad;
         bad.setWellId(wellId);
         bad.setMonitoring(true);
-        bad.setMeasuredHeads({{-1.0, 10.0}});
-        // Written straight into the stress: updateStress would refuse it, a hand-edited file would not.
-        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = bad;
-        const QByteArray bytes = savedBytes(false);
+        if (injectionWithoutPumping) bad.setInjectionConcentrations({{0.0, 1.0}});
+        else bad.setMeasuredHeads({{-1.0, 10.0}});
+        stress->wellAssignments[wellId] = bad;
+        pm.markDirty();
 
-        pm.newProject();
+        const QString path = dir_.filePath("good.vsp");
+        const auto r = Module::saveProjectFile(path, {});
+        QCOMPARE(r.error, SaveErr::WriteFailed);
+        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains("Test Stress"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains(injectionWithoutPumping ? "pumping" : "Measured Head"), qPrintable(r.detail));
+        QCOMPARE(readAll(path), good);
+        QVERIFY(pm.isDirty());
+    }
+
+    void decodeClearsPreviousErrorDetail() {
+        Module::ProjectManager::instance().newProject();
+        const QByteArray bytes = savedBytes(false);
+        QDataStream valid(bytes.mid(Module::kProjectHeaderBytes));
+        std::string whyNot = "Previous failure";
+        QVERIFY(Module::decodeProject(valid, &whyNot));
+        QVERIFY(whyNot.empty());
+
+        QDataStream noDevice;
+        whyNot = "Previous failure";
+        QVERIFY(!Module::decodeProject(noDevice, &whyNot));
+        QVERIFY(whyNot.empty());
+    }
+
+    // A Well series that breaks the rule (here a negative time) is refused on load, naming the well and series,
+    // and the open project is left as it was.
+    void badWellSeriesIsRefusedOnLoadWithWellAndSeriesNamed() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(-1.0, 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        auto& pm = Module::ProjectManager::instance();
         QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
         const auto r = loadBytes(bytes);
         QCOMPARE(r.error, Err::BadBody);
@@ -1085,6 +1125,7 @@ private slots:
     }
 
     // The 16 bytes of one saved time-value record.
+private:
     static QByteArray timeValueRecord(double t, double v) {
         QByteArray b;
         QDataStream ds(&b, QIODevice::WriteOnly);
@@ -1092,9 +1133,8 @@ private slots:
         return b;
     }
 
-    // Saves a monitoring well whose measured-head series is (1,10),(2,20), then returns the file with the two
-    // records replaced by `replacement`. The series is contiguous in the file, so the pattern occurs once.
-    QByteArray headSeriesFile(const QByteArray& replacement) {
+    // Saves a monitoring well and replaces its two contiguous measured-head records in the saved bytes.
+    void headSeriesFile(const QByteArray& replacement, QByteArray& result) {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
@@ -1112,18 +1152,23 @@ private slots:
         QCOMPARE(bytes.count(inOrder), 1);
         bytes.replace(inOrder, replacement);
         pm.newProject();
-        return bytes;
+        result = std::move(bytes);
     }
 
+private slots:
     // Rule: times are sorted. A hand-edited file with out-of-order times is refused, not silently re-sorted.
     void wellSeriesOutOfOrderIsRefusedOnLoad() {
-        const QByteArray bytes = headSeriesFile(timeValueRecord(2.0, 20.0) + timeValueRecord(1.0, 10.0));
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(2.0, 20.0) + timeValueRecord(1.0, 10.0), bytes);
+        QVERIFY(!bytes.isEmpty());
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
     }
 
     // A NaN time must be refused before the setter sorts the series (a NaN breaks the ordering std::sort relies on).
     void wellSeriesNaNTimeIsRefusedOnLoad() {
-        const QByteArray bytes = headSeriesFile(timeValueRecord(qQNaN(), 10.0) + timeValueRecord(2.0, 20.0));
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(qQNaN(), 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
     }
 
@@ -1140,9 +1185,14 @@ private slots:
         Model::WellStressAssignment bad;
         bad.setWellId(wellId);
         bad.setMonitoring(true);
+        bad.setPumpingRates({{17.0, 123.0}});
         bad.setInjectionConcentrations({{0.0, 1.0}});
         pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = bad;
-        const QByteArray bytes = savedBytes(false);
+        QByteArray bytes = savedBytes(false);
+        QByteArray pumping;
+        QDataStream(&pumping, QIODevice::WriteOnly) << qint32(1) << 17.0 << 123.0;
+        QCOMPARE(bytes.count(pumping), 1);
+        bytes.replace(pumping, QByteArray(4, '\0'));
         pm.newProject();
         const auto r = loadBytes(bytes);
         QCOMPARE(r.error, Err::BadBody);
