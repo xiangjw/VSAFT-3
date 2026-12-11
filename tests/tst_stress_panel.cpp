@@ -4,7 +4,9 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <QDialogButtonBox>
 #include <QLabel>
