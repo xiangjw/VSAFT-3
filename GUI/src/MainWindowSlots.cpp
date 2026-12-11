@@ -47,22 +47,16 @@ void MainWindow::onNewProject() {
 
 void MainWindow::onProjectReplaced() {
   auto& pm = Module::ProjectManager::instance();
+  auto& stressData = pm.stressData();
+  if (stressData.getCurrentStressId() < 0 && stressData.getStressCount() > 0) {
+    // Select the first stress before anything is drawn, so updateGrid draws BC nodes and wells for it
+    const QSignalBlocker quiet(&stressData); // its viewport redraw would repeat updateGrid's
+    stressData.setCurrentStress(stressData.getAllStresses()[0].id);
+  }
   if (vtkView_) {
     vtkView_->updateGrid(); // the mesh first, including when the project has no grid; it also draws BC nodes and wells
   }
-  auto& stressData = pm.stressData();
-  const int currentStressId = stressData.getCurrentStressId();
-  if (currentStressId >= 0) {
-    showCurrentStress(); // updateGrid drew the viewport for this stress
-  } else if (stressData.getStressCount() > 0) {
-    {
-      const QSignalBlocker quiet(&stressData); // the viewport redraw would repeat updateGrid's
-      stressData.setCurrentStress(stressData.getAllStresses()[0].id);
-    }
-    showCurrentStress();
-  } else if (legendPanel_) {
-    legendPanel_->refreshWellCounts(); // no stress to show; updateGrid drew the wells, the legend counts remain
-  }
+  showCurrentStress(); // legend counts and status; updateGrid drew the viewport
   refreshProjectPanels();
   if (bcPanel_) {
     if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
