@@ -1,5 +1,6 @@
 #include "TimeSeriesCsv.h"
 
+#include <QLocale>
 #include <QStringList>
 
 #include <algorithm>
@@ -43,7 +44,7 @@ ParseResult parse(const QString& text) {
   std::stable_sort(result.points.begin(), result.points.end(),
                    [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
   auto last = std::unique(result.points.begin(), result.points.end(), sameTime);
-  result.skippedLines += static_cast<int>(std::distance(last, result.points.end()));
+  result.duplicateTimes = static_cast<int>(std::distance(last, result.points.end()));
   result.points.erase(last, result.points.end());
   return result;
 }
@@ -51,7 +52,8 @@ ParseResult parse(const QString& text) {
 QString format(const std::vector<Model::TimeValue>& points) {
   QString text;
   for (const auto& p : points) {
-    text += QString::number(p.time, 'g', 17) + "," + QString::number(p.value, 'g', 17) + "\n";
+    text += QString::number(p.time, 'g', QLocale::FloatingPointShortest) + "," +
+            QString::number(p.value, 'g', QLocale::FloatingPointShortest) + "\n";
   }
   return text;
 }

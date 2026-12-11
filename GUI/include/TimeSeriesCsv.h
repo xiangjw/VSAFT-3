@@ -10,7 +10,8 @@ namespace TimeSeriesCsv {
 
 struct ParseResult {
   std::vector<Model::TimeValue> points;
-  int skippedLines{0}; // data lines that do not hold two finite numbers, or repeat an earlier time
+  int skippedLines{0}; // data lines that do not hold two finite numbers
+  int duplicateTimes{0}; // rows dropped because an earlier row has the same time
 };
 
 /** The first non-blank line is a header when it is not numeric and is not counted as skipped. Blank lines are

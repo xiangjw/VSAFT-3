@@ -59,7 +59,13 @@ private slots:
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[1].time, 10.0);
     QCOMPARE(result.points[1].value, 2.0);
-    QCOMPARE(result.skippedLines, 1);
+    QCOMPARE(result.duplicateTimes, 1);
+    QCOMPARE(result.skippedLines, 0);
+  }
+
+  void formatWritesShortestExactText() {
+    const std::vector<Model::TimeValue> points{{0.1, 0.3}};
+    QCOMPARE(TimeSeriesCsv::format(points), QString("0.1,0.3\n"));
   }
 
   void formatKeepsFullPrecisionForRoundTrip() {

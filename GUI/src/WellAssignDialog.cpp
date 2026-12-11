@@ -540,11 +540,13 @@ void WellAssignDialog::onImportData() {
     return;
   }
   tab.model->setData(result.points);
-  if (result.skippedLines > 0) {
-    QMessageBox::information(this, "Import Finished",
-                             QString("Imported %1 rows. Skipped %2 lines that are not usable time,value pairs.")
-                                 .arg(static_cast<int>(result.points.size()))
-                                 .arg(result.skippedLines));
+  if (result.skippedLines > 0 || result.duplicateTimes > 0) {
+    QString message = QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()));
+    if (result.skippedLines > 0)
+      message += QString(" Skipped %1 lines that are not time,value pairs.").arg(result.skippedLines);
+    if (result.duplicateTimes > 0)
+      message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+    QMessageBox::information(this, "Import Finished", message);
   }
 }
 
