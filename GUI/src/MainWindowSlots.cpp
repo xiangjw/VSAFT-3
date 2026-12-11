@@ -55,7 +55,13 @@ void MainWindow::onProjectReplaced() {
   if (currentStressId >= 0) {
     showCurrentStress(); // updateGrid drew the viewport for this stress
   } else if (stressData.getStressCount() > 0) {
-    stressData.setCurrentStress(stressData.getAllStresses()[0].id); // emits currentStressChanged
+    {
+      const QSignalBlocker quiet(&stressData); // the viewport redraw would repeat updateGrid's
+      stressData.setCurrentStress(stressData.getAllStresses()[0].id);
+    }
+    showCurrentStress();
+  } else if (legendPanel_) {
+    legendPanel_->refreshWellCounts(); // no stress to show; updateGrid drew the wells, the legend counts remain
   }
   refreshProjectPanels();
   if (bcPanel_) {
@@ -67,9 +73,6 @@ void MainWindow::onProjectReplaced() {
     settingsPanel_->loadSettings();
   }
   refreshSettingsConsumers();
-  if (stressData.getStressCount() == 0 && legendPanel_) {
-    legendPanel_->refreshWellCounts(); // no stress to show; updateGrid drew the wells, the legend counts remain
-  }
   if (initialConditionPanel_) {
     initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
   }

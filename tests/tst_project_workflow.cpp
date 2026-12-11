@@ -1255,7 +1255,10 @@ private slots:
   }
   // A replace draws the 3D wells once: the viewport redraw in updateGrid covers the stress change that follows.
   void openingProjectDrawsWellsOnce() {
-    for (const bool withGrid : {true, false}) {
+    // Cases: with/without grid, and a file saved with stresses but none selected (the replace selects the first)
+    for (const int mode : {0, 1, 2}) {
+      const bool withGrid = mode != 1;
+      const bool noCurrent = mode == 2;
       QTemporaryDir files;
       QVERIFY(files.isValid());
       const QString path = files.filePath("wells.vsp");
@@ -1271,6 +1274,7 @@ private slots:
       assignment.enablePumping();
       edited.wellAssignments[wellId] = assignment;
       project.updateStress(edited.id, edited);
+      if (noCurrent) project.stressData().setCurrentStress(-1);
       QVERIFY(Module::saveProjectFile(path, {}).ok());
       project.newProject();
       QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
