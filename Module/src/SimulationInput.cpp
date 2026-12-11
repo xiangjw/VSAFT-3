@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <algorithm>
 
 namespace Module {
 namespace {
@@ -68,7 +69,16 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
     return false;
   if (!grid.exportNodeFile(path(kNode), pm.initialConditionData(), errorMessage, &mesh))
     return false;
-  const auto materialRows = materials.simulationMaterialRows(mesh, !isForward);
+  // A forward run reads only material.dat, so random fields and per-cell overrides must go there as one row per element.
+  const auto hasCellOverride = [&grid, &mesh] {
+    return std::ranges::any_of(mesh.cells(), [&grid](const vtkIdType cell) { return grid.cellPropertyMask(cell).any(); });
+  };
+  const bool heterogeneous = isForward && (materials.hasRandomFieldInMesh(mesh) || hasCellOverride());
+  const auto materialRows = materials.simulationMaterialRows(
+      mesh, !isForward || heterogeneous,
+      heterogeneous ? std::function<Model::HydroPropertySet(vtkIdType)>(
+                          [&grid](const vtkIdType cell) { return grid.getCellProperties(static_cast<int>(cell)); })
+                    : std::function<Model::HydroPropertySet(vtkIdType)>());
   if (!materials.exportElementFile(path(kElement), grid.grid(), mesh, materialRows, errorMessage))
     return false;
   if (!materials.exportMaterialFile(path(kMaterial), hasTransport, materialRows, errorMessage))

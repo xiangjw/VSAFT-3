@@ -329,8 +329,17 @@ std::vector<const MaterialDefinition*> MaterialData::representedSimulationMateri
   return result;
 }
 
+bool MaterialData::hasRandomFieldInMesh(const SimulationMesh& mesh) const {
+  for (const auto* material : representedSimulationMaterials(mesh, true)) {
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i)
+      if (needsRandomField(*material, static_cast<HydroProperty>(i))) return true;
+  }
+  return false;
+}
+
 MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
-    const SimulationMesh& mesh, const bool perElement) const {
+    const SimulationMesh& mesh, const bool perElement,
+    const std::function<HydroPropertySet(vtkIdType)>& cellValues) const {
   SimulationMaterialRows result;
   result.cellRowNumbers.reserve(mesh.cells().size());
   if (perElement) {
@@ -343,6 +352,7 @@ MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
       const auto found = represented.find(id);
       result.rows.push_back(found == represented.end() ? getMaterial(id) : found->second);
       result.cellRowNumbers.push_back(static_cast<vtkIdType>(result.rows.size()));
+      if (cellValues) result.values.push_back(cellValues(cell));
     }
   } else {
     std::unordered_map<int, vtkIdType> materialNumbers;
@@ -410,10 +420,11 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
 
   // SLE3D reads the material table as blocks, each with one row per material, in this order.
   const auto block = [&](const std::vector<HydroProperty>& columns, const char* suffix = "") {
-    for (const auto* matPtr : rows) {
-      const auto& mat = *matPtr;
+    for (size_t row = 0; row < rows.size(); ++row) {
       for (const auto property : columns) {
-        out << QString::number(mat.getPropertyValue(property), 'E', 8).rightJustified(16);
+        const double value = materials.values.empty() ? rows[row]->getPropertyValue(property)
+                                                      : materials.values[row].getValue(property);
+        out << QString::number(value, 'E', 8).rightJustified(16);
       }
       out << suffix << "\n";
     }
