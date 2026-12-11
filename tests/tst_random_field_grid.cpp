@@ -77,6 +77,14 @@ private slots:
     QVERIFY(data.updateMaterial(id, material));
     QVERIFY(!data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {}, {1.0}, {1.0})).has_value());
     QVERIFY(data.cachedRandomFields().empty());
+
+    // A failed regeneration keeps the fields from the last good one.
+    QVERIFY(data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {1.0}, {1.0}, {1.0})).has_value());
+    const auto before = data.cachedRandomFields();
+    QVERIFY(!data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {}, {1.0}, {1.0})).has_value());
+    const auto after = data.cachedRandomFields();
+    QCOMPARE(after.size(), before.size());
+    QCOMPARE(after.front().values, before.front().values);
   }
 };
 

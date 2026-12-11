@@ -476,6 +476,10 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
 }
 
 std::optional<int> MaterialData::regenerateAllRandomFields(const FieldGrid& grid) {
+  // The grid is the only input shared by every field: reject it before touching the cache, so failure changes nothing.
+  if (grid.nx <= 0 || grid.ny <= 0 || grid.nz <= 0 || !(grid.dx > 0.0) || !(grid.dy > 0.0) || !(grid.dz > 0.0)) {
+    return std::nullopt;
+  }
   int generated = 0;
   for (const auto& material : getAllMaterials()) {
     for (int index = 0; index < HYDRO_PROPERTY_COUNT; ++index) {
