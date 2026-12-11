@@ -249,6 +249,27 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
+    // Cell edits obey the series rule at once, without a window: a negative time anywhere, a negative value
+    // only where the series forbids it.
+    void cellEditRefusedByTheSeriesRule() {
+        const auto& series = Model::WellStressAssignment::series();
+        TimeSeriesModel injection;
+        injection.setSeries(&series[1]);
+        injection.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QSignalSpy spy(&injection, &TimeSeriesModel::editRejected);
+        QVERIFY(!injection.setData(injection.index(0, 0), "-1", Qt::EditRole));
+        QVERIFY(!injection.setData(injection.index(1, 1), "-2", Qt::EditRole));
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(injection.getData()[0].time, 0.0);
+        QCOMPARE(injection.getData()[1].value, 2.0);
+
+        TimeSeriesModel pumping;
+        pumping.setSeries(&series[0]);
+        pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping may inject
+        QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
+    }
+
     void clearEmitsTimeSeriesChanged() {
         TimeSeriesModel model;
         model.setData({Model::TimeValue{0.0, 1.0}});

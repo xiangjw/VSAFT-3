@@ -74,6 +74,18 @@ private slots:
     QCOMPARE(nonNegative, (QStringList{"Injection Concentration", "Measured Moisture", "Measured Concentration"}));
   }
 
+  // The per-point rule the dialog and CSV import ask: finite time >= 0, finite value, non-negative where required.
+  void pointProblemFollowsTheTable() {
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto kept = [&s](TimeValue p) { return *s.pointProblem(p) == '\0'; };
+      QVERIFY2(kept({0.0, 1.0}), s.name);
+      QVERIFY2(!kept({-1.0, 1.0}), s.name);
+      QVERIFY2(!kept({qQNaN(), 1.0}), s.name);
+      QVERIFY2(!kept({1.0, qQNaN()}), s.name);
+      QCOMPARE(kept({1.0, -1.0}), s.allowNegative);
+    }
+  }
+
   void assignmentRulesBeyondSeriesStay() {
     QVERIFY(!WellStressAssignment().isValid());  // neither pumping nor monitoring
     WellStressAssignment injectionOnly;

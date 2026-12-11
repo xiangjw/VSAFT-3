@@ -95,6 +95,16 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
     return false;
   }
 
+  // The series rule for the point as it would be after the edit, so a bad cell is refused now, not at OK.
+  if (series_) {
+    Model::TimeValue edited = timeSeries_[index.row()];
+    (index.column() == 0 ? edited.time : edited.value) = newValue;
+    if (const char* bad = series_->pointProblem(edited); *bad) {
+      emit editRejected(QString::fromLatin1(bad) + ".");
+      return false;
+    }
+  }
+
   if (index.column() == 0) {
     // Changing time: a series may hold one row per time, so refuse a time another row already has
     const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
@@ -366,6 +376,7 @@ void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
 
   tab.tableView = new QTableView(this);
   tab.model = new TimeSeriesModel(this);
+  tab.model->setSeries(findSeries(name));
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
@@ -518,18 +529,23 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  const auto result = TimeSeriesCsv::parse(in.readAll());
+  const auto result = TimeSeriesCsv::parse(in.readAll(), findSeries(currentTabName_));
   // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
   if (result.points.empty()) {
-    QMessageBox::warning(this, "Import Failed",
-                         "No time,value rows were found in the file, so the existing data was kept.");
+    QString why = "No time,value rows were found in the file";
+    if (result.rejectedRows > 0)
+      why = QString("All %1 rows have a negative time or a value this series cannot have").arg(result.rejectedRows);
+    QMessageBox::warning(this, "Import Failed", why + ", so the existing data was kept.");
     return;
   }
   tab.model->setData(result.points);
-  if (result.skippedLines > 0 || result.duplicateTimes > 0) {
+  if (result.skippedLines > 0 || result.duplicateTimes > 0 || result.rejectedRows > 0) {
     QString message = QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()));
     if (result.skippedLines > 0)
       message += QString(" Skipped %1 lines that are not time,value pairs.").arg(result.skippedLines);
+    if (result.rejectedRows > 0)
+      message += QString(" Refused %1 rows with a negative time or a value this series cannot have.")
+                     .arg(result.rejectedRows);
     if (result.duplicateTimes > 0)
       message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
     QMessageBox::information(this, "Import Finished", message);

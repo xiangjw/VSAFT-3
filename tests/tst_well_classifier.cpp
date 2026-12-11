@@ -100,6 +100,17 @@ private slots:
     add(5, true, false, false);  // active with no role: not counted
     QCOMPARE(stress.assignedWellCount(), 3);
   }
+  // editorSeries returns indices into the Model's Well series table; pin what each named index points at.
+  void seriesIndicesMatchTheModelTable() {
+    const auto& table = Model::WellStressAssignment::series();
+    QCOMPARE(int(table.size()), kSeriesCount);
+    QCOMPARE(QString(table[kPumping].name), QString("Pumping Rates"));
+    QCOMPARE(QString(table[kInjection].name), QString("Injection Concentration"));
+    QCOMPARE(QString(table[kFlowFirst].name), QString("Measured Head"));
+    QCOMPARE(QString(table[kTransportFirst - 1].name), QString("Measured Moisture"));  // last flow series
+    QCOMPARE(QString(table[kTransportFirst].name), QString("Measured Concentration"));
+  }
+
   void tabsFlowOnlyIsPumpingRate() {
     QCOMPARE(editorSeries(well(true, true, false), false, false), (std::vector<int>{kPumping}));
   }

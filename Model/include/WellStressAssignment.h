@@ -225,6 +225,8 @@ public:
     bool allowNegative;
     const std::vector<TimeValue>& (WellStressAssignment::*get)() const;
     void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
+    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): "" when kept, else a short reason.
+    const char* pointProblem(const TimeValue& point) const;
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
   };

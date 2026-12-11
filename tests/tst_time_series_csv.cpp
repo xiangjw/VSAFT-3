@@ -49,6 +49,28 @@ private slots:
     QCOMPARE(result.skippedLines, 2);
   }
 
+  // With a series, rows that break its rule are refused on import (counted), not left for the OK button.
+  void negativeTimeIsRejectedForAnySeries() {
+    const auto& pumping = Model::WellStressAssignment::series()[0];
+    const auto result = TimeSeriesCsv::parse("0,1\n-5,2\n10,3\n", &pumping);
+    QCOMPARE(result.points.size(), size_t(2));
+    QCOMPARE(result.points[0].time, 0.0);
+    QCOMPARE(result.rejectedRows, 1);
+    QCOMPARE(result.skippedLines, 0);
+  }
+
+  void negativeValueIsRejectedOnlyWhereNotAllowed() {
+    const auto& series = Model::WellStressAssignment::series();
+    QCOMPARE(TimeSeriesCsv::parse("0,-1\n10,2\n", &series[0]).points.size(), size_t(2));  // pumping may inject
+    const auto injection = TimeSeriesCsv::parse("0,-1\n10,2\n", &series[1]);
+    QCOMPARE(injection.points.size(), size_t(1));
+    QCOMPARE(injection.rejectedRows, 1);
+  }
+
+  void noSeriesAppliesNoRule() {
+    QCOMPARE(TimeSeriesCsv::parse("-5,-1\n").points.size(), size_t(1));
+  }
+
   void numericFirstLineIsNotAHeader() {
     QCOMPARE(TimeSeriesCsv::parse("5\n10,3\n").skippedLines, 1);
     QCOMPARE(TimeSeriesCsv::parse("nan,2\n10,3\n").skippedLines, 1);

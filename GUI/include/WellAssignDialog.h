@@ -21,6 +21,10 @@ public:
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
+  /** The Well series whose point rule cell edits must keep; null (the default) applies no rule. Not owned: pass an
+   *  entry of Model::WellStressAssignment::series(). */
+  void setSeries(const Model::WellStressAssignment::Series* series) { series_ = series; }
+
   void setData(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
   void addPoint(double time, double value);
@@ -33,6 +37,7 @@ signals:
 
 private:
   std::vector<Model::TimeValue> timeSeries_;
+  const Model::WellStressAssignment::Series* series_{nullptr};
 };
 
 /**
