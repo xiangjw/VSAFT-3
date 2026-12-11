@@ -19,7 +19,7 @@ enum class ProjectLoadError {
 
 struct ProjectLoadResult {
   ProjectLoadError error = ProjectLoadError::None;
-  QString detail;       ///< OS error text for CannotOpen
+  QString detail;       ///< OS error text for CannotOpen; for BadBody, the reason when one names the bad data
   QByteArray viewBlock; ///< raw bytes after the project body; empty when the file has none. The GUI parses them.
   bool ok() const { return error == ProjectLoadError::None; }
 };

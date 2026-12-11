@@ -380,15 +380,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
       ds << wellId;
       ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
       ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
-      writeTimeValues(ds, wa.pumpingRates());
-      writeTimeValues(ds, wa.injectionConcentrations());
-      writeTimeValues(ds, wa.measuredHeads());
-      writeTimeValues(ds, wa.measuredFluxX());
-      writeTimeValues(ds, wa.measuredFluxY());
-      writeTimeValues(ds, wa.measuredFluxZ());
-      writeTimeValues(ds, wa.measuredMoisture());
-      writeTimeValues(ds, wa.measuredConcentrations());
-      writeTimeValues(ds, wa.measuredConcentrationFlux());
+      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, (wa.*s.get)());
     }
   }
 
@@ -418,7 +410,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
   for (const auto& section : later) ds.writeRawData(section->constData(), section->size());
 }
 
-static bool decodeBody(QDataStream& ds, ProjectContents& c) {
+static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot) {
   // ---- 1. Grid ----
   quint8 hasGrid = 0;
   ds >> hasGrid;
@@ -711,25 +703,18 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
       wa.setActive(isActive != 0);
       wa.setMonitoring(isMonitoring != 0);
 
-      std::vector<Model::TimeValue> series;
-      if (!readTimeValues(ds, series)) return false;
-      wa.setPumpingRates(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setInjectionConcentrations(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredHeads(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxX(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxY(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxZ(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredMoisture(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredConcentrations(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredConcentrationFlux(series);
+      std::vector<Model::TimeValue> values;
+      for (const auto& s : Model::WellStressAssignment::series()) {
+        if (!readTimeValues(ds, values)) return false;
+        (wa.*s.set)(values);
+      }
+      // The Well series rule holds on every entry point; a hand-edited file is refused, not loaded half-valid.
+      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
+        const auto* well = c.wellData->getWell(wellId);
+        whyNot = "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name +
+                 "': " + problem;
+        return false;
+      }
 
       stress.wellAssignments[wellId] = wa;
     }
@@ -786,11 +771,15 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   return !nextSection && ds.status() == QDataStream::Ok;
 }
 
-std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds) {
+std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds, std::string* whyNot) {
   if (!ds.device() || ds.device()->isSequential()) return nullptr;
   try {
     auto contents = std::make_unique<ProjectContents>();
-    if (!decodeBody(ds, *contents) || ds.status() != QDataStream::Ok) return nullptr;
+    std::string reason;
+    if (!decodeBody(ds, *contents, reason) || ds.status() != QDataStream::Ok) {
+      if (whyNot) *whyNot = reason;
+      return nullptr;
+    }
     return contents;
   } catch (const std::exception&) {
     return nullptr;

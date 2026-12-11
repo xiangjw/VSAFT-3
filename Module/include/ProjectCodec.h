@@ -37,7 +37,8 @@ struct MODULE_API ProjectContents {
 // The project body format. Section order and checks live here and nowhere else.
 MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project);
 // Null when the stream is bad, truncated or inconsistent. The device must be random-access.
-MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds);
+// On a refusal with a reason for the user (a Well series breaking its rule), *whyNot gets it; otherwise it is empty.
+MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds, std::string* whyNot = nullptr);
 
 // Shared with ProjectManager: the mesh and the material-derived cell values.
 bool rebuildGridMesh(Model::GridData& grid);

@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
+#include <algorithm>
+#include <array>
 #include <vector>
 #include <string>
 
@@ -214,9 +216,26 @@ public:
   // Is this an injection well? (has negative pumping rates)
   bool isInjection() const;
 
-  // Validation
-  bool isValid() const;
-  std::string validationMessage() const;
+  // ========== Well series (GLOSSARY: Well series) ==========
+
+  // One of the nine time series, in saved order: label, unit, whether values may be negative, and its accessors.
+  struct MODEL_EXPORT Series {
+    const char* name;
+    const char* unit;
+    bool allowNegative;
+    const std::vector<TimeValue>& (WellStressAssignment::*get)() const;
+    void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
+    // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
+    std::string problem(const std::vector<TimeValue>& values) const;
+  };
+  static const std::array<Series, 9>& series();
+
+  // The first Well series problem, empty when every series keeps the rule. A loaded project must pass this.
+  std::string seriesProblem() const;
+
+  // Validation: the series rule plus the assignment's own (a function; injection only with pumping).
+  bool isValid() const { return validationMessage().empty(); }
+  std::string validationMessage() const; // empty when valid
 
 private:
   int wellId_{0};

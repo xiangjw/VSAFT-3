@@ -1,0 +1,91 @@
+#include <QtTest/QtTest>
+#include "WellStressAssignment.h"
+
+#include <cmath>
+#include <limits>
+
+using Model::TimeValue;
+using Model::WellStressAssignment;
+
+namespace {
+// A monitoring assignment (so it has a function) with one series set; pumping is enabled when the series needs it.
+WellStressAssignment withSeries(const WellStressAssignment::Series& s, const std::vector<TimeValue>& values) {
+  WellStressAssignment a;
+  a.setMonitoring(true);
+  a.enablePumping();  // injection concentration needs pumping
+  (a.*s.set)(values);
+  return a;
+}
+}  // namespace
+
+// The Well series rule, walked over every series in the table: the interface the codec and dialog share.
+class TstWellSeries : public QObject {
+  Q_OBJECT
+
+private slots:
+  void tableListsNineSeriesInSavedOrder() {
+    const auto& table = WellStressAssignment::series();
+    QCOMPARE(table.size(), size_t(9));
+    QCOMPARE(QString(table.front().name), QString("Pumping Rates"));
+    QCOMPARE(QString(table.back().name), QString("Measured Concentration Flux"));
+  }
+
+  void everySeriesAcceptsSortedNonNegativeTimes() {
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto a = withSeries(s, {{0.0, 1.0}, {2.0, 3.0}});
+      QVERIFY2(a.isValid(), s.name);
+      QVERIFY2(a.validationMessage().empty(), s.name);
+      QVERIFY2(s.problem((a.*s.get)()).empty(), s.name);
+    }
+  }
+
+  void everySeriesRefusesNegativeOrNonFiniteTime() {
+    for (const auto& s : WellStressAssignment::series()) {
+      for (const double t : {-1.0, std::nan(""), std::numeric_limits<double>::infinity()}) {
+        const auto a = withSeries(s, {{t, 1.0}});
+        QVERIFY2(!a.isValid(), s.name);
+        QVERIFY2(QString::fromStdString(a.validationMessage()).contains(s.name), s.name);
+      }
+    }
+  }
+
+  void everySeriesRefusesNonFiniteValue() {
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto a = withSeries(s, {{0.0, std::nan("")}});
+      QVERIFY2(!a.isValid(), s.name);
+    }
+  }
+
+  void everySeriesRefusesRepeatedTime() {  // setters sort, so a repeat is the only unordered case left
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto a = withSeries(s, {{1.0, 1.0}, {1.0, 2.0}});
+      QVERIFY2(!a.isValid(), s.name);
+      QVERIFY2(QString::fromStdString(a.validationMessage()).contains(s.name), s.name);
+    }
+  }
+
+  void negativeValuesFollowTheTable() {
+    QStringList nonNegative;
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto a = withSeries(s, {{0.0, -1.0}});
+      QCOMPARE(a.isValid(), s.allowNegative);
+      if (!s.allowNegative) nonNegative << s.name;
+    }
+    QCOMPARE(nonNegative, (QStringList{"Injection Concentration", "Measured Moisture", "Measured Concentration"}));
+  }
+
+  void assignmentRulesBeyondSeriesStay() {
+    QVERIFY(!WellStressAssignment().isValid());  // neither pumping nor monitoring
+    WellStressAssignment injectionOnly;
+    injectionOnly.setMonitoring(true);
+    injectionOnly.setInjectionConcentrations({{0.0, 1.0}});
+    QVERIFY(!injectionOnly.isValid());
+    QVERIFY(!injectionOnly.validationMessage().empty());
+    // Neither is a series problem: a loaded project keeps such assignments.
+    QVERIFY(WellStressAssignment().seriesProblem().empty());
+    QVERIFY(injectionOnly.seriesProblem().empty());
+  }
+};
+
+QTEST_APPLESS_MAIN(TstWellSeries)
+#include "tst_well_series.moc"

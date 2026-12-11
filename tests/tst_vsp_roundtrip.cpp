@@ -1056,6 +1056,34 @@ private slots:
         QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
     }
 
+    // A Well series that breaks the rule (here a negative time) is refused on load, naming the well and series,
+    // and the open project is left as it was.
+    void badWellSeriesIsRefusedOnLoadWithWellAndSeriesNamed() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setMonitoring(true);
+        bad.setMeasuredHeads({{-1.0, 10.0}});
+        // Written straight into the stress: updateStress would refuse it, a hand-edited file would not.
+        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = bad;
+        const QByteArray bytes = savedBytes(false);
+
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::BadBody);
+        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains("Measured Head"), qPrintable(r.detail));
+        QCOMPARE(pm.gridData().nx(), 3);
+        pm.newProject();
+    }
+
     void refinedMaterialPropertiesRoundTrip_data() {
         QTest::addColumn<bool>("refined");
         QTest::newRow("base") << false;
