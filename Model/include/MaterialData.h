@@ -133,7 +133,8 @@ public:
    * @brief Generate a field for every property of every material that needsRandomField, on this grid.
    * @return The number of fields generated, or nullopt when one could not be (for example a grid without spacing).
    * Callers decide whether to regenerate at all (saved fields, uninitialised grid) and how to report failure.
-   * The grid is checked before any field is generated, so a failure leaves the cache unchanged.
+   * A grid that cannot hold a field fails before any field is generated, leaving the cache unchanged; a later
+   * generation failure keeps the fields made before it. A grid is checked only when some field needs it.
    */
   std::optional<int> regenerateAllRandomFields(const FieldGrid& grid);
   /**

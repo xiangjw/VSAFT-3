@@ -66,6 +66,14 @@ private slots:
     QCOMPARE(data.cachedRandomFields().size(), size_t(1));
   }
 
+  void regenerateAllAcceptsAnyGridWhenNoFieldIsNeeded() {
+    MaterialData data;
+    data.addMaterial(Model::MaterialDefinition(0, "homogeneous"));
+    const auto count = data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {}, {}, {}));
+    QVERIFY(count.has_value());
+    QCOMPARE(*count, 0);
+  }
+
   void regenerateAllReportsFailureOnAGridWithoutSpacing() {
     MaterialData data;
     Model::MaterialDefinition material(0, "field");
