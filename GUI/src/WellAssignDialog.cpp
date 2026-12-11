@@ -119,20 +119,22 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
-  // Rows that break the series rule are left out, with one message saying how many
+  // Rows that break the series rule or repeat a time are left out (the first in file order stays: the solver needs
+  // one value per time), sorted by time. Without a series only the order and repeats are handled.
+  size_t dropped = 0;
   if (series_) {
-    const auto before = timeSeries_.size();
-    std::erase_if(timeSeries_, [&](const Model::TimeValue& tv) { return !series_->pointProblem(tv).empty(); });
-    if (const auto dropped = before - timeSeries_.size(); dropped > 0)
-      emit editRejected(QString("%1 row(s) broke the series rule and were left out.").arg(dropped));
+    dropped = series_->repair(timeSeries_);
+  } else {
+    std::stable_sort(timeSeries_.begin(), timeSeries_.end());
+    timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
+                                  [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
+                      timeSeries_.end());
   }
-  // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
-  std::stable_sort(timeSeries_.begin(), timeSeries_.end());
-  timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
-                                [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
-                    timeSeries_.end());
   endResetModel();
   emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
+  // After the reset: the dialog shows this in a modal box, and the views repaint meanwhile.
+  if (dropped > 0)
+    emit editRejected(QString("%1 row(s) broke the series rule or repeated a time and were left out.").arg(dropped));
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {

@@ -1108,19 +1108,23 @@ private slots:
         QVERIFY(whyNot.empty());
     }
 
-    // A Well series that breaks the rule (here a negative time) is refused on load, naming the well and series,
-    // and the open project is left as it was.
-    void badWellSeriesIsRefusedOnLoadWithWellAndSeriesNamed() {
+    // Earlier builds loaded any series, so a file can hold rows the rule now forbids (here a negative time). The load
+    // keeps the project and the good rows, and the notice names the well and series that lost rows.
+    void badWellSeriesRowsAreDroppedOnLoadWithWellAndSeriesNamed() {
         QByteArray bytes;
         headSeriesFile(timeValueRecord(-1.0, 10.0) + timeValueRecord(2.0, 20.0), bytes);
         QVERIFY(!bytes.isEmpty());
         auto& pm = Module::ProjectManager::instance();
-        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
         const auto r = loadBytes(bytes);
-        QCOMPARE(r.error, Err::BadBody);
-        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
-        QVERIFY2(r.detail.contains("Measured Head"), qPrintable(r.detail));
-        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY2(r.notice.contains("Observation"), qPrintable(r.notice));
+        QVERIFY2(r.notice.contains("Measured Head"), qPrintable(r.notice));
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        const auto& heads = stress->wellAssignments.begin()->second.measuredHeads();
+        QCOMPARE(heads.size(), size_t(1));
+        QCOMPARE(heads[0].time, 2.0);
+        QVERIFY(pm.isDirty());  // the file on disk still has the dropped row
         pm.newProject();
     }
 
@@ -1156,20 +1160,32 @@ private:
     }
 
 private slots:
-    // Rule: times are sorted. A hand-edited file with out-of-order times is refused, not silently re-sorted.
-    void wellSeriesOutOfOrderIsRefusedOnLoad() {
+    // Rule: times are sorted. Out-of-order rows lose nothing, so they load sorted without a notice.
+    void wellSeriesOutOfOrderLoadsSorted() {
         QByteArray bytes;
         headSeriesFile(timeValueRecord(2.0, 20.0) + timeValueRecord(1.0, 10.0), bytes);
         QVERIFY(!bytes.isEmpty());
-        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY2(r.notice.isEmpty(), qPrintable(r.notice));
+        auto& pm = Module::ProjectManager::instance();
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        const auto& heads = stress->wellAssignments.begin()->second.measuredHeads();
+        QCOMPARE(heads.size(), size_t(2));
+        QCOMPARE(heads[0].time, 1.0);
+        pm.newProject();
     }
 
-    // A NaN time must be refused before the setter sorts the series (a NaN breaks the ordering std::sort relies on).
-    void wellSeriesNaNTimeIsRefusedOnLoad() {
+    // A NaN time is dropped before any sort (a NaN breaks the ordering std::sort relies on).
+    void wellSeriesNaNTimeRowIsDroppedOnLoad() {
         QByteArray bytes;
         headSeriesFile(timeValueRecord(qQNaN(), 10.0) + timeValueRecord(2.0, 20.0), bytes);
         QVERIFY(!bytes.isEmpty());
-        QCOMPARE(loadBytes(bytes).error, Err::BadBody);
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY2(r.notice.contains("Measured Head"), qPrintable(r.notice));
+        Module::ProjectManager::instance().newProject();
     }
 
     // Rule: injection concentration needs pumping. updateStress refuses to save such a stress, so a loaded one could

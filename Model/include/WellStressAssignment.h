@@ -239,6 +239,9 @@ public:
     std::string pointProblem(const TimeValue& point) const;
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
+    // Makes `values` keep the rule: leaves out points that break it and repeats of a time (the first stays), sorts
+    // by time. Returns how many rows were left out; `problem(values)` is empty afterwards.
+    size_t repair(std::vector<TimeValue>& values) const;
   };
   using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
   static const SeriesTable& series();
@@ -255,8 +258,8 @@ public:
   bool dropInjectionWithoutPumping();
 
   // Validation: seriesProblem() plus the requirement of a function (pumping or monitoring).
-  bool isValid() const { return validationMessage().empty(); }
-  std::string validationMessage() const; // empty when valid
+  bool isValid() const { return hasFunction() && seriesProblem().empty(); }
+  std::string validationMessage() const; // "Valid", as in every Model class, or the first problem
 
 private:
   bool injectionWithoutPumping() const;

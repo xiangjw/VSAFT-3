@@ -4,6 +4,8 @@
 
 namespace Model {
 
+static constexpr const char* kInjectionNeedsPumping = "Cannot have injection concentration without pumping rates";
+
 bool WellStressAssignment::isInjection() const {
   if (!hasPumping())
     return false;
@@ -53,6 +55,16 @@ std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValu
   return {};
 }
 
+size_t WellStressAssignment::WellSeries::repair(std::vector<TimeValue>& values) const {
+  const auto before = values.size();
+  std::erase_if(values, [this](const TimeValue& tv) { return !pointProblem(tv).empty(); });
+  std::stable_sort(values.begin(), values.end());
+  values.erase(std::unique(values.begin(), values.end(),
+                           [](const TimeValue& a, const TimeValue& b) { return a.time == b.time; }),
+               values.end());
+  return before - values.size();
+}
+
 bool WellStressAssignment::injectionWithoutPumping() const {
   return hasInjectionConcentration() && !hasPumping();
 }
@@ -68,23 +80,28 @@ std::string WellStressAssignment::seriesProblem() const {
     if (auto problem = s.problem(s.read(*this)); !problem.empty()) return problem;
   }
   if (injectionWithoutPumping()) {
-    return "Cannot have injection concentration without pumping rates";
+    return kInjectionNeedsPumping;
   }
   return {};
 }
 
 std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const {
-  if (!seriesProblem().empty()) return {};
   auto trial = *this;
   series.write(trial, values);
-  return trial.seriesProblem();
+  // A problem the well already has, in any series, does not block the edit; one the edit creates does.
+  if (series.problem(series.read(*this)).empty()) {
+    if (auto bad = series.problem(series.read(trial)); !bad.empty()) return bad;
+  }
+  if (!injectionWithoutPumping() && trial.injectionWithoutPumping()) return kInjectionNeedsPumping;
+  return {};
 }
 
 std::string WellStressAssignment::validationMessage() const {
   if (!hasFunction()) {
     return "Well assignment must have pumping rate or monitoring enabled";
   }
-  return seriesProblem();
+  if (auto bad = seriesProblem(); !bad.empty()) return bad;
+  return "Valid";
 }
 
 } // namespace Model

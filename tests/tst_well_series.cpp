@@ -34,7 +34,7 @@ private slots:
     for (const auto& s : WellStressAssignment::series()) {
       const auto a = withSeries(s, {{0.0, 1.0}, {2.0, 3.0}});
       QVERIFY2(a.isValid(), s.name);
-      QVERIFY2(a.validationMessage().empty(), s.name);
+      QCOMPARE(a.validationMessage(), std::string("Valid"));  // the same success word as every other Model class
       QVERIFY2(s.problem(s.read(a)).empty(), s.name);
     }
   }
@@ -155,13 +155,40 @@ private slots:
     QVERIFY(a.problemAfterSetting(injection, {}).empty());
   }
 
+  // A problem in one series must not hide a new problem in another: removing the pumping still orphans injection.
+  void problemAfterSettingSeesNewProblemsInAWellAlreadyBrokenElsewhere() {
+    const auto& pumping = WellStressAssignment::series()[0];
+    const auto& injection = WellStressAssignment::series()[1];
+    const auto& head = WellStressAssignment::series()[2];
+    WellStressAssignment a;
+    a.setMonitoring(true);
+    pumping.write(a, {{0.0, 1.0}});
+    injection.write(a, {{0.0, 1.0}});
+    head.write(a, {{0.0, 1.0}, {0.0, 1.0}});  // broken, unrelated to the edit
+    QVERIFY(!a.problemAfterSetting(pumping, {}).empty());
+    QVERIFY(!a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}}).empty());  // the edited series breaks
+    QVERIFY(a.problemAfterSetting(head, {{0.0, 1.0}}).empty());                  // fixing the other one is fine
+  }
+
+  // Rows a series cannot keep (bad point, repeated time) are left out and counted; the rest is sorted.
+  void repairKeepsWhatItCanAndCountsTheRest() {
+    const auto& injection = WellStressAssignment::series()[1];
+    std::vector<TimeValue> v{{5.0, 1.0}, {-1.0, 1.0}, {0.0, -2.0}, {2.0, 3.0}, {2.0, 4.0}, {1.0, 1.0}};
+    QCOMPARE(injection.repair(v), size_t(3));
+    QCOMPARE(v.size(), size_t(3));
+    QCOMPARE(v[0].time, 1.0);
+    QCOMPARE(v[1].value, 3.0);  // first of the repeated time stays
+    QCOMPARE(v[2].time, 5.0);
+    QVERIFY(injection.problem(v).empty());
+  }
+
   void assignmentRulesBeyondSeriesStay() {
     QVERIFY(!WellStressAssignment().isValid());  // neither pumping nor monitoring
     WellStressAssignment injectionOnly;
     injectionOnly.setMonitoring(true);
     injectionOnly.setInjectionConcentrations({{0.0, 1.0}});
     QVERIFY(!injectionOnly.isValid());
-    QVERIFY(!injectionOnly.validationMessage().empty());
+    QVERIFY(injectionOnly.validationMessage() != "Valid");
     // Injection without pumping is refused on load (it could never be saved again); having no function is kept.
     QVERIFY(WellStressAssignment().seriesProblem().empty());
     QVERIFY(!injectionOnly.seriesProblem().empty());
