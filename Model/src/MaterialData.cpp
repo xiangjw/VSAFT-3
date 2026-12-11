@@ -475,6 +475,26 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
   return true;
 }
 
+std::optional<int> MaterialData::regenerateAllRandomFields(const FieldGrid& grid) {
+  // The grid is the only input shared by every field: reject it before the first field, so a bad grid changes nothing.
+  // A grid that no field needs is never checked.
+  const bool gridUsable =
+      grid.nx > 0 && grid.ny > 0 && grid.nz > 0 && grid.dx > 0.0 && grid.dy > 0.0 && grid.dz > 0.0;
+  int generated = 0;
+  for (const auto& material : getAllMaterials()) {
+    for (int index = 0; index < HYDRO_PROPERTY_COUNT; ++index) {
+      const auto property = static_cast<HydroProperty>(index);
+      if (!needsRandomField(material, property)) continue;
+      if (!gridUsable || !generateRandomFieldForSingleProperty(material.id(), property, grid.nx, grid.ny, grid.nz, grid.dx, grid.dy,
+                                                grid.dz)) {
+        return std::nullopt;
+      }
+      ++generated;
+    }
+  }
+  return generated;
+}
+
 
 double MaterialData::getCellPropertyValue(const int cellId, const int materialId, const HydroProperty property,
                                           const bool isInverseProblem) const {

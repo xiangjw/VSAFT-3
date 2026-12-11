@@ -588,18 +588,11 @@ struct PreparedGridEdit : ReplaceableState {
                                                          static_cast<int>(spacing[1].size()),
                                                          static_cast<int>(spacing[2].size()), spacing[0], spacing[1],
                                                          spacing[2]);
-    for (const auto& material : materials.getAllMaterials()) {
-      regenerated.directAddMaterial(material);
-      if (saved || material.isHomogeneous()) continue;
-      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-        const auto property = static_cast<Model::HydroProperty>(index);
-        if (!Model::MaterialData::needsRandomField(material, property)) continue;
-        if (!regenerated.generateRandomFieldForSingleProperty(material.id(), property, field.nx, field.ny, field.nz,
-                                                              field.dx, field.dy, field.dz)) {
-          throw std::runtime_error("Could not regenerate random field");
-        }
-        hasFields = true;
-      }
+    for (const auto& material : materials.getAllMaterials()) regenerated.directAddMaterial(material);
+    if (!saved) {
+      const auto generated = regenerated.regenerateAllRandomFields(field);
+      if (!generated) throw std::runtime_error("Could not regenerate random field");
+      hasFields = *generated > 0;
     }
     if (!hasFields) return;
 
