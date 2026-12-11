@@ -763,15 +763,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     const auto field = Model::MaterialData::fieldGridFor(c.gridData->nx(), c.gridData->ny(), c.gridData->nz(),
                                                          c.gridData->xSpacing(), c.gridData->ySpacing(),
                                                          c.gridData->zSpacing());
-    for (const auto& material : c.materialData->getAllMaterials()) {
-      for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-        const auto property = static_cast<Model::HydroProperty>(index);
-        if (Model::MaterialData::needsRandomField(material, property) &&
-            !c.materialData->generateRandomFieldForSingleProperty(material.id(), property, field.nx, field.ny,
-                                                                  field.nz, field.dx, field.dy, field.dz))
-          return false;
-      }
-    }
+    if (!c.materialData->regenerateAllRandomFields(field)) return false;
   }
   // Restore material-derived values before applying saved per-cell overrides.
   refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings.isInverse());

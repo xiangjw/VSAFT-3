@@ -5,6 +5,7 @@
 #include "HydroProperties.h"
 #include <QObject>
 #include <functional>
+#include <optional>
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -128,6 +129,12 @@ public:
   /** The one place that picks the field inputs from a grid. Uniform spacing is assumed (base grid TODO). */
   static FieldGrid fieldGridFor(int nx, int ny, int nz, const std::vector<double>& xSpacing,
                                 const std::vector<double>& ySpacing, const std::vector<double>& zSpacing);
+  /**
+   * @brief Generate a field for every property of every material that needsRandomField, on this grid.
+   * @return The number of fields generated, or nullopt when one could not be (for example a grid without spacing).
+   * Callers decide whether to regenerate at all (saved fields, uninitialised grid) and how to report failure.
+   */
+  std::optional<int> regenerateAllRandomFields(const FieldGrid& grid);
   /**
    * @brief Get property value for a cell (includes random field if applicable)
    * @param cellId Cell index

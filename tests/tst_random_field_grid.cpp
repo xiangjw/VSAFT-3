@@ -43,6 +43,40 @@ private slots:
     QVERIFY(data.cachedRandomFields().empty());
     QVERIFY(data.generateRandomFieldForSingleProperty(id, Model::HydroProperty::Kx, 4, 1, 1, 1.0, 1.0, 1.0));
   }
+
+  // One call generates a field for every property that needs one and none for the rest.
+  void regenerateAllGeneratesOnlyWhatNeedsAField() {
+    MaterialData data;
+    const auto random = Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                           Model::HydroProperty::Kx);
+    Model::MaterialDefinition fieldMaterial(0, "field");
+    const int fieldId = data.addMaterial(fieldMaterial);
+    fieldMaterial.setHomogeneous(false);
+    fieldMaterial.setProperty(Model::HydroProperty::Kx, random);
+    QVERIFY(data.updateMaterial(fieldId, fieldMaterial));
+
+    Model::MaterialDefinition homogeneous(0, "homogeneous");  // random property, but homogeneous: no field
+    homogeneous.setProperty(Model::HydroProperty::Kx, random);
+    data.addMaterial(homogeneous);
+
+    const auto grid = MaterialData::fieldGridFor(4, 1, 1, {1.0}, {1.0}, {1.0});
+    const auto count = data.regenerateAllRandomFields(grid);
+    QVERIFY(count.has_value());
+    QCOMPARE(*count, 1);
+    QCOMPARE(data.cachedRandomFields().size(), size_t(1));
+  }
+
+  void regenerateAllReportsFailureOnAGridWithoutSpacing() {
+    MaterialData data;
+    Model::MaterialDefinition material(0, "field");
+    const int id = data.addMaterial(material);
+    material.setHomogeneous(false);
+    material.setProperty(Model::HydroProperty::Kx,
+                         Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                            Model::HydroProperty::Kx));
+    QVERIFY(data.updateMaterial(id, material));
+    QVERIFY(!data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {}, {1.0}, {1.0})).has_value());
+  }
 };
 
 QTEST_APPLESS_MAIN(TstRandomFieldGrid)
