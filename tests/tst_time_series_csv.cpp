@@ -53,6 +53,28 @@ private slots:
     QCOMPARE(TimeSeriesCsv::parse("5\n10,3\n").skippedLines, 1);
     QCOMPARE(TimeSeriesCsv::parse("nan,2\n10,3\n").skippedLines, 1);
   }
+
+  void duplicateTimesKeepFirstAndCountTheRest() {
+    const auto result = TimeSeriesCsv::parse("0,1\n10,2\n10,5\n");
+    QCOMPARE(result.points.size(), size_t(2));
+    QCOMPARE(result.points[1].time, 10.0);
+    QCOMPARE(result.points[1].value, 2.0);
+    QCOMPARE(result.skippedLines, 1);
+  }
+
+  void formatKeepsFullPrecisionForRoundTrip() {
+    const std::vector<Model::TimeValue> points{{1234567.89, 0.1234567891234}};
+    const auto result = TimeSeriesCsv::parse(TimeSeriesCsv::format(points));
+    QCOMPARE(result.points.size(), size_t(1));
+    QCOMPARE(result.points[0].time, 1234567.89);
+    QCOMPARE(result.points[0].value, 0.1234567891234);
+  }
+
+  void timeAxisRangeWidensASinglePoint() {
+    const auto range = TimeSeriesCsv::timeAxisRange({Model::TimeValue{5.0, 1.0}});
+    QVERIFY(range.second - range.first >= 2.0);
+    QVERIFY(range.first < 5.0 && range.second > 5.0);
+  }
 };
 
 QTEST_GUILESS_MAIN(TstTimeSeriesCsv)

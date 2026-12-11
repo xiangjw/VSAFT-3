@@ -197,6 +197,14 @@ private slots:
         QCOMPARE(model.getData()[0].time, 0.0);
         QCOMPARE(model.getData()[1].value, 2.0);
     }
+
+    void clearEmitsTimeSeriesChanged() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
+        model.clear();
+        QCOMPARE(spy.count(), 1);
+    }
 };
 QTEST_MAIN(TstStressPanel)
 #include "tst_stress_panel.moc"

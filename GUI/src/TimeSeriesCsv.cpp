@@ -2,9 +2,19 @@
 
 #include <QStringList>
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace TimeSeriesCsv {
+
+namespace {
+
+bool sameTime(const Model::TimeValue& a, const Model::TimeValue& b) {
+  return a.time == b.time;
+}
+
+}  // namespace
 
 ParseResult parse(const QString& text) {
   ParseResult result;
@@ -28,7 +38,32 @@ ParseResult parse(const QString& text) {
     }
     firstLine = false;
   }
+
+  // A time may appear once: keep the first row for each time (stable sort keeps file order) and count the rest.
+  std::stable_sort(result.points.begin(), result.points.end(),
+                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
+  auto last = std::unique(result.points.begin(), result.points.end(), sameTime);
+  result.skippedLines += static_cast<int>(std::distance(last, result.points.end()));
+  result.points.erase(last, result.points.end());
   return result;
+}
+
+QString format(const std::vector<Model::TimeValue>& points) {
+  QString text;
+  for (const auto& p : points) {
+    text += QString::number(p.time, 'g', 17) + "," + QString::number(p.value, 'g', 17) + "\n";
+  }
+  return text;
+}
+
+std::pair<double, double> timeAxisRange(const std::vector<Model::TimeValue>& points) {
+  if (points.empty()) return {0.0, 1.0};
+  const auto [lo, hi] = std::minmax_element(points.begin(), points.end(),
+                                            [](const Model::TimeValue& a, const Model::TimeValue& b) {
+                                              return a.time < b.time;
+                                            });
+  if (hi->time - lo->time < 1e-10) return {lo->time - 1.0, hi->time + 1.0};
+  return {lo->time, hi->time};
 }
 
 }  // namespace TimeSeriesCsv

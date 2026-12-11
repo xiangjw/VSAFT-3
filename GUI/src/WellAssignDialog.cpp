@@ -170,6 +170,7 @@ void TimeSeriesModel::clear() {
   beginResetModel();
   timeSeries_.clear();
   endResetModel();
+  emit timeSeriesChanged();
 }
 
 // ========== WellAssignDialog Implementation ==========
@@ -433,8 +434,7 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 
   // Load new tab data
   currentTabName_ = editorTabs_->tabText(index);
-  loadTabData(currentTabName_);
-  updateChart(currentTabName_);
+  loadTabData(currentTabName_); // setData emits timeSeriesChanged, which redraws the chart
 }
 
 void WellAssignDialog::loadTabData(const QString& tabName) {
@@ -464,8 +464,7 @@ void WellAssignDialog::updateChart(const QString& tabName) {
   }
 
   if (!data.empty()) {
-    double minTime = data.front().time;
-    double maxTime = data.back().time;
+    const auto [minTime, maxTime] = TimeSeriesCsv::timeAxisRange(data);
     tab.axisX->setRange(minTime, maxTime);
 
     auto minmax = std::minmax_element(data.begin(), data.end(),
@@ -538,7 +537,7 @@ void WellAssignDialog::onImportData() {
   tab.model->setData(result.points);
   if (result.skippedLines > 0) {
     QMessageBox::information(this, "Import Finished",
-                             QString("Imported %1 rows. Skipped %2 lines that are not time,value pairs.")
+                             QString("Imported %1 rows. Skipped %2 lines that are not usable time,value pairs.")
                                  .arg(static_cast<int>(result.points.size()))
                                  .arg(result.skippedLines));
   }
@@ -563,11 +562,7 @@ void WellAssignDialog::onExportData() {
   }
 
   QTextStream out(&file);
-  auto data = tab.model->getData();
-
-  for (const auto& tv : data) {
-    out << tv.time << "," << tv.value << "\n";
-  }
+  out << TimeSeriesCsv::format(tab.model->getData());
 }
 
 void WellAssignDialog::onTimeSeriesChanged() {
