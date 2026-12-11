@@ -1,6 +1,5 @@
 #pragma once
 
-#include <vector>
 #include <QDoubleSpinBox>
 
 class QSpinBox;
@@ -26,16 +25,10 @@ public:
   // Ask for a new grid (File > New); emits signalCreateGrid if the user accepts a uniform grid
   void promptNewGrid();
 
-  // Getter methods for spacing values
-  double getDX() const { return spinDX_->value(); }
-  double getDY() const { return spinDY_->value(); }
-  double getDZ() const { return spinDZ_->value(); }
-
 signals:
   void signalCreateGrid(int nx, int ny, int nz, double dx, double dy, double dz);
   /// An Apply the project accepted (one undo step); the panel has applied it and reports the result itself.
   void signalAxisEditApplied();
-  void signalGridDimensionsChanged(int nx, int ny, int nz);
 
 private slots:
   void onCreateUniformGrid();
@@ -48,19 +41,6 @@ private:
   void setupUI();
   void showSpacingEditor(char direction, const QString& title);
   void fillSpacingTable();
-
-  // Grid dimensions
-  int nx_{0};
-  int ny_{0};
-  int nz_{0};
-  double dx_{1.0};
-  double dy_{1.0};
-  double dz_{1.0};
-
-  // Current spacing for each direction
-  std::vector<double> xSpacing_;
-  std::vector<double> ySpacing_;
-  std::vector<double> zSpacing_;
 
   // Current direction being edited
   char currentDirection_{'X'};

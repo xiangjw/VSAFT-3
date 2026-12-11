@@ -240,10 +240,12 @@ if (materialName.empty()) {
     return;
 }
 
-// Business-level validation (comprehensive)
-std::string errorMsg;
-if (!ProjectManager::instance().validateProject(errorMsg)) {
-    QMessageBox::critical(this, "Validation Error", QString::fromStdString(errorMsg));
+// Business-level validation: blocking reasons stop the run
+const auto eligibility = Module::assessSimulationInput(ProjectManager::instance());
+if (!eligibility.canRun()) {
+    QMessageBox::critical(this, "Cannot Run", eligibility.blocking.join("
+
+"));
     return;
 }
 ```

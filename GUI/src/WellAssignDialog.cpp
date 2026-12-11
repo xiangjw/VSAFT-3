@@ -15,9 +15,11 @@
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
+#include <iterator>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "Stress.h"
+#include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
 namespace {
@@ -44,8 +46,8 @@ const SeriesInfo kSeries[] = {
     {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
      &Assignment::setMeasuredConcentrationFlux},
 };
-// Index ranges into kSeries for each group of tabs.
-constexpr int kPumping = 0, kInjection = 1, kFlowFirst = 2, kTransportFirst = 7, kEnd = 9;
+// Indices into kSeries are WellClassifier::kPumping etc.; editorSeries returns them, so the table must match.
+static_assert(std::size(kSeries) == WellClassifier::kSeriesCount, "kSeries and WellClassifier indices diverged");
 
 const SeriesInfo* findSeries(const QString& name) {
   for (const auto& s : kSeries) {
@@ -279,7 +281,29 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+    // The stress was removed while the dialog was open (for example by undo). Nothing can be saved into it,
+    // so say so and close without the "saved" path, rather than validating a default stress.
+    const auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId_);
+    if (!stress) {
+      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
+      reject();
+      return;
+    }
     saveCurrentWell();
+    // Refuse here, while the dialog is still open, so the user can fix the input instead of losing every edit.
+    // Same rule as ProjectManager::updateStress, so a stress that passes here is saved.
+    Model::Stress edited = *stress;
+    edited.name = getStressName().toStdString();
+    edited.wellAssignments = *assignments_;
+    const Model::Stress candidate = edited.preparedForSave();
+    if (!candidate.isValid()) {
+      if (!candidate.hasValidName()) {
+        txtName_->setFocus();
+      }
+      QMessageBox::warning(this, "Invalid Input",
+                           QString::fromStdString(Module::ProjectManager::instance().refusalReason(candidate)));
+      return;
+    }
     accept();
   });
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -334,23 +358,8 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  const auto& assign = (*assignments_)[currentWellId_];
-
-  const auto addSeries = [this](const int first, const int end) {
-    for (int s = first; s < end; ++s) addEditorTab(kSeries[s].name, kSeries[s].unit);
-  };
-
-  // Pumping tab if pumping is enabled, plus injection concentration with transport
-  if (assign.hasPumping()) {
-    addSeries(kPumping, kPumping + 1);
-    if (hasTransport) addSeries(kInjection, kInjection + 1);
-  }
-
-  // Monitoring tabs if monitoring is enabled and inverse problem
-  if (assign.isMonitoring() && isInverse) {
-    addSeries(kFlowFirst, kTransportFirst);
-    if (hasTransport) addSeries(kTransportFirst, kEnd);
-  }
+  for (const int s : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
+    addEditorTab(kSeries[s].name, kSeries[s].unit);
 
   // Load data for the first tab
   if (editorTabs_->count() > 0) {

@@ -21,6 +21,7 @@
 #include "InitialConditionPanel.h"
 #include "GridPanel.h"
 #include "HardDataPanel.h"
+#include "SettingsPanel.h"
 // ============ File Menu Slots ============
 
 void MainWindow::onNewProject() {
@@ -28,28 +29,47 @@ void MainWindow::onNewProject() {
     return;
   }
 
-  // Reset project state
-  Module::ProjectManager::instance().newProject();
+  // Reset project state; projectReplaced refreshes the panels and clears the old mesh even if the grid dialog is cancelled
   if (vtkView_) {
     vtkView_->disablePickingMode();
-    vtkView_->updateGrid(); // the empty project clears the old mesh even if the grid dialog is cancelled
   }
+  Module::ProjectManager::instance().newProject();
   setCurrentFile(QString());
 
-  if (actRun_) {
-    actRun_->setEnabled(false);
-  }
-
-  if (initialConditionPanel_) {
-    initialConditionPanel_->loadInitialConditions(); // uniform values and enabled controls of the reset project
-  }
-  refreshProjectPanels();
   updateMenuState();
   updateSaveState();
 
   // Show new grid dialog
   if (gridPanel_) {
     gridPanel_->promptNewGrid();
+  }
+}
+
+void MainWindow::onProjectReplaced() {
+  auto& pm = Module::ProjectManager::instance();
+  if (vtkView_) {
+    vtkView_->updateGrid(); // the mesh first, including when the project has no grid
+  }
+  auto& stressData = pm.stressData();
+  const int currentStressId = stressData.getCurrentStressId();
+  if (currentStressId >= 0) {
+    onCurrentStressChanged(currentStressId);
+  } else if (stressData.getStressCount() > 0) {
+    stressData.setCurrentStress(stressData.getAllStresses()[0].id); // emits currentStressChanged
+  }
+  refreshProjectPanels();
+  if (bcPanel_) {
+    if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
+      bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
+    }
+  }
+  if (settingsPanel_) {
+    settingsPanel_->loadSettings();
+  }
+  refreshSettingsConsumers();
+  refreshWells(); // also with no stress, when onCurrentStressChanged did not run
+  if (initialConditionPanel_) {
+    initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
   }
 }
 
@@ -75,9 +95,6 @@ void MainWindow::refreshProjectPanels() {
   if (hardDataPanel_) {
     hardDataPanel_->refreshTable();
   }
-  if (legendPanel_) {
-    legendPanel_->refreshWellCounts();
-  }
 }
 
 void MainWindow::onOpenProject() {
@@ -93,12 +110,14 @@ void MainWindow::onOpenProject() {
       );
 
   if (!fileName.isEmpty()) {
-    if (loadFile(fileName)) {
-      setCurrentFile(fileName);
-      if (actRun_) {
-        actRun_->setEnabled(true);
-      }
-    }
+    openProjectFile(fileName);
+  }
+}
+
+void MainWindow::openProjectFile(const QString& fileName) {
+  // loadFile() ends with updateSaveState(), which enables Run and Save As only when the project has a grid.
+  if (loadFile(fileName)) {
+    setCurrentFile(fileName);
   }
 }
 
@@ -139,10 +158,7 @@ void MainWindow::onOpenRecentFile() {
       return;
     }
 
-    QString fileName = action->data().toString();
-    if (loadFile(fileName)) {
-      setCurrentFile(fileName);
-    }
+    openProjectFile(action->data().toString());
   }
 }
 
@@ -150,39 +166,24 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
                                    const double dz) {
   // 1. Create grid in ProjectManager
 
-  if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz)) {
+  std::string reason;
+  if (Module::ProjectManager::instance().createNewGrid(nx, ny, nz, dx, dy, dz, &reason)) {
     // 2. Build grid in VTKView
     if (vtkView_) {
       vtkView_->buildGrid();
     }
 
-    // 3. Update materials panel
-    if (materialsPanel_) {
-      materialsPanel_->updateMaterialsList();
-      auto& materialData = Module::ProjectManager::instance().materialData();
-      materialsPanel_->updateMaterialUsage(materialData.getAllCellAssignments());
-    }
-
-    // 4. Update material combo box
-    updateMaterialComboBox();
-
-    // 5. Update legend panel
-    updateMaterialLegend();
-    if (viewPanel_) {
-      viewPanel_->updateLayerRange(nz); // Top view shows Z-layers
-    }
-    if (initialConditionPanel_) {
-      initialConditionPanel_->onGridChanged();
-    }
-    if (gridPanel_) {
-      gridPanel_->updateGridInfo();
+    // Panels refreshed from projectReplaced; the layer range is view state, reset here.
+    if (viewPanel_ && vtkView_) {
+      viewPanel_->updateLayerRange(vtkView_->maxLayerCount()); // the current view's axis, not always Z
     }
     // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();
     updateSaveState();
     statusBar()->showMessage("Grid created");
   } else {
-    QMessageBox::warning(this, "Error", "Failed to create grid");
+    QMessageBox::warning(this, "Error",
+                         reason.empty() ? QStringLiteral("Failed to create grid") : QString::fromStdString(reason));
   }
 }
 
@@ -221,8 +222,7 @@ void MainWindow::onRunSimulation() {
 // ============ Help Menu Slots ============
 
 void MainWindow::onTecplotDirectory() {
-  QFileInfo checkFile(tecplotExe_);
-  QString dir = checkFile.absolutePath();
+  QString dir = QFileInfo(tecplot_.path()).absolutePath();
 
   QString fileName = QFileDialog::getOpenFileName(
       this,
@@ -232,8 +232,7 @@ void MainWindow::onTecplotDirectory() {
       );
 
   if (!fileName.isEmpty()) {
-    tecplotExe_ = fileName.trimmed();
-    writeSettings();
+    tecplot_.setPath(fileName);
     statusBar()->showMessage("Tecplot directory updated", 2000);
   }
 }

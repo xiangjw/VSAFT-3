@@ -30,8 +30,7 @@ void WorldAxes::create(vtkRenderWindowInteractor* interactor) {
   marker_->SetOrientationMarker(cube);
   marker_->SetInteractor(interactor);
   marker_->SetViewport(0.84, 0.02, 0.985, 0.165);
-  marker_->SetInteractive(0);
-  marker_->SetEnabled(0); // an empty scene has nothing to orient; show() turns it on
+  // Leave the marker disabled until show() adds the axes to the scene.
 
   axes_ = vtkSmartPointer<vtkAxesActor>::New();
   axes_->SetShaftTypeToLine();
@@ -82,4 +81,5 @@ void WorldAxes::show(vtkRenderer* renderer) const {
   if (!axes_) return;
   renderer->AddActor(axes_);
   marker_->SetEnabled(1);
+  marker_->SetInteractive(0);
 }

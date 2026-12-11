@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -29,66 +30,58 @@ void TimeStepData::clearOutputTimes() {
 }
 
 bool TimeStepData::isValid() const {
-  // Initial time step must be positive
-  if (initialTimeStep_ <= 0.0) {
-    return false;
-  }
+  return baseTimeSteppingMessage().empty() && outputControlMessage().empty();
+}
 
-  // Maximum time step must be greater than or equal to initial
-  if (maximumTimeStep_ < initialTimeStep_) {
-    return false;
-  }
-
-  // Time step multiplier must be >= 1.0
-  if (timeStepMultiplier_ < 1.0) {
-    return false;
-  }
-
-  // Total simulation time must be positive
-  if (totalSimulationTime_ <= 0.0) {
-    return false;
-  }
-
-  // Reduction factor must be positive
-  if (reductionFactor_ <= 0) {
-    return false;
-  }
-
-  // All output times must be within simulation time range
-  for (double time : outputTimes_) {
-    if (time < 0.0 || time > totalSimulationTime_) {
-      return false;
+std::string TimeStepData::outputControlMessage() const {
+  if (outputMode() == OutputMode::Interval) {
+    if (!(outputInterval_ > 0.0) || outputInterval_ > totalSimulationTime_) {
+      return "Output interval must be positive and no more than the total simulation time";
+    }
+    if (totalSimulationTime_ / outputInterval_ > MaxOutputCount) {
+      return "Output interval is too small: the solver holds at most 100000 output times";
     }
   }
+  if (outputMode() == OutputMode::UserSpecified) {
+    for (double time : outputTimes_) {
+      if (!isOutputTimeInRange(time)) {
+        return "Output times must be within [initial time step, total simulation time]";
+      }
+    }
+  }
+  return {};
+}
 
-  return true;
+std::string TimeStepData::baseTimeSteppingMessage() const {
+  if (!std::isfinite(initialTimeStep_) || initialTimeStep_ <= 0.0)
+    return "Initial time step must be finite and positive";
+  if (!std::isfinite(maximumTimeStep_) || maximumTimeStep_ < initialTimeStep_)
+    return "Maximum time step must be finite and >= initial time step";
+  if (!std::isfinite(timeStepMultiplier_) || timeStepMultiplier_ < 1.0)
+    return "Time step multiplier must be finite and >= 1.0";
+  if (!std::isfinite(totalSimulationTime_) || totalSimulationTime_ <= 0.0)
+    return "Total simulation time must be finite and positive";
+  if (initialTimeStep_ > totalSimulationTime_)
+    return "Initial time step must be <= total simulation time";
+  if (reductionFactor_ <= 1)
+    return "Reduction factor must be greater than 1";
+  if (initialTimeStep_ > kMaxTimeStep || maximumTimeStep_ > kMaxTimeStep)
+    return "Time steps must be at most " + std::to_string(static_cast<int>(kMaxTimeStep));
+  if (timeStepMultiplier_ > kMaxMultiplier)
+    return "Time step multiplier must be at most " + std::to_string(static_cast<int>(kMaxMultiplier));
+  if (totalSimulationTime_ > kMaxTotalTime)
+    return "Total simulation time must be at most " + std::to_string(static_cast<int>(kMaxTotalTime));
+  if (reductionFactor_ > kMaxReductionFactor)
+    return "Reduction factor must be at most " + std::to_string(kMaxReductionFactor);
+  return {};
 }
 
 std::string TimeStepData::validationMessage() const {
-  if (initialTimeStep_ <= 0.0) {
-    return "Initial time step must be positive";
+  if (const auto base = baseTimeSteppingMessage(); !base.empty()) {
+    return base;
   }
-
-  if (maximumTimeStep_ < initialTimeStep_) {
-    return "Maximum time step must be >= initial time step";
-  }
-
-  if (timeStepMultiplier_ < 1.0) {
-    return "Time step multiplier must be >= 1.0";
-  }
-
-  if (totalSimulationTime_ <= 0.0) {
-    return "Total simulation time must be positive";
-  }
-
-  if (reductionFactor_ <= 0) {
-    return "Reduction factor must be positive";
-  }
-
-  for (double time : outputTimes_) {
-    if (time < 0.0 || time > totalSimulationTime_) {
-      return "Output times must be within [0, total simulation time]";
-    }
+  if (const auto output = outputControlMessage(); !output.empty()) {
+    return output;
   }
 
   return "Valid";
@@ -114,9 +107,10 @@ void TimeStepData::deserialize(const SerializedData& data) {
   outputTimes_ = data.outputTimes;
 }
 
-bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransient, std::string& errorMessage) const {
-  if (!isTransient) {
-    // No time file needed for steady-state
+bool TimeStepData::exportToFile(const std::string& filepath, const bool usesTimeFile, const bool usesOutputControl,
+                                std::string& errorMessage) const {
+  if (!usesTimeFile) {
+    // Steady flow without transport doesn't need time.dat.
     return true;
   }
 
@@ -133,7 +127,14 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransi
   out << totalSimulationTime_ << "\n";
   out << reductionFactor_ << "\n";
 
-  if (outputTimes_.empty()) {
+  const auto mode = outputMode();
+  if (!usesOutputControl) {
+    out << "0\n"; // Inverse runs get their schedule from InvObs.dat.
+  } else if (mode == OutputMode::Interval) {
+    out << outputInterval_ << "\n"; // timkod > 0: results every timkod, plus the final time
+  } else if (mode == OutputMode::FinalTime) {
+    out << "-1\n" << totalSimulationTime_ << "\n";
+  } else if (outputTimes_.empty()) {
     out << "0\n";
   } else {
     // timkod < 0 gives the number of output times that follow, including one.
@@ -143,7 +144,7 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool isTransi
     }
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

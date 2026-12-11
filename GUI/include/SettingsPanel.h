@@ -1,7 +1,11 @@
-﻿#pragma once
+#pragma once
 
+#include <QSet>
 #include <QWidget>
+#include <functional>
+#include <vector>
 
+class QLabel;
 class QGroupBox;
 class QLineEdit;
 class QComboBox;
@@ -9,6 +13,13 @@ class QRadioButton;
 class QCheckBox;
 class QSpinBox;
 class QDoubleSpinBox;
+namespace Model { class ModelSettings; }
+
+/// One Settings widget wired to one ModelSettings value.
+struct SettingsField {
+  std::function<void(const Model::ModelSettings&)> load;
+  std::function<void(Model::ModelSettings&)> save;
+};
 
 /**
  * @brief Settings panel for General tab
@@ -22,19 +33,19 @@ public:
   explicit SettingsPanel(QWidget* parent = nullptr);
 
   void loadSettings();
-  static bool validateSettings(QString& errorMessage);
 
 signals:
   void signalSettingsChanged();
 
 private slots:
-  void onSimulationTypeChanged(int index) const;
+  void onSimulationTypeChanged(int index);
 
 private:
   void setupUI();
   void saveSettings();
-  void connectAutoSave();
-  void blockAllSignals(bool block) const;
+  /// Commits the time steps the user has typed (and only those) through ProjectManager; shows why if refused.
+  void saveTimeSteps();
+  void buildFields();
   void updateTransientControls() const;
   void updateTransportControls() const;
 
@@ -60,6 +71,9 @@ private:
   QDoubleSpinBox* spnTimeMultiplier_;
   QDoubleSpinBox* spnTimeTotal_;
   QSpinBox* spnTimeReduction_;
+  QLabel* lblTimeStepMessage_;
+  QLabel* lblSettingsMessage_;
+  QSet<const QWidget*> editedTimeSteps_; // spinboxes the user changed since the last load; the rest keep stored values
 
   QGroupBox* headTypeGroup_;
   QRadioButton* rbPressure_;
@@ -73,5 +87,6 @@ private:
   QDoubleSpinBox* spnEquilibrium_;
   QDoubleSpinBox* spnDecay_;
 
-  bool isLoading_{false}; // ✅ ADDED: Loading flag
+  std::vector<SettingsField> fields_; // every field except the time steps
+  bool isLoading_{false};  // Loading flag
 };

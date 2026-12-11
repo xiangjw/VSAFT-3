@@ -9,9 +9,12 @@
 #include <bitset>
 #include "HydroProperties.h"
 #include "MaterialData.h"
+#include "BaseCellMap.h"
 #include "InitialConditionData.h"
 
 namespace Model {
+
+class SimulationMesh;
 
 using CellPropertyMask = std::bitset<HYDRO_PROPERTY_COUNT>;
 using CellPropertyMasks = std::unordered_map<long, CellPropertyMask>;
@@ -27,10 +30,6 @@ class GridData;
 class MODEL_EXPORT CellView {
 public:
   CellView(GridData* grid, const int cellId) : grid_(grid), cellId_(cellId) {}
-
-  // ========== Material ==========
-  int materialId() const;
-  void setMaterialId(int id) const;
 
   // ========== Properties ==========
   double property(HydroProperty prop) const;
@@ -186,7 +185,7 @@ public:
   int nz() const { return nz_; }
   int totalCells() const { return nx_ * ny_ * nz_; }
 
-  // Aliases for compatibility with PropertyAssignment
+  // Short-name aliases
   int getNX() const { return nx_; }
   int getNY() const { return ny_; }
   int getNZ() const { return nz_; }
@@ -206,7 +205,7 @@ public:
   const std::vector<double>& ySpacing() const { return ySpacing_; }
   const std::vector<double>& zSpacing() const { return zSpacing_; }
 
-  // Aliases for compatibility with PropertyAssignment
+  // Short-name aliases
   std::vector<double> getDX() const { return xSpacing_; }
   std::vector<double> getDY() const { return ySpacing_; }
   std::vector<double> getDZ() const { return zSpacing_; }
@@ -220,6 +219,8 @@ public:
   const std::vector<unsigned char>& xRefinement() const { return xRefinement_; }
   const std::vector<unsigned char>& yRefinement() const { return yRefinement_; }
   const std::vector<unsigned char>& zRefinement() const { return zRefinement_; }
+  // Maps a cell of the current (refined) grid to its base cell. Built per call from the refinement levels.
+  BaseCellMap baseCellMap() const;
 
   void refineCellsInDirection(char direction, int startLayer, int endLayer, unsigned char level);
   void clearRefinement();
@@ -252,12 +253,6 @@ public:
   double extentX() const;
   double extentY() const;
   double extentZ() const;
-
-  // ========== Material Assignment ==========
-  void setCellMaterial(int cellIndex, int materialId);
-  int getCellMaterial(int cellIndex) const;
-  const std::vector<int>& getCellMaterialAssignments() const { return cellMaterials_; }
-  std::vector<int> getCellsWithMaterial(int materialId) const;
 
   // ========== Property Assignment ==========
   void setCellProperty(int cellIndex, HydroProperty property, double value);
@@ -302,11 +297,6 @@ public:
    */
   CellRange cells() { return CellRange(this, 0, totalCells()); }
 
-  /**
-   * @brief Get range for cells with specific material
-   */
-  CellRange cellsWithMaterial(int materialId);
-
   // ========== Coordinate Conversion ==========
   int getIndex(int i, int j, int k) const;
   void getIJK(int cellIndex, int& i, int& j, int& k) const;
@@ -332,10 +322,11 @@ public:
   int totalRefinedNodes() const; // nodes of the refined grid: the ids node-indexed data (BC, IC) can use
 
   // ========== Export ==========
-  bool exportGridFile(const std::string& filepath, std::string& errorMessage) const;
+  bool exportGridFile(const std::string& filepath, std::string& errorMessage,
+                      const SimulationMesh* mesh = nullptr) const;
   // One row per node: id x y z initialHead initialConcentration 0 (the solver's node.dat).
   bool exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                      std::string& errorMessage) const;
+                      std::string& errorMessage, const SimulationMesh* mesh = nullptr) const;
 
   // ========== Spatial Queries ==========
   int getCellID(double x, double y, double z) const;
@@ -357,9 +348,6 @@ private:
   double originY_{0.0};
   double originZ_{0.0};
 
-  // Cell data: material ID for each cell
-  std::vector<int> cellMaterials_;
-
   // Cell data: hydraulic properties for each cell
   std::vector<HydroPropertySet> cellProperties_;
   CellPropertyMasks cellPropertyMasks_;
@@ -377,18 +365,12 @@ private:
   // VTK grid representation
   vtkSmartPointer<vtkUnstructuredGrid> grid_;
 
-  // Cache: material ID -> list of cell indices
-  mutable std::map<int, std::vector<int>> materialToCells_;
-  mutable bool cacheValid_{false};
-
   // Helper methods
   void updateSpacingArrays();
   static void computeCoordinates(const std::vector<double>& spacing, std::vector<double>& coords);
   void initializeRefinement();
   static int findIndexInDirection(double coord, double origin, const std::vector<double>& spacing);
 
-  void rebuildCache() const;
-  void invalidateCache() const;
 signals:
   void cellPropertiesChanged();
 };

@@ -30,6 +30,8 @@ $session = "vsaft-smoke-$($vsaft.Id)"
 
 Repeat `list_windows` after the splash screen closes if the main window is missing. A hidden launch can leave the process running without an accessible on-screen window; relaunch it normally before testing. If the executable exits at launch, check that [the Release runtime was staged](CI.md#local-verification).
 
+If the window disappears from driver results, confirm the launched PID is still running, then rerun `cua-driver status`, `cua-driver doctor`, and `list_windows` for that PID. Start a fresh snapshot and use the currently reported window ID; modal dialogs have their own IDs. If the window or its controls remain unavailable in background mode, record the last successful step and mark the affected checks unverified. Foreground input still requires explicit approval.
+
 ## Snapshot and act
 
 1. Copy the main window ID from `list_windows` into `$windowId` below. Read the accessibility tree and PNG together with `get_window_state`. Reuse the same session label for snapshots and actions.
@@ -66,8 +68,12 @@ $clickArgs | ConvertTo-Json -Depth 4 -Compress | cua-driver call click
 
 ## Dialogs, menus, and picking
 
+Snapshot and click through `tools/cua-snap.ps1` (writes the PNG and JSON, prints a capped, filterable element list) and `tools/cua-click.ps1` (background unless `-Foreground`). Both take `-ProcessId` and `-WindowId`.
+
 - **Native Open dialog.** Start with the toolbar coordinate click above. Use `list_windows` again for the **Open Project** dialog's ID and snapshot that window. Pass its **File name** edit token and the absolute path of the scratch project to `type_text` with `target`, `session`, and `delivery_mode` as above. Confirm the value from a fresh dialog snapshot. Invoke the confirmation **Open** button using its fresh token, identified by its position at the bottom right. Confirm that the dialog closes and VSAFT's title shows the project name. This path uses UI Automation for text entry.
 - **Native dialog timeout.** Both element and coordinate clicks can time out after opening **Open Project** or **Save Project As**. Run `list_windows` for the test PID before retrying. If the modal already exists, snapshot it separately and wait for the filename field. If the tree stays empty, complete or dismiss the dialog by hand, or obtain approval to try foreground input. Record a blocked background check when neither route is available.
+- **Dialog with an empty tree.** Pass the full path to `type_text` and send `press_key` Return, both targeted at the dialog's own `window_id` from `list_windows`.
+- **Combo box popup.** A background click does not open it. A foreground click (needs approval) opens the list as a separate window with its own `window_id`; snapshot that window and close it with Escape.
 - **Qt menus.** Open one menu level at a time with a screenshot-coordinate click. Refresh the main-window snapshot at each level. Use the open menu items' `screenshot_frame` when the PNG omits the popup. For **View → Set View → Front** or **Top**, check the status bar immediately. Use the **Camera → View** picker to test actual camera movement.
 - **VTK picking.** Start with **Cells** or **Nodes** and confirm the mode change before sending viewport clicks. For a polygon, enable **Polygon**, wait for the drawing prompt, and capture the rendered grid. Click each vertex in background mode and click the first point again to close. Confirm that the selected cells or nodes are highlighted and the drawing prompt returns to the appropriate picking prompt.
 - **VTK hover.** Move the real pointer by hand and confirm each target in VSAFT's **Inspect** panel. Cua Driver's `move_cursor` moves its overlay. For a background-only run, record hover as unverified.
@@ -77,5 +83,5 @@ Run `cua-driver describe <tool>` for the installed version's input schema. See t
 ## Finish the test
 
 1. Close the test instance, discard project edits, and confirm it exited before restoring settings.
-2. If the VSAFT registry key existed before launch, import the backup with `reg.exe import $settingsBackup`. Registry import merges values. Compare an export after the run with the original and remove any values or empty subkeys created by the test. Check `Files`, `Project`, `Geometry`, `Theme`, and `TecPlot`. If the VSAFT key was absent at launch, remove the key created by the test after verifying that it belongs to the test run. Verify the resulting key contents or absence against the baseline.
+2. If the VSAFT registry key existed before launch, import the backup with `reg.exe import $settingsBackup`. Registry import merges values. Compare an export after the run with the original and remove any values or empty subkeys created by the test. Check `Files`, `Project`, `Geometry`, `Theme`, and `TecPlot`. A Result menu entry saves the Tecplot path it finds in the registry as `TecPlot Directory`; delete it when the baseline had none. If the VSAFT key was absent at launch, remove the key created by the test after verifying that it belongs to the test run. Verify the resulting key contents or absence against the baseline.
 3. Stop the daemon with `cua-driver stop` if you started it for this run. Keep screenshots and settings backups in scratch storage. Record the build commit, driver version, delivery mode, and observed results in the [smoke-test log](SMOKE_TEST.md#result-log).

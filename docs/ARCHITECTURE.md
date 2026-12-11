@@ -17,7 +17,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 | Directory | Target | Role |
 |-----------|--------|------|
 | `Model/` | `Model` (shared lib) | Domain classes: grid, materials, BCs, wells, stresses, hard data, settings. Qt `QObject`s linked against VTK. |
-| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, undo stack), `ProjectFile` (`.vsp` header, offsets and atomic save/load, with typed load/save errors), `UndoCommands.h`, export of solver input files. |
+| `Module/` | `Module` (shared lib) | `ProjectManager` (owns the project, dirty flag, undo stack), `ProjectFile` (`.vsp` header, offsets and atomic save/load, with typed load/save errors), `UndoCommands.h`, `SimulationEligibility` (blocking and advisory input checks, shared by Run, Save and export), export of solver input files. |
 | `GUI/` | `VSaft3` (exe) | Qt main window, panels, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. See "GUI structure" below. |
 | `SLE3D/` | `SLE3D` (shared lib, Fortran) | Groundwater solver. Reads the exported input files. |
 | `SLE3DRun/` | `RUNSLE3D` (exe) | Console driver: `RUNSLE3D.exe <dir>` runs the solver on an input folder. |
@@ -59,7 +59,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    on the `ProjectManager` undo stack, which changes `Model` objects.
 2. `ProjectManager` saves and loads the project as a `.vsp` file. The file has a
    14-byte header (magic `0x56534654`, version 2, view-state offset), then the
-   project body (`writeToStream`), then the 3D view state. The body ends with an
+   project body (`encodeProject`, `Module/src/ProjectCodec.cpp`), then the 3D view state. The body ends with an
    optional initial-conditions section: tag `ICND`, uniform head and concentration,
    and the per-node overrides (node id in the refined numbering, field mask,
    values). It is omitted when the initial conditions are the defaults, so older
@@ -76,12 +76,20 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
    input files (`problem.dat`, `grid.dat`, `node.dat`, `element.dat`,
    `material.dat`, ...). `GUI` (`SimulationRunner`) or `RUNSLE3D` then runs
    `SLE3D` on that folder.
+   Export first writes to a temporary directory inside the destination. A write
+   failure there leaves existing inputs untouched. Completed files are then
+   replaced individually; a failure during this final step can leave a mixture
+   of old and new inputs and is reported to the caller. Temporary files are
+   cleaned up on normal exit.
 
 ## Known gaps
 
-- The exporter writes a 2-line `problem.dat`, but the solver reads 6 values
-  (`SLE3D/src/check_input.f`). Solver runs fail until this is fixed.
-- The solver golden test (plan step 0.3) never landed; it is parked in a git
-  stash. Solver output was compared by hand only.
+- Input files are checked against the solver's own `check_input` by `tests/tst_input_contract.cpp` (one case per Simulation type). The solver treats saturated water content above porosity + 0.1 as an error; the GUI only warns.
+
+## Solver source
+
+The Fortran solver source is in `SLE3D/`. Its `check_input.for` lists the input rules the exporter must satisfy; `tst_input_contract` runs it on every exported Simulation type.
+- The solver golden test (plan step 0.3) never landed; it is parked on the local
+  branch `parked/phase0-solver-golden` (a former stash commit). Solver output was compared by hand only.
 - Saving is not byte-stable: cell-to-material storage is an `unordered_map`, so
   the round-trip test checks that save N+2 equals save N.

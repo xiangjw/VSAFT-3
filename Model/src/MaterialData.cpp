@@ -1,10 +1,12 @@
-﻿#include "MaterialData.h"
+#include "MaterialData.h"
 #include "HydroProperties.h"
+#include "SimulationMesh.h"
 #include <algorithm>
 #include <cmath>
-#include <Qdebug>
+#include <unordered_set>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 #include <vtkCell.h>
 #include <vtkIdList.h>
@@ -82,10 +84,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
       const RandomValue& oldRV = oldMaterial.getProperty(prop);
       const RandomValue& newRV = updated.getProperty(prop);
 
-      bool oldNeedsField = !oldMaterial.isHomogeneous() && oldRV.isRandom && oldRV.variance > 0.0 &&
-                           !oldMaterial.isPropertyEstimated(prop);
-
-      bool newNeedsField = newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop);
+      const bool oldNeedsField = needsRandomField(oldMaterial, prop);
+      const bool newNeedsField = needsRandomField(updated, prop);
 
       if (newNeedsField) {
         bool parametersChanged =
@@ -94,7 +94,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
             oldRV.correlationScaleZ != newRV.correlationScaleZ || oldRV.variance != newRV.variance ||
             oldRV.mean != newRV.mean;
 
-        bool becameRandom = !oldNeedsField;
+        // Older files saved no field for Estimate properties, so a missing cache also needs generating
+        bool becameRandom = !oldNeedsField || !randomFieldCache_.count(RandomFieldKey{materialId, prop});
 
         if (becameRandom || parametersChanged) {
           propsNeedingRegeneration.push_back(prop);
@@ -108,9 +109,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
     // Material became non-homogeneous - mark all random properties for generation
     for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
       auto prop = static_cast<HydroProperty>(i);
-      const RandomValue& newRV = updated.getProperty(prop);
 
-      if (newRV.isRandom && newRV.variance > 0.0 && !updated.isPropertyEstimated(prop)) {
+      if (needsRandomField(updated, prop)) {
         propsNeedingRegeneration.push_back(prop);
       }
     }
@@ -200,11 +200,6 @@ void MaterialData::clearCellAssignments() {
   cellMaterialAssignments_.clear();
 }
 
-void MaterialData::removeCellAssignment(const long cellId) {
-  cellMaterialAssignments_.erase(cellId);
-  emit materialAssignmentsChanged();
-}
-
 std::unordered_map<int, int> MaterialData::getMaterialUsageStatistics() const {
   std::unordered_map<int, int> stats;
 
@@ -275,66 +270,6 @@ std::string MaterialData::validationMessage() const {
   return "Valid";
 }
 
-void MaterialData::serialize(std::ostream& out) const {
-  // Write material count
-  out << materials_.size() << "\n";
-
-  // Write each material
-  for (const auto& material : materials_) {
-    material.serialize(out);
-    out << "\n"; // Extra newline between materials
-  }
-
-  // Write cell assignments
-  out << cellMaterialAssignments_.size() << "\n";
-  for (const auto& [cellId, materialId] : cellMaterialAssignments_) {
-    out << cellId << " " << materialId << "\n";
-  }
-}
-
-bool MaterialData::deserialize(std::istream& in) {
-  materials_.clear();
-  cellMaterialAssignments_.clear();
-
-  // Read material count
-  size_t materialCount;
-  in >> materialCount;
-  if (in.fail())
-    return false;
-
-  // Read each material
-  for (size_t i = 0; i < materialCount; ++i) {
-    MaterialDefinition material;
-    if (!material.deserialize(in)) {
-      return false;
-    }
-    materials_.push_back(material);
-
-    // Update next ID
-    if (material.id() >= nextMaterialId_) {
-      nextMaterialId_ = material.id() + 1;
-    }
-  }
-
-  // Read cell assignments
-  size_t assignmentCount;
-  in >> assignmentCount;
-  if (in.fail())
-    return false;
-
-  for (size_t i = 0; i < assignmentCount; ++i) {
-    long cellId;
-    int materialId;
-    in >> cellId >> materialId;
-    if (in.fail())
-      return false;
-
-    cellMaterialAssignments_[cellId] = materialId;
-  }
-
-  return true;
-}
-
 void MaterialData::initializeWithDefaultMaterial(int numCells) {
   // Only initialize materials if they don't exist yet
   // This allows materials to persist across grid changes
@@ -362,9 +297,6 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
 
     // Set next ID to 2 (for next material to be added)
     nextMaterialId_ = 2;
-
-    qDebug() << "MaterialData: Initialized with default materials";
-    qDebug() << "  Materials count:" << materials_.size();
   }
 
   // Assign all cells to Material1 (ID 1) if we have cells
@@ -373,15 +305,70 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     for (int i = 0; i < numCells; ++i) {
       cellMaterialAssignments_[i] = kDefaultMaterialId;
     }
-
-    qDebug() << "MaterialData: Assigned" << numCells << "cells to Material1";
-    qDebug() << "  Cell assignments:" << cellMaterialAssignments_.size();
   }
   emit materialsChanged();
   emit materialAssignmentsChanged();
 }
 
-bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const bool perElement,
+std::vector<const MaterialDefinition*> MaterialData::representedSimulationMaterials(
+    const SimulationMesh& mesh, const bool inverse) const {
+  std::unordered_set<int> activeMaterialIds;
+  if (inverse) {
+    for (const auto cell : mesh.cells()) {
+      activeMaterialIds.insert(getCellMaterialId(cell));
+    }
+  }
+
+  std::vector<const MaterialDefinition*> result;
+  for (const auto& material : materials_) {
+    if (material.id() == 0) continue;
+    // Inverse export resolves each ID to its first definition through getMaterial().
+    if (inverse && activeMaterialIds.erase(material.id()) == 0) continue;
+    result.push_back(&material);
+  }
+  return result;
+}
+
+bool MaterialData::hasRandomFieldInMesh(const SimulationMesh& mesh) const {
+  for (const auto* material : representedSimulationMaterials(mesh, true)) {
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i)
+      if (needsRandomField(*material, static_cast<HydroProperty>(i))) return true;
+  }
+  return false;
+}
+
+MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
+    const SimulationMesh& mesh, const bool perElement,
+    const std::function<HydroPropertySet(vtkIdType)>& cellValues) const {
+  SimulationMaterialRows result;
+  result.cellRowNumbers.reserve(mesh.cells().size());
+  if (perElement) {
+    result.rows.reserve(mesh.cells().size());
+    std::unordered_map<int, const MaterialDefinition*> represented;
+    for (const auto* material : representedSimulationMaterials(mesh, true))
+      represented.emplace(material->id(), material);
+    for (const auto cell : mesh.cells()) {
+      const int id = getCellMaterialId(cell);
+      const auto found = represented.find(id);
+      result.rows.push_back(found == represented.end() ? getMaterial(id) : found->second);
+      result.cellRowNumbers.push_back(static_cast<vtkIdType>(result.rows.size()));
+      if (cellValues) result.values.push_back(cellValues(cell));
+    }
+  } else {
+    std::unordered_map<int, vtkIdType> materialNumbers;
+    for (const auto* material : representedSimulationMaterials(mesh, false)) {
+      result.rows.push_back(material);
+      materialNumbers.emplace(material->id(), static_cast<vtkIdType>(result.rows.size()));
+    }
+    for (const auto cell : mesh.cells()) {
+      result.cellRowNumbers.push_back(materialNumbers.at(getCellMaterialId(cell)));
+    }
+  }
+  return result;
+}
+
+bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid,
+                                     const SimulationMesh& mesh, const SimulationMaterialRows& materials,
                                      std::string& errorMessage) const {
   if (!grid) {
     errorMessage = "Grid not initialized";
@@ -396,38 +383,30 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
 
   QTextStream out(&file);
 
-  for (vtkIdType cellId = 0; cellId < grid->GetNumberOfCells(); ++cellId) {
+  vtkIdType elementNumber = 0;
+  for (const auto cellId : mesh.cells()) {
     vtkCell* cell = grid->GetCell(cellId);
     vtkIdList* pointIds = cell->GetPointIds();
 
-    // material.dat is indexed by position, so map the material's id to its 1-based row (default: first).
-    const int matId = perElement ? static_cast<int>(cellId) + 1 : materialRow(cellId) + 1;
+    const auto matId = materials.cellRowNumbers[elementNumber];
+    ++elementNumber;
 
     // Solver row: element id, 8 node ids (1-based), material id, then two flags the solver expects (0, 1).
-    out << QString::number(cellId + 1).rightJustified(12);
+    out << QString::number(elementNumber).rightJustified(12);
     // The solver measures W2 = y(5) - y(1) and W3 = z(4) - z(1), so it wants the x-z face first, then the y offset;
     // that is VTK hexahedron points 0 1 5 4 3 2 6 7 (a VTK order gives volume 0 and a NaN matrix).
     static constexpr int kSolverOrder[8] = {0, 1, 5, 4, 3, 2, 6, 7};
     for (const int i : kSolverOrder) {
-      out << QString::number(pointIds->GetId(i) + 1).rightJustified(12);
+      out << QString::number(mesh.nodeNumber(pointIds->GetId(i))).rightJustified(12);
     }
     out << QString::number(matId).rightJustified(12) << " 0 1\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
-// 0-based material.dat row for a cell (default: first).
-int MaterialData::materialRow(const vtkIdType cellId) const {
-  const auto it = cellMaterialAssignments_.find(cellId);
-  if (it == cellMaterialAssignments_.end()) return 0;
-  for (size_t row = 0; row < materials_.size(); ++row) {
-    if (materials_[row].id() == it->second) return static_cast<int>(row);
-  }
-  return 0;
-}
-
-bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport, const vtkIdType perElementCount,
+bool MaterialData::exportMaterialFile(const std::string& filepath, const bool hasTransport,
+                                      const SimulationMaterialRows& materials,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -436,21 +415,16 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
   }
 
   QTextStream out(&file);
-  // The inverse solver estimates one material per element (nmat == nelem), so expand the table.
-  std::vector<const MaterialDefinition*> rows;
-  if (perElementCount > 0) {
-    for (vtkIdType c = 0; c < perElementCount; ++c) rows.push_back(&materials_[materialRow(c)]);
-  } else {
-    for (const auto& m : materials_) rows.push_back(&m);
-  }
+  const auto& rows = materials.rows;
   out << rows.size() << "\n";
 
   // SLE3D reads the material table as blocks, each with one row per material, in this order.
   const auto block = [&](const std::vector<HydroProperty>& columns, const char* suffix = "") {
-    for (const auto* matPtr : rows) {
-      const auto& mat = *matPtr;
+    for (size_t row = 0; row < rows.size(); ++row) {
       for (const auto property : columns) {
-        out << QString::number(mat.getPropertyValue(property), 'E', 8).rightJustified(16);
+        const double value = materials.values.empty() ? rows[row]->getPropertyValue(property)
+                                                      : materials.values[row].getValue(property);
+        out << QString::number(value, 'E', 8).rightJustified(16);
       }
       out << suffix << "\n";
     }
@@ -465,10 +439,10 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
     out << "0\n0\n0\n0\n0\n"; // particoef, ak1, ak2, ak3, vlamda
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
-// ✅ NEW: Generate random field for a SINGLE property of a SINGLE material
+// Generate random field for a SINGLE property of a SINGLE material
 bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, const HydroProperty property,
                                                         const int nx, const int ny, const int nz,
                                                         const double dx, const double dy, const double dz) {
@@ -482,6 +456,10 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
 
   // Basic validation
   if (!rv.isRandom || rv.variance <= 0.0) {
+    return false;
+  }
+  // No cells or no spacing: there is no grid for a field to live on
+  if (nx <= 0 || ny <= 0 || nz <= 0 || !(dx > 0.0) || !(dy > 0.0) || !(dz > 0.0)) {
     return false;
   }
 
@@ -509,8 +487,8 @@ double MaterialData::getCellPropertyValue(const int cellId, const int materialId
   double value = rv.mean; // Default to mean
 
   // Check if we should use random field
-  if (!material->isHomogeneous() && rv.isRandom && rv.variance > 0) {
-    bool isEstimated = isInverseProblem && material->isPropertyEstimated(property);
+  if (needsRandomField(*material, property)) {
+    const bool isEstimated = isInverseProblem && material->isPropertyEstimated(property);
 
     if (!isEstimated) {
       // Use cached random field value
@@ -645,6 +623,19 @@ std::vector<double> MaterialData::generateRandomFieldForProperty(const HydroProp
 
   // ✅ Return normalized field (mean will be applied on retrieval)
   return normalizedLnField;
+}
+
+MaterialData::FieldGrid MaterialData::fieldGridFor(const int nx, const int ny, const int nz,
+                                                   const std::vector<double>& xSpacing,
+                                                   const std::vector<double>& ySpacing,
+                                                   const std::vector<double>& zSpacing) {
+  FieldGrid grid{nx, ny, nz, 0.0, 0.0, 0.0};
+  if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
+    grid.dx = xSpacing[0];
+    grid.dy = ySpacing[0];
+    grid.dz = zSpacing[0];
+  }
+  return grid;
 }
 
 bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) {

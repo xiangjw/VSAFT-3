@@ -34,6 +34,8 @@ public:
   };
 
   // ----- material colouring -----
+  /** The only writer of the grid's MaterialId array: creates it if missing, 0 for unassigned cells. */
+  static void syncMaterialIds(vtkDataSet* grid, const Model::MaterialData& assignments);
   /** Copies cell material assignments into the grid and surface arrays, then colours by material. */
   void syncMaterials(const Scene& scene, const Model::MaterialData& assignments,
                      const std::vector<Model::MaterialDefinition>& materials) const;

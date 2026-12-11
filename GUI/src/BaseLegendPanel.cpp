@@ -11,7 +11,7 @@ BaseLegendPanel::BaseLegendPanel(const QString& title, QWidget* parent)
   mainLayout_ = new QVBoxLayout(this);
   mainLayout_->setSpacing(2);
 
-  // ✅ NEW: "All" checkbox (two states: on/off)
+  // "All" checkbox (two states: on/off)
   allCheckBox_ = new QCheckBox(tr("Show all"), this);
   allCheckBox_->setAccessibleName(tr("Show all %1").arg(title));
   allCheckBox_->setChecked(true);

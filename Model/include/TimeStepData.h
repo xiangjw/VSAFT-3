@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
+#include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,10 +44,39 @@ public:
   void addOutputTime(double time);
   void removeOutputTime(size_t index);
   void clearOutputTimes();
+  /// The solver's check_input accepts an output time in [initial time step, total simulation time]; not NaN or inf.
+  bool isOutputTimeInRange(const double time) const {
+    return std::isfinite(time) && time >= initialTimeStep_ && time <= totalSimulationTime_;
+  }
+
+  // Output control: which times the solver writes results for (timkod in time.dat).
+  enum class OutputMode { FinalTime, Interval, UserSpecified };
+  static constexpr double DefaultOutputInterval = 10.0;
+  static constexpr double MaxOutputCount = 100000; // the solver's printout-time table (Mxprnt)
+  /// Until a mode is chosen, a project that holds output times exports them (as it did before the mode existed).
+  OutputMode outputMode() const {
+    return outputMode_.value_or(outputTimes_.empty() ? OutputMode::FinalTime : OutputMode::UserSpecified);
+  }
+  bool hasChosenOutputMode() const { return outputMode_.has_value(); }
+  void setOutputMode(const OutputMode mode) { outputMode_ = mode; }
+  double outputInterval() const { return outputInterval_; }
+  void setOutputInterval(const double value) { outputInterval_ = value; }
+
+  // The one set of upper limits: baseTimeSteppingMessage enforces them and the Settings spin boxes use them.
+  static constexpr double kMaxTimeStep = 99999.0;       // initial and maximum step
+  static constexpr double kMaxMultiplier = 10.0;
+  static constexpr double kMaxTotalTime = 999999.0;
+  static constexpr int kMaxReductionFactor = 100;
+
+  bool operator==(const TimeStepData&) const = default;
 
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  /// Empty when the base time.dat settings are valid, independent of Output Control.
+  std::string baseTimeSteppingMessage() const;
+  /// Empty when the chosen output mode can reach the solver.
+  std::string outputControlMessage() const;
 
   // Import/Export helpers
   struct SerializedData {
@@ -59,7 +90,8 @@ public:
 
   SerializedData serialize() const;
   void deserialize(const SerializedData& data);
-  bool exportToFile(const std::string& filepath, bool isTransient, std::string& errorMessage) const;
+  bool exportToFile(const std::string& filepath, bool usesTimeFile, bool usesOutputControl,
+                    std::string& errorMessage) const;
 
 private:
   double initialTimeStep_{0.01}; // Initial time step (days)
@@ -68,6 +100,8 @@ private:
   double totalSimulationTime_{100.0}; // Total simulation time (days)
   int reductionFactor_{6}; // Time step reduction factor
   std::vector<double> outputTimes_; // Specific output times
+  std::optional<OutputMode> outputMode_;
+  double outputInterval_{DefaultOutputInterval};
 };
 
 } // namespace Model

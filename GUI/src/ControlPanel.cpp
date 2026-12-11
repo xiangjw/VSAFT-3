@@ -1,8 +1,11 @@
 ﻿#include "ControlPanel.h"
+#include "EligibilityPrompt.h"
 #include "ThemeLoader.h"
 #include "WellPanel.h"
 #include "StressPanel.h"
 #include "ProjectManager.h"
+#include "OutputTimesFile.h"
+#include "SimulationEligibility.h"
 #include "SimulationRunner.h"
 #include <QApplication>
 #include <QCoreApplication>
@@ -14,35 +17,46 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QCheckBox>
-#include <QRadioButton>
+#include <QScopedValueRollback>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QLabel>
 #include <QListWidget>
 #include <QInputDialog>
 #include <QFileDialog>
 #include <QMessageBox>
-#include <QTextStream>
 
+// In the order of TimeStepData::OutputMode
 const QStringList ControlPanel::OutputOptions = {
-    "Every Time Step",
-    "At 1t, 2t, 3t...",
+    "Final Time Only",
+    "Every Interval",
     "User Specified"
 };
 
-const QStringList ControlPanel::SolverOptions = {
-    "LINPACK DGEFS",
-    "Numerical Receipt dsvdcmp",
-    "Intel Math Kernel Library"
-};
+namespace {
+const auto IntelMkl = QStringLiteral("Intel MKL");
+const auto Legacy = QStringLiteral("Legacy");
+
+QString solverPreference(const QString& saved) {
+  if (saved == Legacy || saved == QStringLiteral("LINPACK DGEFS")
+      || saved == QStringLiteral("Numerical Receipt dsvdcmp"))
+    return Legacy;
+  return IntelMkl;
+}
+}
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
-  loadSettings();
+  refreshInverseControl();
 }
 
 void ControlPanel::runSimulation() {
   // Dialogs keep the main window as parent, as before the move into this panel
   QWidget* top = window();
+  if (!EligibilityPrompt::confirmRun(top, Module::assessSimulationInput(Module::ProjectManager::instance()))) {
+    emit statusMessage("Simulation cancelled", 3000);
+    return;
+  }
 
   QString dir = QFileDialog::getExistingDirectory(
       top, "Select Simulation Directory",
@@ -73,9 +87,7 @@ void ControlPanel::runSimulation() {
   QApplication::restoreOverrideCursor();
   emit statusMessage("Simulation files generated", 2000);
 
-  // The solver DLL reads this per call: MKL (PARDISO and LAPACK, all cores by default) or the original code.
-  if (cmbSolver_->currentText() == SolverOptions.last()) qputenv("SLE_SOLVER", "mkl");
-  else qunsetenv("SLE_SOLVER");
+  applySolverEnvironment();
 
   SimulationRunner runner(simulationDirectory_, top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
@@ -83,6 +95,14 @@ void ControlPanel::runSimulation() {
     emit simulationFinished(success);
   });
   runner.exec();
+}
+
+void ControlPanel::applySolverEnvironment() const {
+  // The solver DLL reads this setting on each call.
+  if (cmbSolver_->currentText() == IntelMkl)
+    qputenv("SLE_SOLVER", "mkl");
+  else
+    qunsetenv("SLE_SOLVER");
 }
 
 void ControlPanel::setupUI() {
@@ -98,16 +118,10 @@ void ControlPanel::setupUI() {
   stressPanel_ = new StressPanel(this);
   mainLayout->addWidget(stressPanel_);
 
-  connect(stressPanel_, &StressPanel::signalCurrentStressChanged,
-          this, &ControlPanel::signalCurrentStressChanged);
 
   // ========== Output Control ==========
   outputGroup_ = new QGroupBox("Output Control", this);
   auto* outputLayout = new QFormLayout(outputGroup_);
-
-  chkCreateLog_ = new QCheckBox("Create LOG File", this);
-  chkCreateLog_->setChecked(true);
-  outputLayout->addRow(chkCreateLog_);
 
   lblOutputOption_ = new QLabel("Result Output:", this); // Shortened label
 
@@ -120,14 +134,13 @@ void ControlPanel::setupUI() {
   spnTimeInterval_ = new QDoubleSpinBox(this);
   spnTimeInterval_->setRange(1e-10, 2147483647.0);
   spnTimeInterval_->setDecimals(6);
-  spnTimeInterval_->setValue(0.004);
+  spnTimeInterval_->setValue(Model::TimeStepData::DefaultOutputInterval);
   spnTimeInterval_->setEnabled(false);
   outputLayout->addRow(lblTimeInterval_, spnTimeInterval_);
 
   lblOutputTimes_ = new QLabel("Output Time:", this);
 
-  lstOutputTimes_ = new QListWidget(this);
-  lstOutputTimes_->setSortingEnabled(true);
+  lstOutputTimes_ = new QListWidget(this); // lists the project's output times in order
   lstOutputTimes_->setMaximumHeight(100);
   lstOutputTimes_->setEnabled(false);
   outputLayout->addRow(lblOutputTimes_, lstOutputTimes_);
@@ -151,180 +164,85 @@ void ControlPanel::setupUI() {
 
   connect(cmbOutputOption_, QOverload<int>::of(&QComboBox::currentIndexChanged),
           this, &ControlPanel::onOutputOptionChanged);
+  connect(spnTimeInterval_, &QDoubleSpinBox::valueChanged, this, &ControlPanel::onOutputOptionChanged);
   connect(btnAddTime_, &QPushButton::clicked, this, &ControlPanel::onAddOutputTime);
   connect(btnRemoveTime_, &QPushButton::clicked, this, &ControlPanel::onRemoveOutputTime);
   connect(btnImportTimes_, &QPushButton::clicked, this, &ControlPanel::onImportOutputTimes);
 
-  // ========== SLE Control ==========
-  sleGroup_ = new QGroupBox("SLE Control", this); // Shortened title
+  sleGroup_ = new QGroupBox(tr("Inverse Control (SLE)"), this);
   auto* sleLayout = new QFormLayout(sleGroup_);
+  spnMaxIterations_ = new QSpinBox(sleGroup_);
+  using Limits = Model::ModelSettings::InverseControl;
+  spnMaxIterations_->setRange(Limits::kMaxIterations.min, Limits::kMaxIterations.max);
+  sleLayout->addRow(tr("Max Iter:"), spnMaxIterations_);
+  connect(spnMaxIterations_, &QSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
 
-  // SLE Method
-  auto* sleMethodLayout = new QHBoxLayout();
-  rdoSimultaneous_ = new QRadioButton("Simult.", this); // Shortened
-  rdoSequential_ = new QRadioButton("Seq.", this); // Shortened
-  rdoSimultaneous_->setChecked(true);
-  sleMethodLayout->addWidget(rdoSimultaneous_);
-  sleMethodLayout->addStretch();
-  sleMethodLayout->addWidget(rdoSequential_);
-  sleLayout->addRow("Method:", sleMethodLayout); // Shortened label
+  const auto addNumber = [&](const QString& label, const Limits::Range<double>& range, int decimals) {
+    auto* field = new QDoubleSpinBox(sleGroup_);
+    field->setDecimals(decimals);
+    field->setRange(range.min, range.max);
+    sleLayout->addRow(label, field);
+    connect(field, &QDoubleSpinBox::valueChanged, this, &ControlPanel::saveInverseControl);
+    return field;
+  };
+  spnConductivityStabilizer_ = addNumber(tr("Cond. Stab:"), Limits::kStabilizer, 4);
+  spnHeadStabilizer_ = addNumber(tr("Head Stab:"), Limits::kStabilizer, 4);
+  spnDynamicStabilizer_ = addNumber(tr("Dyn. Stab:"), Limits::kStabilizer, 4);
+  spnVarianceTolerance_ = addNumber(tr("Var. Tol:"), Limits::kTolerance, 10);
+  spnHeadTolerance_ = addNumber(tr("Head Tol:"), Limits::kTolerance, 10);
 
-  spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setMinimum(1);
-  spnMaxIterations_->setMaximum(10000);
-  spnMaxIterations_->setValue(50);
-  sleLayout->addRow("Max Iter:", spnMaxIterations_); // Shortened label
+  chkInvertConductivity_ = new QCheckBox(tr("Invert hydraulic conductivity (K)"), sleGroup_);
+  chkInvertStorage_ = new QCheckBox(tr("Invert specific storage (Ss)"), sleGroup_);
+  chkInvertStorage_->setToolTip(tr("Specific storage can be estimated with transient flow."));
+  sleLayout->addRow(chkInvertConductivity_);
+  sleLayout->addRow(chkInvertStorage_);
+  connect(chkInvertConductivity_, &QCheckBox::toggled, this, &ControlPanel::saveInverseControl);
+  connect(chkInvertStorage_, &QCheckBox::toggled, this, &ControlPanel::saveInverseControl);
+  Theme::alignSidebarForm(sleLayout);
+  mainLayout->addWidget(sleGroup_);
+  Theme::makeCollapsible(sleGroup_);
 
-  spnMaxLoops_ = new QSpinBox(this);
-  spnMaxLoops_->setMinimum(1);
-  spnMaxLoops_->setMaximum(10000);
-  spnMaxLoops_->setValue(10);
-  sleLayout->addRow("Max Loops:", spnMaxLoops_); // Shortened label
-
-  spnConductivityStabilizer_ = new QDoubleSpinBox(this);
-  spnConductivityStabilizer_->setRange(0.01, 1000.0);
-  spnConductivityStabilizer_->setDecimals(4);
-  spnConductivityStabilizer_->setValue(1.0);
-  sleLayout->addRow("Cond. Stab:", spnConductivityStabilizer_); // Shortened label
-
-  spnHeadStabilizer_ = new QDoubleSpinBox(this);
-  spnHeadStabilizer_->setRange(0.01, 1000.0);
-  spnHeadStabilizer_->setDecimals(4);
-  spnHeadStabilizer_->setValue(1.0);
-  sleLayout->addRow("Head Stab:", spnHeadStabilizer_); // Shortened label
-
-  spnDynamicStabilizer_ = new QDoubleSpinBox(this);
-  spnDynamicStabilizer_->setRange(0.01, 1000.0);
-  spnDynamicStabilizer_->setDecimals(4);
-  spnDynamicStabilizer_->setValue(1.0);
-  sleLayout->addRow("Dyn. Stab:", spnDynamicStabilizer_); // Shortened label
-
-  spnVarianceTolerance_ = new QDoubleSpinBox(this);
-  spnVarianceTolerance_->setRange(1e-10, 1.0);
-  spnVarianceTolerance_->setDecimals(10);
-  spnVarianceTolerance_->setValue(1e-6);
-  sleLayout->addRow("Var. Tol:", spnVarianceTolerance_); // Shortened label
-
-  spnHeadTolerance_ = new QDoubleSpinBox(this);
-  spnHeadTolerance_->setRange(1e-10, 1.0);
-  spnHeadTolerance_->setDecimals(10);
-  spnHeadTolerance_->setValue(0.0001);
-  sleLayout->addRow("Head Tol:", spnHeadTolerance_); // Shortened label
-
-  cmbSolver_ = new QComboBox(this);
-  cmbSolver_->addItems(SolverOptions);
-  // Default is MKL (the last entry); the choice is remembered between sessions.
-  cmbSolver_->setCurrentText(QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName())
-                                 .value("Solver", SolverOptions.last()).toString());
+  auto* solverGroup = new QGroupBox(tr("Linear Solver"), this);
+  auto* solverLayout = new QFormLayout(solverGroup);
+  cmbSolver_ = new QComboBox(solverGroup);
+  cmbSolver_->addItems({IntelMkl, Legacy});
+  const QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+  cmbSolver_->setCurrentText(solverPreference(settings.value("Solver").toString()));
   connect(cmbSolver_, &QComboBox::currentTextChanged, this, [](const QString& text) {
     QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName()).setValue("Solver", text);
   });
-  sleLayout->addRow("Solver:", cmbSolver_);
-  Theme::alignSidebarForm(sleLayout);
-
-  mainLayout->addWidget(sleGroup_);
-  Theme::makeCollapsible(sleGroup_, false);
-
-  // ========== Advanced Options ==========
-  btnAdvanced_ = new QPushButton("Advanced", this);
-  Theme::setRole(btnAdvanced_, "sidebarAction");
-  btnAdvanced_->setCheckable(true);
-  btnAdvanced_->setChecked(false);
-  QIcon advIcon;
-  advIcon.addPixmap(QPixmap(":/icons/down.png"), QIcon::Normal, QIcon::Off);
-  advIcon.addPixmap(QPixmap(":/icons/up.png"), QIcon::Normal, QIcon::On);
-  btnAdvanced_->setIcon(advIcon);
-  mainLayout->addWidget(btnAdvanced_);
-
-  advancedGroup_ = new QGroupBox("Advanced Options", this);
-  auto* advancedLayout = new QVBoxLayout(advancedGroup_);
-  advancedLayout->setSpacing(3); // Reduced from 5
-
-  chkPerturbations_ = new QCheckBox("Calc Linearized Perturbations", this); // Shortened
-  advancedLayout->addWidget(chkPerturbations_);
-
-  chkSensitivity_ = new QCheckBox("Stop After Sensitivity", this); // Shortened
-  advancedLayout->addWidget(chkSensitivity_);
-
-  chkCovariance_ = new QCheckBox("Stop After Covariance", this); // Shortened
-  advancedLayout->addWidget(chkCovariance_);
-
-  chkCokriging_ = new QCheckBox("Stop After Cokriging", this); // Shortened
-  advancedLayout->addWidget(chkCokriging_);
-
-  chkPrintout_ = new QCheckBox("Printout Debug Files", this); // Shortened
-  advancedLayout->addWidget(chkPrintout_);
-
-  // Advanced Output Data
-  advancedOutputGroup_ = new QGroupBox("Output Data", this);
-  auto* advOutLayout = new QVBoxLayout(advancedOutputGroup_);
-  advOutLayout->setSpacing(3);
-
-  chkHeadCovariance_ = new QCheckBox("Head Covariance", this);
-  advOutLayout->addWidget(chkHeadCovariance_);
-
-  chkWaterContentCovariance_ = new QCheckBox("Water Content Cov.", this); // Shortened
-  advOutLayout->addWidget(chkWaterContentCovariance_);
-
-  chkUnsaturatedCovariance_ = new QCheckBox("Unsaturated Cov.", this); // Shortened
-  advOutLayout->addWidget(chkUnsaturatedCovariance_);
-
-  advancedLayout->addWidget(advancedOutputGroup_);
-  advancedGroup_->setVisible(false);
-  mainLayout->addWidget(advancedGroup_);
+  solverLayout->addRow(cmbSolver_);
+  mainLayout->addWidget(solverGroup);
+  Theme::makeCollapsible(solverGroup, false);
 
   mainLayout->addStretch();
 
-  // Connect signals
-  connect(btnAdvanced_, &QPushButton::toggled, this, &ControlPanel::onAdvancedToggled);
 }
 
-void ControlPanel::onOutputOptionChanged() const {
-
-  switch (int index = cmbOutputOption_->currentIndex()) {
-    case 0: // Every Time Step
-      spnTimeInterval_->setEnabled(false);
-      lstOutputTimes_->setEnabled(false);
-      btnAddTime_->setEnabled(false);
-      btnRemoveTime_->setEnabled(false);
-      btnImportTimes_->setEnabled(false);
-      break;
-    case 1: // At intervals
-      spnTimeInterval_->setEnabled(true);
-      lstOutputTimes_->setEnabled(false);
-      btnAddTime_->setEnabled(false);
-      btnRemoveTime_->setEnabled(false);
-      btnImportTimes_->setEnabled(false);
-      break;
-    case 2: // User Specified
-      spnTimeInterval_->setEnabled(true);
-      lstOutputTimes_->setEnabled(true);
-      btnAddTime_->setEnabled(true);
-      btnRemoveTime_->setEnabled(true);
-      btnImportTimes_->setEnabled(true);
-      break;
-  }
-
-  saveSettings();
+void ControlPanel::onOutputOptionChanged() {
+  if (refreshingOutputControl_) return;
+  auto& project = Module::ProjectManager::instance();
+  const auto mode = static_cast<Model::TimeStepData::OutputMode>(cmbOutputOption_->currentIndex());
+  std::string message;
+  if (!project.setOutputControl(mode, spnTimeInterval_->value(), &message))
+    emit statusMessage(QString::fromStdString(message), 5000);
+  refreshOutputControl(); // shows what the project holds, including after a rejected interval
 }
 
 void ControlPanel::onAddOutputTime() {
+  auto& project = Module::ProjectManager::instance();
+  const auto& steps = project.timeStepData();
   bool ok;
-  double val = QInputDialog::getDouble(this, "New Time", "Enter Time:",
-                                       0.004, 1e-10, 2147483647.0, 6, &ok);
-
-  if (ok) {
-    lstOutputTimes_->addItem(QString::number(val));
-    saveSettings();
-  }
+  const double val = QInputDialog::getDouble(this, "New Time", "Enter Time:", steps.totalSimulationTime(),
+                                             steps.initialTimeStep(), steps.totalSimulationTime(), 6, &ok);
+  if (ok && !project.addOutputTime(val))
+    emit statusMessage("Output times must be between the initial time step and the total simulation time", 5000);
+  refreshOutputControl();
 }
 
-void ControlPanel::onRemoveOutputTime() const {
-  int row = lstOutputTimes_->currentRow();
-  if (row != -1) {
-    delete lstOutputTimes_->takeItem(row);
-    saveSettings();
-  }
+void ControlPanel::onRemoveOutputTime() {
+  if (Module::ProjectManager::instance().removeOutputTime(static_cast<size_t>(lstOutputTimes_->currentRow())))
+    refreshOutputControl();
 }
 
 void ControlPanel::onImportOutputTimes() {
@@ -341,52 +259,71 @@ void ControlPanel::onImportOutputTimes() {
     return;
   }
 
-  QTextStream in(&file);
-
-  // Read the first line to get the number of items
-  QString firstLine = in.readLine().trimmed();
-  bool ok;
-  int numItems = firstLine.toInt(&ok);
-  if (!ok || numItems < 0) {
-    QMessageBox::warning(this, "Error", "Invalid number of times.");
+  const auto parsed = Module::parseOutputTimes(QString::fromUtf8(file.readAll()));
+  file.close();
+  if (!parsed.error.isEmpty()) {
+    QMessageBox::warning(this, "Error", parsed.error);
     return;
   }
-
-  // Clear the current list
-  lstOutputTimes_->clear();
-
-  // Read each item and add it to the list
-  for (int i = 0; i < numItems; ++i) {
-    QString line = in.readLine().trimmed();
-    if (line.isEmpty()) {
-      QMessageBox::warning(this, "Error", QString("Missing data for item %1.").arg(i + 1));
-      return;
-    }
-
-    double value = line.toDouble(&ok);
-    if (!ok) {
-      QMessageBox::warning(this, "Error", QString("Invalid float value for item %1.").arg(i + 1));
-      return;
-    }
-
-    lstOutputTimes_->addItem(QString::number(value));
+  auto& project = Module::ProjectManager::instance();
+  double rejected = 0.0;
+  if (!project.replaceOutputTimes(parsed.times, &rejected)) {
+    const auto& steps = project.timeStepData();
+    QMessageBox::warning(this, "Error", QString("Output time %1 is outside [%2, %3].")
+                                            .arg(rejected).arg(steps.initialTimeStep()).arg(steps.totalSimulationTime()));
+    return;
   }
-
-  file.close();
+  refreshOutputControl();
   QMessageBox::information(this, "Import Successful", "Time items imported successfully.");
-  saveSettings();
 }
 
-void ControlPanel::onAdvancedToggled(const bool checked) const {
-  advancedGroup_->setVisible(checked);
+void ControlPanel::refreshOutputControl() {
+  const auto& project = Module::ProjectManager::instance();
+  const auto& settings = project.modelSettings();
+  const auto& steps = project.timeStepData();
+  const QScopedValueRollback loading(refreshingOutputControl_, true);
+  const auto mode = steps.outputMode();
+  cmbOutputOption_->setCurrentIndex(static_cast<int>(mode));
+  spnTimeInterval_->setValue(steps.outputInterval());
+  lstOutputTimes_->clear();
+  for (const double time : steps.outputTimes()) lstOutputTimes_->addItem(QString::number(time));
+  const bool user = mode == Model::TimeStepData::OutputMode::UserSpecified;
+  spnTimeInterval_->setEnabled(mode == Model::TimeStepData::OutputMode::Interval);
+  lstOutputTimes_->setEnabled(user);
+  btnAddTime_->setEnabled(user);
+  btnRemoveTime_->setEnabled(user);
+  btnImportTimes_->setEnabled(user);
+  outputGroup_->setVisible(settings.usesOutputControl());
 }
 
-void ControlPanel::loadSettings() {
-  // TODO: Load from ProjectManager
+void ControlPanel::refreshInverseControl() {
+  refreshOutputControl();
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
+  const auto& control = settings.inverseControl();
+  const QScopedValueRollback loading(refreshingInverseControl_, true);
+  spnMaxIterations_->setValue(control.maxIterations);
+  spnVarianceTolerance_->setValue(control.varianceTolerance);
+  spnHeadTolerance_->setValue(control.headTolerance);
+  spnConductivityStabilizer_->setValue(control.conductivityStabilizer);
+  spnHeadStabilizer_->setValue(control.headStabilizer);
+  spnDynamicStabilizer_->setValue(control.dynamicStabilizer);
+  chkInvertConductivity_->setChecked(control.invertConductivity);
+  chkInvertStorage_->setChecked(control.invertStorage);
+  chkInvertStorage_->setEnabled(settings.isTransient());
+  sleGroup_->setVisible(settings.isInverse());
 }
 
-void ControlPanel::saveSettings() {
-  // TODO: Save to ProjectManager
+void ControlPanel::saveInverseControl() {
+  if (refreshingInverseControl_) return;
+  auto& project = Module::ProjectManager::instance();
+  auto settings = project.modelSettings();
+  settings.setInverseControl({spnMaxIterations_->value(), spnVarianceTolerance_->value(),
+                              spnHeadTolerance_->value(), spnConductivityStabilizer_->value(),
+                              spnHeadStabilizer_->value(), spnDynamicStabilizer_->value(),
+                              chkInvertConductivity_->isChecked(), chkInvertStorage_->isChecked()});
+  // Show what the model kept. Not reachable today, so no message: the spin-box ranges match the model
+  // limits, and load refuses a project whose stored settings are out of range (decodeSettings).
+  if (!project.updateModelSettings(settings)) refreshInverseControl();
 }
 
 void ControlPanel::refreshWells() const {

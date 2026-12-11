@@ -1,8 +1,14 @@
-﻿#include "ProjectManager.h"
+#include "ProjectManager.h"
+#include "SimulationEligibility.h"
 #include "ProjectFile.h"
-#include "CellPropertyRefresh.h"
+#include "ReplaceableState.h"
+#include "ProjectCodec.h"
+#include "BaseCellMap.h"
+#include "CellProvenance.h"
 #include "GridBuilder.h"
 #include "GridData.h"
+#include "SimulationMesh.h"
+#include "SimulationInput.h"
 #include "MaterialData.h"
 #include "BoundaryConditionData.h"
 #include "TimeStepData.h"
@@ -10,10 +16,15 @@
 #include "Stress.h"
 #include "HardData.h"
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QTemporaryDir>
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopedValueRollback>
 #include <numeric>
+#include <ranges>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -123,17 +134,9 @@ ProjectManager::ProjectManager()
   // edit blocks it), so every edit, from any caller, dirties the project; load and newProject end clean themselves
   // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
-    if (ignoreNextInitialConditionNotification_) {
-      ignoreNextInitialConditionNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
-    if (ignoreNextHardDataNotification_) {
-      ignoreNextHardDataNotification_ = false;
-      return;
-    }
     if (!replacingData_) markDirty();
   });
   // Qt marks the stack never-clean when the saved state is dropped, so isDirty() stays true then.
@@ -169,23 +172,14 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
-  const bool inverse = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const bool inverse = modelSettings_.isInverse();
+  const auto baseCellId = gridData_->baseCellMap();
   const auto cellChanges = [&](const long cellId) {
+    // An override counts even when it equals the Material value: assignment clears it (resetToMaterial).
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
-    const auto current = gridData_->getCellProperties(static_cast<int>(cellId));
-    const auto assigned = materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, inverse);
-    for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-      const auto& a = current.properties[i];
-      const auto& b = assigned.properties[i];
-      if (a.isRandom != b.isRandom || a.mean != b.mean || a.variance != b.variance || a.seed != b.seed ||
-          a.covarianceType != b.covarianceType || a.correlationScaleX != b.correlationScaleX ||
-          a.correlationScaleY != b.correlationScaleY || a.correlationScaleZ != b.correlationScaleZ ||
-          a.property != b.property) return true;
-    }
-    return false;
+    if (gridData_->cellPropertyMask(cellId).any()) return true;
+    return !sameProperties(gridData_->getCellProperties(static_cast<int>(cellId)),
+                           baseProperties(*materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
   };
   std::unordered_set<long> seen;
   std::vector<long> changedCells;
@@ -212,6 +206,21 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
   return newId;
 }
 
+// Re-inherits the Material value of each assigned cell in `cells`, keeping explicit overrides. Callers own the
+// signal and the dirty flag, so their timing stays as it was.
+static void refreshCellsFromMaterial(Model::GridData& grid, const Model::MaterialData& materials,
+                                     const std::ranges::input_range auto& cells, const bool inverse) {
+  const auto baseCellId = grid.baseCellMap();
+  for (const long cellId : cells) {
+    const int materialId = materials.getCellMaterialId(cellId);
+    if (materialId == 0) continue;
+    grid.setCellProperties(
+        static_cast<int>(cellId),
+        inheritMaterial({}, grid.cellProperties()[cellId], grid.cellPropertyMask(cellId), materials,
+                        static_cast<int>(baseCellId(cellId)), materialId, inverse));
+  }
+}
+
 bool ProjectManager::updateMaterial(const int materialId, const MaterialDefinition& material) {
   const auto* current = materialData_->getMaterial(materialId);
   if (!current || !material.isValid()) {
@@ -219,7 +228,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
 
   bool gridExists = gridData_->isInitialized();
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
+  bool isInverseProblem = modelSettings_.isInverse();
 
   // Check every cell has a property slot before touching the material: a write failing after the
   // definition changed would leave the update half applied.
@@ -232,55 +241,29 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     }
   }
 
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
+  const auto baseCellId = gridData_->baseCellMap();
   const auto assignedProperties = [&](const long cellId) {
     return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
   };
   if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
-        if (gridData_->cellPropertyMask(cellId).any()) return false;
-        const auto& actual = gridData_->cellProperties()[cellId];
-        const auto assigned = assignedProperties(cellId);
-        return std::ranges::equal(actual.properties, assigned.properties, sameProperty);
+        const auto mask = gridData_->cellPropertyMask(cellId);
+        return overriddenProperties(gridData_->cellProperties()[cellId], mask, assignedProperties(cellId)) == mask;
       })) {
     return true;
   }
 
-  // ✅ Extract BASE grid parameters (ignoring refinement)
-  int baseNx = gridData_->nx(); // Base grid dimensions
-  int baseNy = gridData_->ny();
-  int baseNz = gridData_->nz();
+  // Base grid (ignoring refinement) as the random fields see it
+  // (updateMaterial ignores it when !gridExists)
+  const auto field = Model::MaterialData::fieldGridFor(gridData_->nx(), gridData_->ny(), gridData_->nz(),
+                                                       gridData_->xSpacing(), gridData_->ySpacing(),
+                                                       gridData_->zSpacing());
 
-  // ✅ Calculate uniform base grid spacing
-  // TODO: Later will enforce uniform spacing requirement for base grid
-  // For now, use first element as representative uniform spacing
-  double uniformDx = 0.0;
-  double uniformDy = 0.0;
-  double uniformDz = 0.0;
-
-  if (gridExists) {
-    const auto& xSpacing = gridData_->xSpacing();
-    const auto& ySpacing = gridData_->ySpacing();
-    const auto& zSpacing = gridData_->zSpacing();
-
-    if (!xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty()) {
-      uniformDx = xSpacing[0];
-      uniformDy = ySpacing[0];
-      uniformDz = zSpacing[0];
-    }
-  }
-
-  // ✅ MaterialData handles all the update logic internally with uniform spacing
-  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem,
-                                               baseNx, baseNy, baseNz,
-                                               uniformDx, uniformDy, uniformDz);
+  // MaterialData handles all the update logic internally with uniform spacing
+  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem, field.nx,
+                                               field.ny, field.nz, field.dx, field.dy, field.dz);
 
   if (success && gridExists) {
-    for (const long cellId : affectedCells) {
-      gridData_->setCellProperties(static_cast<int>(cellId), assignedProperties(cellId));
-      gridData_->setCellPropertyMask(cellId, {});
-    }
+    refreshCellsFromMaterial(*gridData_, *materialData_, affectedCells, isInverseProblem);
     emit gridData_->cellPropertiesChanged();
   }
   if (success) {
@@ -416,105 +399,138 @@ BCEditResult ProjectManager::removeNodeAssignments(const std::vector<long>& node
 
 bool ProjectManager::updateTimeStepSettings(const double initialDt, const double doubleMaxDt, const double multiplier,
                                             const double totalTime,
-                                            const int reductionFactor) {
-  // Validate inputs
-  if (initialDt <= 0.0 || doubleMaxDt < initialDt || multiplier < 1.0 || totalTime <= 0.0 || reductionFactor <= 0) {
-    return false;
-  }
+                                            const int reductionFactor, std::string* message) {
+  // The rule is TimeStepData's own, the one eligibility applies at Run: validate a copy, commit only if it passes.
+  TimeStepData candidate = *timeStepData_;
+  candidate.setInitialTimeStep(initialDt);
+  candidate.setMaximumTimeStep(doubleMaxDt);
+  candidate.setTimeStepMultiplier(multiplier);
+  candidate.setTotalSimulationTime(totalTime);
+  candidate.setReductionFactor(reductionFactor);
+  if (message) *message = candidate.baseTimeSteppingMessage();
+  if (!candidate.baseTimeSteppingMessage().empty()) return false;
+  if (candidate == *timeStepData_) return true; // writing back the stored values changes nothing
 
-  timeStepData_->setInitialTimeStep(initialDt);
-  timeStepData_->setMaximumTimeStep(doubleMaxDt);
-  timeStepData_->setTimeStepMultiplier(multiplier);
-  timeStepData_->setTotalSimulationTime(totalTime);
-  timeStepData_->setReductionFactor(reductionFactor);
-
+  *timeStepData_ = candidate;
   markDirty();
   return true;
 }
 
 bool ProjectManager::addOutputTime(const double time) {
-  if (time < 0.0 || time > timeStepData_->totalSimulationTime()) {
-    return false;
-  }
+  // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
+  if (!timeStepData_->isOutputTimeInRange(time)) return false;
 
   timeStepData_->addOutputTime(time);
   markDirty();
   return true;
 }
 
-// ========== Validation ==========
-
-bool ProjectManager::validateProject(std::string& errorMessage) const {
-  // Validate grid
-  if (!gridData_->isValid()) {
-    errorMessage = "Grid: " + gridData_->validationMessage();
-    return false;
+bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double* const rejected) {
+  for (const double time : times) {
+    if (!timeStepData_->isOutputTimeInRange(time)) {
+      if (rejected) *rejected = time;
+      return false;
+    }
   }
-
-  // Validate materials
-  if (!materialData_->isValid()) {
-    errorMessage = "Materials: " + materialData_->validationMessage();
-    return false;
-  }
-
-  // Validate boundary conditions
-  if (!bcData_->isValid()) {
-    errorMessage = "Boundary Conditions: " + bcData_->getValidationMessage();
-    return false;
-  }
-
-  // Validate time step settings
-  if (!timeStepData_->isValid()) {
-    errorMessage = "Time Step: " + timeStepData_->validationMessage();
-    return false;
-  }
-
-  errorMessage = "Project is valid";
+  const auto before = timeStepData_->outputTimes();
+  timeStepData_->clearOutputTimes();
+  for (const double time : times) timeStepData_->addOutputTime(time); // sorted, duplicates merged
+  if (timeStepData_->outputTimes() != before) markDirty();
   return true;
 }
 
-bool ProjectManager::canRunSimulation() const {
-  // Business rule: Need valid grid, at least one material, and at least one BC
-  return gridData_->isValid() && materialData_->materialCount() > 0;
+bool ProjectManager::removeOutputTime(const size_t index) {
+  if (index >= timeStepData_->outputTimes().size()) return false;
+  timeStepData_->removeOutputTime(index);
+  markDirty();
+  return true;
+}
+
+bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const double interval,
+                                      std::string* message) {
+  TimeStepData candidate = *timeStepData_;
+  candidate.setOutputMode(mode);
+  candidate.setOutputInterval(interval);
+  // Only the interval is checked here: user-specified times are guarded as they are added.
+  const auto reason = mode == TimeStepData::OutputMode::Interval ? candidate.outputControlMessage() : std::string();
+  if (message) *message = reason;
+  if (!reason.empty()) return false;
+  if (candidate.outputMode() == timeStepData_->outputMode() && interval == timeStepData_->outputInterval()
+      && timeStepData_->hasChosenOutputMode()) {
+    return true;
+  }
+  *timeStepData_ = candidate;
+  markDirty();
+  return true;
 }
 
 // ========== Project Operations ==========
 
 void ProjectManager::newProject() {
-  // Reset all data in place: MainWindow holds signal connections to these objects, which a replacement would
-  // leave dead. (timeStepData_ has no listener.)
-  gridData_->clear();
-
-  // Clear materials and reinitialize (this also clears random fields)
-  materialData_->clearMaterials();
-  materialData_->clearCellAssignments();
-  materialData_->initializeWithDefaultMaterial(0);
-
-  // Reset BCs (starts empty - no default BCs per requirements)
-  // Silent: the reset is not an edit (the listeners' onProjectEdited would mark dirty); the GUI refreshes after.
-  {
-    const QSignalBlocker bcBlock(bcData_.get());
-    const QSignalBlocker wellBlock(wellData_.get());
-    const QSignalBlocker stressBlock(stressData_.get());
-    const QSignalBlocker hardBlock(hardData_.get());
-    bcData_->clearBCs();
-    wellData_->clear();
-    stressData_->resetToDefault();
-    hardData_->clear();
-  }
-  timeStepData_ = std::make_unique<TimeStepData>();
-  replacingData_ = true;
-  initialConditionData_.deserialize(Model::InitialConditionData().serialize()); // defaults, no node overrides
-  replacingData_ = false;
-  undoStack_->clear();
-  projectFilename_.clear();
-  nonUndoableDirty_ = false;
-  emitIfDirtyChanged();
+  // A new Project is a default-built ProjectContents swapped in like a loaded one, so nothing of the old Project survives.
+  ProjectContents defaults;
+  replaceContents(defaults);
 }
 
-void ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+void ProjectManager::replaceContents(ProjectContents& c) {
+  const bool wasClean = undoStack_->isClean();
+  const bool wasHoldingDirtySignal = holdDirtySignal_;
+  holdDirtySignal_ = true;
+  replacingData_ = true;
+  gridData_->swapData(*c.gridData);
+  materialData_->swapData(*c.materialData);
+  bcData_->swapData(*c.bcData);
+  wellData_->swapData(*c.wellData);
+  stressData_->swapData(*c.stressData);
+  hardData_->swapData(*c.hardData);
+  initialConditionData_.swapData(c.initialConditionData);
+  std::swap(*timeStepData_, *c.timeStepData);
+  std::swap(modelSettings_, c.modelSettings);
+  {
+    const QSignalBlocker blocker(undoStack_.get());
+    undoStack_->clear();
+  }
+  nonUndoableDirty_ = false;
+  replacingData_ = false;
+  const auto notify = [](const auto& callback) {
+    try {
+      callback();
+    } catch (...) {
+      qWarning("Project loaded, but a notification handler failed");
+    }
+  };
+  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
+  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
+  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
+  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
+  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
+  if (wasClean != undoStack_->isClean()) {
+    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
+  }
+  holdDirtySignal_ = wasHoldingDirtySignal;
+  notify([&] { emitIfDirtyChanged(); });
+  // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
+  notify([&] { emit projectReplaced(); });
+}
+
+bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
+  if (!settings.isValid()) {
+    return false;
+  }
+  if (settings == modelSettings_) {
+    return true; // writing back the stored value changes nothing, so the project stays clean
+  }
+  const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
+  if (inverseChanged && gridData_->isInitialized()) {
+    // An estimated property reads its mean in an inverse run and its random field otherwise: inherited Cell
+    // values follow the model type, explicit overrides stay.
+    refreshCellsFromMaterial(*gridData_, *materialData_, std::views::iota(0L, gridData_->cellPropertyCount()),
+                             modelSettings_.isInverse());
+    emit gridData_->cellPropertiesChanged();
+  }
   markDirty();
+  return true;
 }
 
 long ProjectManager::initialConditionNodeCount() const {
@@ -549,65 +565,19 @@ bool ProjectManager::setNodeInitialState(const long nodeId, const Model::State& 
   return replaceNodeInitialStates({{nodeId, state}});
 }
 
-bool ProjectManager::replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states) {
+// Each node in `desired` gets that override (none clears it). Nodes already holding that value are dropped, so an
+// edit that changes nothing pushes nothing.
+bool ProjectManager::commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired) {
   const auto before = initialConditionData_.serialize();
   EditInitialConditionsCommand::Changes oldValues;
   EditInitialConditionsCommand::Changes newValues;
-  for (const auto& [nodeId, state] : states) {
-    if (!Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount())) return false;
+  for (const auto& [nodeId, value] : desired) {
     const auto oldEntry = before.nodeOverrides.find(nodeId);
-    oldValues[nodeId] = oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
-    newValues[nodeId] = state;
-  }
-  for (auto it = newValues.begin(); it != newValues.end();) {
-    if (oldValues.at(it->first) == it->second) {
-      oldValues.erase(it->first);
-      it = newValues.erase(it);
-    } else {
-      ++it;
-    }
-  }
-  if (newValues.empty()) return true;
-  auto apply = [this](const EditInitialConditionsCommand::Changes& changes) {
-    auto values = initialConditionData_.serialize();
-    for (const auto& [nodeId, state] : changes) {
-      if (state) values.nodeOverrides[nodeId] = *state;
-      else values.nodeOverrides.erase(nodeId);
-    }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
-  };
-  undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
-  return true;
-}
-
-bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
-  const long count = initialConditionNodeCount();
-  Model::State state;
-  state.setHead(initialConditionData_.uniformHead());
-  state.setFlux(flux);
-  state.setConcentration(initialConditionData_.uniformConcentration());
-  state.setSoluteFlux(soluteFlux);
-  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
-    return false;
-  }
-  const auto before = initialConditionData_.serialize();
-  EditInitialConditionsCommand::Changes oldValues;
-  EditInitialConditionsCommand::Changes newValues;
-  for (const auto& [nodeId, previous] : before.nodeOverrides) {
-    oldValues[nodeId] = previous;
-    newValues[nodeId] = std::nullopt;
-  }
-  for (long nodeId = 0; nodeId < count; ++nodeId) {
-    if (!oldValues.contains(nodeId)) oldValues[nodeId] = std::nullopt;
-    newValues[nodeId] = state;
-  }
-  for (auto it = newValues.begin(); it != newValues.end();) {
-    if (oldValues.at(it->first) == it->second) {
-      oldValues.erase(it->first);
-      it = newValues.erase(it);
-    } else {
-      ++it;
+    const std::optional<Model::State> oldValue =
+        oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
+    if (oldValue != value) {
+      oldValues[nodeId] = oldValue;
+      newValues[nodeId] = value;
     }
   }
   if (newValues.empty()) return true;
@@ -624,6 +594,37 @@ bool ProjectManager::applyUniformToAllNodes(const double flux, const double solu
   return true;
 }
 
+bool ProjectManager::replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states) {
+  std::map<long, std::optional<Model::State>> desired;
+  for (const auto& [nodeId, state] : states) {
+    if (!Model::InitialConditionData::isValidEntry(nodeId, state, initialConditionNodeCount())) return false;
+    desired[nodeId] = state;
+  }
+  return commitInitialConditions(desired);
+}
+
+bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
+  const long count = initialConditionNodeCount();
+  Model::State state;
+  state.setHead(initialConditionData_.uniformHead());
+  state.setFlux(flux);
+  state.setConcentration(initialConditionData_.uniformConcentration());
+  state.setSoluteFlux(soluteFlux);
+  if (count == 0 || !Model::InitialConditionData::isValidEntry(0, state, count)) {
+    return false;
+  }
+  // Every node gets the uniform state; overrides on nodes outside the grid are cleared.
+  const auto before = initialConditionData_.serialize();
+  std::map<long, std::optional<Model::State>> desired;
+  for (const auto& [nodeId, previous] : before.nodeOverrides) {
+    desired[nodeId] = std::nullopt;
+  }
+  for (long nodeId = 0; nodeId < count; ++nodeId) {
+    desired[nodeId] = state;
+  }
+  return commitInitialConditions(desired);
+}
+
 bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Model::State>>& edits) {
   const long count = initialConditionNodeCount();
   for (const auto& [nodeId, state] : edits) {
@@ -634,35 +635,22 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
   scratch.deserialize(before);
   if (!scratch.mergeNodeStates(edits)) return false;
   const auto after = scratch.serialize();
-  EditInitialConditionsCommand::Changes oldValues;
-  EditInitialConditionsCommand::Changes newValues;
+  std::map<long, std::optional<Model::State>> desired;
   for (const auto& [nodeId, state] : edits) {
-    const auto oldEntry = before.nodeOverrides.find(nodeId);
     const auto newEntry = after.nodeOverrides.find(nodeId);
-    const std::optional<Model::State> oldValue =
-        oldEntry == before.nodeOverrides.end() ? std::nullopt : std::optional(oldEntry->second);
-    const std::optional<Model::State> newValue =
-        newEntry == after.nodeOverrides.end() ? std::nullopt : std::optional(newEntry->second);
-    if (oldValue != newValue) {
-      oldValues[nodeId] = oldValue;
-      newValues[nodeId] = newValue;
-    }
+    desired[nodeId] = newEntry == after.nodeOverrides.end() ? std::nullopt : std::optional(newEntry->second);
   }
-  if (oldValues.empty()) return true;
-  auto apply = [this](const EditInitialConditionsCommand::Changes& changes) {
-    auto values = initialConditionData_.serialize();
-    for (const auto& [nodeId, state] : changes) {
-      if (state) values.nodeOverrides[nodeId] = *state;
-      else values.nodeOverrides.erase(nodeId);
-    }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
-  };
-  undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
-  return true;
+  return commitInitialConditions(desired);
 }
 
 // ========== Dirty State ==========
+
+void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& change) {
+  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
+  change();
+  markDirty();
+  undoStack_->clear();
+}
 
 void ProjectManager::markDirty() {
   nonUndoableDirty_ = true;
@@ -694,62 +682,89 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
   // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
   // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
-  const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
-  undoStack_->clear();
-  int id = stressData_->addStress(stress);
-  markDirty();
+  int id = -1;
+  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress.preparedForSave()); });
   return id;
 }
 
-void ProjectManager::updateStress(const int stressId, const Model::Stress& stress) {
+std::string ProjectManager::refusalReason(const Model::Stress& candidate) const {
+  const auto badWell = candidate.firstInvalidWellId();
+  if (!candidate.hasValidName() || !badWell || *badWell < 0) {
+    return candidate.validationMessage();
+  }
+  const auto& assignment = candidate.wellAssignments.at(*badWell);
+  const auto* well = wellData_->getWell(*badWell);
+  return "Well '" + (well ? well->name() : std::to_string(*badWell)) + "': " + assignment.validationMessage();
+}
+
+bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
   const auto* current = stressData_->getStress(stressId);
-  if (!current || !stress.isValid()) {
-    return;
+  if (!current) {
+    if (whyNot) *whyNot = "The stress was removed.";
+    return false;
   }
 
-  if (current->name == stress.name && current->active == stress.active &&
-      current->wellAssignments == stress.wellAssignments &&
-      current->nodeBCAssignments == stress.nodeBCAssignments) return;
-  if (current->nodeBCAssignments != stress.nodeBCAssignments) {
-    stressData_->updateStress(stressId, stress);
-    markDirty();
-    return;
+  // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
+  const Model::Stress candidate = stress.preparedForSave();
+  // A stored stress that is already invalid cannot be saved even unchanged. This matches the rule for new input.
+  if (!candidate.isValid()) {
+    if (whyNot) *whyNot = refusalReason(candidate);
+    return false;
   }
-  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, stress));
+
+  // Node BCs have their own undoable commands; this edits name, active and wells only.
+  if (current->name == candidate.name && current->active == candidate.active &&
+      current->wellAssignments == candidate.wellAssignments) {
+    return true;
+  }
+  undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, candidate));
+  return true;
 }
 
 bool ProjectManager::removeStress(const int stressId) {
   if (!stressData_->removeStress(stressId)) {
     return false;
   }
-  const DirtyBatch batch(*this); // see addStress
-  undoStack_->clear(); // snapshots must not outlive a structural stress edit
-  markDirty();
+  commitHistoryClearingEdit([] {}); // snapshots must not outlive a structural stress edit
   return true;
 }
 
-void ProjectManager::moveStress(const int stressId, const int newPosition) {
-  stressData_->moveStress(stressId, newPosition);
-  markDirty();
+bool ProjectManager::moveStress(const int stressId, const int newPosition) {
+  if (!stressData_->getStress(stressId)) {
+    return false;
+  }
+  if (stressData_->moveStress(stressId, newPosition)) markDirty(); // a move to the same place changes nothing
+  return true;
 }
 
 
 // ========== Hard Data Operations ==========
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
+  if (!point.isValid()) {
+    return -1;
+  }
   int index = hardData_->addDataPoint(point);
   markDirty();
   return index;
 }
 
-void ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
+bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
+  if (!point.isValid() || !hardData_->getDataPoint(index)) {
+    return false;
+  }
   hardData_->updateDataPoint(index, point);
   markDirty();
+  return true;
 }
 
-void ProjectManager::removeHardDataPoint(const int index) {
+bool ProjectManager::removeHardDataPoint(const int index) {
+  if (!hardData_->getDataPoint(index)) {
+    return false;
+  }
   hardData_->removeDataPoint(index);
   markDirty();
+  return true;
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
@@ -775,23 +790,29 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
 }
 
 bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {
-  if (!well.isValid()) {
+  const auto* current = wellData_->getWell(wellId);
+  if (!current || !well.isValid()) {
     return false;
   }
+  auto normalized = well;
+  normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
+  if (*current == normalized) {
+    return true; // writing back the stored value changes nothing, so the project stays clean
+  }
 
-  wellData_->updateWell(wellId, well);
+  wellData_->updateWell(wellId, normalized);
   markDirty();
   return true;
 }
 
 bool ProjectManager::removeWell(const int wellId) {
-  const DirtyBatch batch(*this);
-  undoStack_->clear();
-  stressData_->removeWellFromAllStresses(wellId);
-
-  // Remove well definition
-  wellData_->removeWell(wellId);
-  markDirty();
+  if (!wellData_->getWell(wellId)) {
+    return false;
+  }
+  commitHistoryClearingEdit([&] {
+    stressData_->removeWellFromAllStresses(wellId);
+    wellData_->removeWell(wellId);
+  });
   return true;
 }
 
@@ -807,29 +828,31 @@ bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& 
   return wellData_->exportToCSV(filename, errorMessage);
 }
 
-// ✅ NEW: Well assignment operations for stresses
-void ProjectManager::assignWellToStress(const int stressId, const int wellId,
-                                        const Model::WellStressAssignment& assignment) {
+// Single-assignment edits, one undo step each. Tested directly and used to build test fixtures;
+// the GUI's stress dialog saves a whole stress through updateStress instead.
+bool ProjectManager::assignWellToStress(const int stressId, const int wellId,
+                                        const Model::WellStressAssignment& assignment, std::string* whyNot) {
   auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
-
-  if (!assignment.isValid())
-    return;
+  if (!stress || !assignment.isValid()) {
+    if (whyNot) *whyNot = !stress ? "The stress was removed." : assignment.validationMessage();
+    return false;
+  }
 
   auto updated = *stress;
   updated.assignWell(wellId, assignment);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated, whyNot);
 }
 
-void ProjectManager::removeWellFromStress(const int stressId, const int wellId) {
+bool ProjectManager::removeWellFromStress(const int stressId, const int wellId, std::string* whyNot) {
   auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return;
+  if (!stress) {
+    if (whyNot) *whyNot = "The stress was removed.";
+    return false;
+  }
 
   auto updated = *stress;
   updated.removeWellAssignment(wellId);
-  updateStress(stressId, updated);
+  return updateStress(stressId, updated, whyNot);
 }
 
 Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) {
@@ -860,93 +883,22 @@ void ProjectManager::initializeDefaultData() const {
   stressData_->setCurrentStress(1); // Select the first stress
 }
 
-bool ProjectManager::exportSimulationFiles(const std::string& directory, std::string& errorMessage) const {
-  // Validate first
-  if (!canRunSimulation()) {
-    errorMessage = "Project validation failed";
+bool ProjectManager::exportSimulationFiles(const std::string& destination, std::string& errorMessage) const {
+  // Build the mesh once, only when the Grid and Materials allow one; the eligibility check reuses it.
+  if (!gridData_->isValid() || materialData_->materialCount() <= 0) {
+    errorMessage = assessSimulationInput(*this).blocking.join(QLatin1Char('\n')).toStdString();
     return false;
   }
-
-  const bool isForward = modelSettings_.modelType() == Model::ModelSettings::ModelType::Forward;
-  const bool hasTransport = modelSettings_.hasTransport();
-  const bool isTransient = modelSettings_.isTransient();
-
-  // 1. Control file
-  {
-    QFile file(QString::fromStdString(directory + "/vsaft3.con"));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      errorMessage = "Cannot create vsaft3.con";
-      return false;
-    }
-    QTextStream out(&file);
-    out << (isForward ? 0 : 1) << "\n";
-    out << "grid.dat\nproblem.dat\nsimulation.dat\nsources.dat\ntime.dat\n";
-    out << "material.dat\nobwell.dat\nnode.dat\nelement.dat\nboundary.dat\n";
-    out << "bc.dat\noutput.dat\nplot.dat\n";
+  auto* grid = gridData_->grid();
+  const Model::SimulationMesh mesh(grid, *materialData_);
+  if (const auto eligibility = assessSimulationInput(*this, &mesh); !eligibility.canRun()) {
+    errorMessage = eligibility.blocking.join(QLatin1Char('\n')).toStdString();
+    return false;
   }
-
-  // 2. Each data class exports itself
-  if (!gridData_->exportGridFile(directory + "/grid.dat", errorMessage))
-    return false;
-  if (!gridData_->exportNodeFile(directory + "/node.dat", initialConditionData_, errorMessage))
-    return false;
-  if (!materialData_->exportElementFile(directory + "/element.dat", gridData_->grid(), !isForward, errorMessage))
-    return false;
-  if (!materialData_->exportMaterialFile(directory + "/material.dat", hasTransport,
-                                         isForward ? 0 : gridData_->grid()->GetNumberOfCells(), errorMessage))
-    return false;
-  if (!modelSettings_.exportProblemFile(directory + "/problem.dat", errorMessage))
-    return false;
-  if (!modelSettings_.exportSimulationFile(directory + "/simulation.dat", errorMessage))
-    return false;
-  if (!stressData_->exportBoundaryFiles(directory + "/boundary.dat", directory + "/bc.dat", *bcData_, errorMessage))
-    return false;
-  if (!timeStepData_->exportToFile(directory + "/time.dat", isTransient, errorMessage))
-    return false;
-  if (!stressData_->exportSourcesFile(directory + "/sources.dat", *wellData_, *gridData_, hasTransport,
-                                      modelSettings_.tracePulse(), timeStepData_->totalSimulationTime(),
-                                      errorMessage))
-    return false;
-  // The solver reads obwell.dat for both problem types.
-  if (!stressData_->exportMonitoringFile(directory + "/obwell.dat", *wellData_, *gridData_, errorMessage))
-    return false;
-
-  if (!isForward) {
-    if (!modelSettings_.exportInverseFiles(directory, errorMessage))
-      return false;
-    if (!stressData_->exportObservationFile(directory + "/InvObs.dat", *wellData_, *gridData_, hasTransport,
-                                            errorMessage))
-      return false;
-  }
-
-  return true;
+  return publishSimulationInput(*this, mesh, destination, errorMessage);
 }
 
 // ========== Cell Property Operations ==========
-
-void ProjectManager::updateCellPropertiesFromMaterials() const {
-  if (!gridData_->isInitialized()) {
-    return;
-  }
-
-  bool isInverseProblem = modelSettings_.modelType() == Model::ModelSettings::ModelType::Inverse;
-  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
-  // material keeps its stored value: it has no definition to derive one from.
-  const int slotCount = gridData_->cellPropertyCount();
-  const std::vector<unsigned char> refinement[3]{gridData_->xRefinement(), gridData_->yRefinement(),
-                                                  gridData_->zRefinement()};
-  const BaseCellMap baseCellId(refinement);
-  for (int cellId = 0; cellId < slotCount; ++cellId) {
-    if (const int materialId = materialData_->getCellMaterialId(cellId); materialId != 0) {
-      Model::HydroPropertySet properties;
-      refreshAssignedCellProperties(properties, *materialData_, static_cast<int>(baseCellId(cellId)),
-                                    materialId, isInverseProblem);
-      gridData_->setCellProperties(cellId, properties);
-      gridData_->setCellPropertyMask(cellId, {});
-    }
-  }
-}
-
 
 double ProjectManager::getCellProperty(const long cellId, const Model::HydroProperty property) const {
   return gridData_->getCellProperty(static_cast<int>(cellId), property);
@@ -967,10 +919,7 @@ Model::HydroPropertySet ProjectManager::getCellProperties(const long cellId) con
 
 void ProjectManager::setCellProperties(const long cellId, const Model::HydroPropertySet& properties) {
   const auto previous = gridData_->getCellProperties(static_cast<int>(cellId));
-  auto mask = gridData_->cellPropertyMask(cellId);
-  for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
-    if (!sameProperty(previous.properties[index], properties.properties[index])) mask.set(index);
-  }
+  const auto mask = editedProperties(previous, properties, gridData_->cellPropertyMask(cellId));
   gridData_->setCellProperties(static_cast<int>(cellId), properties);
   gridData_->setCellPropertyMask(cellId, mask);
   markDirty();

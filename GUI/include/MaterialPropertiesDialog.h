@@ -23,6 +23,10 @@ public:
                                     QWidget* parent = nullptr);
   ~MaterialPropertiesDialog() override = default;
 
+  // Returns why the widgets describe an invalid material (empty when valid); the material is
+  // updated only when valid.
+  QString validate();
+
 private slots:
   void onColorButtonClicked();
   void onAccept();

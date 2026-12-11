@@ -506,16 +506,15 @@ C----------------------end of modification by Yeh-------------------
       !================================================================================! 
       use material
       IMPLICIT NONE
-        
-      real*8 x(nnode),y(nnode),z(nnode)
+
+      real*8 x(nnode),y(nnode),z(nnode),fz
 	Integer NNodeMat,nmat,NodMatMat(nmat,9)
 	Integer nnode,nelem,Nodmat(Nelem,9)
 	
 	Integer n,k,j,i
 	integer material_node_number(nnode,1),NodMatMat_tecplot(nmat,8)
       integer nus
-	
-	
+
       if(nmat==nelem) then
           NNodeMat=nnode
           do i=1,nnode
@@ -627,22 +626,22 @@ C----------------------end of modification by Yeh-------------------
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DLONG_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DLONG_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DTR_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DTR_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')DMOL_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(DMOL_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
       do n=1,nmat
-          write(90,'(1XE10.3)',advance='no')BULKD_MatGrid(n)
+          write(90,'(1XE10.3)',advance='no')fz(BULKD_MatGrid(n))
           if(MOD(n,j)==0) write(90,*)
       enddo
       write(90,*)
@@ -724,10 +723,8 @@ C----------------------end of modification by Yeh-------------------
             temp = material_node_number(i+1,1)
             material_node_number(i+1,1) = material_node_number(i,1)
             material_node_number(i,1) = temp
-            if(i>1) then
-              i = i - 1
-              goto 1
-            endif
+            if(i>1) i = i - 1
+            goto 1
         else
             i = i + 1
             goto 1
@@ -1563,4 +1560,42 @@ C----------------------end of modification by Yeh-------------------
       
       
 	return
+      endsubroutine
+      real*8 function fz(v)
+      ! Zero for NaN/Inf (exponent all ones) so Tecplot accepts the file.
+      ! Bit test: signaling NaNs trap on float compares.
+      implicit none
+      real*8 v
+      integer*8 m
+      m=int(z'7FF0000000000000',8)
+      if(iand(transfer(v,m),m)==m) then
+          fz=0d0
+      else
+          fz=v
+      endif
+      end function
+
+!********************************************************************************!
+! Well markers appended to O-Plot-Stress#.dat: 2D markers for 2D models,
+! line3D geometry (as in O-material_tecplot.dat) for 3D models.
+      subroutine well_tecplot_state(ModDims23,Nelsrc,Nsourc,Nodhead,
+     &              Nhead,x,y,z,Nnode,idhead,ids,FileID)
+      IMPLICIT NONE
+      Integer ModDims23,Nsourc,Nhead,Nnode,idhead,ids,FileID
+      Integer Nelsrc(*),Nodhead(*)
+      real*8 x(Nnode),y(Nnode),z(Nnode)
+      Integer nsrc(1),nobs
+
+      if(ModDims23==3) then
+          nsrc(1)=Nsourc
+          nobs=0
+          if(idhead==1) nobs=Nhead
+          call well_tecplot_geometry_3d2(nsrc,Nodhead,Nhead,
+     &              max(Nsourc,1),x,y,z,Nnode,nobs,
+     &              Nelsrc,1,ids,FileID)
+      else
+          call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
+     &              x,y,Nnode,idhead,ids,FileID)
+      endif
+      return
       endsubroutine

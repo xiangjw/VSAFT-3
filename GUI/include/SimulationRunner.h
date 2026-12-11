@@ -7,6 +7,8 @@
 
 class QTextBrowser;
 class QDialogButtonBox;
+class QProcess;
+class QTemporaryDir;
 
 /**
  * @brief Runs a SolverRunner on a worker thread and turns its callbacks into
@@ -54,6 +56,7 @@ signals:
   void simulationCompleted(bool success);
 
 private slots:
+  void reject() override;
   void onAbort();
   void onFinished(bool success);
   void onError(const QString& error);
@@ -61,6 +64,7 @@ private slots:
 
 private:
   void startSimulation();
+  void startSolverProcess(const QString& dllPath);
   void cleanup();
 
   QTextBrowser* outputBrowser_;
@@ -71,6 +75,9 @@ private:
   std::unique_ptr<SolverRunner> solver_;
   std::unique_ptr<QThread> workerThread_;
   SolverWorker* worker_{nullptr};
+  QProcess* process_{nullptr};
+  std::unique_ptr<QTemporaryDir> workerResultDir_;
   bool success_{false};
   bool running_{false};
+  bool abortRequested_{false};
 };

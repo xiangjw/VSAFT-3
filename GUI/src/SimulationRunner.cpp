@@ -6,6 +6,9 @@
 #include <QDir>
 #include <QCoreApplication>
 #include <QScrollBar>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QTimer>
 
 SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* parent)
   : SimulationRunner(workingDirectory, nullptr, parent) {}
@@ -31,7 +34,8 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory,
       QDialogButtonBox::Abort | QDialogButtonBox::Close, this);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(false);
 
-  connect(buttonBox_, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(buttonBox_->button(QDialogButtonBox::Close), &QPushButton::clicked,
+          this, &SimulationRunner::reject);
   connect(buttonBox_->button(QDialogButtonBox::Abort),
           &QPushButton::clicked, this, &SimulationRunner::onAbort);
 
@@ -49,6 +53,7 @@ SimulationRunner::~SimulationRunner() {
 void SimulationRunner::startSimulation() {
   outputBrowser_->append(QString("Working directory: %1\n").arg(workingDir_));
 
+  running_ = true;
   if (!solver_) {
     // Find SLE3D.dll
     QString dllPath = QCoreApplication::applicationDirPath() + "/SLE3D.dll";
@@ -61,11 +66,13 @@ void SimulationRunner::startSimulation() {
                   "- %1\n- %2")
               .arg(QCoreApplication::applicationDirPath() + "/SLE3D.dll")
               .arg(workingDir_ + "/SLE3D.dll"));
+      onFinished(false);
       return;
     }
 
     outputBrowser_->append(QString("Loading: %1\n").arg(dllPath));
-    solver_ = std::make_unique<Sle3dDllRunner>(dllPath);
+    startSolverProcess(QFileInfo(dllPath).absoluteFilePath());
+    return;
   }
 
   // Create worker thread
@@ -75,7 +82,7 @@ void SimulationRunner::startSimulation() {
   worker_->moveToThread(workerThread_.get());
 
   connect(workerThread_.get(), &QThread::started,
-          worker_, &SolverWorker::run);
+          worker_, &SolverWorker::run, Qt::QueuedConnection);
   connect(worker_, &SolverWorker::finished,
           this, &SimulationRunner::onFinished);
   connect(worker_, &SolverWorker::error,
@@ -85,8 +92,43 @@ void SimulationRunner::startSimulation() {
   connect(workerThread_.get(), &QThread::finished,
           worker_, &QObject::deleteLater);
 
-  running_ = true;
   workerThread_->start();
+  outputBrowser_->append("Simulation started...\n");
+}
+
+void SimulationRunner::startSolverProcess(const QString& dllPath) {
+  workerResultDir_ = std::make_unique<QTemporaryDir>();
+  if (!workerResultDir_->isValid()) {
+    onError(tr("Cannot create the Simulation worker result directory."));
+    onFinished(false);
+    return;
+  }
+  const QString confirmation = workerResultDir_->filePath("completed");
+  // Keep the DLL's working directory, callbacks and Fortran runtime in the
+  // child so a forced shutdown cannot interrupt the GUI process's runtime.
+  process_ = new QProcess(this);
+  process_->setWorkingDirectory(workingDir_);
+  process_->setProcessChannelMode(QProcess::MergedChannels);
+  auto drain = [this](bool final) {
+    while (process_->canReadLine() || (final && process_->bytesAvailable())) {
+      onProgress(QString::fromUtf8(process_->readLine()).trimmed());
+    }
+  };
+  connect(process_, &QProcess::readyReadStandardOutput, this, [drain] { drain(false); });
+  connect(process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    if (!abortRequested_) onError(process_->errorString());
+    if (error == QProcess::FailedToStart) onFinished(false);
+  });
+  connect(process_, &QProcess::finished, this, [this, drain, confirmation](int code, QProcess::ExitStatus status) {
+    drain(true);
+    const bool cleanExit = code == 0 && status == QProcess::NormalExit;
+    const bool confirmed = QFile::exists(confirmation);
+    if (cleanExit && !confirmed && !abortRequested_) {
+      onError(tr("The solver exited before confirming Simulation completion."));
+    }
+    onFinished(cleanExit && confirmed);
+  });
+  process_->start(QCoreApplication::applicationFilePath(), {"--simulation-worker", dllPath, confirmation});
   outputBrowser_->append("Simulation started...\n");
 }
 
@@ -97,8 +139,9 @@ void SimulationRunner::onProgress(const QString& message) const {
 }
 
 void SimulationRunner::onFinished(const bool success) {
+  if (!running_) return;
   running_ = false;
-  success_ = success;
+  success_ = success && !abortRequested_;
 
   // Stop the thread's event loop now that the worker has returned.
   // Without this, QThread::exec() keeps spinning and the destructor crashes.
@@ -109,54 +152,53 @@ void SimulationRunner::onFinished(const bool success) {
   buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(true);
 
-  if (success) {
+  if (success_) {
     outputBrowser_->append("\n✓ Simulation completed successfully!");
   }
 
-  emit simulationCompleted(success);
+  emit simulationCompleted(success_);
 }
 
 void SimulationRunner::onError(const QString& error) {
-  running_ = false;
-  success_ = false;
-
-  // Same — stop the event loop on the error path too.
-  if (workerThread_) {
-    workerThread_->quit();
-  }
-
   outputBrowser_->append(QString("\n✗ Error: %1").arg(error));
-  buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
-  buttonBox_->button(QDialogButtonBox::Close)->setEnabled(true);
+}
+
+void SimulationRunner::reject() {
+  if (buttonBox_->button(QDialogButtonBox::Close)->isEnabled())
+    QDialog::reject();
 }
 
 void SimulationRunner::onAbort() {
-  if (running_) {
+  if (running_ && !abortRequested_) {
+    abortRequested_ = true;
     outputBrowser_->append("\nAbort requested...");
-    solver_->cancel();
     buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
-
-    if (workerThread_) {
-      workerThread_->quit();
-      if (!workerThread_->wait(5000)) {
-        workerThread_->terminate();
-        workerThread_->wait(1000);
-      }
+    if (process_) {
+      process_->terminate();
+      QTimer::singleShot(5000, this, [this] {
+        if (process_->state() != QProcess::NotRunning) process_->kill();
+      });
+      return;
     }
+    solver_->cancel();
   }
 }
 
 void SimulationRunner::cleanup() {
+  if (process_) {
+    process_->disconnect(this);
+    if (process_->state() != QProcess::NotRunning) {
+      process_->kill();
+      process_->waitForFinished();
+    }
+  }
   // Use isRunning() rather than the running_ flag — the thread may still be
   // alive in its event loop even after the worker slot has returned and
   // running_ has been cleared to false.
   if (workerThread_ && workerThread_->isRunning()) {
     solver_->cancel();
     workerThread_->quit();
-    if (!workerThread_->wait(5000)) {
-      workerThread_->terminate();
-      workerThread_->wait(2000);
-    }
+    workerThread_->wait();
   }
 }
 

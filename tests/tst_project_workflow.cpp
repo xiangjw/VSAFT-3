@@ -1,16 +1,26 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFile>
+#include <QLineEdit>
+#include <QSpinBox>
 #include <QDialog>
+#include <QGroupBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QRadioButton>
+#include <QScopeGuard>
 #include <QAbstractButton>
 #include <QSettings>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolBar>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
 #include <vtkCamera.h>
@@ -22,7 +32,9 @@
 #include <vtkRenderWindowInteractor.h>
 #include <vtkUnstructuredGrid.h>
 #include "GridData.h"
+#include "GridPanel.h"
 #include "BoundaryConditionData.h"
+#include "ControlPanel.h"
 #include "HardData.h"
 #include "HardDataPanel.h"
 #include "MainWindow.h"
@@ -30,8 +42,12 @@
 #include "ProjectManager.h"
 #include "ProjectViewState.h"
 #include "SelectionAssign.h"
+#include "SettingsPanel.h"
 #include "StressPanel.h"
 #include "StressData.h"
+#include "WellDefinition.h"
+#include "WellStressAssignment.h"
+#include "TimeStepData.h"
 #include "VTKView.h"
 #include "ViewPanel.h"
 #include "ViewStateIO.h"
@@ -107,6 +123,325 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
+  // Regression: the Settings panel's time-step values must reach time.dat, the file the solver reads.
+  void settingsPanelTimeStepsReachSolverInput() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    const auto doubles = timeGroup->findChildren<QDoubleSpinBox*>();
+    const auto ints = timeGroup->findChildren<QSpinBox*>();
+    QCOMPARE(doubles.size(), 4); // initial, maximum, multiplier, total
+    QCOMPARE(ints.size(), 1);    // max reductions
+    doubles[0]->setValue(0.5);
+    doubles[1]->setValue(50.0);
+    doubles[2]->setValue(1.5);
+    doubles[3]->setValue(200.0);
+    ints[0]->setValue(7);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY2(project.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    QFile file(dir.filePath("time.dat"));
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const auto lines = QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
+    QVERIFY(lines.size() >= 5);
+    QCOMPARE(lines[0].toDouble(), 0.5);
+    QCOMPARE(lines[1].toDouble(), 50.0);
+    QCOMPARE(lines[2].toDouble(), 1.5);
+    QCOMPARE(lines[3].toDouble(), 200.0);
+    QCOMPARE(lines[4].toInt(), 7);
+  }
+
+  // The Time Steps and Transport groups follow ModelSettings' predicates after every type change.
+  void simulationTypeChangeShowsTheGroupsItsPredicatesSay() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    QGroupBox* transportGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>()) {
+      if (group->title() == "Time Steps") timeGroup = group;
+      if (group->title() == "Solute Transport Properties") transportGroup = group;
+    }
+    QVERIFY(timeGroup && transportGroup);
+    QComboBox* combo = nullptr;
+    for (auto* c : panel.findChildren<QComboBox*>())
+      if (c->toolTip() == "Select simulation type") combo = c;
+    QVERIFY(combo);
+
+    // Visit every type, then walk back down, so a read that lags one change behind cannot pass.
+    for (const int index : {1, 2, 3, 0, 3, 1, 0, 2}) {
+      combo->setCurrentIndex(index);
+      const auto& settings = project.modelSettings();
+      QCOMPARE(int(settings.simulationType()), index);
+      QCOMPARE(!timeGroup->isHidden(), settings.usesTimeFile());
+      QCOMPARE(!transportGroup->isHidden(), settings.hasTransport());
+    }
+  }
+
+  // Regression: editing an unrelated field must not rewrite time steps with the spinboxes' rounded values.
+  void unrelatedSettingsEditLeavesTimeStepsUntouched() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.1234567, 5.0, 1.0123, 123.456, 6)); // finer than the spinboxes show
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* title = panel.findChild<QLineEdit*>();
+    QVERIFY(title);
+    title->setText("renamed");
+
+    QCOMPARE(project.modelSettings().title(), QString("renamed"));
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.1234567);
+    QCOMPARE(project.timeStepData().timeStepMultiplier(), 1.0123);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 123.456);
+  }
+
+  // Every non-time-step field goes panel -> ModelSettings -> panel. Widgets are found by type in creation order.
+  void settingsPanelFieldsRoundTripThroughTheModel() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    SettingsPanel panel;
+    panel.loadSettings();
+    const auto combos = panel.findChildren<QComboBox*>();     // [simulation type, storage scheme]
+    const auto radios = panel.findChildren<QRadioButton*>();  // [forward, inverse, picard, NR, constant, linear, pressure, total]
+    const auto ints = panel.findChildren<QSpinBox*>();        // [max iterations, time reduction]
+    const auto doubles = panel.findChildren<QDoubleSpinBox*>(); // [head tol, t initial, t max, t mult, t total, partitioning, fwd, bwd, eq, decay]
+    const auto checks = panel.findChildren<QCheckBox*>();     // [trace pulse]
+    QCOMPARE(combos.size(), 2);
+    QCOMPARE(radios.size(), 8);
+    QCOMPARE(ints.size(), 2);
+    QCOMPARE(doubles.size(), 10);
+    QCOMPARE(checks.size(), 1);
+
+    auto* title = panel.findChild<QLineEdit*>();
+    QVERIFY(title);
+    title->setText("round trip");
+    combos[1]->setCurrentIndex(1);
+    radios[3]->setChecked(true);  // Newton-Raphson
+    radios[5]->setChecked(true);  // Linear
+    radios[7]->setChecked(true);  // Total head
+    ints[0]->setValue(17);
+    doubles[0]->setValue(0.0005);
+    doubles[5]->setValue(0.25);
+    doubles[6]->setValue(0.5);
+    doubles[7]->setValue(0.75);
+    doubles[8]->setValue(1.5);
+    doubles[9]->setValue(0.125);
+    checks[0]->setChecked(true);
+
+    const auto& settings = project.modelSettings();
+    QCOMPARE(settings.title(), QString("round trip"));
+    QCOMPARE(settings.storageScheme(), 1);
+    QVERIFY(!settings.isPicard());
+    QVERIFY(!settings.isConstantConductivity());
+    QVERIFY(!settings.isPressureHead());
+    QCOMPARE(settings.maxIterations(), 17);
+    QCOMPARE(settings.headTolerance(), 0.0005);
+    QVERIFY(settings.tracePulse());
+    QCOMPARE(settings.partitioning(), 0.25);
+    QCOMPARE(settings.forwardRate(), 0.5);
+    QCOMPARE(settings.backwardRate(), 0.75);
+    QCOMPARE(settings.equilibrium(), 1.5);
+    QCOMPARE(settings.decay(), 0.125);
+
+    // A fresh panel shows what the model holds.
+    SettingsPanel reloaded;
+    reloaded.loadSettings();
+    const auto reloadedDoubles = reloaded.findChildren<QDoubleSpinBox*>();
+    const auto reloadedRadios = reloaded.findChildren<QRadioButton*>();
+    QCOMPARE(reloaded.findChild<QLineEdit*>()->text(), QString("round trip"));
+    QCOMPARE(reloadedRadios[3]->isChecked(), true);
+    QCOMPARE(reloadedRadios[5]->isChecked(), true);
+    QCOMPARE(reloadedRadios[7]->isChecked(), true);
+    QCOMPARE(reloaded.findChildren<QSpinBox*>()[0]->value(), 17);
+    QCOMPARE(reloadedDoubles[0]->value(), 0.0005);
+    QCOMPARE(reloadedDoubles[9]->value(), 0.125);
+    QVERIFY(reloaded.findChildren<QCheckBox*>()[0]->isChecked());
+  }
+
+  // Regression: a rejected time-step edit keeps the model's last valid values and says why; a later edit that
+  // makes the typed set valid commits it and clears the message.
+  void rejectedTimeStepEditIsReportedAndRecovers() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    const auto doubles = timeGroup->findChildren<QDoubleSpinBox*>(); // initial, maximum, multiplier, total
+    const auto ints = timeGroup->findChildren<QSpinBox*>();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+    QCOMPARE(ints[0]->minimum(), 2); // a reduction factor of 1 is always rejected, so it is not offered
+
+    doubles[0]->setValue(500.0); // initial step beyond the maximum and the total
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[1]->setValue(600.0); // still beyond the total time: the pending initial step is kept, not dropped
+    QCOMPARE(project.timeStepData().initialTimeStep(), 0.5);
+    QVERIFY(!message->text().isEmpty());
+
+    doubles[3]->setValue(1000.0); // now the typed set is valid
+    QCOMPARE(project.timeStepData().initialTimeStep(), 500.0);
+    QCOMPARE(project.timeStepData().maximumTimeStep(), 600.0);
+    QCOMPARE(project.timeStepData().totalSimulationTime(), 1000.0);
+    QVERIFY(message->text().isEmpty());
+  }
+
+  // Regression: a Project that loads with invalid time steps (hand-edited or older file) says why as soon as the
+  // panel shows it, not only when Run is pressed.
+  void loadedInvalidTimeStepsAreReportedOnLoad() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+
+    SettingsPanel panel;
+    panel.loadSettings();
+    auto* message = panel.findChild<QLabel*>("timeStepMessage");
+    QVERIFY(message);
+    QVERIFY(message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(0.1); // as a decoded file would leave it: initial step 0.5 > total
+    panel.loadSettings();
+    QVERIFY(!message->text().isEmpty());
+
+    project.timeStepData().setTotalSimulationTime(100.0);
+    panel.loadSettings();
+    QVERIFY(message->text().isEmpty());
+  }
+
+  void invalidSimulationInputsWarnBeforeRunAndAllowDraftSave() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("draft.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    for (auto& material : project.materialData().getAllMaterials()) {
+      material.setProperty(Model::HydroProperty::Porosity, 0.30);
+      material.setProperty(Model::HydroProperty::SaturatedContent, 0.45);
+    }
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{path});
+    settings.sync();
+    MainWindow window;
+    auto* load = recentAction(window, path);
+    QVERIFY(load);
+    load->trigger();
+
+    QString warning;
+    const auto capture = [&](const QMessageBox::StandardButton button) {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        if (auto* message = qobject_cast<QMessageBox*>(dialog)) {
+          warning = message->text();
+          if (auto* choice = message->button(button)) {
+            choice->click();
+            return;
+          }
+        }
+        dialog->reject();
+      }
+    };
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Cancel); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRunSimulation"));
+    QVERIFY(warning.contains("\"Material1\" has saturated water content"));
+    QVERIFY(!warning.contains("Not_Used"));
+    QVERIFY(warning.contains("0 boundary"));
+
+    warning.clear();
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
+    QVERIFY(warning.contains("\"Material1\" has saturated water content"));
+    QVERIFY(!warning.contains("Not_Used"));
+    QVERIFY(warning.contains("0 boundary"));
+  }
+
+  void invalidOutputTimeStopsRunButSurvivesDraftSave() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath("timing-draft.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto model = project.modelSettings();
+    model.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(model);
+    QVERIFY(project.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+    QVERIFY(project.addOutputTime(0.5));
+    QVERIFY(project.setOutputControl(Model::TimeStepData::OutputMode::UserSpecified, 10.0));
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{path});
+    settings.sync();
+    MainWindow window;
+    auto* load = recentAction(window, path);
+    QVERIFY(load);
+    load->trigger();
+    QVERIFY(project.updateTimeStepSettings(1.0, 5.0, 1.01, 100.0, 6));
+
+    QString title, message;
+    const auto capture = [&](QMessageBox::StandardButton button) {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        title = dialog->windowTitle();
+        if (auto* prompt = qobject_cast<QMessageBox*>(dialog)) {
+          message = prompt->text();
+          if (auto* choice = prompt->button(button)) {
+            choice->click();
+            return;
+          }
+        }
+        dialog->reject();
+      }
+    };
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Ok); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRunSimulation"));
+    QCOMPARE(title, QString("Cannot Run Simulation"));
+    QVERIFY(message.contains("Output times"));
+
+    message.clear();
+    QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
+    QVERIFY(message.contains("Output times"));
+    QVERIFY(message.contains("Save the Project as a draft?"));
+    QVERIFY(Module::loadProjectFile(path).ok());
+    QCOMPARE(project.timeStepData().initialTimeStep(), 1.0);
+    QCOMPARE(project.timeStepData().outputMode(), Model::TimeStepData::OutputMode::UserSpecified);
+    QCOMPARE(project.timeStepData().outputTimes(), (std::vector<double>{0.5}));
+  }
+
   void materialFeedbackCountsEditedCellsOutsideVisibleRange() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -119,7 +454,7 @@ private slots:
     configurePicking(view);
     view.enableCellPicking();
     clickWorld(view, 1.5, 0.5, 2.0);
-    const auto result = SelectionAssign::material(&view, material, true);
+    const auto result = SelectionAssign::material(&view, material, true, nullptr);
     const auto& assignments = project.materialData().getAllCellAssignments();
     for (int cell = 0; cell < 6; ++cell)
       QCOMPARE(assignments.at(cell) == material, cell == 1 || cell == 3);
@@ -129,17 +464,17 @@ private slots:
     clickWorld(view, 1.5, 0.5, 2.0);
     view.setVisibleLayerRange(1, 1);
     clickWorld(view, 1.5, 0.5, 1.0);
-    QCOMPARE(SelectionAssign::material(&view, material, true).message, QString("Assigned material to 2 cells"));
+    QCOMPARE(SelectionAssign::material(&view, material, true, nullptr).message, QString("Assigned material to 2 cells"));
 
     QVERIFY(project.undoStack()->undo());
     clickWorld(view, 1.5, 0.5, 1.0);
-    QCOMPARE(SelectionAssign::material(&view, material, false).message, QString("Assigned material to 1 cell"));
+    QCOMPARE(SelectionAssign::material(&view, material, false, nullptr).message, QString("Assigned material to 1 cell"));
     QCOMPARE(assignments.at(1), material);
     QVERIFY(assignments.at(3) != material);
     QTimer::singleShot(0, [] {
       if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
     });
-    QVERIFY(SelectionAssign::material(&view, material, false).message.isEmpty());
+    QVERIFY(SelectionAssign::material(&view, material, false, nullptr).message.isEmpty());
   }
 
   void boundaryFeedbackCountsEditedNodesOutsideVisibleRange() {
@@ -308,6 +643,74 @@ private slots:
     QVERIFY(project.isDirty());
   }
 
+  // The View property combo lists the catalogue's properties; transport ones only when the simulation has transport.
+  void viewPropertyComboFollowsTransportSetting() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* combo = [&window]() -> QComboBox* {
+      for (auto* c : window.findChildren<QComboBox*>())
+        if (c->accessibleName() == "View property") return c;
+      return nullptr;
+    }();
+    QVERIFY(combo);
+    const auto longitudinal = static_cast<int>(Model::HydroProperty::Longitudinal);
+    const auto kx = static_cast<int>(Model::HydroProperty::Kx);
+    QCOMPARE(combo->itemText(0), QStringLiteral("Material"));
+    QCOMPARE(combo->itemText(combo->findData(kx)), QStringLiteral("Kx - Hydraulic Conductivity X"));
+    QCOMPARE(combo->count(), 1 + 15);
+    QCOMPARE(combo->findData(longitudinal), -1);
+
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+    QCOMPARE(combo->count(), 1 + 20);
+    QVERIFY(combo->findData(longitudinal) >= 0);
+
+    combo->setCurrentIndex(combo->findData(kx));
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyStateFlow);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+    QCOMPARE(combo->count(), 1 + 15);
+    QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
+  }
+
+  // A Material edit refills the assign combo in the materialsChanged lambda. It must show the same swatches
+  // and "No material" label as the startup fill, not the plain name list.
+  void materialEditKeepsAssignComboFill() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    const auto assignCombo = [&window] {
+      for (auto* combo : window.findChildren<QComboBox*>()) {
+        if (combo->accessibleName() == "Material for selected cells") return combo;
+      }
+      return static_cast<QComboBox*>(nullptr);
+    };
+    QComboBox* combo = assignCombo();
+    QVERIFY(combo);
+    const int noMaterial = combo->findData(0);
+    QVERIFY(noMaterial >= 0);
+    QCOMPARE(combo->itemText(noMaterial), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(noMaterial).isNull());
+
+    auto* material = project.materialData().getMaterial(Model::MaterialData::kDefaultMaterialId);
+    QVERIFY(material);
+    auto renamed = *material;
+    renamed.setName("Renamed material");
+    QVERIFY(project.materialData().updateMaterial(Model::MaterialData::kDefaultMaterialId, renamed));
+
+    combo = assignCombo();
+    QVERIFY(combo);
+    const int afterEdit = combo->findData(0);
+    QVERIFY(afterEdit >= 0);
+    QCOMPARE(combo->itemText(afterEdit), QStringLiteral("No material"));
+    QVERIFY(!combo->itemIcon(afterEdit).isNull());
+  }
+
   void initTestCase() {
     QVERIFY(settingsDirectory_.isValid());
     QCoreApplication::setOrganizationName("VSaftWorkflowTests");
@@ -401,7 +804,7 @@ private slots:
     QVERIFY(view && panel);
     view->buildGrid();
     panel->updateLayerRange(view->maxLayerCount());
-    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 3));
     const auto verify = [&](int min, int max, const QList<vtkIdType>& ids) {
       QCOMPARE(panel->getMinLayer(), min);
       QCOMPARE(panel->getMaxLayer(), max);
@@ -422,6 +825,215 @@ private slots:
     QVERIFY(direction);
     direction->setCurrentIndex(direction->findData(static_cast<int>(ViewDirection::Left)));
     verify(1, 2, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+    panel->setLayerRange(2, 2);
+    verify(2, 2, {1, 3, 5, 7, 9});
+  }
+
+  void newGridKeepsViewDirectionAndShowsEveryLayerOfItsAxis() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    auto* gridPanel = window.findChild<GridPanel*>();
+    QVERIFY(view && panel && gridPanel);
+    view->buildGrid();
+    panel->updateLayerRange(view->maxLayerCount());
+    auto* direction = panel->findChild<QComboBox*>();
+    QVERIFY(direction);
+    const int left = direction->findData(static_cast<int>(ViewDirection::Left));
+    direction->setCurrentIndex(left);
+
+    emit gridPanel->signalCreateGrid(5, 3, 2, 1.0, 1.0, 1.0);
+
+    QCOMPARE(direction->currentIndex(), left);
+    QCOMPARE(panel->getMinLayer(), 1);
+    QCOMPARE(panel->getMaxLayer(), 5);
+    QCOMPARE(visibleCellIds(*view).size(), 30);
+  }
+
+  void defaultViewRestoresTopLayersAndPreservesProjectHistory() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(5, 3, 2, 1.0, 1.0, 1.0));
+    project.markClean();
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* panel = window.findChild<ViewPanel*>();
+    QVERIFY(view && panel);
+    view->buildGrid();
+    panel->updateLayerRange(view->maxLayerCount());
+    auto* direction = panel->findChild<QComboBox*>();
+    QVERIFY(direction);
+    const int left = direction->findData(static_cast<int>(ViewDirection::Left));
+    const int top = direction->findData(static_cast<int>(ViewDirection::Top));
+    QVERIFY(left >= 0 && top >= 0);
+    direction->setCurrentIndex(left);
+    panel->setLayerRange(3, 4);
+    QCOMPARE(visibleCellIds(*view).size(), 12);
+    direction->setCurrentIndex(top);
+    const auto topCells = visibleCellIds(*view);
+    QCOMPARE(topCells.size(), 30);
+    view->resetCamera();
+    auto* renderWindow = view->findChild<QVTKOpenGLNativeWidget*>()->renderWindow();
+    auto* camera = renderWindow->GetRenderers()->GetFirstRenderer()->GetActiveCamera();
+    const double fittedScale = camera->GetParallelScale();
+
+    direction->setCurrentIndex(left);
+    panel->setLayerRange(3, 4);
+    camera->Zoom(2.0);
+    const int historyCount = project.undoStack()->count();
+    const int historyIndex = project.undoStack()->index();
+    emit panel->signalDefaultView();
+    QCOMPARE(direction->currentIndex(), top);
+    QCOMPARE(panel->getMinLayer(), 1);
+    QCOMPARE(panel->getMaxLayer(), 2);
+    QCOMPARE(visibleCellIds(*view), topCells);
+    QCOMPARE(camera->GetParallelScale(), fittedScale);
+    QVERIFY(!project.isDirty());
+    QCOMPARE(project.undoStack()->count(), historyCount);
+    QCOMPARE(project.undoStack()->index(), historyIndex);
+  }
+
+  void outputControlShowsOnlyWhereTimeDatIsWritten_data() {
+    using T = Model::ModelSettings::SimulationType;
+    QTest::addColumn<int>("simulationType");
+    QTest::addColumn<bool>("inverse");
+    QTest::addColumn<bool>("shown");
+    QTest::newRow("steady flow") << int(T::SteadyStateFlow) << false << false;
+    QTest::newRow("transient flow") << int(T::TransientFlow) << false << true;
+    QTest::newRow("steady flow, transient transport") << int(T::SteadyFlowTransientTransport) << false << true;
+    QTest::newRow("transient flow, transient transport")
+        << int(T::TransientFlowTransientTransport) << false << true;
+    QTest::newRow("inverse transient flow") << int(T::TransientFlow) << true << false;
+  }
+
+  void outputControlShowsOnlyWhereTimeDatIsWritten() {
+    QFETCH(int, simulationType);
+    QFETCH(bool, inverse);
+    QFETCH(bool, shown);
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(simulationType));
+    settings.setModelType(inverse ? Model::ModelSettings::ModelType::Inverse
+                                  : Model::ModelSettings::ModelType::Forward);
+    project.updateModelSettings(settings);
+    QCOMPARE(settings.usesOutputControl(), shown); // the panel, eligibility and time.dat all ask this one rule
+    ControlPanel panel;
+    QGroupBox* output = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control")) output = group;
+    QVERIFY(output);
+    QCOMPARE(!output->isHidden(), shown);
+    for (auto* box : panel.findChildren<QCheckBox*>())
+      QVERIFY(box->text() != QStringLiteral("Create LOG File"));
+  }
+
+  void outputControlWidgetsWriteToTheProject() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlow);
+    project.updateModelSettings(settings);
+    ControlPanel panel;
+    QGroupBox* output = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control")) output = group;
+    QVERIFY(output);
+    auto* mode = output->findChild<QComboBox*>();
+    auto* interval = output->findChild<QDoubleSpinBox*>();
+    QVERIFY(mode && interval);
+    QStringList items;
+    for (int i = 0; i < mode->count(); ++i) items << mode->itemText(i);
+    QCOMPARE(items, (QStringList{"Final Time Only", "Every Interval", "User Specified"}));
+    QCOMPARE(mode->currentIndex(), 0);
+
+    mode->setCurrentIndex(1);
+    interval->setValue(12.5);
+    using M = Model::TimeStepData::OutputMode;
+    QCOMPARE(project.timeStepData().outputMode(), M::Interval);
+    QCOMPARE(project.timeStepData().outputInterval(), 12.5);
+    QVERIFY(project.isDirty());
+    mode->setCurrentIndex(2);
+    QCOMPARE(project.timeStepData().outputMode(), M::UserSpecified);
+
+    ControlPanel reopened; // the panel shows what the project holds
+    for (auto* group : reopened.findChildren<QGroupBox*>())
+      if (group->title() == QStringLiteral("Output Control"))
+        QCOMPARE(group->findChild<QComboBox*>()->currentIndex(), 2);
+  }
+
+  void timeStepsShowForSteadyFlowWithTransientTransport() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyFlowTransientTransport);
+    project.updateModelSettings(settings);
+    SettingsPanel panel;
+    panel.loadSettings();
+    QGroupBox* timeGroup = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Time Steps") timeGroup = group;
+    QVERIFY(timeGroup);
+    QVERIFY(!timeGroup->isHidden()); // time.dat is written for it, so its fields must be editable
+  }
+
+  void solverPreferenceMigration_data() {
+    QTest::addColumn<QString>("saved");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("fresh") << QString() << QString("Intel MKL");
+    QTest::newRow("unknown") << QString("Unknown solver") << QString("Intel MKL");
+    QTest::newRow("old-mkl") << QString("Intel Math Kernel Library") << QString("Intel MKL");
+    QTest::newRow("old-linpack") << QString("LINPACK DGEFS") << QString("Legacy");
+    QTest::newRow("old-dsvdcmp") << QString("Numerical Receipt dsvdcmp") << QString("Legacy");
+  }
+
+  void solverPreferenceMigration() {
+    QFETCH(QString, saved);
+    QFETCH(QString, expected);
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    if (saved.isNull())
+      settings.remove("Solver");
+    else
+      settings.setValue("Solver", saved);
+    const auto solverSelector = [](ControlPanel& panel) -> QComboBox* {
+      for (auto* group : panel.findChildren<QGroupBox*>()) {
+        if (group->title() == QStringLiteral("Linear Solver"))
+          return group->findChild<QComboBox*>();
+      }
+      return nullptr;
+    };
+    ControlPanel panel;
+    auto* solver = solverSelector(panel);
+    QVERIFY(solver);
+    QCOMPARE(solver->count(), 2);
+    QCOMPARE(solver->itemText(0), QString("Intel MKL"));
+    QCOMPARE(solver->itemText(1), QString("Legacy"));
+    QCOMPARE(solver->currentText(), expected);
+
+    for (const auto& choice : {QString("Legacy"), QString("Intel MKL"), QString("Legacy")}) {
+      solver->setCurrentText(choice);
+      ControlPanel reopened;
+      auto* restored = solverSelector(reopened);
+      QVERIFY(restored);
+      QCOMPARE(restored->currentText(), choice);
+    }
+
+    const auto original = qgetenv("SLE_SOLVER");
+    const auto restore = qScopeGuard([&] {
+      if (original.isNull())
+        qunsetenv("SLE_SOLVER");
+      else
+        qputenv("SLE_SOLVER", original);
+    });
+    solver->setCurrentText("Intel MKL");
+    panel.applySolverEnvironment();
+    QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("mkl"));
+    solver->setCurrentText("Legacy");
+    panel.applySolverEnvironment();
+    QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
   }
 
   void newProjectClearsDisplayWhenGridDialogCancelled() {
@@ -450,6 +1062,46 @@ private slots:
     QCOMPARE(view->maxLayerCount(), 0);
     QCOMPARE(hardDataTable->rowCount(), 0);
     QVERIFY(!project.isDirty());
+  }
+
+  // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,
+  // the same as a Settings edit does.
+  void openingProjectsRefreshesHardDataPanelVisibility() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString inversePath = files.filePath("inverse.vsp");
+    const QString forwardPath = files.filePath("forward.vsp");
+    auto& project = Module::ProjectManager::instance();
+    for (const auto type : {Model::ModelSettings::ModelType::Inverse, Model::ModelSettings::ModelType::Forward}) {
+      project.newProject();
+      QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+      auto settings = project.modelSettings();
+      settings.setModelType(type);
+      project.updateModelSettings(settings);
+      const bool inverse = type == Model::ModelSettings::ModelType::Inverse;
+      QVERIFY(Module::saveProjectFile(inverse ? inversePath : forwardPath, {}).ok());
+    }
+    project.newProject(); // Forward: the panel starts hidden
+    project.markClean();
+    QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    settings.setValue("Files/recentFileList", QStringList{inversePath, forwardPath});
+    settings.sync();
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    QVERIFY(panel->isHidden());
+
+    auto* openInverse = recentAction(window, inversePath);
+    QVERIFY(openInverse);
+    openInverse->trigger();
+    QVERIFY(project.modelSettings().isInverse());
+    QVERIFY(!panel->isHidden());
+
+    auto* openForward = recentAction(window, forwardPath);
+    QVERIFY(openForward);
+    openForward->trigger();
+    QVERIFY(!project.modelSettings().isInverse());
+    QVERIFY(panel->isHidden());
   }
 
   void recentProjectLoadReplacesDisplayAndFailedLoadKeepsIt() {
@@ -488,7 +1140,10 @@ private slots:
     load->trigger();
     QVERIFY(hasLabel(window, QString::fromUtf8("2 × 1 × 3")));
     QCOMPARE(hardDataTable->rowCount(), 0);
-    QCOMPARE(window.findChild<VTKView*>()->maxLayerCount(), 2);
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    QCOMPARE(view->maxLayerCount(), 2);
+    QCOMPARE(visibleCellIds(*view), (QList<vtkIdType>{1, 3, 5}));
     auto* panel = window.findChild<ViewPanel*>();
     QVERIFY(panel);
     QCOMPARE(panel->getMinLayer(), 2);
@@ -538,8 +1193,8 @@ private slots:
     auto* panel = window.findChild<StressPanel*>();
     QVERIFY(panel);
     bool edited = false;
-    connect(panel, &StressPanel::signalCurrentStressChanged, &window, [&](int) {
-      if (!edited && project.projectFilename() == path.toStdString()) {
+    connect(&project, &Module::ProjectManager::projectReplaced, &window, [&] {
+      if (!edited) {
         edited = true;
         Model::HardDataPoint point;
         point.x = 42.0;
@@ -552,6 +1207,98 @@ private slots:
     QVERIFY(edited);
     QCOMPARE(project.hardData().count(), 1);
     QVERIFY(project.isDirty());
+  }
+
+  // Only a change of the current stress announces "Current stress: ..."; editing one does not.
+  void currentStressIsAnnouncedOncePerChange() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    MainWindow window;
+    auto* panel = window.findChild<StressPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    Model::Stress second;
+    second.name = "Second";
+    project.addStress(second);
+    QCOMPARE(table->rowCount(), 2);
+    QCOMPARE(table->currentRow(), 0);
+
+    int announcements = 0;
+    connect(window.statusBar(), &QStatusBar::messageChanged, &window, [&](const QString& message) {
+      if (message.startsWith("Current stress:")) ++announcements;
+    });
+
+    table->selectRow(1);  // a different stress
+    QCOMPARE(announcements, 1);
+    announcements = 0;
+    table->selectRow(1);  // the same stress again
+    QCOMPARE(announcements, 0);
+
+    Model::WellDefinition well;
+    well.setName("W1");
+    const int wellId = project.addWell(well);
+    well.setName("W2");
+    project.addWell(well);
+    Model::Stress edited = *project.stressData().getCurrentStress();
+    Model::WellStressAssignment assignment;
+    assignment.setWellId(wellId);
+    assignment.enablePumping();
+    edited.wellAssignments[wellId] = assignment;
+    announcements = 0;
+    project.updateStress(edited.id, edited);
+    QCOMPARE(announcements, 0);
+    // The legend follows: one well pumps and one is not assigned, so two category counts read "(1)"
+    int ones = 0;
+    for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
+    QCOMPARE(ones, 2);
+  }
+  // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
+  void openingGridlessProjectDisablesRunAndSaveAs() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("gridless.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    project.newProject();
+    MainWindow window;
+    const auto action = [&](const QString& statusTip) -> QAction* {
+      for (auto* candidate : window.findChildren<QAction*>())
+        if (candidate->statusTip() == statusTip) return candidate;
+      return nullptr;
+    };
+    QAction* run = action("Run groundwater flow simulation");
+    QAction* saveAs = action("Save project under a new name");
+    QVERIFY(run);
+    QVERIFY(saveAs);
+
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    QVERIFY(window.windowTitle().contains("gridless"));
+    QCOMPARE(project.gridData().nx(), 0);
+    QVERIFY(!run->isEnabled());
+    QVERIFY(!saveAs->isEnabled());
+  }
+  // Regression: the toolbar built its own Save and Save As actions, so they ignored the grid and dirty rules.
+  void toolbarSaveButtonsFollowTheMenuRules() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    QAction* save = nullptr;
+    QAction* saveAs = nullptr;
+    for (auto* toolbar : window.findChildren<QToolBar*>())
+      for (auto* action : toolbar->actions()) {
+        const QString text = QString(action->text()).remove('&');
+        if (text == "Save") save = action;
+        if (text.startsWith("Save As")) saveAs = action;
+      }
+    QVERIFY(save);
+    QVERIFY(saveAs);
+    QVERIFY(!save->isEnabled()); // clean project, no file
+    QVERIFY(saveAs->isEnabled()); // grid loaded
+    QCOMPARE(save->toolTip(), QStringLiteral("Save current project"));
+    QCOMPARE(saveAs->toolTip(), QStringLiteral("Save project under a new name"));
   }
 };
 

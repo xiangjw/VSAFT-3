@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QTemporaryDir>
 #include <QBuffer>
 #include <QDataStream>
@@ -11,8 +12,12 @@
 #include <vtkCommand.h>
 #include <vtkDataSetMapper.h>
 #include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkIdTypeArray.h>
 #include <vtkMapper.h>
 #include <vtkPointData.h>
+#include <vtkPolyData.h>
+#include <vtkIntArray.h>
+#include <vtkUnstructuredGrid.h>
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
@@ -364,6 +369,70 @@ private slots:
     QCOMPARE(view.getCurrentPropertyMax(), 6.0);
   }
 
+  void fullLayerRangeReusesSurfaceGeometryAndRefreshesData() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 2, 1.0, 1.0, 1.0));
+    const int material = project.addMaterial(Model::MaterialDefinition(0, "New material"));
+    QVERIFY(material >= 0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    auto* grid = project.gridData().grid();
+    auto* renderer = rendererFor(view);
+    const auto surface = [&]() -> vtkPolyData* {
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* mapper = actor->GetMapper();
+        auto* data = mapper ? vtkPolyData::SafeDownCast(mapper->GetInput()) : nullptr;
+        if (data && data->GetPointData()->GetArray("vtkOriginalPointIds")) return data;
+      }
+      return nullptr;
+    };
+    QVERIFY(surface());
+    vtkSmartPointer<vtkCellArray> fullFaces = surface()->GetPolys();
+    view.setVisibleLayerRange(2, 2);
+    QVERIFY(surface());
+    QVERIFY(surface()->GetPolys() != fullFaces);
+    QVERIFY(project.assignMaterialToCells({0}, material));
+    auto probe = vtkSmartPointer<vtkIntArray>::New();
+    probe->SetName("Probe");
+    probe->SetNumberOfTuples(grid->GetNumberOfPoints());
+    for (vtkIdType id = 0; id < grid->GetNumberOfPoints(); ++id) probe->SetValue(id, static_cast<int>(id + 10));
+    grid->GetPointData()->AddArray(probe);
+
+    view.setVisibleLayerRange(1, 2);
+    auto* restored = surface();
+    QVERIFY(restored);
+    QCOMPARE(restored->GetPolys(), fullFaces.GetPointer());
+    auto* cellIds = vtkIdTypeArray::SafeDownCast(restored->GetCellData()->GetArray("vtkOriginalCellIds"));
+    auto* nodeIds = vtkIdTypeArray::SafeDownCast(restored->GetPointData()->GetArray("vtkOriginalPointIds"));
+    auto* materialIds = restored->GetCellData()->GetArray("MaterialId");
+    auto* colorIndices = restored->GetCellData()->GetArray("MaterialIndex");
+    auto* restoredProbe = restored->GetPointData()->GetArray("Probe");
+    QVERIFY(cellIds && nodeIds && materialIds && colorIndices && restoredProbe);
+    for (vtkIdType i = 0; i < restored->GetNumberOfCells(); ++i) {
+      const auto id = cellIds->GetValue(i);
+      QVERIFY(id >= 0 && id < grid->GetNumberOfCells());
+      if (id == 0) QCOMPARE(materialIds->GetTuple1(i), double(material));
+      QCOMPARE(colorIndices->GetTuple1(i), grid->GetCellData()->GetArray("MaterialIndex")->GetTuple1(id));
+    }
+    for (vtkIdType i = 0; i < restored->GetNumberOfPoints(); ++i) {
+      const auto id = nodeIds->GetValue(i);
+      QVERIFY(id >= 0 && id < grid->GetNumberOfPoints());
+      QCOMPARE(restoredProbe->GetTuple1(i), double(id + 10));
+    }
+
+    view.setVisibleLayerRange(2, 2);
+    auto* points = grid->GetPoints();
+    points->SetPoint(0, -1.0, 0.0, 0.0);
+    points->Modified();
+    view.setVisibleLayerRange(1, 2);
+    QVERIFY(surface());
+    QVERIFY(surface()->GetPolys() != fullFaces);
+    QCOMPARE(surface()->GetBounds()[0], -1.0);
+  }
+
   void visibilityIntersectionSurvivesGridRebuild() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -452,30 +521,119 @@ private slots:
     verifyBothPaths(4);
   }
 
-  void layerFilterDisplaysOriginalCell() {
+  void materialVisibilityFollowsAssignmentsAndGridReplacement() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
-    QVERIFY(project.createNewGrid(1, 1, 3, 1.0, 1.0, 1.0));
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    const int first = project.addMaterial(Model::MaterialDefinition(0, "First"));
+    const int second = project.addMaterial(Model::MaterialDefinition(0, "Second"));
+    QVERIFY(project.assignMaterialToCells({0}, first));
+    QVERIFY(project.assignMaterialToCells({1}, second));
+
     VTKView view(nullptr);
     view.buildGrid();
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    view.setPropertyVisualizationRange(Model::HydroProperty::Kx, 0.1, 0.8, true);
+    const auto volume = [&]() -> vtkDataSetMapper* {
+      auto* actors = rendererFor(view)->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) return mapper;
+      }
+      return nullptr;
+    };
+    const auto verifyDisplay = [&](vtkIdType count, double minX) {
+      auto* mapper = volume();
+      QVERIFY(mapper);
+      mapper->Update();
+      QCOMPARE(mapper->GetInput()->GetNumberOfCells(), count);
+      if (count > 0) QCOMPARE(mapper->GetInput()->GetBounds()[0], minX);
+      QVERIFY(mapper->GetScalarVisibility());
+      QCOMPARE(QByteArray(mapper->GetArrayName()), QByteArray("Kx"));
+      QCOMPARE(view.getCurrentPropertyMin(), 0.1);
+      QCOMPARE(view.getCurrentPropertyMax(), 0.8);
+    };
+
+    view.setMaterialVisible(first, false);
+    QTest::qWait(100);
+    verifyDisplay(1, 1.0);
+
+    view.setMaterialVisibilityStates({{second, false}});
+    verifyDisplay(1, 0.0);
+    QVERIFY(project.assignMaterialToCells({0}, second));
+    view.onMaterialAssignmentsModified();
+    verifyDisplay(0, 0.0);
+
+    view.setMaterialVisible(second, true);
+    view.setMaterialVisible(first, false);
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(project.assignMaterialToCells({1}, first));
+    QVERIFY(project.assignMaterialToCells({0}, second));
+    view.updateGrid(true);
+    verifyDisplay(1, 0.0);
+    vtkSmartPointer<vtkDataSetMapper> refreshedMapper = volume();
+    QTest::qWait(100);
+    verifyDisplay(1, 0.0);
+    QCOMPARE(volume(), refreshedMapper.GetPointer());
+
+    view.setMaterialVisible(first, true);
+    QTest::qWait(100);
+    verifyDisplay(2, 0.0);
+  }
+
+  void layerAndMaterialFiltersKeepOriginalCellIds() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    const int hidden = project.addMaterial(Model::MaterialDefinition(0, "Hidden"));
+    QVERIFY(hidden >= 0);
+    QVERIFY(project.assignMaterialToCells({0, 2, 4}, hidden));
+    VTKView view(nullptr);
+    view.buildGrid();
+    view.setMaterialVisible(hidden, false);
+    QTest::qWait(100);
     view.setVisibleLayerRange(2, 2);
 
     auto* renderer = rendererFor(view);
     QVERIFY(renderer);
-    auto* actors = renderer->GetActors();
-    actors->InitTraversal();
-    vtkDataSet* displayed = nullptr;
-    while (auto* actor = actors->GetNextActor()) {
-      if (auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper())) {
+    const auto verifyVisibleIds = [&](const QList<vtkIdType>& expected) {
+      auto* actors = renderer->GetActors();
+      actors->InitTraversal();
+      while (auto* actor = actors->GetNextActor()) {
+        auto* mapper = vtkDataSetMapper::SafeDownCast(actor->GetMapper());
+        if (!mapper) continue;
         mapper->Update();
-        displayed = mapper->GetInput();
+        auto* ids = vtkIdTypeArray::SafeDownCast(mapper->GetInput()->GetCellData()->GetArray("FullGridCellIds"));
+        QVERIFY(ids);
+        QList<vtkIdType> actual;
+        for (vtkIdType index = 0; index < ids->GetNumberOfTuples(); ++index)
+          actual.append(ids->GetValue(index));
+        QCOMPARE(actual, expected);
+        return;
       }
-    }
-    QVERIFY(displayed);
-    QCOMPARE(displayed->GetNumberOfCells(), 1);
-    auto* ids = displayed->GetCellData()->GetArray("FullGridCellIds");
-    QVERIFY(ids);
-    QCOMPARE(ids->GetTuple1(0), 1.0);
+      QFAIL("No grid mapper");
+    };
+    auto* cellData = project.gridData().grid()->GetCellData();
+    verifyVisibleIds({3});
+    QVERIFY(cellData->GetArray("CombinedVisibility"));
+
+    configurePicking(view);
+    QSignalSpy cells(&view, &VTKView::signalCellPicked);
+    view.enableCellPicking();
+    clickWorld(view, 0.5, 0.5, 2.0);
+    QCOMPARE(cells.size(), 0);
+    clickWorld(view, 1.5, 0.5, 2.0);
+    QCOMPARE(cells.size(), 1);
+    QCOMPARE(cells.takeFirst().at(0).toLongLong(), 3LL);
+
+    view.setVisibleLayerRange(1, view.maxLayerCount());
+    verifyVisibleIds({1, 3, 5});
+    QVERIFY(!cellData->GetArray("CombinedVisibility"));
+
+    view.setVisibleLayerRange(2, 2);
+    view.setMaterialVisibilityStates({});
+    verifyVisibleIds({2, 3});
+    QVERIFY(!cellData->GetArray("CombinedVisibility"));
   }
 
   void filteredPickingAndSelectionInvalidation() {
@@ -536,7 +694,7 @@ private slots:
     QCOMPARE(cells.size(), 1);
     const int replacement = project.addMaterial(Model::MaterialDefinition(0, "Replacement"));
     QVERIFY(replacement >= 0);
-    QVERIFY(view.onAssignMaterialToSelection(replacement));
+    QCOMPARE(view.editPickedMaterial(replacement).outcome, SelectionEdit::Outcome::Changed);
     const auto& assignments = project.materialData().getAllCellAssignments();
     QCOMPARE(assignments.at(0), firstMaterial);
     QCOMPARE(assignments.at(1), replacement);
@@ -584,7 +742,7 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     const long node = nodes.takeFirst().at(0).toLongLong();
     project.markClean();
-    QVERIFY(view.editPickedBoundaryCondition(bc, false));
+    QVERIFY((view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(!project.stressData().getCurrentStress()->nodeBCAssignments.contains(node));
@@ -592,11 +750,11 @@ private slots:
     project.markClean();
     const int edits = project.undoStack()->count();
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     clickWorld(view, 1.8, 0.8, 1.0);
-    QVERIFY(view.editPickedBoundaryCondition(-1, false));
+    QVERIFY((view.editPickedBoundaryCondition(-1, false).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.undoStack()->undo());
     QCOMPARE(project.stressData().getCurrentStress()->nodeBCAssignments.at(node), bc);
   }
@@ -615,21 +773,21 @@ private slots:
     const int stressId = project.stressData().getCurrentStressId();
     project.stressData().setCurrentStress(-1);
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(!project.isDirty());
     project.stressData().setCurrentStress(stressId);
-    clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.editPickedBoundaryCondition(bc, true));
+    // Picks survive the missing-stress rejection, so the same selection can be applied now.
+    QVERIFY((view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
     clickWorld(view, 1.8, 0.8, 2.0);
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.editPickedBoundaryCondition(bc, true));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, true).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->redo());
     clickWorld(view, 1.8, 0.8, 2.0);
-    QVERIFY(view.editPickedBoundaryCondition(-1, true));
+    QVERIFY((view.editPickedBoundaryCondition(-1, true).outcome == SelectionEdit::Outcome::Changed));
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
     QVERIFY(project.undoStack()->undo());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.size() > 1);
@@ -651,13 +809,13 @@ private slots:
     QCOMPARE(nodes.size(), 1);
     project.markClean();
     const int edits = project.undoStack()->count();
-    QVERIFY(!view.editPickedBoundaryCondition(bc, false));
+    QVERIFY(!(view.editPickedBoundaryCondition(bc, false).outcome == SelectionEdit::Outcome::Changed));
     QCOMPARE(project.undoStack()->count(), edits);
     QVERIFY(!project.isDirty());
     QVERIFY(project.stressData().getCurrentStress()->nodeBCAssignments.empty());
   }
 
-  void missingStressPreservesDirectEditSelectionRules() {
+  void missingStressKeepsPicks() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(3, 3, 3, 1.0, 1.0, 1.0));
@@ -676,10 +834,10 @@ private slots:
         clickWorld(view, 0.1, 1.1, 2.0);
         QCOMPARE(picks.size(), 1);
         QVERIFY(picks.last().at(4).toBool());
-        QCOMPARE(view.editPickedBoundaryCondition(id, allLayers), 0);
+        QCOMPARE(view.editPickedBoundaryCondition(id, allLayers).count, 0);
         clickWorld(view, 0.1, 1.1, 2.0);
         QCOMPARE(picks.size(), 2);
-        QCOMPARE(picks.last().at(4).toBool(), id == -1 || allLayers);
+        QVERIFY(!picks.last().at(4).toBool());  // picks were kept, so this click deselects
         QVERIFY(!project.isDirty());
       }
     }
@@ -694,7 +852,7 @@ private slots:
     VTKView view(nullptr);
     view.buildGrid();
 
-    QVERIFY(project.refineGridCells('Z', 0, 0, 2));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 2));
     view.updateGrid();
     QCOMPARE(view.maxLayerCount(), 2);
     QVERIFY(project.undoStack()->undo());
@@ -721,7 +879,7 @@ private slots:
       view.buildGrid();
       QCOMPARE(view.maxLayerCount(), 1);
     }
-    QVERIFY(project.refineGridCells('Z', 0, 0, 3));
+    QVERIFY(GridAxisEdit::refine(project, 'Z', 0, 0, 3));
     project.gridData().setGrid(nullptr);
 
     if (initialDisplay) view.buildGrid();
@@ -768,7 +926,7 @@ private slots:
 
     QVERIFY(!project.gridData().grid());
     QCOMPARE(rendererFor(view)->GetActors()->GetNumberOfItems(), 0);
-    QCOMPARE(view.editPickedBoundaryCondition(-1, false), 0);
+    QCOMPARE(view.editPickedBoundaryCondition(-1, false).count, 0);
     clickWorld(view, 1.8, 0.8, 1.0);
     QCOMPARE(nodes.size(), 0);
   }
@@ -847,7 +1005,7 @@ private slots:
     double wellBefore[6];
     wellActor->GetBounds(wellBefore);
 
-    QVERIFY(project.setGridSpacing('X', {2.0}));
+    QVERIFY(GridAxisEdit::setSpacing(project, 'X', {2.0}));
     view.updateGrid(true);
 
     bcActor = boundaryActor(renderer);

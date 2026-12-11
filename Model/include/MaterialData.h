@@ -4,12 +4,15 @@
 #include "MaterialDefinition.h"
 #include "HydroProperties.h"
 #include <QObject>
+#include <functional>
 #include <vector>
 #include <unordered_map>
 #include <string>
 #include <vtkUnstructuredGrid.h>
 
 namespace Model {
+
+class SimulationMesh;
 
 /**
  * @brief Material database and assignment manager
@@ -82,9 +85,6 @@ public:
     cellMaterialAssignments_.swap(assignments);
   }
 
-  // Remove assignment for specific cell
-  void removeCellAssignment(long cellId);
-
   // The generated random fields, copied out and put back whole. A reload rebuilds them from the file, which is not
   // the same data when the open project's fields were generated or edited after loading.
   class RandomFieldState;
@@ -112,12 +112,31 @@ public:
                                             int nx, int ny, int nz,
                                             double dx, double dy, double dz);
   /**
+   * @brief The one rule for "this property has a random field": non-homogeneous, random, variance above zero.
+   * It does not depend on the model type or the Estimate flag, so a field exists whatever the run kind.
+   * getCellPropertyValue decides whether to use it (an estimated property uses its mean in an inverse run).
+   */
+  static bool needsRandomField(const MaterialDefinition& material, HydroProperty property) {
+    const RandomValue& value = material.getProperty(property);
+    return !material.isHomogeneous() && value.isRandom && value.variance > 0.0;
+  }
+  /** The base-grid inputs of a random field: dimensions, and the first spacing of each axis as the uniform spacing. */
+  struct FieldGrid {
+    int nx, ny, nz;
+    double dx, dy, dz;  ///< 0 when an axis has no spacing; generation then refuses the grid
+  };
+  /** The one place that picks the field inputs from a grid. Uniform spacing is assumed (base grid TODO). */
+  static FieldGrid fieldGridFor(int nx, int ny, int nz, const std::vector<double>& xSpacing,
+                                const std::vector<double>& ySpacing, const std::vector<double>& zSpacing);
+  /**
    * @brief Get property value for a cell (includes random field if applicable)
    * @param cellId Cell index
    * @param materialId Material ID for this cell
    * @param property Hydraulic property
    * @param isInverseProblem Whether this is inverse problem
    * @return Property value (mean or mean + random component)
+   * @note Inverse export intentionally writes means only: the solver estimates the parameters
+   *       from measured water levels. See docs/SIMULATION_INPUT.md.
    */
   double getCellPropertyValue(int cellId, int materialId, HydroProperty property, bool isInverseProblem) const;
 
@@ -167,9 +186,6 @@ public:
   bool isValid() const;
   std::string validationMessage() const;
 
-  // ========== Serialization ==========
-  void serialize(std::ostream& out) const;
-  bool deserialize(std::istream& in);
   /**
    * @brief Initialize with default materials
    * Creates "Not_Used" (ID 0) and "Material1" (ID 1, red)
@@ -177,13 +193,29 @@ public:
    * @param numCells Total number of cells in grid
    */
   void initializeWithDefaultMaterial(int numCells);
+
+  // Distinct definitions in Material order for Simulation input validation.
+  std::vector<const MaterialDefinition*> representedSimulationMaterials(const SimulationMesh& mesh,
+                                                                         bool inverse) const;
+
+  struct SimulationMaterialRows {
+    std::vector<const MaterialDefinition*> rows;
+    std::vector<vtkIdType> cellRowNumbers;
+    std::vector<HydroPropertySet> values; // per row; empty = use each definition's mean
+  };
+
+  // True if a represented material has a random field in effect (forward run).
+  bool hasRandomFieldInMesh(const SimulationMesh& mesh) const;
+
   // perElement: one material row per cell (required by the inverse solver, nmat == nelem).
-  bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, bool perElement,
-                         std::string& errorMessage) const;
-  // perElementCount > 0 writes one row per cell instead of one per material.
-  bool exportMaterialFile(const std::string& filepath, bool hasTransport, vtkIdType perElementCount,
-                          std::string& errorMessage) const;
-  int materialRow(vtkIdType cellId) const;
+  // cellValues, with perElement, supplies each row's realized values by grid cell id.
+  SimulationMaterialRows simulationMaterialRows(
+      const SimulationMesh& mesh, bool perElement,
+      const std::function<HydroPropertySet(vtkIdType)>& cellValues = {}) const;
+  bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const SimulationMesh& mesh,
+                         const SimulationMaterialRows& materials, std::string& errorMessage) const;
+  bool exportMaterialFile(const std::string& filepath, bool hasTransport,
+                          const SimulationMaterialRows& materials, std::string& errorMessage) const;
 
 signals:
   /**
@@ -253,6 +285,16 @@ private:
 public:
   class RandomFieldState {
     friend class MaterialData;
+  public:
+    size_t retainedBytes() const {
+      size_t bytes = sizeof(*this);
+      for (const auto& [key, values] : cache_) {
+        bytes += sizeof(std::pair<const RandomFieldKey, std::vector<double>>) + 2 * sizeof(void*) +
+                 values.capacity() * sizeof(double);
+      }
+      return bytes;
+    }
+  private:
     std::unordered_map<RandomFieldKey, std::vector<double>, RandomFieldKeyHash> cache_;
     DomainSize size_;
   };

@@ -10,6 +10,7 @@ set(GUI_SOURCES
     src/MainWindowSlots.cpp
     src/VTKView.cpp
     src/GridLayers.cpp
+    src/SelectionEdit.cpp
     src/WellClassifier.cpp
     src/SelectionController.cpp
     src/PickingService.cpp
@@ -35,6 +36,7 @@ set(GUI_SOURCES
     src/WellAssignDialog.cpp
     src/HardDataPanel.cpp
     src/ControlPanel.cpp
+    src/EligibilityPrompt.cpp
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp
     src/BCDefinitionDialog.cpp
@@ -63,6 +65,7 @@ set(GUI_HEADERS
     include/ProjectStatusBar.h
     include/VTKView.h
     include/GridLayers.h
+    include/SelectionEdit.h
     include/WellClassifier.h
     include/SelectionController.h
     include/PickingService.h
@@ -87,6 +90,7 @@ set(GUI_HEADERS
     include/WellAssignDialog.h
     include/HardDataPanel.h
     include/ControlPanel.h
+    include/EligibilityPrompt.h
     include/AboutDialog.h
     include/MaterialPropertiesDialog.h
     include/BCDefinitionDialog.h
@@ -123,6 +127,11 @@ add_executable(VSaft3
 # GUI loads SLE3D.dll at run time through QLibrary, so build it first
 add_dependencies(VSaft3 SLE3D)
 
+# Tecplot macros (Result menu) are found by name in the application folder
+add_custom_command(TARGET VSaft3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/macros" "$<TARGET_FILE_DIR:VSaft3>"
+    VERBATIM)
+
 # Include directories
 target_include_directories(VSaft3
     PRIVATE
@@ -139,6 +148,7 @@ target_link_libraries(VSaft3
         Model
         Qt6::Widgets
         Qt6::Charts
+        Qt6::Network
         VTK::CommonCore
         VTK::CommonDataModel
         VTK::FiltersCore

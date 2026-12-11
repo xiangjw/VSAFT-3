@@ -2,7 +2,9 @@
 
 #include "Types.h"
 #include <QDebug>
+#include <array>
 #include <cmath>
+#include <string>
 #include <unordered_map>
 #include <vtkCellData.h>
 #include <vtkDataSetMapper.h>
@@ -17,28 +19,15 @@
 #include "MaterialData.h"
 
 namespace {
-// One name per HydroProperty, in enum order.
-constexpr const char* kPropertyNames[] = {"Kx",
-                                          "Ky",
-                                          "Kz",
-                                          "Porosity",
-                                          "Ss",
-                                          "AlphaX",
-                                          "BetaX",
-                                          "AlphaY",
-                                          "BetaY",
-                                          "AlphaZ",
-                                          "BetaZ",
-                                          "AlphaM",
-                                          "BetaM",
-                                          "SaturatedContent",
-                                          "ResidualContent",
-                                          "Longitudinal",
-                                          "Transverse",
-                                          "Diffusion",
-                                          "BulkDensity",
-                                          "DistributionCoef"};
-constexpr int kPropertyCount = static_cast<int>(std::size(kPropertyNames));
+// Array names are the catalogue's keys; the strings live for the whole run so c_str() stays valid.
+const std::string& propertyName(const Model::HydroProperty property) {
+  static const auto names = [] {
+    std::array<std::string, Model::HYDRO_PROPERTY_COUNT> list;
+    for (const auto p : Model::allHydroProperties()) list[static_cast<int>(p)] = Model::hydroPropertyToString(p);
+    return list;
+  }();
+  return names[static_cast<int>(property)];
+}
 
 vtkPolyDataMapper* surfaceMapper(vtkActor* actor) {
   return actor ? vtkPolyDataMapper::SafeDownCast(actor->GetMapper()) : nullptr;
@@ -66,7 +55,7 @@ void fillPropertyArray(vtkDataSet* grid, vtkFloatArray* array, const Model::Grid
 }  // namespace
 
 const char* GridColoring::arrayName(const Model::HydroProperty property) {
-  return kPropertyNames[static_cast<int>(property)];
+  return propertyName(property).c_str();
 }
 
 // ===================== material colouring =====================
@@ -130,9 +119,7 @@ void GridColoring::showMaterials(const Scene& scene, const std::vector<Model::Ma
   applyMaterialPalette(scene, materials);
 }
 
-void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& assignments,
-                                 const std::vector<Model::MaterialDefinition>& materials) const {
-  vtkDataSet* grid = scene.grid;
+void GridColoring::syncMaterialIds(vtkDataSet* grid, const Model::MaterialData& assignments) {
   if (!grid) return;
 
   auto cd = grid->GetCellData();
@@ -146,12 +133,24 @@ void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& 
     arr->SetNumberOfTuples(grid->GetNumberOfCells());
     cd->AddArray(arr);
     matId = arr;
+  } else if (matId->GetNumberOfTuples() != grid->GetNumberOfCells()) {
+    matId->SetNumberOfTuples(grid->GetNumberOfCells());  // every value is written below
   }
 
   for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
     const auto it = cellAssignments.find(i);
     matId->SetValue(i, it != cellAssignments.end() ? it->second : 0);  // 0 = Not_Used
   }
+  matId->Modified();
+}
+
+void GridColoring::syncMaterials(const Scene& scene, const Model::MaterialData& assignments,
+                                 const std::vector<Model::MaterialDefinition>& materials) const {
+  vtkDataSet* grid = scene.grid;
+  if (!grid) return;
+
+  syncMaterialIds(grid, assignments);
+  auto cd = grid->GetCellData();
 
   // Property arrays are not created here: only when switching to the property view.
   refreshMaterialIndex(grid, materials);
@@ -196,18 +195,19 @@ void GridColoring::ensurePropertyArrays(vtkDataSet* grid, const Model::GridData&
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  for (int i = 0; i < kPropertyCount; ++i) {
+  for (const auto property : Model::allHydroProperties()) {
+    const char* name = arrayName(property);
     // Smart pointer, not auto: a raw pointer would let the new array die at the end of the statement.
-    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]));
+    vtkSmartPointer<vtkFloatArray> propArray = vtkFloatArray::SafeDownCast(cd->GetArray(name));
     if (!propArray) {
       propArray = vtkSmartPointer<vtkFloatArray>::New();
-      propArray->SetName(kPropertyNames[i]);
+      propArray->SetName(name);
       propArray->SetNumberOfComponents(1);
       propArray->SetNumberOfTuples(grid->GetNumberOfCells());
       cd->AddArray(propArray);
     }
     // Values come from GridData, which holds the random fields too.
-    fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));
+    fillPropertyArray(grid, propArray, data, property);
   }
 
   cd->Modified();
@@ -219,9 +219,9 @@ void GridColoring::refreshPropertyArrays(vtkDataSet* grid, const Model::GridData
   auto cd = grid->GetCellData();
   if (!vtkIntArray::SafeDownCast(cd->GetArray("MaterialId"))) return;
 
-  for (int i = 0; i < kPropertyCount; ++i) {
-    if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(kPropertyNames[i]))) {
-      fillPropertyArray(grid, propArray, data, static_cast<Model::HydroProperty>(i));
+  for (const auto property : Model::allHydroProperties()) {
+    if (auto propArray = vtkFloatArray::SafeDownCast(cd->GetArray(arrayName(property)))) {
+      fillPropertyArray(grid, propArray, data, property);
     }
   }
 
@@ -252,13 +252,16 @@ bool GridColoring::applyProperty(const Scene& scene, const Model::GridData& data
     }
   }
 
-  // Mark modified and push the array through every filter the mappers read from.
-  propertyArray->Modified();
-  grid->GetCellData()->Modified();
-  grid->Modified();
+  // Switching property changes no data: reuse the pipeline output. Value edits already call grid->Modified().
+  // Only force a rerun when the surface output lacks the array (e.g. it was created after the last update).
   if (scene.surfaceFilter) {
-    scene.surfaceFilter->Modified();
     scene.surfaceFilter->Update();
+    if (!scene.surfaceFilter->GetOutput()->GetCellData()->GetArray(name)) {
+      propertyArray->Modified();
+      grid->GetCellData()->Modified();
+      grid->Modified();
+      scene.surfaceFilter->Update();
+    }
   }
 
   double minValue, maxValue;

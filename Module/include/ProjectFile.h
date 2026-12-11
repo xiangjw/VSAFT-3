@@ -14,7 +14,7 @@ enum class ProjectLoadError {
   OldVersion, ///< saved with a format older than kProjectVersion
   BadOffset,  ///< view-block offset points into the header
   Truncated,  ///< valid magic, but shorter than the header or than its recorded view-block offset
-  BadBody     ///< ProjectManager::readFromStream rejected the project body
+  BadBody     ///< decodeProject rejected the project body
 };
 
 struct ProjectLoadResult {
@@ -25,7 +25,7 @@ struct ProjectLoadResult {
 };
 
 // .vsp layout: quint32 magic "VSFT" | quint16 version | quint64 viewBlockOffset |
-//              project body (ProjectManager::writeToStream) | view block at viewBlockOffset
+//              project body (encodeProject) | view block at viewBlockOffset
 //              The body may end with initial conditions ("ICND"), random fields ("RFLD"),
 //              sparse cell properties ("CELL"), and hard data ("HARD"). Older applications may reject these sections.
 //              A view offset that lands on a body-section tag is damaged: BadBody.

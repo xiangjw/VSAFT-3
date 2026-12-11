@@ -12,6 +12,44 @@ add_executable(tst_project_edits tst_project_edits.cpp)
 target_link_libraries(tst_project_edits PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME project_edits COMMAND tst_project_edits)
 
+add_executable(tst_history_clearing_edit tst_history_clearing_edit.cpp)
+target_link_libraries(tst_history_clearing_edit PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME history_clearing_edit COMMAND tst_history_clearing_edit)
+
+add_executable(tst_publish_simulation_input tst_publish_simulation_input.cpp)
+target_link_libraries(tst_publish_simulation_input PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME publish_simulation_input COMMAND tst_publish_simulation_input)
+
+add_executable(tst_cell_provenance tst_cell_provenance.cpp)
+target_link_libraries(tst_cell_provenance PRIVATE Qt6::Core Qt6::Test Module)
+target_include_directories(tst_cell_provenance PRIVATE ${PROJECT_SOURCE_DIR}/Module/src)
+add_test(NAME cell_provenance COMMAND tst_cell_provenance)
+
+add_executable(tst_hydro_properties tst_hydro_properties.cpp)
+target_link_libraries(tst_hydro_properties PRIVATE Qt6::Core Qt6::Test Model)
+add_test(NAME hydro_properties COMMAND tst_hydro_properties)
+
+add_executable(tst_refinement_level tst_refinement_level.cpp)
+target_link_libraries(tst_refinement_level PRIVATE Qt6::Core Qt6::Test Model)
+add_test(NAME refinement_level COMMAND tst_refinement_level)
+
+add_executable(tst_random_field_grid tst_random_field_grid.cpp)
+target_link_libraries(tst_random_field_grid PRIVATE Qt6::Core Qt6::Test Model)
+add_test(NAME random_field_grid COMMAND tst_random_field_grid)
+
+add_executable(tst_simulation_eligibility tst_simulation_eligibility.cpp)
+target_link_libraries(tst_simulation_eligibility PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME simulation_eligibility COMMAND tst_simulation_eligibility)
+
+# SelectionEdit is plain C++ over ProjectManager; the picks and the boundary test are passed in.
+add_executable(tst_selection_edit tst_selection_edit.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionEdit.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/SelectionEdit.h)
+target_include_directories(tst_selection_edit PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_selection_edit PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME selection_edit COMMAND tst_selection_edit)
+
 # The dialog sources are compiled in directly: they live in the VSaft3 executable.
 add_executable(tst_simulation_runner tst_simulation_runner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SimulationRunner.cpp
@@ -22,6 +60,7 @@ target_link_libraries(tst_simulation_runner PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME simulation_runner COMMAND tst_simulation_runner)
 
 add_executable(tst_grid_coloring tst_grid_coloring.cpp ${PROJECT_SOURCE_DIR}/GUI/src/GridColoring.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/GridRenderer.cpp)
 target_include_directories(tst_grid_coloring PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_grid_coloring PRIVATE Qt6::Test Model VTK::RenderingAnnotation VTK::RenderingCore VTK::FiltersCore VTK::FiltersGeometry)
@@ -60,6 +99,7 @@ add_test(NAME selection_controller COMMAND tst_selection_controller)
 
 add_executable(tst_picking_service tst_picking_service.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/PickingService.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/GridRenderer.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/SelectionController.h)
@@ -85,6 +125,7 @@ add_executable(tst_vtk_view tst_vtk_view.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/BaseLegendPanel.h
     ${PROJECT_SOURCE_DIR}/GUI/include/LegendItemWidget.h
     ${PROJECT_SOURCE_DIR}/GUI/src/VTKView.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SelectionEdit.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/GridLayers.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SelectionController.cpp
@@ -197,6 +238,7 @@ target_link_libraries(tst_project_status_bar PRIVATE Qt6::Widgets Qt6::Test)
 add_executable(tst_stress_panel tst_stress_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/StressPanel.h
     ${PROJECT_SOURCE_DIR}/GUI/include/WellAssignDialog.h)
@@ -211,11 +253,43 @@ foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel tst_initial_co
     endif()
 endforeach()
 
+# Solver routine called directly through the SLE3D import library.
+add_executable(tst_material_corners tst_material_corners.cpp)
+target_link_libraries(tst_material_corners PRIVATE SLE3D)
+add_test(NAME material_corners COMMAND tst_material_corners)
+add_executable(tst_fwdobs_inverse tst_fwdobs_inverse.cpp)
+target_link_libraries(tst_fwdobs_inverse PRIVATE SLE3D)
+add_test(NAME fwdobs_inverse COMMAND tst_fwdobs_inverse)
+add_executable(tst_well_markers_3d tst_well_markers_3d.cpp)
+target_link_libraries(tst_well_markers_3d PRIVATE SLE3D)
+add_test(NAME well_markers_3d COMMAND tst_well_markers_3d)
+
+# Input files exported by Module must pass SLE3D's own check_input.
+add_executable(tst_tecplot_results tst_tecplot_results.cpp)
+target_include_directories(tst_tecplot_results PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_compile_definitions(tst_tecplot_results PRIVATE VSAFT_MACRO_DIR="${PROJECT_SOURCE_DIR}/GUI/macros" VSAFT_SOLVER_SRC_DIR="${PROJECT_SOURCE_DIR}/SLE3D/src")
+target_link_libraries(tst_tecplot_results PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tecplot_results COMMAND tst_tecplot_results)
+
+# The path owner: settings and the registry fallback, with the lookup faked.
+add_executable(tst_tecplot_launcher tst_tecplot_launcher.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/TecplotLauncher.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/TecplotLauncher.h)
+target_include_directories(tst_tecplot_launcher PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_tecplot_launcher PRIVATE Qt6::Widgets Qt6::Test)
+add_test(NAME tecplot_launcher COMMAND tst_tecplot_launcher)
+
+add_executable(tst_input_contract tst_input_contract.cpp)
+target_compile_definitions(tst_input_contract PRIVATE VSAFT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(tst_input_contract PRIVATE Qt6::Core Qt6::Test Module SLE3D)
+add_test(NAME input_contract COMMAND tst_input_contract)
+
 # All standalone test builds deploy the same runtime as the app and solver.
-set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_simulation_runner tst_grid_coloring tst_grid_layers
+set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit tst_publish_simulation_input
+    tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view tst_project_workflow)
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_hydro_properties tst_refinement_level tst_random_field_grid)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

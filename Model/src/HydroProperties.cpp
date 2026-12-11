@@ -1,5 +1,5 @@
 #include "HydroProperties.h"
-#include <map>
+#include <array>
 #include <stdexcept>
 
 #ifdef USE_FFTW
@@ -10,96 +10,71 @@
 
 namespace Model {
 
-// Default constructor with typical default values
+
+namespace {
+// The one catalogue: a row per HydroProperty, in enum order. Names are the saved-file keys, so do not rename them.
+struct Row {
+  const char* key;
+  const char* display;
+  double defaultValue;
+  bool transport;  // only meaningful when the simulation has solute transport
+  bool estimated;  // typically estimated in inverse problems
+};
+constexpr Row kCatalogue[HYDRO_PROPERTY_COUNT] = {
+    {"Kx", "Hydraulic Conductivity X", 1e-5, false, true},
+    {"Ky", "Hydraulic Conductivity Y", 1e-5, false, true},
+    {"Kz", "Hydraulic Conductivity Z", 1e-6, false, true},
+    {"Porosity", "Porosity", 0.3, false, true},
+    {"Ss", "Specific Storage", 1e-4, false, true},
+    {"AlphaX", "Alpha X (Relative K)", 1.0, false, false},
+    {"BetaX", "Beta X (Relative K)", 2.0, false, false},
+    {"AlphaY", "Alpha Y (Relative K)", 1.0, false, false},
+    {"BetaY", "Beta Y (Relative K)", 2.0, false, false},
+    {"AlphaZ", "Alpha Z (Relative K)", 1.0, false, false},
+    {"BetaZ", "Beta Z (Relative K)", 2.0, false, false},
+    {"AlphaM", "Alpha (Moisture)", 1.0, false, true},
+    {"BetaM", "Beta (Moisture)", 2.0, false, true},
+    {"SaturatedContent", "Saturated Water Content", 0.4, false, false},
+    {"ResidualContent", "Residual Water Content", 0.05, false, false},
+    {"Longitudinal", "Longitudinal Dispersivity", 1.0, true, false},
+    {"Transverse", "Transverse Dispersivity", 0.1, true, false},
+    {"Diffusion", "Molecular Diffusion", 1e-9, true, false},
+    {"BulkDensity", "Bulk Density", 1500.0, true, false},
+    {"DistributionCoef", "Distribution Coefficient", 0.0, true, false}};
+
+const Row& row(const HydroProperty property) {
+  const int index = static_cast<int>(property);
+  if (index < 0 || index >= HYDRO_PROPERTY_COUNT) throw std::runtime_error("Unknown hydraulic property");
+  return kCatalogue[index];
+}
+}  // namespace
+
+const std::array<HydroProperty, HYDRO_PROPERTY_COUNT>& allHydroProperties() {
+  static const auto all = [] {
+    std::array<HydroProperty, HYDRO_PROPERTY_COUNT> list{};
+    for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) list[i] = static_cast<HydroProperty>(i);
+    return list;
+  }();
+  return all;
+}
+
 HydroPropertySet::HydroPropertySet() {
-  // Saturated flow properties
-  properties[static_cast<int>(HydroProperty::Kx)] = RandomValue(1e-5);
-  properties[static_cast<int>(HydroProperty::Ky)] = RandomValue(1e-5);
-  properties[static_cast<int>(HydroProperty::Kz)] = RandomValue(1e-6);
-  properties[static_cast<int>(HydroProperty::Porosity)] = RandomValue(0.3);
-  properties[static_cast<int>(HydroProperty::Ss)] = RandomValue(1e-4);
-
-  // Relative conductivity parameters
-  properties[static_cast<int>(HydroProperty::AlphaX)] = RandomValue(1.0);
-  properties[static_cast<int>(HydroProperty::BetaX)] = RandomValue(2.0);
-  properties[static_cast<int>(HydroProperty::AlphaY)] = RandomValue(1.0);
-  properties[static_cast<int>(HydroProperty::BetaY)] = RandomValue(2.0);
-  properties[static_cast<int>(HydroProperty::AlphaZ)] = RandomValue(1.0);
-  properties[static_cast<int>(HydroProperty::BetaZ)] = RandomValue(2.0);
-
-  // Moisture release curve parameters
-  properties[static_cast<int>(HydroProperty::AlphaM)] = RandomValue(1.0);
-  properties[static_cast<int>(HydroProperty::BetaM)] = RandomValue(2.0);
-  properties[static_cast<int>(HydroProperty::SaturatedContent)] = RandomValue(0.4);
-  properties[static_cast<int>(HydroProperty::ResidualContent)] = RandomValue(0.05);
-
-  // Transport parameters
-  properties[static_cast<int>(HydroProperty::Longitudinal)] = RandomValue(1.0);
-  properties[static_cast<int>(HydroProperty::Transverse)] = RandomValue(0.1);
-  properties[static_cast<int>(HydroProperty::Diffusion)] = RandomValue(1e-9);
-  properties[static_cast<int>(HydroProperty::BulkDensity)] = RandomValue(1500.0);
-  properties[static_cast<int>(HydroProperty::DistributionCoef)] = RandomValue(0.0);
+  for (const auto property : allHydroProperties()) {
+    properties[static_cast<int>(property)] = RandomValue(row(property).defaultValue);
+  }
 }
 
 std::string hydroPropertyToString(const HydroProperty property) {
-  static const std::map<HydroProperty, std::string> propertyNames = {
-      {HydroProperty::Kx, "Kx"},
-      {HydroProperty::Ky, "Ky"},
-      {HydroProperty::Kz, "Kz"},
-      {HydroProperty::Porosity, "Porosity"},
-      {HydroProperty::Ss, "Ss"},
-      {HydroProperty::AlphaX, "AlphaX"},
-      {HydroProperty::BetaX, "BetaX"},
-      {HydroProperty::AlphaY, "AlphaY"},
-      {HydroProperty::BetaY, "BetaY"},
-      {HydroProperty::AlphaZ, "AlphaZ"},
-      {HydroProperty::BetaZ, "BetaZ"},
-      {HydroProperty::AlphaM, "AlphaM"},
-      {HydroProperty::BetaM, "BetaM"},
-      {HydroProperty::SaturatedContent, "SaturatedContent"},
-      {HydroProperty::ResidualContent, "ResidualContent"},
-      {HydroProperty::Longitudinal, "Longitudinal"},
-      {HydroProperty::Transverse, "Transverse"},
-      {HydroProperty::Diffusion, "Diffusion"},
-      {HydroProperty::BulkDensity, "BulkDensity"},
-      {HydroProperty::DistributionCoef, "DistributionCoef"}};
-
-  auto it = propertyNames.find(property);
-  if (it != propertyNames.end()) {
-    return it->second;
-  }
-  throw std::runtime_error("Unknown hydraulic property");
+  return row(property).key;
 }
 
 HydroProperty stringToHydroProperty(const std::string& str) {
-  static const std::map<std::string, HydroProperty> propertyMap = {
-      {"Kx", HydroProperty::Kx},
-      {"Ky", HydroProperty::Ky},
-      {"Kz", HydroProperty::Kz},
-      {"Porosity", HydroProperty::Porosity},
-      {"Ss", HydroProperty::Ss},
-      {"AlphaX", HydroProperty::AlphaX},
-      {"BetaX", HydroProperty::BetaX},
-      {"AlphaY", HydroProperty::AlphaY},
-      {"BetaY", HydroProperty::BetaY},
-      {"AlphaZ", HydroProperty::AlphaZ},
-      {"BetaZ", HydroProperty::BetaZ},
-      {"AlphaM", HydroProperty::AlphaM},
-      {"BetaM", HydroProperty::BetaM},
-      {"SaturatedContent", HydroProperty::SaturatedContent},
-      {"ResidualContent", HydroProperty::ResidualContent},
-      {"Longitudinal", HydroProperty::Longitudinal},
-      {"Transverse", HydroProperty::Transverse},
-      {"Diffusion", HydroProperty::Diffusion},
-      {"BulkDensity", HydroProperty::BulkDensity},
-      {"DistributionCoef", HydroProperty::DistributionCoef}};
-
-  auto it = propertyMap.find(str);
-  if (it != propertyMap.end()) {
-    return it->second;
+  for (const auto property : allHydroProperties()) {
+    if (str == row(property).key) return property;
   }
   throw std::runtime_error("Unknown hydraulic property string: " + str);
 }
+
 
 std::string covarianceTypeToString(const CovarianceType type) {
   switch (type) {
@@ -148,50 +123,17 @@ ConstitutiveModel stringToConstitutiveModel(const std::string& str) {
 }
 
 std::string getHydroPropertyDisplayName(const HydroProperty property) {
-  static const std::map<HydroProperty, std::string> displayNames = {
-      {HydroProperty::Kx, "Hydraulic Conductivity X"},
-      {HydroProperty::Ky, "Hydraulic Conductivity Y"},
-      {HydroProperty::Kz, "Hydraulic Conductivity Z"},
-      {HydroProperty::Porosity, "Porosity"},
-      {HydroProperty::Ss, "Specific Storage"},
-      {HydroProperty::AlphaX, "Alpha X (Relative K)"},
-      {HydroProperty::BetaX, "Beta X (Relative K)"},
-      {HydroProperty::AlphaY, "Alpha Y (Relative K)"},
-      {HydroProperty::BetaY, "Beta Y (Relative K)"},
-      {HydroProperty::AlphaZ, "Alpha Z (Relative K)"},
-      {HydroProperty::BetaZ, "Beta Z (Relative K)"},
-      {HydroProperty::AlphaM, "Alpha (Moisture)"},
-      {HydroProperty::BetaM, "Beta (Moisture)"},
-      {HydroProperty::SaturatedContent, "Saturated Water Content"},
-      {HydroProperty::ResidualContent, "Residual Water Content"},
-      {HydroProperty::Longitudinal, "Longitudinal Dispersivity"},
-      {HydroProperty::Transverse, "Transverse Dispersivity"},
-      {HydroProperty::Diffusion, "Molecular Diffusion"},
-      {HydroProperty::BulkDensity, "Bulk Density"},
-      {HydroProperty::DistributionCoef, "Distribution Coefficient"}};
-
-  auto it = displayNames.find(property);
-  if (it != displayNames.end()) {
-    return it->second;
-  }
-  return hydroPropertyToString(property);
+  return row(property).display;
 }
 
+bool isTransportProperty(const HydroProperty property) noexcept {
+  const int index = static_cast<int>(property);
+  return index >= 0 && index < HYDRO_PROPERTY_COUNT && kCatalogue[index].transport;
+}
 
 bool isEstimatedProperty(const HydroProperty property) noexcept {
-  // Properties typically estimated in inverse problems
-  switch (property) {
-    case HydroProperty::Kx:
-    case HydroProperty::Ky:
-    case HydroProperty::Kz:
-    case HydroProperty::Porosity:
-    case HydroProperty::Ss:
-    case HydroProperty::AlphaM:
-    case HydroProperty::BetaM:
-      return true;
-    default:
-      return false;
-  }
+  const int index = static_cast<int>(property);
+  return index >= 0 && index < HYDRO_PROPERTY_COUNT && kCatalogue[index].estimated;
 }
 
 std::vector<double> generateRandomField3D(int nx, int ny, int nz, const double dx, const double dy, const double dz,

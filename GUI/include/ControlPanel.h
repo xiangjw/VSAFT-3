@@ -8,7 +8,6 @@ class QComboBox;
 class QSpinBox;
 class QDoubleSpinBox;
 class QCheckBox;
-class QRadioButton;
 class QPushButton;
 class QLabel;
 class QListWidget;
@@ -18,7 +17,7 @@ class StressPanel;
 
 /**
  * @brief Control panel for Control tab
- * Contains: Wells, Stresses, Output Control, SLE Control, Advanced Options
+ * Contains: Wells, Stresses, Output Control, Inverse Control (SLE), Linear Solver
  * Based on old VSAFTGUI ControlPage design
  */
 class ControlPanel : public QWidget {
@@ -29,30 +28,29 @@ public:
 
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
+  void refreshInverseControl(); // also refreshes Output Control: both follow the model and simulation type
 
   /// Ask for a simulation directory, export the input files there and run the solver dialog.
   void runSimulation();
 
+  /// Set the backend for the next in-process solver launch.
+  void applySolverEnvironment() const;
+
 signals:
-  // ✅ ADD THIS: Forward stress change signal
-  void signalCurrentStressChanged(int stressId);
   void statusMessage(const QString& message, int timeout);
   void simulationFinished(bool success);
 
 private slots:
   // Output Control
-  void onOutputOptionChanged() const;
+  void onOutputOptionChanged();
   void onAddOutputTime();
-  void onRemoveOutputTime() const;
+  void onRemoveOutputTime();
   void onImportOutputTimes();
-
-  // Advanced Options
-  void onAdvancedToggled(bool checked) const;
 
 private:
   void setupUI();
-  static void loadSettings();
-  static void saveSettings();
+  void refreshOutputControl();
+  void saveInverseControl();
 
   QString simulationDirectory_; // Last used simulation directory
 
@@ -62,9 +60,9 @@ private:
 
   // ========== Output Control ==========
   QGroupBox* outputGroup_{nullptr};
-  QCheckBox* chkCreateLog_{nullptr};
+  bool refreshingOutputControl_{false};
   QLabel* lblOutputOption_{nullptr};
-  QComboBox* cmbOutputOption_{nullptr}; // Every Time Step | At intervals | User Specified
+  QComboBox* cmbOutputOption_{nullptr}; // Final Time Only | Every Interval | User Specified (TimeStepData::OutputMode)
   QLabel* lblTimeInterval_{nullptr};
   QDoubleSpinBox* spnTimeInterval_{nullptr};
   QLabel* lblOutputTimes_{nullptr};
@@ -72,37 +70,20 @@ private:
   QPushButton* btnAddTime_{nullptr};
   QPushButton* btnRemoveTime_{nullptr};
   QPushButton* btnImportTimes_{nullptr};
-  QDialogButtonBox* timeButtonBox_{nullptr};
 
   // ========== SLE Control ==========
   QGroupBox* sleGroup_{nullptr};
-  QRadioButton* rdoSimultaneous_{nullptr};
-  QRadioButton* rdoSequential_{nullptr};
   QSpinBox* spnMaxIterations_{nullptr};
-  QSpinBox* spnMaxLoops_{nullptr};
   QDoubleSpinBox* spnConductivityStabilizer_{nullptr};
   QDoubleSpinBox* spnHeadStabilizer_{nullptr};
   QDoubleSpinBox* spnDynamicStabilizer_{nullptr};
   QDoubleSpinBox* spnVarianceTolerance_{nullptr};
   QDoubleSpinBox* spnHeadTolerance_{nullptr};
+  QCheckBox* chkInvertConductivity_{nullptr};
+  QCheckBox* chkInvertStorage_{nullptr};
+  bool refreshingInverseControl_{false};
   QComboBox* cmbSolver_{nullptr};
-
-  // ========== Advanced Options ==========
-  QPushButton* btnAdvanced_{nullptr};
-  QGroupBox* advancedGroup_{nullptr};
-  QCheckBox* chkPerturbations_{nullptr};
-  QCheckBox* chkSensitivity_{nullptr};
-  QCheckBox* chkCovariance_{nullptr};
-  QCheckBox* chkCokriging_{nullptr};
-  QCheckBox* chkPrintout_{nullptr};
-
-  // Advanced Output
-  QGroupBox* advancedOutputGroup_{nullptr};
-  QCheckBox* chkHeadCovariance_{nullptr};
-  QCheckBox* chkWaterContentCovariance_{nullptr};
-  QCheckBox* chkUnsaturatedCovariance_{nullptr};
 
   // Constants
   static const QStringList OutputOptions;
-  static const QStringList SolverOptions;
 };

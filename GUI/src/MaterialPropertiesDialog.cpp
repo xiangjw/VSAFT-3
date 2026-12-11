@@ -20,20 +20,6 @@
 #include <tuple>
 
 namespace {
-// Every material property, in the order of the dialog's rows (index = propertyIndex).
-constexpr Model::HydroProperty kProps[] = {
-    Model::HydroProperty::Kx, Model::HydroProperty::Ky, Model::HydroProperty::Kz,
-    Model::HydroProperty::Porosity, Model::HydroProperty::Ss,
-    Model::HydroProperty::AlphaX, Model::HydroProperty::BetaX,
-    Model::HydroProperty::AlphaY, Model::HydroProperty::BetaY,
-    Model::HydroProperty::AlphaZ, Model::HydroProperty::BetaZ,
-    Model::HydroProperty::AlphaM, Model::HydroProperty::BetaM,
-    Model::HydroProperty::SaturatedContent, Model::HydroProperty::ResidualContent,
-    Model::HydroProperty::Longitudinal, Model::HydroProperty::Transverse,
-    Model::HydroProperty::Diffusion, Model::HydroProperty::BulkDensity,
-    Model::HydroProperty::DistributionCoef};
-constexpr int kPropCount = static_cast<int>(std::size(kProps));
-
 // Lognormal view of a random property: mean(ln)/variance(ln) from mean/variance.
 // Signals are blocked on the written spin boxes so the two views do not ping-pong.
 template <class W>
@@ -66,7 +52,7 @@ MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& ma
   : QDialog(parent), material_(material), isNewMaterial_(isNewMaterial) {
 
   setWindowTitle(isNewMaterial_ ? "New Material Properties" : "Edit Material Properties");
-  propertyWidgets_.resize(kPropCount);
+  propertyWidgets_.resize(Model::HYDRO_PROPERTY_COUNT);
   setupUI();
   loadMaterialData();
 }
@@ -392,13 +378,13 @@ void MaterialPropertiesDialog::loadMaterialData() {
 
   // Load all 20 properties
 
-  for (int i = 0; i < kPropCount; ++i) {
-    const Model::RandomValue& rv = material_.getProperty(kProps[i]);
+  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
+    const Model::RandomValue& rv = material_.getProperty(Model::allHydroProperties()[i]);
     PropertyWidgets& widgets = propertyWidgets_[i];
 
     widgets.spinMean->setValue(rv.mean);
     widgets.chkRandom->setChecked(rv.isRandom);
-    widgets.chkEstimate->setChecked(material_.isPropertyEstimated(kProps[i])); // Separate from RandomValue
+    widgets.chkEstimate->setChecked(material_.isPropertyEstimated(Model::allHydroProperties()[i])); // Separate from RandomValue
     widgets.spinVariance->setValue(rv.variance);
     widgets.spinSeed->setValue(static_cast<int>(rv.seed));
 
@@ -472,37 +458,46 @@ void MaterialPropertiesDialog::updateEstimateCheckboxVisibility() const {
   }
 }
 
-void MaterialPropertiesDialog::onAccept() {
+QString MaterialPropertiesDialog::validate() {
+  Model::MaterialDefinition candidate = material_; // commit only when valid
   QString name = editName_->text().trimmed();
-  if (name.isEmpty()) {
-    QMessageBox::warning(this, "Invalid Input", "Material name cannot be empty.");
-    editName_->setFocus();
-    return;
-  }
-
-  material_.setName(name.toStdString());
-  material_.setColor(currentColor_);
-  material_.setHomogeneous(chkHomogeneous_->isChecked());
-  material_.setConstitutiveModel(
+  candidate.setName(name.toStdString());
+  candidate.setColor(currentColor_);
+  candidate.setHomogeneous(chkHomogeneous_->isChecked());
+  candidate.setConstitutiveModel(
       static_cast<Model::ConstitutiveModel>(cmbConstitutiveModel_->currentData().toInt()));
 
   const auto fields = [](const Model::RandomValue& value) {
     return std::tie(value.mean, value.isRandom, value.variance, value.seed, value.covarianceType,
                     value.correlationScaleX, value.correlationScaleY, value.correlationScaleZ);
   };
-  for (int index = 0; index < kPropCount; ++index) {
-    const auto property = kProps[index];
+  for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
+    const auto property = Model::allHydroProperties()[index];
     const auto& widgets = propertyWidgets_[index];
     auto value = widgets.readValue();
     if (fields(value) != fields(widgets.initialValue)) {
-      value.property = material_.getProperty(property).property;
-      material_.setProperty(property, value);
+      value.property = candidate.getProperty(property).property;
+      candidate.setProperty(property, value);
     }
     const bool estimate = widgets.chkEstimate->isChecked();
-    if (estimate != material_.isPropertyEstimated(property)) {
-      material_.setPropertyEstimation(property, estimate);
+    if (estimate != candidate.isPropertyEstimated(property)) {
+      candidate.setPropertyEstimation(property, estimate);
     }
   }
 
+  if (!candidate.isValid())
+    return QString::fromStdString(candidate.validationMessage());
+  material_ = candidate;
+  return QString();
+}
+
+void MaterialPropertiesDialog::onAccept() {
+  const QString problem = validate();
+  if (!problem.isEmpty()) {
+    QMessageBox::warning(this, "Invalid Input", problem);
+    if (editName_->text().trimmed().isEmpty())
+      editName_->setFocus();
+    return;
+  }
   accept();
 }

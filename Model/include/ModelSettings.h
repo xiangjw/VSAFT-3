@@ -1,7 +1,9 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
-#include <QVariant>
+
+#include <QString>
+#include <string>
 
 namespace Model {
 
@@ -18,7 +20,7 @@ public:
   ModelSettings& operator=(ModelSettings&&) noexcept = default;
   ~ModelSettings() = default;
 
-  // ✅ NEW: Model type enum
+  // Model type enum
   enum class ModelType {
     Forward = 0, // Forward modeling (prediction)
     Inverse = 1 // Inverse modeling (parameter estimation)
@@ -32,20 +34,51 @@ public:
     TransientFlowTransientTransport = 3 // Transient Flow & Transient Transport
   };
 
+  struct InverseControl {
+    // The one set of limits: isValid enforces them and the Inverse Control spin boxes use them as their ranges.
+    template <typename T> struct Range { T min; T max; };
+    static constexpr Range<int> kMaxIterations{1, 10000};
+    static constexpr Range<double> kTolerance{1e-10, 1.0};
+    static constexpr Range<double> kStabilizer{0.01, 1000.0};
+
+    int maxIterations{200};
+    double varianceTolerance{1e-8};
+    double headTolerance{1e-8};
+    double conductivityStabilizer{10.0};
+    double headStabilizer{10.0};
+    double dynamicStabilizer{100.0};
+    bool invertConductivity{true};
+    bool invertStorage{false};
+
+    bool operator==(const InverseControl&) const = default;
+
+    bool isValid() const {
+      const auto validTolerance = [](double value) { return value >= kTolerance.min && value <= kTolerance.max; };
+      const auto validStabilizer = [](double value) { return value >= kStabilizer.min && value <= kStabilizer.max; };
+      return maxIterations >= kMaxIterations.min && maxIterations <= kMaxIterations.max &&
+             validTolerance(varianceTolerance) && validTolerance(headTolerance) &&
+             validStabilizer(conductivityStabilizer) && validStabilizer(headStabilizer) &&
+             validStabilizer(dynamicStabilizer);
+    }
+  };
+
+  const InverseControl& inverseControl() const { return inverseControl_; }
+  void setInverseControl(const InverseControl& control) { inverseControl_ = control; }
+
   bool exportProblemFile(const std::string& filepath, std::string& errorMessage) const;
   bool exportInverseFiles(const std::string& directory, std::string& errorMessage) const;
   bool exportSimulationFile(const std::string& filepath, std::string& errorMessage) const;
   // Problem Definition
   QString title() const { return title_; }
   SimulationType simulationType() const { return simulationType_; }
-  ModelType modelType() const { return modelType_; } // ✅ NEW
+  ModelType modelType() const { return modelType_; }
 
   void setTitle(const QString& title) { title_ = title; }
   void setSimulationType(const SimulationType type) { simulationType_ = type; }
-  void setModelType(const ModelType type) { modelType_ = type; } // ✅ NEW
+  void setModelType(const ModelType type) { modelType_ = type; }
 
 
-  // ✅ NEW: Helper methods to check simulation capabilities
+  // Helper methods to check simulation capabilities
   /**
    * @brief Check if simulation includes solute transport
    * @return true if simulation type includes transport (types 2-3)
@@ -63,6 +96,12 @@ public:
     return simulationType_ == SimulationType::TransientFlow ||
            simulationType_ == SimulationType::TransientFlowTransientTransport;
   }
+
+  // Even steady flow needs time.dat when it includes transient transport.
+  bool usesTimeFile() const { return isTransient() || hasTransport(); }
+
+  // Output control: forward runs that write time.dat. An inverse run takes its times from the observations.
+  bool usesOutputControl() const { return !isInverse() && usesTimeFile(); }
 
   /**
    * @brief Check if model is inverse (parameter estimation)
@@ -83,20 +122,23 @@ public:
   void setStorageScheme(const int scheme) { storageScheme_ = scheme; }
   void setIsConstantConductivity(const bool constant) { isConstantConductivity_ = constant; }
   void setMaxIterations(const int value) { maxIterations_ = value; }
+  // The one set of limits: isValid enforces them, and the Settings spin boxes use them as their ranges.
+  // The solver requires itermx >= 2.
+  template <typename T> struct Range { T min; T max; };
+  static constexpr Range<int> kSolverIterations{2, 99999}; // not InverseControl::kMaxIterations
+  static constexpr Range<double> kHeadTolerance{1e-10, 1.0};
+  static constexpr Range<double> kPartitioning{0.0, 100.0};
+  static constexpr Range<double> kRate{0.0, 1000.0}; // forward, backward, equilibrium and decay
+  bool operator==(const ModelSettings&) const = default;
+  bool isValid() const {
+    const auto in = [](double v, Range<double> r) { return v >= r.min && v <= r.max; };
+    return maxIterations_ >= kSolverIterations.min && maxIterations_ <= kSolverIterations.max &&
+           inverseControl_.isValid() && in(headTolerance_, kHeadTolerance) && in(partitioning_, kPartitioning) && in(forwardRate_, kRate) &&
+           in(backwardRate_, kRate) && in(equilibrium_, kRate) && in(decay_, kRate);
+  }
   void setHeadTolerance(const double value) { headTolerance_ = value; }
 
-  // Time Stepping
-  double timeStepInitial() const { return timeStepInitial_; }
-  double timeStepMaximum() const { return timeStepMaximum_; }
-  double timeStepMultiplier() const { return timeStepMultiplier_; }
-  double totalTime() const { return totalTime_; }
-  int maxTimeStepReductions() const { return maxTimeStepReductions_; }
-
-  void setTimeStepInitial(const double value) { timeStepInitial_ = value; }
-  void setTimeStepMaximum(const double value) { timeStepMaximum_ = value; }
-  void setTimeStepMultiplier(const double value) { timeStepMultiplier_ = value; }
-  void setTotalTime(const double value) { totalTime_ = value; }
-  void setMaxTimeStepReductions(const int value) { maxTimeStepReductions_ = value; }
+  // Time stepping lives in TimeStepData (ProjectManager::timeStepData), not here.
 
   // Transport Properties
   bool isPressureHead() const { return isPressureHead_; }
@@ -115,39 +157,6 @@ public:
   void setEquilibrium(const double value) { equilibrium_ = value; }
   void setDecay(const double value) { decay_ = value; }
 
-  // Output Control
-  QString outputDirectory() const { return outputDirectory_; }
-  bool saveVTK() const { return saveVTK_; }
-  bool saveTecplot() const { return saveTecplot_; }
-  int outputInterval() const { return outputInterval_; }
-
-  void setOutputDirectory(const QString& dir) { outputDirectory_ = dir; }
-  void setSaveVTK(const bool enable) { saveVTK_ = enable; }
-  void setSaveTecplot(const bool enable) { saveTecplot_ = enable; }
-  void setOutputInterval(const int value) { outputInterval_ = value; }
-
-  // Legacy getters (for backward compatibility)
-  double convergenceCriteria() const { return headTolerance_; }
-  static double relaxationFactor() { return 1.0; }
-  double timeStep() const { return timeStepInitial_; }
-
-  void setConvergenceCriteria(const double value) { headTolerance_ = value; }
-
-  static void setRelaxationFactor(double /*value*/) {
-    /* deprecated */
-  }
-
-  void setTimeStep(const double value) { timeStepInitial_ = value; }
-
-  // Generic setting access (for compatibility)
-  QVariant getSetting(const QString& key) const;
-  QMap<QString, QVariant> getAllSettings() const;
-  void setSetting(const QString& key, const QVariant& value);
-
-  // Validation
-  bool isValid() const;
-  QString validationError() const;
-
   // Reset to defaults
   void resetToDefaults();
 
@@ -155,7 +164,7 @@ private:
   // Problem Definition
   QString title_{"VSAFT3 Project"};
   SimulationType simulationType_{SimulationType::SteadyStateFlow};
-  ModelType modelType_{ModelType::Forward}; // ✅ NEW
+  ModelType modelType_{ModelType::Forward};
 
   // Simulation Control
   bool isPicard_{true};
@@ -164,12 +173,7 @@ private:
   int maxIterations_{1000};
   double headTolerance_{1e-6};
 
-  // Time Stepping
-  double timeStepInitial_{1.0};
-  double timeStepMaximum_{100.0};
-  double timeStepMultiplier_{1.2};
-  double totalTime_{1000.0};
-  int maxTimeStepReductions_{5};
+  InverseControl inverseControl_;
 
   // Transport Properties
   bool isPressureHead_{true};
@@ -179,12 +183,6 @@ private:
   double backwardRate_{0.0};
   double equilibrium_{0.0};
   double decay_{0.0};
-
-  // Output Control
-  QString outputDirectory_;
-  bool saveVTK_{true};
-  bool saveTecplot_{false};
-  int outputInterval_{10};
 
   void initializeDefaults();
 };

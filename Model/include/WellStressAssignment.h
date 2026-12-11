@@ -26,7 +26,7 @@ struct TimeValue {
  * @brief How a well is used in a specific stress period
  * 
  * Well can be:
- * - Pumping/Injection: Has pumping rate time series (positive=extraction, negative=injection)
+ * - Pumping/Injection: Has pumping rate time series (negative=extraction, positive=injection)
  *   - For transport: Can have concentration time series for injected fluid
  * - Monitoring: Observes multiple variables depending on simulation type
  *   - Flow-related: head, flux_x, flux_y, flux_z, moisture
@@ -78,7 +78,7 @@ public:
     }
   }
 
-  // Injection concentration (only if pumping rate < 0 and transport enabled)
+  // Injection concentration (only if pumping rate > 0 and transport enabled)
   bool hasInjectionConcentration() const { return !injectionConcentrations_.empty(); }
   const std::vector<TimeValue>& injectionConcentrations() const { return injectionConcentrations_; }
 
@@ -192,6 +192,14 @@ public:
   // Has any function assigned (pumping or monitoring)
   bool hasFunction() const { return hasPumping() || isMonitoring_; }
 
+  // The role this well plays in its stress. None unless it is active and pumps and/or monitors.
+  enum class Role { None, Pumping, Monitoring, Both };
+  Role activeRole() const {
+    if (!isActive_ || !hasFunction()) return Role::None;
+    if (hasPumping() && isMonitoring_) return Role::Both;
+    return hasPumping() ? Role::Pumping : Role::Monitoring;
+  }
+
   // Has any flow-related measurements
   bool hasFlowMeasurements() const {
     return hasMeasuredHead() || hasMeasuredFluxX() || hasMeasuredFluxY() ||
@@ -214,7 +222,7 @@ private:
   int wellId_{0};
   bool isActive_{true}; // Can disable temporarily
 
-  // Pumping/Injection (positive = extraction, negative = injection)
+  // Pumping/Injection (negative = extraction, positive = injection)
   // ✅ START EMPTY - user must explicitly enable pumping
   std::vector<TimeValue> pumpingRates_; // Time series of pumping rates (m³/day)
   std::vector<TimeValue> injectionConcentrations_; // Concentration of injected fluid (mg/L) - only if injection

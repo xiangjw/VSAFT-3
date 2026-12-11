@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ModelExport.h"
+#include <array>
 #include <string>
 #include <vector>
 #include <optional>
@@ -234,9 +235,14 @@ MODEL_EXPORT ConstitutiveModel stringToConstitutiveModel(const std::string& str)
 MODEL_EXPORT std::string getHydroPropertyDisplayName(HydroProperty property);
 
 /**
- * @brief Get units for hydraulic property
+ * @brief Every property, in enum order (index = static_cast<int>(property))
  */
-MODEL_EXPORT std::string getHydroPropertyUnit(HydroProperty property);
+MODEL_EXPORT const std::array<HydroProperty, HYDRO_PROPERTY_COUNT>& allHydroProperties();
+
+/**
+ * @brief True for the properties used only when the simulation has solute transport
+ */
+MODEL_EXPORT bool isTransportProperty(HydroProperty property) noexcept;
 
 /**
  * @brief Check if property is typically used for parameter estimation in inverse problems

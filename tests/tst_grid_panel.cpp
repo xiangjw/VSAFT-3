@@ -105,6 +105,17 @@ private slots:
     QVERIFY(!pm.isDirty());
   }
 
+  // The spacing dialog accepts up to 1e6; the panel must accept the same range, or a value the dialog allows cannot be entered here.
+  void spacingAcceptsTheSameUpperLimitAsTheDialog() {
+    GridPanel panel;
+    const auto spacings = panel.findChildren<QDoubleSpinBox*>();
+    QCOMPARE(spacings.size(), 3);
+    for (auto* spacing : spacings) {
+      spacing->setValue(5000.0);
+      QCOMPARE(spacing->value(), 5000.0);
+    }
+  }
+
   void appliesSpacingBesideAnUnchangedLegacySubdivision() {
     auto& pm = Module::ProjectManager::instance();
     pm.newProject();

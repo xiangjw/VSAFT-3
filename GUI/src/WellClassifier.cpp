@@ -4,19 +4,15 @@
 
 namespace WellClassifier {
 
-namespace {
-Category classifyFlags(const bool present, const bool active, const bool pumping, const bool monitoring) {
-  if (!present || !active) return Category::NotAssigned;
-  if (pumping && monitoring) return Category::Both;
-  if (pumping) return Category::Pumping;
-  if (monitoring) return Category::Monitoring;
-  return Category::NotAssigned;  // active but neither pumping nor monitoring
-}
-}  // namespace
-
 Category classify(const Model::WellStressAssignment* assignment) {
-  return classifyFlags(assignment != nullptr, assignment && assignment->isActive(),
-                       assignment && assignment->hasPumping(), assignment && assignment->isMonitoring());
+  if (!assignment) return Category::NotAssigned;
+  switch (assignment->activeRole()) {
+    case Model::WellStressAssignment::Role::Pumping: return Category::Pumping;
+    case Model::WellStressAssignment::Role::Monitoring: return Category::Monitoring;
+    case Model::WellStressAssignment::Role::Both: return Category::Both;
+    case Model::WellStressAssignment::Role::None: break;
+  }
+  return Category::NotAssigned;
 }
 
 Category classify(const Model::Stress* stress, const int wellId) {
@@ -54,6 +50,22 @@ void Counts::add(const Category category) {
     case Category::Both: ++both; break;
     case Category::NotAssigned: ++notAssigned; break;
   }
+}
+
+std::vector<int> editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
+  std::vector<int> series;
+  const auto addRange = [&series](int first, int end) {
+    for (int s = first; s < end; ++s) series.push_back(s);
+  };
+  if (assignment.hasPumping()) {
+    series.push_back(kPumping);
+    if (hasTransport) series.push_back(kInjection);
+  }
+  if (assignment.isMonitoring() && isInverse) {
+    addRange(kFlowFirst, kTransportFirst);
+    if (hasTransport) addRange(kTransportFirst, kSeriesCount);
+  }
+  return series;
 }
 
 }  // namespace WellClassifier

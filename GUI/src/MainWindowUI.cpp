@@ -131,7 +131,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(hardDataPanel_);
 
-  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, hardDataPanel_, &HardDataPanel::updateVisibility);
+  connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::refreshSettingsConsumers);
   hardDataPanel_->updateVisibility();
 
   settingContentLayout->addStretch();
@@ -163,7 +163,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   controlScrollArea->setWidget(controlContent);
   controlLayout->addWidget(controlScrollArea);
 
-  connect(controlPanel_, &ControlPanel::signalCurrentStressChanged, this, &MainWindow::onCurrentStressChanged);
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs
@@ -286,7 +285,8 @@ QScrollArea* MainWindow::createRightDock() {
   Theme::setRole(btnAssignMat, "action");
   btnAssignMat->setToolTip("Apply material to selected cells");
   connect(btnAssignMat, &QPushButton::clicked, this, [this] {
-    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_);
+    const auto r = SelectionAssign::material(vtkView_, materialCombo_->currentData().toInt(), applyToAllLayers_,
+                                         this);
     statusBar()->showMessage(r.message, r.timeoutMs);
   });
   materialRow->addWidget(btnAssignMat);
@@ -412,18 +412,21 @@ void MainWindow::connectVTKSignals() {
 
 void MainWindow::connectViewPanelSignals() {
   // ViewPanel signal connections
-  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this] {
-    vtkView_->resetCamera();
-    vtkView_->setView(ViewDirection::Top);
+  const auto applyView = [this](ViewDirection direction) {
+    vtkView_->setView(direction);
+    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+  };
+  connect(viewPanel_, &ViewPanel::signalDefaultView, this, [this, applyView] {
     viewPanel_->setViewDirection(ViewDirection::Top);
+    applyView(ViewDirection::Top);
+    vtkView_->resetCamera();
     statusBar()->showMessage("Default view: Zoom extent, view from top", 2000);
   });
 
   connect(vtkView_, &VTKView::signalViewRotated, viewPanel_, &ViewPanel::showCustomView);
 
-  connect(viewPanel_, &ViewPanel::signalSetView, this, [this](ViewDirection dir) {
-    vtkView_->setView(dir);
-    viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+  connect(viewPanel_, &ViewPanel::signalSetView, this, [this, applyView](ViewDirection dir) {
+    applyView(dir);
     const char* viewNames[] = {"Top", "Bottom", "Front", "Back", "Left", "Right"};
     statusBar()->showMessage(QString("View set to: %1").arg(viewNames[static_cast<int>(dir)]), 2000);
   });
@@ -460,15 +463,14 @@ void MainWindow::connectModelSignals() {
     materialsPanel_->updateMaterialsList();
     legendPanel_->setMaterials(materials, true); // an edit must not reveal hidden materials
     vtkView_->onMaterialsModified();
-    materialCombo_->clear();
-    for (const auto& mat : materials) {
-      materialCombo_->addItem(QString::fromStdString(mat.name()), mat.id());
-    }
+    updateMaterialComboBox(); // same fill as startup: swatches and the "No material" label
     statusBar()->showMessage("Materials updated", 2000);
   });
 
   // Spacing and refine edits, and their undo/redo, all refresh through this one slot.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::dirtyChanged, this, [this] { updateMenuState(); });
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::projectReplaced, this,
+          &MainWindow::onProjectReplaced);
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::gridChanged, this, [this](const bool spacingOnly) {
     if (gridPanel_) {
       gridPanel_->updateGridInfo(); // summary, cached spacing and an open editor follow undo/redo too
@@ -484,12 +486,6 @@ void MainWindow::connectModelSignals() {
     }
   });
 
-  connect(&materialData, &Model::MaterialData::materialAssignmentsChanged, this, [this] {
-    auto& matData = Module::ProjectManager::instance().materialData();
-    auto cellAssignments = matData.getAllCellAssignments();
-    materialsPanel_->updateMaterialUsage(cellAssignments);
-    statusBar()->showMessage("Material assignments updated", 2000);
-  });
   // Assign, and its undo/redo, signal on the manager: refresh the usage table and the viewport.
   connect(&Module::ProjectManager::instance(), &Module::ProjectManager::materialAssignmentsChanged, this, [this] {
     materialsPanel_->updateMaterialUsage(Module::ProjectManager::instance().materialData().getAllCellAssignments());
@@ -547,8 +543,7 @@ void MainWindow::connectModelSignals() {
   auto& stressData = Module::ProjectManager::instance().stressData();
   connect(&stressData, &Model::StressData::stressesChanged, this, [this] {
     if (controlPanel_) controlPanel_->refreshWells();
-    if (vtkView_) vtkView_->updateWellsVisualization();
-    if (legendPanel_) legendPanel_->refreshWellCounts();
+    refreshWells();
     statusBar()->showMessage("Stress periods updated", 2000);
   });
   connect(&stressData, &Model::StressData::currentStressChanged, this,
@@ -572,12 +567,7 @@ void MainWindow::connectModelSignals() {
   // WellData signal connections
   auto& wellData = Module::ProjectManager::instance().wellData();
   connect(&wellData, &Model::WellData::wellsChanged, this, [this] {
-    if (vtkView_) {
-      vtkView_->updateWellsVisualization();
-    }
-    if (legendPanel_) {
-      legendPanel_->refreshWellCounts();
-    }
+    refreshWells();
     statusBar()->showMessage("Wells updated", 2000);
   });
 }

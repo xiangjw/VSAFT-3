@@ -2,9 +2,9 @@
 
 ## Verify
 
-Run `check.bat` to build every target, run `ctest`, and run `tools/lint-ui.ps1`. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
+Run `.\check.bat` (build, ctest, lint-ui) before every commit, from PowerShell: Bash builds nothing and exits quietly, leaving a stale binary. If any step is skipped or fails, say so in the final message and include the relevant output. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
 
-For focused tests or large legacy grid cases, see [local verification](docs/CI.md#local-verification).
+Focused run, failing QtTest assertion, large legacy grid cases, or Windows environment: see [local verification](docs/CI.md#local-verification).
 
 ## GUI smoke tests
 
@@ -12,26 +12,36 @@ Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewpor
 
 For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
+## Simulation input
+
+Before changing an exported solver input file, read [simulation input](docs/SIMULATION_INPUT.md).
+
+## Release
+
+Follow [docs/RELEASE.md](docs/RELEASE.md) for any installer or version bump.
+
 ## Workflow
 
 For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests.
 
-## Verification
+## Architecture reviews
 
-Run `check.bat` (build, ctest, lint-ui) before every commit. If any step is skipped or fails, say so in the final message and include the relevant output.
+Record the branch and commit under review. Use recent Git activity to choose where to look.
+
+Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. If no new gap is supported, report that outcome.
 
 ## Git
 
-Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked.
+Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/code-review` on its diff against `main`. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
 
 ## UI Verification
 
-For GUI layout or workflow changes, launch `gwviz.exe` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified.
+For GUI layout or workflow changes, launch `VSaft3.exe` from `binaries\Release` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified.
 
 ## Build and Test Environment (Windows)
 
-New Windows worktrees need `vcvars64`, the Qt/VTK/Intel TBB/MKL runtime DLLs on `PATH`, and `QT_QPA_PLATFORM=offscreen` for Qt tests before the test run.
+New worktrees need their own configured build; see [local verification](docs/CI.md#local-verification).
 
 ## Editing Conventions
 
-Fortran sources use CRLF line endings. Back up files before bulk scripted conversions and confirm line endings are preserved afterward.
+`.gitattributes` stores text sources with LF; lint-ui fails on CR in the index. Back up files before bulk scripted conversions.

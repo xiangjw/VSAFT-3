@@ -1,4 +1,6 @@
 ﻿#include "GridData.h"
+#include "BaseCellMap.h"
+#include "SimulationMesh.h"
 #include <QLocale>
 #include <vtkCellData.h>
 #include <vtkPoints.h>
@@ -9,6 +11,7 @@
 #include <stdexcept>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -39,13 +42,11 @@ void GridData::initialize(const int nx, const int ny, const int nz, const double
 
   // Initialize cell data
   int totalCells = nx * ny * nz;
-  cellMaterials_.assign(totalCells, -1); // -1 = unassigned
   cellProperties_.resize(totalCells);
   cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
-  invalidateCache();
 }
 
 void GridData::initialize(const int nx, const int ny, const int nz,
@@ -71,13 +72,11 @@ void GridData::initialize(const int nx, const int ny, const int nz,
 
   // Initialize cell data
   int totalCells = nx * ny * nz;
-  cellMaterials_.assign(totalCells, -1);
   cellProperties_.resize(totalCells);
   cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
-  invalidateCache();
 }
 
 // ========== Clear ==========
@@ -88,7 +87,6 @@ void GridData::clear() {
   xSpacing_.clear();
   ySpacing_.clear();
   zSpacing_.clear();
-  cellMaterials_.clear();
   cellProperties_.clear();
   cellPropertyMasks_.clear();
   xRefinement_.clear();
@@ -96,7 +94,6 @@ void GridData::clear() {
   zRefinement_.clear();
   originX_ = originY_ = originZ_ = 0.0;
   grid_ = vtkSmartPointer<vtkUnstructuredGrid>::New();
-  invalidateCache();
 }
 
 // ========== Grid Dimensions (legacy compatibility) ==========
@@ -112,13 +109,11 @@ void GridData::setDimensions(const int nx, const int ny, const int nz) {
 
   // Initialize cell data
   int totalCells = nx * ny * nz;
-  cellMaterials_.assign(totalCells, -1);
   cellProperties_.resize(totalCells);
   cellPropertyMasks_.clear();
 
   initializeRefinement();
   initialized_ = true;
-  invalidateCache();
 }
 
 // ========== Origin ==========
@@ -160,35 +155,6 @@ void GridData::setZSpacing(const std::vector<double>& spacing) {
     throw std::invalid_argument("Z spacing size must match nz");
   }
   zSpacing_ = spacing;
-}
-
-// ========== Material Assignment ==========
-
-void GridData::setCellMaterial(const int cellIndex, const int materialId) {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
-    throw std::out_of_range("Cell index out of range");
-  }
-  cellMaterials_[cellIndex] = materialId;
-  invalidateCache();
-}
-
-int GridData::getCellMaterial(const int cellIndex) const {
-  if (cellIndex < 0 || cellIndex >= static_cast<int>(cellMaterials_.size())) {
-    throw std::out_of_range("Cell index out of range");
-  }
-  return cellMaterials_[cellIndex];
-}
-
-std::vector<int> GridData::getCellsWithMaterial(const int materialId) const {
-  if (!cacheValid_) {
-    rebuildCache();
-  }
-
-  auto it = materialToCells_.find(materialId);
-  if (it != materialToCells_.end()) {
-    return it->second;
-  }
-  return {};
 }
 
 // ========== Property Assignment ==========
@@ -488,14 +454,11 @@ void GridData::swapData(GridData& other) noexcept {
   swap(initialized_, other.initialized_);
   swap(nx_, other.nx_); swap(ny_, other.ny_); swap(nz_, other.nz_);
   swap(originX_, other.originX_); swap(originY_, other.originY_); swap(originZ_, other.originZ_);
-  cellMaterials_.swap(other.cellMaterials_);
   cellProperties_.swap(other.cellProperties_);
   cellPropertyMasks_.swap(other.cellPropertyMasks_);
   xSpacing_.swap(other.xSpacing_); ySpacing_.swap(other.ySpacing_); zSpacing_.swap(other.zSpacing_);
   xRefinement_.swap(other.xRefinement_); yRefinement_.swap(other.yRefinement_); zRefinement_.swap(other.zRefinement_);
   swap(grid_, other.grid_);
-  materialToCells_.swap(other.materialToCells_);
-  swap(cacheValid_, other.cacheValid_);
 }
 
 void GridData::applyGridGeometry(std::vector<double> spacing[3], std::vector<unsigned char> refinement[3],
@@ -621,26 +584,10 @@ void GridData::initializeRefinement() {
   zRefinement_.assign(nz_, 0);
 }
 
-void GridData::rebuildCache() const {
-  materialToCells_.clear();
-
-  for (size_t i = 0; i < cellMaterials_.size(); ++i) {
-    int materialId = cellMaterials_[i];
-    if (materialId >= 0) {
-      materialToCells_[materialId].push_back(static_cast<int>(i));
-    }
-  }
-
-  cacheValid_ = true;
-}
-
-void GridData::invalidateCache() const {
-  cacheValid_ = false;
-}
-
 // ========== Export ==========
 
-bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage) const {
+bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage,
+                              const SimulationMesh* mesh) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create grid.dat";
@@ -648,14 +595,18 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   }
 
   QTextStream out(&file);
-  out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
-  out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
+  if (mesh) {
+    out << mesh->cells().size() << "\n" << mesh->nodes().size() << "\n";
+  } else {
+    out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
+    out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
+  }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 bool GridData::exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                              std::string& errorMessage) const {
+                              std::string& errorMessage, const SimulationMesh* mesh) const {
   if (!grid_) {
     errorMessage = "Grid not initialized";
     return false;
@@ -670,22 +621,24 @@ bool GridData::exportNodeFile(const std::string& filepath, const InitialConditio
   QTextStream out(&file);
   vtkPoints* points = grid_->GetPoints();
 
-  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
+  const auto count = mesh ? static_cast<vtkIdType>(mesh->nodes().size()) : points->GetNumberOfPoints();
+  for (vtkIdType row = 0; row < count; ++row) {
+    const auto node = mesh ? mesh->nodes()[row] : row;
     double p[3];
-    points->GetPoint(i, p);
-    out << QString::number(i + 1).rightJustified(12);
+    points->GetPoint(node, p);
+    out << QString::number(row + 1).rightJustified(12);
     const auto field = [&out](const double number) {
       const QString value = QString::number(number, 'G', QLocale::FloatingPointShortest);
       out << (value.size() >= 15 ? " " + value : value.rightJustified(15));
     };
     for (const double coordinate : p) field(coordinate);
-    field(initial.getNodeHead(i));
-    field(initial.getNodeConcentration(i));
+    field(initial.getNodeHead(node));
+    field(initial.getNodeConcentration(node));
     field(0.0);
     out << "\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 int GridData::findIndexInDirection(const double coord, const double origin, const std::vector<double>& spacing) {
@@ -708,14 +661,6 @@ int GridData::findIndexInDirection(const double coord, const double origin, cons
 
 // ========== CellView Implementation ==========
 
-int CellView::materialId() const {
-  return grid_->getCellMaterial(cellId_);
-}
-
-void CellView::setMaterialId(const int id) const {
-  grid_->setCellMaterial(cellId_, id);
-}
-
 double CellView::property(const HydroProperty prop) const {
   return grid_->getCellProperty(cellId_, prop);
 }
@@ -736,43 +681,18 @@ void CellView::getIJK(int& i, int& j, int& k) const {
   grid_->getIJK(cellId_, i, j, k);
 }
 
-// ========== GridData CellView Methods ==========
-
-CellRange GridData::cellsWithMaterial(const int materialId) {
-  // Build a filtered range (this is a simplified version)
-  // For performance, you might want to cache this or use a different approach
-  auto cells = getCellsWithMaterial(materialId);
-
-  // Note: This returns a basic range. For a filtered range, you'd need
-  // a custom iterator that skips non-matching cells
-  // For now, this is a placeholder - you can iterate manually:
-  // for (int cellId : gridData.getCellsWithMaterial(matId)) {
-  //   auto cell = gridData.cell(cellId);
-  // }
-
-  return CellRange(this, 0, totalCells()); // Simplified
+BaseCellMap GridData::baseCellMap() const {
+  return BaseCellMap(xRefinement_, yRefinement_, zRefinement_);
 }
-
 
 void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
                                         const MaterialData& materialData, const bool isInverseProblem) {
-  const auto baseIndices = [](const std::vector<unsigned char>& refinement) {
-    std::vector<int> indices;
-    for (size_t layer = 0; layer < refinement.size(); ++layer)
-      indices.insert(indices.end(), std::max<int>(1, refinement[layer]), static_cast<int>(layer));
-    return indices;
-  };
-  const auto x = baseIndices(xRefinement_);
-  const auto y = baseIndices(yRefinement_);
-  const auto z = baseIndices(zRefinement_);
+  const BaseCellMap baseCellId = baseCellMap();
   for (long cellId : cellIds) {
-    if (cellId < 0 || cellId >= cellPropertyCount() || x.empty() || y.empty() || z.empty())
+    if (cellId >= cellPropertyCount() || !baseCellId.contains(cellId))
       throw std::out_of_range("Cell index out of range");
-    const auto index = static_cast<size_t>(cellId);
-    const size_t plane = x.size() * y.size();
-    if (index / plane >= z.size()) throw std::out_of_range("Cell index out of range");
-    const int baseId = x[index % x.size()] + nx_ * (y[index / x.size() % y.size()] + ny_ * z[index / plane]);
-    HydroPropertySet props = materialData.getCellProperties(baseId, materialId, isInverseProblem);
+    HydroPropertySet props = materialData.getCellProperties(static_cast<int>(baseCellId(cellId)), materialId,
+                                                           isInverseProblem);
     setCellProperties(static_cast<int>(cellId), props);
   }
 

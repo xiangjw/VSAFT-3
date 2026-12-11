@@ -1,0 +1,10 @@
+#!/bin/sh
+# Enable: git config core.hooksPath .githooks
+local_fixtures=$(git diff --cached --no-renames --diff-filter=ACMT --name-only -- \
+  ':(top,icase)tests/VSAFT3TEST/' ':(top,icase)tests/VSAFT3TESTbak/') || exit 1
+if [ -n "$local_fixtures" ]; then
+  printf '%s\n' 'Local test fixtures cannot be committed. Unstage these paths and retry:' "$local_fixtures" >&2
+  exit 1
+fi
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/lint-ui.ps1 || exit 1

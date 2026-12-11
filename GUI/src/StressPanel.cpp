@@ -19,9 +19,9 @@ StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
   refreshTable();
   ensureStressSelected();
   auto& pm = Module::ProjectManager::instance();
-  connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, [this, &pm] {
-    updateInfoPanel(pm.stressData().getCurrentStressId());
-  });
+  const auto refreshSummary = [this, &pm] { updateInfoPanel(pm.stressData().getCurrentStressId()); };
+  connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, refreshSummary);
+  connect(&pm, &Module::ProjectManager::projectReplaced, this, refreshSummary);
 }
 
 void StressPanel::setupUI() {
@@ -97,18 +97,15 @@ void StressPanel::onAddStress() {
   newStress.name = newName.toStdString();
   newStress.active = true;
 
-  int newId = Module::ProjectManager::instance().addStress(newStress); // not undoable: clears the history
+  // not undoable: clears the history. stressesChanged rebuilds the table.
+  int newId = Module::ProjectManager::instance().addStress(newStress);
 
-  refreshTable();
-  emit signalStressesChanged();
-
-  // Select the newly added stress
+  // Select the newly added stress; setCurrentStress announces it
   for (int row = 0; row < tblStresses_->rowCount(); ++row) {
     int rowStressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
     if (rowStressId == newId) {
       tblStresses_->selectRow(row);
       stressData.setCurrentStress(newId);
-      emit signalCurrentStressChanged(newId);
       break;
     }
   }
@@ -141,10 +138,12 @@ void StressPanel::showStressEditDialog(const int stressId) {
       updated.name = name.toStdString();
       updated.wellAssignments = assignments;
 
-      Module::ProjectManager::instance().updateStress(stressId, updated);
-      refreshTable();
-      onStressSelectionChanged();
-      emit signalStressesChanged();
+      // stressesChanged rebuilds the table. A refused save is reported, since the dialog has already closed.
+      std::string whyNot;
+      if (!Module::ProjectManager::instance().updateStress(stressId, updated, &whyNot)) {
+        QMessageBox::warning(this, "Stress Not Saved",
+                             "The stress could not be saved. " + QString::fromStdString(whyNot));
+      }
     }
   }
 }
@@ -162,9 +161,7 @@ void StressPanel::onDuplicateStress() {
   Model::Stress copy = *stress;
   copy.name = stress->name + " (Copy)";
 
-  Module::ProjectManager::instance().addStress(copy);
-  refreshTable();
-  emit signalStressesChanged();
+  Module::ProjectManager::instance().addStress(copy); // stressesChanged rebuilds the table
 }
 
 void StressPanel::onRemoveStress() {
@@ -189,15 +186,8 @@ void StressPanel::onRemoveStress() {
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    if (Module::ProjectManager::instance().removeStress(stressId)) { // not undoable: clears the history
-      refreshTable();
-      emit signalStressesChanged();
-
-      // Auto-select another stress (there must be at least one)
-      if (const auto* newCurrent = stressData.getCurrentStress()) {
-        emit signalCurrentStressChanged(newCurrent->id);
-      }
-    }
+    // not undoable: clears the history. Model selects another stress and rebuilds the table.
+    Module::ProjectManager::instance().removeStress(stressId);
   }
 }
 
@@ -228,7 +218,6 @@ void StressPanel::onStressSelectionChanged() {
   if (hasSelection) {
     int stressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
     stressData.setCurrentStress(stressId);
-    emit signalCurrentStressChanged(stressId);
 
     // Update info panel
     updateInfoPanel(stressId);
@@ -294,7 +283,6 @@ void StressPanel::refreshTable() {
   btnDuplicate_->setEnabled(hasSelection);
   btnRemove_->setEnabled(hasSelection && stressData.canRemoveStress(currentStressId));
   updateInfoPanel(currentStressId);
-  if (hasSelection) emit signalCurrentStressChanged(currentStressId);
 }
 
 void StressPanel::ensureStressSelected() {
@@ -329,7 +317,6 @@ void StressPanel::ensureStressSelected() {
       int rowStressId = tblStresses_->item(row, 0)->data(Qt::UserRole).toInt();
       if (rowStressId == currentStressId) {
         tblStresses_->selectRow(row);
-        emit signalCurrentStressChanged(currentStressId);
         updateInfoPanel(currentStressId);
         break;
       }

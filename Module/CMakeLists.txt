@@ -5,10 +5,14 @@ project(Module LANGUAGES CXX)
 # Module library sources
 set(MODULE_SOURCES
     src/ProjectManager.cpp
-    src/ProjectPersistence.cpp
+    src/SimulationInput.cpp
+    src/ProjectCodec.cpp
+    src/OutputTimesFile.cpp
+    src/ProjectSections.cpp
     src/GridManager.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
+    src/SimulationEligibility.cpp
 )
 
 # Module library headers
@@ -16,7 +20,10 @@ set(MODULE_HEADERS
     include/ProjectManager.h
     include/ModuleExport.h
     include/UndoCommands.h
+    include/ProjectCodec.h
+    include/OutputTimesFile.h
     include/ProjectFile.h
+    include/SimulationEligibility.h
 )
 
 # Create shared library

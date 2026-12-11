@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <QColor>
 #include <QMap>
+#include <QTimer>
 #include <functional>
 #include <map>
 #include <memory>
@@ -13,6 +14,7 @@
 #include "Overlays.h"
 #include "WorldAxes.h"
 #include "GridLayers.h"
+#include "SelectionEdit.h"
 #include "PickingService.h"
 #include "PointerTool.h"
 #include "GridColoring.h"
@@ -144,13 +146,13 @@ public slots:
   void onMaterialsModified();
   // Cell assignments changed outside the picking flow (undo/redo): recolour from the model.
   void onMaterialAssignmentsModified();
-  int onAssignMaterialToSelection(int materialId, bool allLayers = false);
+  SelectionEdit::Result editPickedMaterial(int materialId, bool allLayers = false);
 
   // Well
   void onWellsModified();
 
-  int editPickedBoundaryCondition(int bcId, bool allLayers,
-                                  const std::function<void()>& reportMissingStress = {});
+  // Applies the BC to the picks through SelectionEdit and consumes them when the outcome says so.
+  SelectionEdit::Result editPickedBoundaryCondition(int bcId, bool allLayers);
   // NEW: Update visualization when current stress changes
   void onCurrentStressChanged();
   // NEW: Visibility control
@@ -198,9 +200,9 @@ private:
   bool eventFilter(QObject* watched, QEvent* event) override;
   double viewportFramingScale_{1.0};
   void ensureHeadArray() const;
-  /// Material ids, CellVisibility (from the legend's hidden set), actors and colours follow the project. The one
-  /// place that runs after assignments change and after the grid is rebuilt or replaced.
   void ensureMaterialArrays();
+  bool reconcileMaterialVisibility() const;
+  void syncMaterialColoring();
   void ensurePropertyArrays() const;
   void updatePropertyArraysFromGridData();
   void refreshMaterialIndexArray() const;
@@ -219,7 +221,7 @@ private:
 
   // VTK callbacks
   void onLeftButtonPress(vtkObject* caller, unsigned long eventId, void* callData);
-  void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData); // ✅ NEW
+  void onLeftButtonDoubleClick(vtkObject* caller, unsigned long eventId, void* callData);
   void onMouseMove(vtkObject* caller, unsigned long eventId, void* callData);
   void onEndInteraction(vtkObject* caller, unsigned long eventId, void* callData); // emits signalViewRotated
   void onRightButtonPress(vtkObject* caller, unsigned long eventId, void* callData); // NEW
@@ -233,9 +235,6 @@ private:
 
   // NEW: Track current view direction for layer filtering
   ViewDirection currentViewDirection_{ViewDirection::Top};
-  int visibleMinLayer_{1};
-  int visibleMaxLayer_{1};
-
   // NEW: Polygon selection members
 
   // Node selection visualization
@@ -246,7 +245,7 @@ private:
   void displayGrid(bool replaceScene, bool preservePropertyScale);
   bool loadProjectMesh();
   void rebuildGridPresentation(bool replaceScene);
-  bool refreshVisibleGrid(bool syncMaterials = false);
+  bool refreshVisibleGrid();
   GridLayers::Dims layerDims() const; // grid size from the project
   void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
@@ -265,7 +264,6 @@ private:
   };
 
   PolygonTargetMode polygonTargetMode_{PolygonTargetMode::None}; // NEW
-  std::vector<vtkIdType> filterBoundaryNodes(const std::unordered_set<vtkIdType>& nodes) const;
   // Nodes on the surface of the whole model, whatever layers or materials are shown. Cached until the grid is rebuilt.
   const std::unordered_set<vtkIdType>& modelSurfaceNodes() const;
   mutable std::unordered_set<vtkIdType> modelSurfaceNodes_;
@@ -277,7 +275,7 @@ private:
   //ADD: Track material visibility state
   std::unordered_map<int, bool> materialVisibility_;
   bool isRebuildingActors_{false};
-  bool rebuildScheduled_{false}; // ✅ ADD THIS
+  QTimer materialVisibilityTimer_;
   //ADD: Rebuild actors with visibility filtering
   void rebuildActorsWithVisibilityFilter();
   // ✅ PERFORMANCE: Cache well names to avoid QString allocation on every mouse move

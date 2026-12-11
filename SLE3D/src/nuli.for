@@ -1049,7 +1049,7 @@ C-----array dimension for hydrography
       if(ModDims23==2) call BulidNodMatMat(nmat,NodMatMat,nelem,
      &nodmat,x,y,Nnode)
       if(ModDims23==3) call BulidNodMatMat_3D(nmat,NodMatMat,nelem,
-     &nodmat,x,y,Nnode)
+     &nodmat,x,y,Nnode,z)
       
 !-----read material data
 	if(ModDims23==2) call MATDAT(KPROB,NMAT,NOUT,nodmat,nelem)
@@ -5875,7 +5875,7 @@ C*** End of declarations inserted by SPAG
       
       real*8 cms(nnode,nts_inv),cmsic(nconc)
       
-      logical unsat
+      logical unsat,finalTimeOnly
       
       ! Estimate boundary head yuli 2017.10.16
       integer bchflag,ntBCH
@@ -6361,6 +6361,9 @@ c	      READ(1,*) TIMEP,DT,QTOT,VOL0
       enddo
       close(90)
       
+      ! A single explicit output at TMAX must reach that step.
+      finalTimeOnly = mponly==1 .and. timkod==-1 .and.
+     &               Outtim(1)==tmax
       ! Set dt < outtim(1)
       if(kprob/=1) then
         if(dt>Outtim(1)) then
@@ -6465,6 +6468,7 @@ C---------------------Retry point for 1) new iteration with reduced dt
       
       IF ( kstdy==0 ) THEN ! kstdy: 1=steady state, 0=transient state.
         time = timep + dt
+        if (finalTimeOnly .and. dt>=tmax-timep) time = tmax
           !add by JX 2014, activate or deactivate source term
         if (ids>0) then     !! Time varying source term.
           do i=1,nsourc
@@ -7080,7 +7084,9 @@ C     print hydrographs or concentration breakthrough curves at
 C     desired simulation steps to files
 C
       if(mponly==1 .and. myrank==0) then
-        IF ( timkod==0 .or. ABS(time - Outtim(nprint))<=0.001*dt ) THEN
+        IF ( timkod==0 .or. (finalTimeOnly .and. time==tmax) .or.
+     &       (.not.finalTimeOnly .and.
+     &        ABS(time - Outtim(nprint))<=0.001*dt) ) THEN
             IF ( Idhead>0 ) then
               if(kfltyp==0) then
                 IF ( Kprob==3 .OR. Kprob==4 ) THEN    !if transient solute transport
@@ -7155,8 +7161,8 @@ C	ADd recover support
                     read(98,*) xtrash,ytrash,pms(i,la),tn(i)
                 enddo
                 ! Plot well location in geometry form.
-               call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
-     &              x,y,Nnode,idhead,
+               call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &              Nodhead,Nhead,x,y,z,Nnode,idhead,
      &              ids,2)
                 close(2) ! plot.dat
                 close(4) ! hydrograph-temp
@@ -7338,8 +7344,8 @@ C--------------------------- set up new time step---------------------------
               !CALL PRINTMESSAGE_5("  ")
                   IF ( Nout==1 ) WRITE (11,1115)
                   ! Plot well location in geometry form.
-                      call well_tecplot_geometry_1(Nelsrc,Nsourc,
-     &Nodhead,Nhead,x,y,Nnode,idhead,ids,2)
+                      call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &Nodhead,Nhead,x,y,z,Nnode,idhead,ids,2)
                   close(2) ! plot.dat
                   close(4) ! hydrograph-temp
               endif
@@ -7350,11 +7356,12 @@ C--------------------------- set up new time step---------------------------
 C--   if this is a steady state flow simulation,
 C     or the maximum time is up, get out of the time loop
       if(mponly==1) then
-        IF ( kstdy==1 .OR. ABS(time - tmax)<=.001*dt ) then
+        IF ( kstdy==1 .or. time==tmax .or.
+     &       (.not.finalTimeOnly .and. ABS(time-tmax)<=.001*dt) ) then
             if(myrank==0) then
             ! Plot well location in geometry form.
-            call well_tecplot_geometry_1(Nelsrc,Nsourc,Nodhead,Nhead,
-     &              x,y,Nnode,idhead,
+            call well_tecplot_state(ModDims23,Nelsrc,Nsourc,
+     &              Nodhead,Nhead,x,y,z,Nnode,idhead,
      &              ids,2)
             close(2) ! plot.dat
             close(4) ! hydrograph-temp
@@ -7392,7 +7399,8 @@ C--   previous time step for the next time step simulation
           dt = Simtim(simprint) - time
           dtoldFlag = 1
         ENDIF
-      IF ( (time + dt)>tmax ) dt = tmax - time
+      IF ( (time + dt)>tmax .or.
+     &     (finalTimeOnly .and. dt>=tmax-time) ) dt = tmax-time
       IF ( Kprob/=3 ) GOTO 100
       GOTO 200
 C-----------------------------------------------------------------------
@@ -7853,47 +7861,28 @@ c	      xk=ratioy*xk
       dimension obvmoisture(nhead,count),obvconc(nhead,count)
     	  
 	Integer i,j
+      real*8 hd(nhead,count),cval
 
 
       ! "node #","time","pressure head","total head","moisture","flux","concentration","concentration flux"
       write(54,*) kct,nhead*count
       if(ihead==0) then
-          if(kprob==1 .or. kprob==2) then
-              do i=1,nhead
-                  do j=1,count
-                      write(54,'(I6,3XA10,7(1XE25.15))') Nodhead(i),
-     & observationame(i),obvtime(j),obvhead_pressure(i,j),
-     & obvfx(i,j),obvfy(i,j),obvmoisture(i,j),0.0,0.0 !obvconc(i,j)
-                  enddo
-              enddo
-          elseif(kprob==3 .or. kprob==4) then
-              do i=1,nhead
-                  do j=1,count
-                      write(54,'(I6,3XA10,7(1XE25.15))') Nodhead(i),
-     & observationame(i),obvtime(j),obvhead_pressure(i,j),
-     & obvfx(i,j),obvfy(i,j),obvmoisture(i,j),obvconc(i,j),0.0 !obvconc(i,j)
-                  enddo
-              enddo
-          endif
-      elseif(ihead==1) then
-          if(kprob==1 .or. kprob==2) then
-              do i=1,nhead
-                  do j=1,count
-                      write(54,'(I6,3XA10,7(1XE25.15))') Nodhead(i),
-     & observationame(i),obvtime(j),obvhead_total(i,j),
-     & obvfx(i,j),obvfy(i,j),obvmoisture(i,j),0.0,0.0 !obvconc(i,j)
-                  enddo
-              enddo
-          elseif(kprob==3 .or. kprob==4) then
-              do i=1,nhead
-                  do j=1,count
-                      write(54,'(I6,3XA10,7(1XE25.15))') Nodhead(i),
-     & observationame(i),obvtime(j),obvhead_total(i,j),
-     & obvfx(i,j),obvfy(i,j),obvmoisture(i,j),obvconc(i,j),0.0 !obvconc(i,j)
-                  enddo
-              enddo
-          endif
+          hd = obvhead_pressure
+      else
+          hd = obvhead_total
       endif
+      do i=1,nhead
+          do j=1,count
+              if(kprob==3 .or. kprob==4) then
+                  cval = obvconc(i,j)
+              else ! Flow only: obvconc is (1,1), so it is never read.
+                  cval = 0.0
+              endif
+              write(54,'(I6,3XA10,7(1XE25.15))') Nodhead(i),
+     & observationame(i),obvtime(j),hd(i,j),
+     & obvfx(i,j),obvfy(i,j),obvmoisture(i,j),cval,0.0
+          enddo
+      enddo
       
       ! file for cros correlation.dat start
       ! If is first time printout.
@@ -7906,18 +7895,21 @@ c	      xk=ratioy*xk
      & ACCESS='APPEND')
       endif
       
+      ! Heads (pressure or total, per ihead), then concentrations for transport.
       if(ihead==0) then
-        do i=1,nhead
-            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
-     &          (obvhead_pressure(i,j),j=1,count)
-        enddo
-      elseif(ihead==1) then
-        do i=1,nhead
-            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
-     &          (obvhead_total(i,j),j=1,count),
-     &          (obvconc(i,j),j=1,count)
-        enddo
+          hd = obvhead_pressure
+      else
+          hd = obvhead_total
       endif
+      do i=1,nhead
+        if(kprob==3 .or. kprob==4) then
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (hd(i,j),j=1,count),(obvconc(i,j),j=1,count)
+        else ! Flow only: obvconc is (1,1), so write heads alone.
+            write(999,'(I6,10000000(3XE40.29))') Nodhead(i),
+     &          (hd(i,j),j=1,count)
+        endif
+      enddo
       
       close(999)
       ! file for cross correlation.dat end

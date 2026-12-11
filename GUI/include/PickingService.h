@@ -11,6 +11,9 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include "GridLayers.h"
+#include "Types.h"
+
 class SelectionController;
 namespace Model {
 class MaterialData;
@@ -46,11 +49,15 @@ public:
   /** Volume cell behind a surface cell, through the surface output's original cell ids. Identity when they are missing. */
   static long volumeCellOf(vtkDataSet* surfaceOutput, long surfaceCellId);
 
-  /** Volume nodes whose screen position is inside the polygon: drawn surface nodes only, none when the surface has no ids. */
-  std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput);
+  /** Volume nodes whose screen position is inside the polygon: drawn surface nodes on the layer nearest the viewer
+   *  (for `view`), none when the surface has no ids. No `view` (free camera): every drawn node. */
+  std::vector<long long> nodesInPolygon(const SelectionController& polygon, vtkDataSet* surfaceOutput,
+                                        std::optional<ViewDirection> view, GridLayers::Dims dims);
 
-  /** Volume cells whose centre is inside the polygon. */
-  std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid);
+  /** Volume cells whose centre is inside the polygon, on the one layer nearest the viewer (for `view`).
+   *  No `view` (free camera): every drawn cell. */
+  std::vector<long> cellsInPolygon(const SelectionController& polygon, vtkDataSet* grid,
+                                   std::optional<ViewDirection> view, GridLayers::Dims dims);
 
   /** Volume node ids that appear in the surface output (its original point ids). Build once per loop. */
   static std::unordered_set<vtkIdType> surfaceNodeIds(vtkDataSet* surfaceOutput);

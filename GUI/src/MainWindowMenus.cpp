@@ -95,7 +95,7 @@ void MainWindow::createMenus() {
   actSave_->setEnabled(false);
   connect(actSave_, &QAction::triggered, this, &MainWindow::onSaveProject);
 
-  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Save.png"));
+  const QIcon saveAsIcon = QIcon::fromTheme("document-save-as", QIcon(":/icons/Saveas.png"));
   actSaveAs_ = fileMenu->addAction(saveAsIcon, "Save &As...");
   actSaveAs_->setShortcuts(QKeySequence::SaveAs);
   actSaveAs_->setStatusTip("Save project under a new name");
@@ -312,41 +312,41 @@ void MainWindow::createMenus() {
   // --- Result Menu ---
   auto resultMenu = menuBar()->addMenu("R&esult");
 
-  // Each entry opens solver output in Tecplot; tecplotExe_ is read when the entry is clicked
+  // Each entry opens solver output in Tecplot; the path is resolved when the entry is clicked
   auto pickedFile = [this](const QString& title, const QString& macro) {
-    return [this, title, macro] { TecplotLauncher::plotPickedFile(this, tecplotExe_, title, macro); };
+    return [this, title, macro] { tecplot_.plotPickedFile(this, title, macro); };
   };
-  auto simulationFile = [this](const QString& dataFile, const QString& macro) {
-    return [this, dataFile, macro] { TecplotLauncher::plotSimulationFile(this, tecplotExe_, dataFile, macro); };
+  auto simulationFile = [this](const TecplotResults::Item& item) {
+    return [this, item] { tecplot_.plotSimulationFile(this, item); };
   };
 
   // Forward submenu
   auto forwardMenu = resultMenu->addMenu("&Forward");
   forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this,
-                         pickedFile("Forward Observation Data File", "FwdObs-Stress#.mcr"));
+                         pickedFile("Forward Observation Data File", TecplotResults::kStateVariableMacro));
 
-  auto contourMenu = forwardMenu->addMenu("&Contour");
+  auto contourMenu = forwardMenu->addMenu("&3D");
   contourMenu->addAction("&Hydraulic Property Field", this,
-                         [this] { TecplotLauncher::plotPropertyField(this, tecplotExe_); });
+                         [this] { tecplot_.plotPropertyField(this); });
   contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this,
-                         pickedFile("Forward State Data File", "contour.mcr"));
+                         pickedFile("Forward State Data File", TecplotResults::kPropertyField.macro));
 
   // Inverse submenu
   auto inverseMenu = resultMenu->addMenu("&Inverse");
 
   auto estimateMenu = inverseMenu->addMenu("&Estimated Fields");
   estimateMenu->addAction("Saturated Hydraulic Conductivity (&Ks)", this,
-                          simulationFile("conductivity.dat", "contour.mcr"));
-  estimateMenu->addAction("Specific Storage (&Ss)", this, simulationFile("storage.dat", "contour.mcr"));
-  estimateMenu->addAction("&Mean Field", this, simulationFile("O-mean.dat", "mean.mcr"));
-  estimateMenu->addAction("&Others (estimate.dat)", this, pickedFile("Estimate Data File", "contour.mcr"));
+                          simulationFile(TecplotResults::kConductivity));
+  estimateMenu->addAction("Specific Storage (&Ss)", this, simulationFile(TecplotResults::kStorage));
+  estimateMenu->addAction("&Mean Field", this, simulationFile(TecplotResults::kMean));
+  estimateMenu->addAction("&Others (estimate.dat)", this, pickedFile("Estimate Data File", TecplotResults::kPropertyField.macro));
 
   auto performanceMenu = inverseMenu->addMenu("&Performance");
   auto scatterMenu = performanceMenu->addMenu("Scatter &Plot");
-  scatterMenu->addAction("&Head", this, simulationFile("O-scatterplot_head.dat", "scatterplot.mcr"));
-  scatterMenu->addAction("&Drawdown", this, simulationFile("O-scatterplot_drawdown.dat", "scatterplot.mcr"));
-  scatterMenu->addAction("&Others (scatterplot.dat)", this, pickedFile("Scatter Plot Data File", "scatterplot.mcr"));
-  performanceMenu->addAction("Iteration &Process", this, simulationFile("iteration.dat", "criteria.mcr"));
+  scatterMenu->addAction("&Head", this, simulationFile(TecplotResults::kScatterHead));
+  scatterMenu->addAction("&Drawdown", this, simulationFile(TecplotResults::kScatterDrawdown));
+  scatterMenu->addAction("&Others (scatterplot.dat)", this, pickedFile("Scatter Plot Data File", TecplotResults::kScatterHead.macro));
+  performanceMenu->addAction("Iteration &Process", this, simulationFile(TecplotResults::kCriteria));
 
   // --- Help Menu ---
   auto helpMenu = menuBar()->addMenu("&Help");
@@ -379,13 +379,21 @@ void MainWindow::createToolbar() {
   actOpen->setToolTip("Open an existing project");
   connect(actOpen, &QAction::triggered, this, &MainWindow::onOpenProject);
 
-  auto actSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
-  actSave->setToolTip("Save current project");
-  connect(actSave, &QAction::triggered, this, &MainWindow::onSaveProject);
+  // Toolbar copies of the File menu's Save and Save As. The menu actions hold the rule; the copies follow their enabled state.
+  // Separate actions keep the toolbar tint off the menu icons.
+  const auto mirrorEnabled = [](QAction* source, QAction* copy) {
+    copy->setEnabled(source->isEnabled());
+    QObject::connect(source, &QAction::changed, copy, [source, copy] { copy->setEnabled(source->isEnabled()); });
+  };
+  auto actToolSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
+  actToolSave->setToolTip("Save current project");
+  mirrorEnabled(actSave_, actToolSave);
+  connect(actToolSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
-  auto actSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
-  actSaveAs->setToolTip("Save project under a new name");
-  connect(actSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
+  auto actToolSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
+  actToolSaveAs->setToolTip("Save project under a new name");
+  mirrorEnabled(actSaveAs_, actToolSaveAs);
+  connect(actToolSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
 
   toolbar->addSeparator();
 
@@ -471,32 +479,8 @@ void MainWindow::createToolbar() {
   propertyCombo_ = new QComboBox(this);
   Theme::setRole(propertyCombo_, "viewProperty");
 
-  constexpr int kMaterialItem = -1;  // not a HydroProperty: colour cells by material
-  propertyCombo_->addItem("Material", kMaterialItem);
-  // ✅ ADD ALL 20 HYDRAULIC PROPERTIES with display names and units
-  propertyCombo_->addItem("Kx - Hydraulic Conductivity X", static_cast<int>(Model::HydroProperty::Kx));
-  propertyCombo_->addItem("Ky - Hydraulic Conductivity Y", static_cast<int>(Model::HydroProperty::Ky));
-  propertyCombo_->addItem("Kz - Hydraulic Conductivity Z", static_cast<int>(Model::HydroProperty::Kz));
-  propertyCombo_->addItem("Porosity (dimensionless)", static_cast<int>(Model::HydroProperty::Porosity));
-  propertyCombo_->addItem("Ss - Specific Storage", static_cast<int>(Model::HydroProperty::Ss));
-
-  propertyCombo_->addItem("Alpha X - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaX));
-  propertyCombo_->addItem("Beta X - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaX));
-  propertyCombo_->addItem("Alpha Y - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaY));
-  propertyCombo_->addItem("Beta Y - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaY));
-  propertyCombo_->addItem("Alpha Z - Van Genuchten", static_cast<int>(Model::HydroProperty::AlphaZ));
-  propertyCombo_->addItem("Beta Z - Van Genuchten", static_cast<int>(Model::HydroProperty::BetaZ));
-
-  propertyCombo_->addItem("Alpha M - Moisture Curve", static_cast<int>(Model::HydroProperty::AlphaM));
-  propertyCombo_->addItem("Beta M - Moisture Curve", static_cast<int>(Model::HydroProperty::BetaM));
-  propertyCombo_->addItem("Saturated Water Content", static_cast<int>(Model::HydroProperty::SaturatedContent));
-  propertyCombo_->addItem("Residual Water Content", static_cast<int>(Model::HydroProperty::ResidualContent));
-
-  propertyCombo_->addItem("Longitudinal Dispersivity", static_cast<int>(Model::HydroProperty::Longitudinal));
-  propertyCombo_->addItem("Transverse Dispersivity", static_cast<int>(Model::HydroProperty::Transverse));
-  propertyCombo_->addItem("Molecular Diffusion", static_cast<int>(Model::HydroProperty::Diffusion));
-  propertyCombo_->addItem("Bulk Density", static_cast<int>(Model::HydroProperty::BulkDensity));
-  propertyCombo_->addItem("Distribution Coefficient", static_cast<int>(Model::HydroProperty::DistributionCoef));
+  propertyCombo_->setAccessibleName("View property");
+  rebuildPropertyCombo();
 
   propertyCombo_->setEnabled(false); // Disabled in material view mode
   propertyCombo_->setMinimumWidth(kPropertyComboMinWidth); // wide enough for full property names
@@ -509,6 +493,38 @@ void MainWindow::createToolbar() {
 }
 
 // ============ View mode and property toolbar slots ============
+
+// Item 0 is Material (not a HydroProperty); the rest are the catalogue's properties. Transport properties are
+// listed only when the simulation has solute transport, the same rule as the material dialog.
+void MainWindow::refreshSettingsConsumers() {
+  if (hardDataPanel_) hardDataPanel_->updateVisibility();
+  rebuildPropertyCombo();
+  if (controlPanel_) controlPanel_->refreshInverseControl();
+}
+
+void MainWindow::rebuildPropertyCombo() {
+  if (!propertyCombo_) return;
+  constexpr int kMaterialItem = -1;
+  const bool transport = Module::ProjectManager::instance().modelSettings().hasTransport();
+  const QVariant previous = propertyCombo_->currentData();
+  {
+    const QSignalBlocker blocker(propertyCombo_);
+    propertyCombo_->clear();
+    propertyCombo_->addItem("Material", kMaterialItem);
+    for (const auto property : Model::allHydroProperties()) {
+      if (Model::isTransportProperty(property) && !transport) continue;
+      const QString key = QString::fromStdString(Model::hydroPropertyToString(property));
+      const QString name = QString::fromStdString(Model::getHydroPropertyDisplayName(property));
+      propertyCombo_->addItem(key == name ? name : key + " - " + name, static_cast<int>(property));
+    }
+    const int restored = previous.isValid() ? propertyCombo_->findData(previous) : 0;
+    propertyCombo_->setCurrentIndex(restored >= 0 ? restored : 0);
+    if (restored < 0 && propertyCombo_->isEnabled()) propertyCombo_->setCurrentIndex(1);  // hidden property: first real one
+  }
+  if (previous.isValid() && propertyCombo_->currentData() != previous) {
+    onPropertySelectionChanged(propertyCombo_->currentIndex());  // the view must follow a selection that changed
+  }
+}
 
 void MainWindow::onViewModeChanged(QAction* action) const {
   QString mode = action->data().toString();

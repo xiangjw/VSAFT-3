@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GridLayers.h"
 #include <vtkActor.h>
 #include <vtkDataSet.h>
 #include <vtkDataSetSurfaceFilter.h>
@@ -15,8 +16,8 @@ class vtkPolyDataMapper;
 /**
  * @brief Owns the grid's display pipeline: the surface filter and the surface and volume actors.
  *
- * The grid and renderer come in on each call. Every rebuild replaces the filters and actors, so
- * callers must re-read the accessors afterwards. It never renders: the caller does.
+ * The grid and renderer come in on each call. Rebuilds replace the actors and may change the active
+ * surface filter, so callers must re-read the accessors afterwards. The caller is responsible for rendering.
  */
 class GridRenderer {
 public:
@@ -25,11 +26,6 @@ public:
    * Honours the grid's "CellVisibility" and "LayerVisibility" arrays, as `rebuildWithVisibility` does.
    */
   void rebuild(vtkRenderer* renderer, vtkDataSet* grid);
-
-  /** Shows only what `output` produces, e.g. a threshold over the layers. Replaces filter and actors. */
-  void showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output);
-  /** As `showFiltered`, for a data set that exists already. */
-  void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
 
   /**
    * Rebuilds both actors from the grid, keeping only cells whose "CellVisibility" (material/legend)
@@ -48,6 +44,10 @@ public:
   static bool setMaterialVisibility(vtkDataSet* grid, const std::unordered_map<int, bool>& visible,
                                     bool* changed = nullptr);
 
+  /** Applies a resolved one-based Layer range. A full range removes the Layer visibility mask. */
+  static void setLayerVisibility(vtkDataSet* grid, GridLayers::Dims dims, GridLayers::Propagation layers,
+                                 GridLayers::LayerRange range);
+
   /** Removes both actors and forgets them. */
   void removeActors(vtkRenderer* renderer);
 
@@ -59,9 +59,14 @@ public:
   vtkDataSetSurfaceFilter* surfaceFilter() const { return surfFilter_; }
 
 private:
-  void rebuildSurfaceFilter(vtkDataSet* grid);
+  /** Shows only what `output` produces, e.g. a threshold over the layers. Replaces filter and actors. */
+  void showFiltered(vtkRenderer* renderer, vtkAlgorithmOutput* output);
+  /** As `showFiltered`, for a data set that exists already. */
+  void showDataSet(vtkRenderer* renderer, vtkDataSet* data);
+  void useFullSurface(vtkDataSet* grid);
   void installActors(vtkRenderer* renderer, vtkPolyDataMapper* surface, vtkDataSetMapper* volume);
 
+  vtkSmartPointer<vtkDataSetSurfaceFilter> fullSurfaceFilter_;
   vtkSmartPointer<vtkDataSetSurfaceFilter> surfFilter_;
   vtkSmartPointer<vtkActor> surfaceActor_;
   vtkSmartPointer<vtkActor> volumeActor_;

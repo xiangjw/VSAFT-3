@@ -9,6 +9,7 @@ set(CMAKE_AUTOMOC ON)
 # Model library sources
 set(MODEL_SOURCES
     src/GridData.cpp
+    src/SimulationMesh.cpp
     src/MaterialData.cpp
     src/BoundaryConditionData.cpp
     src/GridBuilder.cpp
@@ -23,7 +24,6 @@ set(MODEL_SOURCES
     src/StressData.cpp
     src/HardData.cpp
     src/HydroProperties.cpp
-    src/PropertyAssignment.cpp
     src/WellStressAssignment.cpp
     src/Random3D.cpp
 )
@@ -32,6 +32,8 @@ set(MODEL_SOURCES
 set(MODEL_HEADERS
     include/ModelExport.h
     include/GridData.h
+    include/SimulationMesh.h
+    include/BaseCellMap.h
     include/GridBuilder.h
     include/AxisCoordinates.h
     include/MaterialDefinition.h
@@ -47,7 +49,6 @@ set(MODEL_HEADERS
     include/StressData.h
     include/HardData.h
     include/HydroProperties.h
-    include/PropertyAssignment.h
     include/WellStressAssignment.h
     include/Random3D.h
 )

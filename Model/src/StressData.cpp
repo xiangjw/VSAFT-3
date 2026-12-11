@@ -1,6 +1,7 @@
 ﻿#include "StressData.h"
 #include "AxisCoordinates.h"
 #include "GridData.h"
+#include "SimulationMesh.h"
 #include "BoundaryConditionData.h"
 #include <algorithm>
 #include <array>
@@ -9,6 +10,7 @@
 #include <map>
 #include <QFile>
 #include <QTextStream>
+#include "SimulationFileWrite.h"
 #include <QString>
 
 namespace Model {
@@ -61,12 +63,14 @@ Stress* StressData::getStress(const int stressId) {
   return it != stresses_.end() ? &*it : nullptr;
 }
 
-void StressData::moveStress(const int stressId, int newPosition) {
+bool StressData::moveStress(const int stressId, int newPosition) {
   auto it = findStress(stressId);
   if (it == stresses_.end())
-    return;
+    return false;
 
   newPosition = std::clamp(newPosition, 0, static_cast<int>(stresses_.size()) - 1);
+  if (std::distance(stresses_.begin(), it) == newPosition)
+    return false; // already there: the order does not change
 
   // Option 1: std::rotate (best for container reordering)
   if (std::distance(stresses_.begin(), it) < newPosition) {
@@ -75,6 +79,7 @@ void StressData::moveStress(const int stressId, int newPosition) {
     std::rotate(stresses_.begin() + newPosition, it, it + 1);
   }
   emit stressesChanged();
+  return true;
 }
 
 bool StressData::isValid() const {
@@ -100,7 +105,7 @@ void StressData::setCurrentStress(const int stressId) {
       if (currentStressId_ != stressId) {
         // ✅ Only emit if changed
         currentStressId_ = stressId;
-        emit currentStressChanged(stressId); // ✅ ADD THIS
+        emit currentStressChanged(stressId);
       }
       return;
     }
@@ -109,7 +114,7 @@ void StressData::setCurrentStress(const int stressId) {
   if (currentStressId_ != -1) {
     // ✅ Only emit if changed
     currentStressId_ = -1;
-    emit currentStressChanged(-1); // ✅ ADD THIS
+    emit currentStressChanged(-1);
   }
 }
 
@@ -151,7 +156,7 @@ bool StressData::removeStress(const int stressId) {
     if (!stresses_.empty()) {
       int newStressId = stresses_[0].id;
       currentStressId_ = newStressId;
-      emit currentStressChanged(newStressId); // ✅ ADD THIS
+      emit currentStressChanged(newStressId);
     }
   }
   emit stressesChanged();
@@ -176,8 +181,8 @@ void StressData::clearAll() {
   stresses_.clear();
   nextStressId_ = 1;
   currentStressId_ = -1; //  Reset current stress
-  emit stressesChanged(); // ✅ ADD THIS
-  emit currentStressChanged(-1); // ✅ ADD
+  emit stressesChanged();
+  emit currentStressChanged(-1);
 }
 
 void StressData::directAddStress(const Stress& stress) {
@@ -196,10 +201,10 @@ namespace {
 // The solver's node for a well: the nearest node of the refined grid, X changing fastest, 1-based.
 class WellNodes {
 public:
-  explicit WellNodes(const GridData& grid)
+  WellNodes(const GridData& grid, const SimulationMesh& mesh)
       : xs_(axisCoordinates(grid.originX(), grid.xSpacing(), grid.xRefinement())),
         ys_(axisCoordinates(grid.originY(), grid.ySpacing(), grid.yRefinement())),
-        zs_(axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement())) {}
+        zs_(axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement())), mesh_(mesh) {}
 
   // 0 when the well lies outside the grid.
   qsizetype operator()(const WellDefinition& well) const {
@@ -207,7 +212,7 @@ public:
     const auto j = nearest(ys_, well.y());
     const auto k = nearest(zs_, well.z());
     if (i < 0 || j < 0 || k < 0) return 0;
-    return 1 + i + std::ssize(xs_) * (j + std::ssize(ys_) * k);
+    return mesh_.nodeNumber(i + std::ssize(xs_) * (j + std::ssize(ys_) * k));
   }
 
 private:
@@ -218,7 +223,19 @@ private:
     return hi - coords.begin();
   }
   std::vector<double> xs_, ys_, zs_;
+  const SimulationMesh& mesh_;
 };
+
+template <typename Visitor>
+void visitMonitoringWells(const Stress& stress, const WellData& wellData, const WellNodes& nodes,
+                          Visitor visit) {
+  for (const auto& [wellId, assignment] : stress.wellAssignments) {
+    const auto* well = wellData.getWell(wellId);
+    if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
+    const auto node = nodes(*well);
+    if (node != 0) visit(node, *well, assignment);
+  }
+}
 
 QString quoted(const std::string& name) {
   return '"' + QString::fromStdString(name).replace('"', "\"\"") + '"';
@@ -234,12 +251,45 @@ double valueAt(const std::vector<TimeValue>& series, const double time) {
   return value;
 }
 
+template <typename Visitor>
+void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationMesh* mesh,
+                          Visitor visit) {
+  if (stresses.empty()) return;
+  for (const auto& [nodeId, bcId] : stresses.front().nodeBCAssignments) {
+    const auto node = mesh ? mesh->nodeNumber(nodeId) : static_cast<vtkIdType>(nodeId) + 1;
+    if (node != 0) visit(node, bcId);
+  }
+}
+
 } // namespace
+
+std::vector<StressData::MonitoringNodeConflict> StressData::monitoringNodeConflicts(
+    const WellData& wellData, const GridData& gridData, const SimulationMesh& mesh) const {
+  std::vector<MonitoringNodeConflict> conflicts;
+  const WellNodes nodes(gridData, mesh);
+  for (const auto& stress : stresses_) {
+    std::map<vtkIdType, std::vector<std::string>> byNode;
+    visitMonitoringWells(stress, wellData, nodes, [&](vtkIdType node, const WellDefinition& well,
+                                                      const WellStressAssignment&) {
+      byNode[node].push_back(well.name());
+    });
+    for (auto& [node, names] : byNode)
+      if (names.size() > 1) conflicts.push_back({stress.name, node, std::move(names)});
+  }
+  return conflicts;
+}
+
+size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
+  size_t count = 0;
+  visitBoundaryRecords(stresses_, mesh, [&](vtkIdType, int) { ++count; });
+  return count;
+}
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
 // kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, then the concentration.
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
-                                     const BoundaryConditionData& bcData, std::string& errorMessage) const {
+                                     const BoundaryConditionData& bcData, std::string& errorMessage,
+                                     const SimulationMesh* mesh) const {
   QFile boundary(QString::fromStdString(boundaryPath));
   QFile bc(QString::fromStdString(bcPath));
   if (!boundary.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -254,12 +304,14 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
   QTextStream boundaryOut(&boundary), bcOut(&bc);
   boundaryOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   bcOut.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
-  const auto count = stresses_.empty() ? 0 : stresses_.front().nodeBCAssignments.size();
-  boundaryOut << count << '\n';
-  bcOut << count << '\n';
-  if (stresses_.empty()) return true;
+  std::vector<std::pair<vtkIdType, int>> records;
+  visitBoundaryRecords(stresses_, mesh, [&](vtkIdType node, int bcId) {
+    records.emplace_back(node, bcId);
+  });
+  boundaryOut << records.size() << '\n';
+  bcOut << records.size() << '\n';
 
-  for (const auto& [nodeId, bcId] : stresses_.front().nodeBCAssignments) {
+  for (const auto& [node, bcId] : records) {
     int kode = 0;
     double flow = 0.0, concentration = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
@@ -269,15 +321,19 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
       if (kode != 0) flow = condition->getFlowBC().getValueAtTime(0.0);
       concentration = condition->getTransportBC().getValueAtTime(0.0);
     }
-    boundaryOut << nodeId + 1 << ' ' << kode << " 0 0 0 0\n";
-    bcOut << nodeId + 1 << ' ' << flow << ' ' << concentration << " 0 0\n";
+    boundaryOut << node << ' ' << kode << " 0 0 0 0\n";
+    bcOut << node << ' ' << flow << ' ' << concentration << " 0 0\n";
   }
-  return true;
+  const bool boundaryOk = finishSimulationFile(boundaryOut, boundary, errorMessage);
+  std::string bcError;
+  const bool bcOk = finishSimulationFile(bcOut, bc, bcError);
+  if (boundaryOk && !bcOk) errorMessage = bcError;
+  return boundaryOk && bcOk;
 }
 
 // One row per pumping-rate entry, each lasting until the next entry (the last until `endTime`).
 bool StressData::exportSourcesFile(const std::string& filepath, const WellData& wellData, const GridData& gridData,
-                                   const bool hasTransport, const bool pulse, const double endTime,
+                                   const SimulationMesh& mesh, const bool hasTransport, const bool pulse, const double endTime,
                                    std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -285,7 +341,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   out.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   out << stresses_.size() << '\n' << (pulse ? 1 : 0) << '\n';
@@ -316,43 +372,41 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     out << count << '\n' << rows;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // obwell.dat: per stress, "stress-number count" then "node name" for each monitoring well.
 bool StressData::exportMonitoringFile(const std::string& filepath, const WellData& wellData,
-                                      const GridData& gridData, std::string& errorMessage) const {
+                                      const GridData& gridData, const SimulationMesh& mesh,
+                                      std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create obwell.dat";
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
   for (const auto& stress : stresses_) {
     QString rows;
     QTextStream rowStream(&rows);
     qsizetype count = 0;
-    for (const auto& [wellId, assignment] : stress.wellAssignments) {
-      const auto* well = wellData.getWell(wellId);
-      if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
-      const auto node = nodes(*well);
-      if (node == 0) continue;
-      rowStream << node << ' ' << quoted(well->name()) << '\n';
+    visitMonitoringWells(stress, wellData, nodes, [&](qsizetype node, const WellDefinition& well,
+                                                    const WellStressAssignment&) {
+      rowStream << node << ' ' << quoted(well.name()) << '\n';
       ++count;
-    }
+    });
     out << ++stressNumber << ' ' << count << '\n' << rows;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 // InvObs.dat: per stress, "stress-number count" then one row per node and time:
 // node name time head fluxX fluxY moisture [concentration].
 bool StressData::exportObservationFile(const std::string& filepath, const WellData& wellData,
-                                       const GridData& gridData, const bool hasTransport,
+                                       const GridData& gridData, const SimulationMesh& mesh, const bool hasTransport,
                                        std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
@@ -360,7 +414,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     return false;
   }
 
-  const WellNodes nodes(gridData);
+  const WellNodes nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
 
@@ -370,12 +424,8 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     rows.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
     qsizetype count = 0;
 
-    for (const auto& [wellId, assignment] : stress.wellAssignments) {
-      const auto* well = wellData.getWell(wellId);
-      if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
-      const auto nodeId = nodes(*well);
-      if (nodeId == 0) continue;
-
+    visitMonitoringWells(stress, wellData, nodes, [&](qsizetype node, const WellDefinition& well,
+                                                    const WellStressAssignment& assignment) {
       std::map<double, std::array<double, 5>> measurements;
       const auto collect = [&](const std::vector<TimeValue>& series, const size_t column) {
         for (const auto& tv : series) measurements[tv.time][column] = tv.value;
@@ -388,18 +438,18 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
 
       for (const auto& [time, values] : measurements) {
         const auto& [head, fluxX, fluxY, moisture, concentration] = values;
-        rows << nodeId << ' ' << quoted(well->name()) << ' ' << time << ' ' << head << ' ' << fluxX << ' '
+        rows << node << ' ' << quoted(well.name()) << ' ' << time << ' ' << head << ' ' << fluxX << ' '
              << fluxY << ' ' << moisture;
         if (hasTransport) rows << ' ' << concentration;
         rows << '\n';
         ++count;
       }
-    }
+    });
 
     out << ++stressNumber << ' ' << count << '\n' << records;
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

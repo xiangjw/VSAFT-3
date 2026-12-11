@@ -78,7 +78,6 @@ void HardDataPanel::setupUI() {
 
   layout->addLayout(btnLayout2);
 
-  // ✅ REMOVED: txtInfo_ panel (no longer needed)
 
   layout->addStretch();
 
@@ -406,10 +405,12 @@ void HardDataPanel::showEditDialog(const int index) {
       return;
     }
 
-    if (isEdit) {
-      Module::ProjectManager::instance().updateHardDataPoint(index, point);
-    } else {
-      Module::ProjectManager::instance().addHardDataPoint(point);
+    const bool saved = isEdit
+        ? Module::ProjectManager::instance().updateHardDataPoint(index, point)
+        : Module::ProjectManager::instance().addHardDataPoint(point) >= 0;
+    if (!saved) {
+      QMessageBox::warning(this, "Invalid Data", "The data point could not be saved.");
+      return;
     }
 
     refreshTable();
@@ -429,9 +430,9 @@ void HardDataPanel::onRemovePoint() {
                                      QMessageBox::Yes | QMessageBox::No);
 
   if (reply == QMessageBox::Yes) {
-    Module::ProjectManager::instance().removeHardDataPoint(index);
-    refreshTable();
-    emit signalHardDataChanged();
+    const bool removed = Module::ProjectManager::instance().removeHardDataPoint(index);
+    refreshTable(); // the table follows the model, which refused a stale index
+    if (removed) emit signalHardDataChanged();
   }
 }
 
@@ -482,7 +483,6 @@ void HardDataPanel::onSelectionChanged() const {
   btnEdit_->setEnabled(has);
   btnRemove_->setEnabled(has);
 
-  // ✅ REMOVED: No info panel to update
 }
 
 void HardDataPanel::updateVisibility() {
@@ -491,51 +491,4 @@ void HardDataPanel::updateVisibility() {
   // ✅ Get model type from ModelSettings
   bool isInverse = settings.isInverse(); // or: settings.modelType() == Model::ModelSettings::ModelType::Inverse
   this->setVisible(isInverse);
-
-  if (isInverse) {
-    updatePropertyComboBoxes();
-  }
-}
-
-void HardDataPanel::updatePropertyComboBoxes() {
-  auto& settings = Module::ProjectManager::instance().modelSettings();
-
-  // ✅ Get transport capability from ModelSettings
-  bool hasTransport = settings.hasTransport();
-
-  // Build list of available properties
-  availableProperties_.clear();
-
-  // Always include saturated flow properties (0-4)
-  availableProperties_.push_back(Model::HydroProperty::Kx);
-  availableProperties_.push_back(Model::HydroProperty::Ky);
-  availableProperties_.push_back(Model::HydroProperty::Kz);
-  availableProperties_.push_back(Model::HydroProperty::Porosity);
-  availableProperties_.push_back(Model::HydroProperty::Ss);
-
-  // Always include relative conductivity parameters (5-10)
-  availableProperties_.push_back(Model::HydroProperty::AlphaX);
-  availableProperties_.push_back(Model::HydroProperty::BetaX);
-  availableProperties_.push_back(Model::HydroProperty::AlphaY);
-  availableProperties_.push_back(Model::HydroProperty::BetaY);
-  availableProperties_.push_back(Model::HydroProperty::AlphaZ);
-  availableProperties_.push_back(Model::HydroProperty::BetaZ);
-
-  // Always include moisture release curve parameters (11-14)
-  availableProperties_.push_back(Model::HydroProperty::AlphaM);
-  availableProperties_.push_back(Model::HydroProperty::BetaM);
-  availableProperties_.push_back(Model::HydroProperty::SaturatedContent);
-  availableProperties_.push_back(Model::HydroProperty::ResidualContent);
-
-  // ✅ Only include transport parameters (15-19) if simulation has transport
-  if (hasTransport) {
-    availableProperties_.push_back(Model::HydroProperty::Longitudinal);
-    availableProperties_.push_back(Model::HydroProperty::Transverse);
-    availableProperties_.push_back(Model::HydroProperty::Diffusion);
-    availableProperties_.push_back(Model::HydroProperty::BulkDensity);
-    availableProperties_.push_back(Model::HydroProperty::DistributionCoef);
-  }
-
-  // ✅ TODO: If you have property combo boxes in your dialogs, update them here
-  // For now, this just maintains the list for future use
 }

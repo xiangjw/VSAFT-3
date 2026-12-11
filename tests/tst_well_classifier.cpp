@@ -4,6 +4,21 @@
 
 using namespace WellClassifier;
 
+namespace {
+Model::WellStressAssignment well(bool active, bool pumping, bool monitoring) {
+  Model::WellStressAssignment a;
+  a.setActive(active);
+  if (pumping) a.enablePumping();
+  a.setMonitoring(monitoring);
+  return a;
+}
+std::vector<int> range(int first, int end) {
+  std::vector<int> v;
+  for (int i = first; i < end; ++i) v.push_back(i);
+  return v;
+}
+}  // namespace
+
 class TstWellClassifier : public QObject {
   Q_OBJECT
 
@@ -66,6 +81,48 @@ private slots:
     QCOMPARE(counts.pumping, 1);
     QCOMPARE(counts.monitoring, 1);
     QCOMPARE(counts.both, 1);
+  }
+  // The Wells column counts the same wells the legend does: active and pumping and/or monitoring.
+  void assignedWellCountMatchesLegend() {
+    Model::Stress stress;
+    auto add = [&](const int id, const bool active, const bool pumping, const bool monitoring) {
+      Model::WellStressAssignment a;
+      a.setWellId(id);
+      a.setActive(active);
+      if (pumping) a.enablePumping();
+      a.setMonitoring(monitoring);
+      stress.assignWell(id, a);
+    };
+    add(1, true, true, false);   // pumping
+    add(2, true, false, true);   // monitoring
+    add(3, true, true, true);    // both
+    add(4, false, true, false);  // inactive: not counted
+    add(5, true, false, false);  // active with no role: not counted
+    QCOMPARE(stress.assignedWellCount(), 3);
+  }
+  void tabsFlowOnlyIsPumpingRate() {
+    QCOMPARE(editorSeries(well(true, true, false), false, false), (std::vector<int>{kPumping}));
+  }
+  void tabsWithTransportAddInjection() {
+    QCOMPARE(editorSeries(well(true, true, false), true, false), (std::vector<int>{kPumping, kInjection}));
+  }
+  void tabsForwardMonitoringHasNone() {
+    QVERIFY(editorSeries(well(true, false, true), true, false).empty());
+  }
+  void tabsInverseMonitoringListsMeasuredSeries() {
+    QCOMPARE(editorSeries(well(true, false, true), false, true), range(kFlowFirst, kTransportFirst));
+    QCOMPARE(editorSeries(well(true, false, true), true, true), range(kFlowFirst, kSeriesCount));
+  }
+  void tabsPumpingAndInverseMonitoringCombine() {
+    auto expected = std::vector<int>{kPumping};
+    for (int s : range(kFlowFirst, kTransportFirst)) expected.push_back(s);
+    QCOMPARE(editorSeries(well(true, true, true), false, true), expected);
+  }
+  void tabsIgnoreActiveFlag() {  // pinned current behaviour: an inactive well with pumping data keeps its tabs
+    QCOMPARE(editorSeries(well(false, true, false), false, false), (std::vector<int>{kPumping}));
+  }
+  void tabsPumpingOffHasNone() {
+    QVERIFY(editorSeries(well(true, false, false), true, true).empty());
   }
   void noStressMeansNotAssignedEverywhereAndNoActiveStressOnHover() {
     QCOMPARE(classify(nullptr, 3), Category::NotAssigned);

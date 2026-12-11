@@ -4,6 +4,7 @@
 #include <QString>
 #include "Types.h"
 #include "PropertyLegendDialog.h"
+#include "TecplotLauncher.h"
 
 namespace Model {
 class MaterialDefinition;
@@ -44,6 +45,7 @@ private slots:
   // File operations
   void onNewProject();
   void onOpenProject();
+  void openProjectFile(const QString& fileName);
   void onSaveProject();
   void onSaveAsProject();
   void onOpenRecentFile();
@@ -69,6 +71,8 @@ private slots:
 
   void onViewModeChanged(QAction* action) const;
   void onPropertySelectionChanged(int index) const;
+  void rebuildPropertyCombo();
+  void refreshSettingsConsumers(); // everything that follows ModelSettings; used after a Settings edit and a project open
   void showPropertyLegendDialog();
 
 private:
@@ -96,6 +100,8 @@ private:
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
   void refreshProjectPanels();
+  void refreshWells() const; // legend well counts and the 3D wells, after any stress or well change
+  void onProjectReplaced(); // load, new Project and grid replacement: the one refresh of every panel and the viewport
   void updateMenuState() const;
   void updateSaveState() const;
   void updateBCLegend() const;
@@ -140,7 +146,7 @@ private:
   // Current state
   QString currentTheme_{"default"};
   QString currentFile_;
-  QString tecplotExe_; // path of the Tecplot executable (QSettings key kept as "TecPlot Directory")
+  TecplotLauncher tecplot_; // owns the Tecplot executable path and its QSettings key
   bool applyToAllLayers_ = false;
 
   QComboBox* propertyCombo_{nullptr}; // NEW: Property selection dropdown

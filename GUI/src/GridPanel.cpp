@@ -1,6 +1,8 @@
 ﻿#include "GridPanel.h"
+#include "AxisCoordinates.h"
 #include <algorithm>
 #include <limits>
+#include <vector>
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
@@ -76,7 +78,7 @@ void GridPanel::setupUI() {
   ndGrid->addWidget(new QLabel("ΔX:", this), 0, 2);
   spinDX_ = new QDoubleSpinBox(this);
   spinDX_->setDecimals(3);
-  spinDX_->setRange(0.001, 999.99);
+  spinDX_->setRange(0.001, 1e6);
   spinDX_->setValue(1.0);
   ndGrid->addWidget(spinDX_, 0, 3);
 
@@ -90,7 +92,7 @@ void GridPanel::setupUI() {
   ndGrid->addWidget(new QLabel("ΔY:", this), 1, 2);
   spinDY_ = new QDoubleSpinBox(this);
   spinDY_->setDecimals(3);
-  spinDY_->setRange(0.001, 999.99);
+  spinDY_->setRange(0.001, 1e6);
   spinDY_->setValue(1.0);
   ndGrid->addWidget(spinDY_, 1, 3);
 
@@ -104,7 +106,7 @@ void GridPanel::setupUI() {
   ndGrid->addWidget(new QLabel("ΔZ:", this), 2, 2);
   spinDZ_ = new QDoubleSpinBox(this);
   spinDZ_->setDecimals(3);
-  spinDZ_->setRange(0.001, 999.99);
+  spinDZ_->setRange(0.001, 1e6);
   spinDZ_->setValue(1.0);
   ndGrid->addWidget(spinDZ_, 2, 3);
 
@@ -187,20 +189,8 @@ void GridPanel::setupUI() {
 }
 
 void GridPanel::onCreateUniformGrid() {
-  nx_ = spinNX_->value();
-  ny_ = spinNY_->value();
-  nz_ = spinNZ_->value();
-  dx_ = spinDX_->value();
-  dy_ = spinDY_->value();
-  dz_ = spinDZ_->value();
-
-  // Initialize uniform spacing
-  xSpacing_.assign(nx_, dx_);
-  ySpacing_.assign(ny_, dy_);
-  zSpacing_.assign(nz_, dz_);
-
-  emit signalCreateGrid(nx_, ny_, nz_, dx_, dy_, dz_);
-
+  emit signalCreateGrid(spinNX_->value(), spinNY_->value(), spinNZ_->value(), spinDX_->value(), spinDY_->value(),
+                        spinDZ_->value());
 }
 
 void GridPanel::promptNewGrid() {
@@ -223,11 +213,18 @@ void GridPanel::onEditZSpacing() {
   showSpacingEditor('Z', "Z-Direction Cell Spacing");
 }
 
+namespace {
+// Spacing of one axis ('X', 'Y' or 'Z') in the project's grid.
+const std::vector<double>& axisSpacing(const Model::GridData& grid, char direction) {
+  return direction == 'X' ? grid.xSpacing() : direction == 'Y' ? grid.ySpacing() : grid.zSpacing();
+}
+}  // namespace
+
 void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 
-  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
+  const auto& spacing = axisSpacing(Module::ProjectManager::instance().gridData(), currentDirection_);
   if (spacing.empty()) {
     QMessageBox::information(this, "No Grid",
                              "Please create a grid first before editing spacing.");
@@ -240,10 +237,10 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   btnApplySpacing_->setEnabled(true);
 }
 
-// Rows for the current direction from the cached spacing; Refine shows the layer's stored split (1 = none).
+// Rows for the current direction from the project's spacing; Refine shows the layer's stored split (1 = none).
 void GridPanel::fillSpacingTable() {
-  const auto& spacing = currentDirection_ == 'X' ? xSpacing_ : currentDirection_ == 'Y' ? ySpacing_ : zSpacing_;
   const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& spacing = axisSpacing(grid, currentDirection_);
   const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
                      : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
   const int count = static_cast<int>(spacing.size());
@@ -265,8 +262,7 @@ void GridPanel::fillSpacingTable() {
     itemSize->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     spacingTable_->setItem(i, 1, itemSize);
 
-    const int level = i < static_cast<int>(splits.size()) ? std::max<int>(1, splits[i]) : 1;
-    auto* itemRefine = new QTableWidgetItem(QString::number(level));
+    auto* itemRefine = new QTableWidgetItem(QString::number(Model::refinementLevel(splits, i)));
     itemRefine->setTextAlignment(Qt::AlignCenter);
     spacingTable_->setItem(i, 2, itemRefine);
   }
@@ -334,17 +330,14 @@ void GridPanel::onApplySpacing() try {
 void GridPanel::updateGridInfo() {
   // The project owns the grid; a loaded project never went through onCreateUniformGrid.
   const auto& grid = Module::ProjectManager::instance().gridData();
-  nx_ = grid.nx();
-  ny_ = grid.ny();
-  nz_ = grid.nz();
-  xSpacing_ = grid.xSpacing();
-  ySpacing_ = grid.ySpacing();
-  zSpacing_ = grid.zSpacing();
+  const auto& xSpacing = grid.xSpacing();
+  const auto& ySpacing = grid.ySpacing();
+  const auto& zSpacing = grid.zSpacing();
 
-  const bool hasGrid = !xSpacing_.empty() && !ySpacing_.empty() && !zSpacing_.empty();
+  const bool hasGrid = !xSpacing.empty() && !ySpacing.empty() && !zSpacing.empty();
   if (editorOpen_) {
     if (hasGrid) {
-      fillSpacingTable(); // an open editor follows the project (undo, load, new), not its own cache
+      fillSpacingTable(); // an open editor follows the project (undo, load, new), not a copy
     } else { // File -> New: nothing to edit, and Apply on an empty table would do nothing useful
       editorOpen_ = false;
       spacingTable_->setRowCount(0);
@@ -366,25 +359,25 @@ void GridPanel::updateGridInfo() {
   const int totalCells = grid.totalRefinedCells();
 
   double domainX = 0.0, domainY = 0.0, domainZ = 0.0;
-  for (double dx : xSpacing_)
+  for (double dx : xSpacing)
     domainX += dx;
-  for (double dy : ySpacing_)
+  for (double dy : ySpacing)
     domainY += dy;
-  for (double dz : zSpacing_)
+  for (double dz : zSpacing)
     domainZ += dz;
 
   // A layer split into n parts has cells of size/n (0 counts as unrefined)
   double minCell = std::numeric_limits<double>::max(), maxCell = 0.0;
   const auto scan = [&](const std::vector<double>& spacing, const std::vector<unsigned char>& levels) {
     for (size_t i = 0; i < spacing.size(); ++i) {
-      const double level = i < levels.size() && levels[i] > 1 ? levels[i] : 1;
+      const double level = Model::refinementLevel(levels, i);
       minCell = std::min(minCell, spacing[i] / level);
       maxCell = std::max(maxCell, spacing[i] / level);
     }
   };
-  scan(xSpacing_, grid.xRefinement());
-  scan(ySpacing_, grid.yRefinement());
-  scan(zSpacing_, grid.zRefinement());
+  scan(xSpacing, grid.xRefinement());
+  scan(ySpacing, grid.yRefinement());
+  scan(zSpacing, grid.zRefinement());
 
   // Update labels - No unit suffixes
   lblGridDimensions_->setText(QString("%1 × %2 × %3")

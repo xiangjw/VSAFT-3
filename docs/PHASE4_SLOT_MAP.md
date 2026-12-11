@@ -11,7 +11,7 @@ The sections below are the original 4.1 plan. Where each item actually went, on 
 | New-grid prompt | `GridPanel::promptNewGrid` |
 | Quick-assign material and BC combo fill | `MaterialsPanel`, `BCManagerPanel` |
 | Run simulation (select dir, export files, run) | `ControlPanel`; `MainWindow::onRunSimulation` only wires it |
-| Result menu Tecplot launches | `TecplotLauncher` (`tecplotExe_` replaces `tecPlotDir_`; `onTecplotDirectory` stays as the path dialog) |
+| Result menu Tecplot launches | `TecplotLauncher` (owns the path that replaced `tecPlotDir_`; `onTecplotDirectory` stays as the path dialog) |
 | Well legend counts | `LegendPanel` |
 | Hover and pick text | `InfoPanel` |
 | Assign material / BC to selection | `SelectionAssign` (uses `GridLayers::forView` for the all-layers max) |

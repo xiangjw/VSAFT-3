@@ -1,4 +1,14 @@
 #include <QApplication>
+#include <QDesktopServices>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QRegularExpression>
+#include <QVersionNumber>
+#include "version.h"
 #include <QStyleFactory>
 #include <QSplashScreen>
 #include <QTimer>
@@ -8,10 +18,74 @@
 #include <QLinearGradient>
 #include <QIcon>
 #include "MainWindow.h"
+#include "SolverRunner.h"
+#include <QThread>
+#include <QDir>
+#include <QFile>
+#include <cstdio>
+#include <cstring>
+#include <memory>
 #include <vtkNew.h>
 #include <vtkOutputWindow.h>
 
+static void checkForUpdate(QWidget& window, QNetworkAccessManager& network) {
+  QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/repos/xiangjw/VSAFT-3/releases/latest")));
+  request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DesktopUpdateCheck"));
+  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+  request.setTransferTimeout(5000);
+  auto* reply = network.get(request);
+  QObject::connect(reply, &QNetworkReply::finished, &window, [&window, reply] {
+    reply->deleteLater();
+    if (reply->error() != QNetworkReply::NoError ||
+        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 || !window.isVisible())
+      return;
+    const auto release = QJsonDocument::fromJson(reply->readAll()).object();
+    const auto tag = release.value(QStringLiteral("tag_name")).toString();
+    static const QRegularExpression installerTag(QStringLiteral(R"(\Ainstaller-v([0-9]+\.[0-9]+\.[0-9]+)\z)"));
+    const auto versionText = installerTag.match(tag).captured(1);
+    const auto latest = QVersionNumber::fromString(versionText);
+    if (latest.isNull() || latest <= QVersionNumber::fromString(QStringLiteral(VSAFT3_VERSION_STRING)))
+      return;
+
+    // ponytail: the browser handles downloads; the app never runs an installer.
+    QMessageBox notice(QMessageBox::Warning, QObject::tr("VSAFT3 update available"),
+                       QObject::tr("VSAFT3 %1 is available. Open the release page to download the installer?")
+                           .arg(versionText),
+                       QMessageBox::NoButton, &window);
+    auto* update = notice.addButton(QObject::tr("Update…"), QMessageBox::AcceptRole);
+    notice.addButton(QObject::tr("Later"), QMessageBox::RejectRole);
+    notice.exec();
+    if (notice.clickedButton() == update &&
+        !QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/xiangjw/VSAFT-3/releases/tag/") + tag)))
+      QMessageBox::warning(&window, QObject::tr("VSAFT3 update"), QObject::tr("Could not open the release page."));
+  });
+}
+
 int main(int argc, char* argv[]) {
+  if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--simulation-worker") == 0) {
+    QCoreApplication app(argc, argv);
+    Sle3dDllRunner solver(app.arguments().at(2));
+    auto report = [](const QString& text) {
+      std::fprintf(stdout, "%s\n", text.toUtf8().constData());
+      std::fflush(stdout);
+    };
+    bool success = false;
+    auto worker = std::unique_ptr<QThread>(QThread::create([&] {
+      success = solver.run(QDir::currentPath(), {report, report});
+    }));
+    worker->setStackSize(64 * 1024 * 1024);
+    worker->start();
+    worker->wait();
+    if (success && app.arguments().size() == 4) {
+      // A Fortran STOP may exit with zero before execution reaches this point.
+      QFile confirmation(app.arguments().at(3));
+      if (!confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        report(confirmation.errorString());
+        return 1;
+      }
+    }
+    return success ? 0 : 1;
+  }
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
   QCoreApplication::setApplicationName("VSAFT3");
@@ -105,12 +179,15 @@ int main(int argc, char* argv[]) {
   app.processEvents();
 
   // Create main window (but don't show it yet)
+  QNetworkAccessManager network;
   MainWindow w;
 
   // Show splash for 2 seconds, then show main window
   QTimer::singleShot(1000, [&] {
     splash.finish(&w); // Close splash screen
     w.show(); // Show main window
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+      checkForUpdate(w, network);
   });
 
   return app.exec();

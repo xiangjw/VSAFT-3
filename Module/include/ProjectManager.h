@@ -20,6 +20,7 @@
 #include <QObject>
 #include <QUndoStack>
 #include <QDataStream>
+#include <QStringList>
 
 class TstProjectEdits;
 
@@ -57,6 +58,7 @@ struct NodeSnapshot {
 class GridEditCommand;
 class ProjectManager;
 struct PreparedGridEdit;
+struct ProjectContents;
 
 class MODULE_API ProjectUndoStack : public QUndoStack {
   Q_OBJECT
@@ -103,29 +105,31 @@ public:
   Model::TimeStepData& timeStepData() { return *timeStepData_; }
 
   // ========== Grid Operations ==========
-  bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz);
+  // The interactive cell limit, and the message that states it. The grid dialog shows the same text.
+  static std::int64_t maxGridCells();
+  static std::string gridLimitMessage();
+
+  // On refusal returns false and, when `message` is given, the reason to show the user.
+  bool createNewGrid(int nx, int ny, int nz, double dx, double dy, double dz, std::string* message = nullptr);
 
   bool createVariableGrid(const std::vector<double>& xSpacing,
                           const std::vector<double>& ySpacing,
                           const std::vector<double>& zSpacing,
                           double originX = 0.0,
                           double originY = 0.0,
-                          double originZ = 0.0);
+                          double originZ = 0.0,
+                          std::string* message = nullptr);
 
-  // Largest subdivision count one layer accepts; refineGridCells rejects more.
+  // Largest subdivision count one layer accepts.
   static constexpr int kMaxRefinementLevel = 10;
   static constexpr int kUndoLimit = 50;
   // Grid commands keep the node data a refinement discards, which can reach tens of MB per step on a dense
   // grid. When the history would pass this budget the older history is dropped (the new edit stays undoable).
   static constexpr size_t kUndoByteBudget = size_t(512) << 20;
   void setUndoByteBudget(size_t bytes) { undoByteBudget_ = bytes; }
-  bool refineGridCells(char direction, int start, int end, unsigned char level);
-  // Undoable edits: validate, apply, and push one command restoring grid, materials and node assignments.
-  bool setGridSpacing(char direction, const std::vector<double>& spacing);
-  // One axis spacing plus per-layer refinement levels (1 = leave the layer) as a single undo step, so one
+  // The one grid-axis edit: one axis spacing plus the displayed subdivision count per layer (1 = unrefined).
+  // Undoable: validates, applies, and pushes one command restoring grid, materials and node assignments, so one
   // Apply can never push more than one command toward kUndoLimit. Emits gridChanged once.
-  bool applyAxisEdit(char direction, const std::vector<double>& spacing, const std::vector<unsigned char>& levels);
-  // Grid editor input uses the displayed subdivision count (1 = unrefined).
   GridAxisEditResult applyDisplayedAxisEdit(char direction, const std::vector<double>& spacing,
                                            const std::vector<int>& subdivisions);
   // Rebuilds the VTK grid from the spacing and refinement held in GridData.
@@ -141,14 +145,6 @@ public:
   int materialCellCount(int materialId) const;
   // Undoable. Returns false (nothing changes) for ID 0, unknown ids, and materials with cellCount > 0.
   bool removeMaterial(int materialId);
-
-  // ✅ NEW: Cell Property Operations (ONLY ADDITION - NO CHANGES TO EXISTING CODE)
-  /**
-   * @brief Update all cell properties from current material assignments
-   * Call after material assignment or material property changes
-   */
-  void updateCellPropertiesFromMaterials() const;
-
 
   /**
    * @brief Get cell property value
@@ -182,21 +178,22 @@ public:
   BCEditResult removeNodeAssignments(const std::vector<long>& nodeIds, int* changedCount = nullptr);
 
   // ========== Time Step Operations ==========
+  /// Commit the five values if TimeStepData accepts them; otherwise change nothing and put the reason in `message`.
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
-                              double totalTime, int reductionFactor);
+                              double totalTime, int reductionFactor, std::string* message = nullptr);
   bool addOutputTime(double time);
-
-  // ========== Validation ==========
-  bool validateProject(std::string& errorMessage) const;
-  bool canRunSimulation() const;
+  bool removeOutputTime(size_t index);
+  /// Replace the whole list, or change nothing and report the first time out of range in `rejected`.
+  bool replaceOutputTimes(const std::vector<double>& times, double* rejected = nullptr);
+  /// Choose which times the solver writes; otherwise change nothing and put the reason in `message`.
+  bool setOutputControl(Model::TimeStepData::OutputMode mode, double interval, std::string* message = nullptr);
 
   // ========== Project Operations ==========
   void newProject();
 
-  // Stream-based serialization (used by MainWindow for combined project+view files)
-  void writeToStream(QDataStream& ds) const;
-  bool readFromStream(QDataStream& ds);
-  void failNextLiveLoadForTest(bool fail) { failLiveLoadForTest_ = fail; }
+  // Swaps decoded project contents (see ProjectCodec.h) in as the Project, clears the undo stack and emits
+  // projectReplaced once. `contents` is left holding the previous members.
+  void replaceContents(ProjectContents& contents);
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
   bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
@@ -204,14 +201,12 @@ public:
   void markDirty();
   // The project was just saved: the current undo state becomes the clean one.
   void markClean();
-  const std::string& projectFilename() const { return projectFilename_; }
-  void setProjectFilename(const std::string& fn) { projectFilename_ = fn; }
 
   // Add settings access
   const Model::ModelSettings& modelSettings() const { return modelSettings_; }
 
   // Update model settings and mark project dirty
-  void updateModelSettings(const Model::ModelSettings& settings);
+  bool updateModelSettings(const Model::ModelSettings& settings); // false, and nothing stored, if a value is out of range
 
   // Add initial condition access
   Model::InitialConditionData& initialConditionData() {
@@ -254,24 +249,32 @@ public:
   const Model::StressData& stressData() const { return *stressData_; }
 
   int addStress(const Model::Stress& stress);
-  void updateStress(int stressId, const Model::Stress& stress);
+  // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
+  // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
+  // when the stress is unknown or invalid after that.
+  // On refusal, *whyNot (if given) gets a message for the user.
+  bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr);
+  // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
+  std::string refusalReason(const Model::Stress& candidate) const;
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
-  void moveStress(int stressId, int newPosition);
+  bool moveStress(int stressId, int newPosition);
 
   // Hard data operations
   Model::HardData& hardData() { return *hardData_; }
   const Model::HardData& hardData() const { return *hardData_; }
 
   int addHardDataPoint(const Model::HardDataPoint& point);
-  void updateHardDataPoint(int index, const Model::HardDataPoint& point);
-  void removeHardDataPoint(int index);
+  bool updateHardDataPoint(int index, const Model::HardDataPoint& point);
+  bool removeHardDataPoint(int index);
 
   bool importHardDataFromCSV(const std::string& filename, std::string& errorMsg);
   bool exportHardDataToCSV(const std::string& filename, std::string& errorMsg) const;
 
   // Well assignments in stress
-  void assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment);
-  void removeWellFromStress(int stressId, int wellId);
+  // On refusal, *whyNot (if given) gets a message for the user, as for updateStress.
+  bool assignWellToStress(int stressId, int wellId, const Model::WellStressAssignment& assignment,
+                          std::string* whyNot = nullptr);
+  bool removeWellFromStress(int stressId, int wellId, std::string* whyNot = nullptr);
 
   Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
@@ -287,9 +290,14 @@ signals:
   void gridChanged(bool spacingOnly = false);
   // isDirty() changed (edit, undo/redo, save, load, new project).
   void dirtyChanged(bool dirty);
+  // The whole Project was replaced (successful load, new Project, grid replacement). Emitted once, after state and
+  // Dirty status are final; a failed open emits nothing.
+  void projectReplaced();
 
 private:
   ProjectManager();
+  // Commits initial-condition overrides as one undoable edit; see the .cpp for the rules.
+  bool commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired);
 
   // Data storage
   std::unique_ptr<Model::GridData> gridData_;
@@ -304,16 +312,15 @@ private:
   std::unique_ptr<ProjectUndoStack> undoStack_;
 
   // Project state
-  std::string projectFilename_;
   bool nonUndoableDirty_{false};
   bool lastDirty_{false};
   size_t undoByteBudget_{kUndoByteBudget};
-  bool failLiveLoadForTest_{false}; // test hook: reject a parsed project before committing it
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
-  bool ignoreNextHardDataNotification_{false};
-  bool ignoreNextInitialConditionNotification_{false};
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
+  // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
+  // Dirty, publishing only the final dirty state.
+  void commitHistoryClearingEdit(const std::function<void()>& change);
 
   // Holds dirtyChanged while alive, then publishes the final state once (nothing if it did not change).
   class DirtyBatch {
@@ -330,17 +337,12 @@ private:
     ProjectManager& pm_;
   };
 
-  // Parses a project body into this instance's data; false if the stream was bad or truncated.
-  bool readBody(QDataStream& ds);
-
   // Nodes of the current grid in the refined numbering (0 without a grid): the valid override id range.
   long initialConditionNodeCount() const;
 
   void replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& grid,
                    const std::vector<double>& xSpacing, const std::vector<double>& ySpacing,
                    const std::vector<double>& zSpacing, double originX, double originY, double originZ);
-  GridAxisEditResult editGridAxis(char direction, const std::vector<double>& spacing,
-                                  const std::vector<unsigned char>& levels, bool refinementOnly);
   void notifyGridEdit(bool withCells);
   // Test seam at the commit boundary, after preparation and before publishing anything.
   void (*gridEditCommitProbe_)() = nullptr;

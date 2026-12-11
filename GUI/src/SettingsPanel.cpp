@@ -1,4 +1,4 @@
-﻿#include "SettingsPanel.h"
+#include "SettingsPanel.h"
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "ModelSettings.h"
@@ -12,6 +12,9 @@
 #include <QRadioButton>
 #include <QFileDialog>
 #include <QLabel>
+#include <QSpinBox>
+#include <functional>
+#include <QScopedValueRollback>
 
 SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {
   setupUI();
@@ -91,19 +94,24 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(tr("Conductivity"), conductivityWidget);
 
   spnMaxIterations_ = new QSpinBox(this);
-  spnMaxIterations_->setRange(1, 99999);
+  spnMaxIterations_->setRange(Model::ModelSettings::kSolverIterations.min, Model::ModelSettings::kSolverIterations.max);
   spnMaxIterations_->setValue(1000);
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);
 
   spnHeadTolerance_ = new QDoubleSpinBox(this);
-  spnHeadTolerance_->setRange(1e-10, 1.0);
+  spnHeadTolerance_->setRange(Model::ModelSettings::kHeadTolerance.min, Model::ModelSettings::kHeadTolerance.max);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(1e-6);
   spnHeadTolerance_->setSingleStep(0.00001);
   spnHeadTolerance_->setToolTip("Convergence tolerance for head");
   controlLayout->addRow(tr("Head tolerance"), spnHeadTolerance_);
 
+  lblSettingsMessage_ = new QLabel(this);
+  lblSettingsMessage_->setObjectName("settingsMessage");
+  lblSettingsMessage_->setWordWrap(true);
+  Theme::setRole(lblSettingsMessage_, "error");
+  controlLayout->addRow(lblSettingsMessage_);
   mainLayout->addWidget(controlGroup_);
   Theme::makeCollapsible(controlGroup_, false);
 
@@ -129,33 +137,39 @@ void SettingsPanel::setupUI() {
   auto* timeLayout = new QFormLayout(timeGroup_);
 
   spnTimeInitial_ = new QDoubleSpinBox(this);
-  spnTimeInitial_->setRange(1e-10, 99999.0);
+  spnTimeInitial_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeInitial_->setValue(1.0);
-  spnTimeInitial_->setDecimals(3);
+  spnTimeInitial_->setDecimals(6); // small first steps are normal in transient runs
   timeLayout->addRow(tr("Initial time step"), spnTimeInitial_);
 
   spnTimeMaximum_ = new QDoubleSpinBox(this);
-  spnTimeMaximum_->setRange(1e-10, 99999.0);
+  spnTimeMaximum_->setRange(1e-10, Model::TimeStepData::kMaxTimeStep);
   spnTimeMaximum_->setValue(100.0);
   spnTimeMaximum_->setDecimals(3);
   timeLayout->addRow(tr("Max. time step"), spnTimeMaximum_);
 
   spnTimeMultiplier_ = new QDoubleSpinBox(this);
-  spnTimeMultiplier_->setRange(1.0, 10.0);
+  spnTimeMultiplier_->setRange(1.0, Model::TimeStepData::kMaxMultiplier);
   spnTimeMultiplier_->setValue(1.2);
   spnTimeMultiplier_->setDecimals(2);
   timeLayout->addRow("Multiplier:", spnTimeMultiplier_); // Shortened label
 
   spnTimeTotal_ = new QDoubleSpinBox(this);
-  spnTimeTotal_->setRange(1e-10, 999999.0);
+  spnTimeTotal_->setRange(1e-10, Model::TimeStepData::kMaxTotalTime);
   spnTimeTotal_->setValue(1000.0);
   spnTimeTotal_->setDecimals(2);
   timeLayout->addRow("Total Time:", spnTimeTotal_); // Shortened label
 
   spnTimeReduction_ = new QSpinBox(this);
-  spnTimeReduction_->setRange(1, 100);
+  spnTimeReduction_->setRange(2, Model::TimeStepData::kMaxReductionFactor); // the rule needs a factor above 1
   spnTimeReduction_->setValue(5);
   timeLayout->addRow(tr("Max. reductions"), spnTimeReduction_);
+
+  lblTimeStepMessage_ = new QLabel(this);
+  lblTimeStepMessage_->setObjectName("timeStepMessage");
+  lblTimeStepMessage_->setWordWrap(true);
+  Theme::setRole(lblTimeStepMessage_, "error");
+  timeLayout->addRow(lblTimeStepMessage_);
 
   mainLayout->addWidget(timeGroup_);
 
@@ -172,31 +186,31 @@ void SettingsPanel::setupUI() {
   auto* transportFormLayout = new QFormLayout();
 
   spnPartitioning_ = new QDoubleSpinBox(this);
-  spnPartitioning_->setRange(0.0, 100.0);
+  spnPartitioning_->setRange(Model::ModelSettings::kPartitioning.min, Model::ModelSettings::kPartitioning.max);
   spnPartitioning_->setValue(0.0);
   spnPartitioning_->setDecimals(5);
   transportFormLayout->addRow(tr("Partitioning"), spnPartitioning_);
 
   spnForwardRate_ = new QDoubleSpinBox(this);
-  spnForwardRate_->setRange(0.0, 1000.0);
+  spnForwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnForwardRate_->setValue(0.0);
   spnForwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Forward rate"), spnForwardRate_);
 
   spnBackwardRate_ = new QDoubleSpinBox(this);
-  spnBackwardRate_->setRange(0.0, 1000.0);
+  spnBackwardRate_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnBackwardRate_->setValue(0.0);
   spnBackwardRate_->setDecimals(5);
   transportFormLayout->addRow(tr("Backward rate"), spnBackwardRate_);
 
   spnEquilibrium_ = new QDoubleSpinBox(this);
-  spnEquilibrium_->setRange(0.0, 1000.0);
+  spnEquilibrium_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnEquilibrium_->setValue(0.0);
   spnEquilibrium_->setDecimals(5);
   transportFormLayout->addRow(tr("Equilibrium"), spnEquilibrium_);
 
   spnDecay_ = new QDoubleSpinBox(this);
-  spnDecay_->setRange(0.0, 1000.0);
+  spnDecay_->setRange(Model::ModelSettings::kRate.min, Model::ModelSettings::kRate.max);
   spnDecay_->setValue(0.0);
   spnDecay_->setDecimals(5);
   transportFormLayout->addRow("Decay:", spnDecay_);
@@ -216,89 +230,107 @@ void SettingsPanel::setupUI() {
           this, &SettingsPanel::onSimulationTypeChanged);
 
   // Auto-save settings when values change
-  connectAutoSave();
+  buildFields();
 
   // Initial state
   updateTransientControls();
   updateTransportControls();
 }
 
-void SettingsPanel::connectAutoSave() {
-  connect(txtTitle_, &QLineEdit::textChanged, this, &SettingsPanel::saveSettings);
-  connect(cmbSimulationType_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(rbForward_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
-  connect(rbPicard_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
-  connect(cmbStorageScheme_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(rbConstant_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
-  connect(spnMaxIterations_, QOverload<int>::of(&QSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnHeadTolerance_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeInitial_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeMaximum_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeMultiplier_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeTotal_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnTimeReduction_, QOverload<int>::of(&QSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(rbPressure_, &QRadioButton::toggled, this, &SettingsPanel::saveSettings);
-  connect(chkTracePulse_, &QCheckBox::toggled, this, &SettingsPanel::saveSettings);
-  connect(spnPartitioning_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnForwardRate_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnBackwardRate_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnEquilibrium_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
-  connect(spnDecay_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-          this, &SettingsPanel::saveSettings);
+namespace {
+using Model::ModelSettings;
+using Changed = std::function<void()>;
+
+// One row = one widget wired to one ModelSettings value: it loads, saves and (if `changed` is set) autosaves.
+template <class Get, class Set>
+SettingsField spin(QDoubleSpinBox* w, Get get, Set set, const Changed& changed) {
+  if (changed) QObject::connect(w, QOverload<double>::of(&QDoubleSpinBox::valueChanged), w, [changed] { changed(); });
+  return {[=](const ModelSettings& s) { w->setValue(std::invoke(get, s)); },
+          [=](ModelSettings& s) { std::invoke(set, s, w->value()); }};
+}
+
+template <class Get, class Set>
+SettingsField spin(QSpinBox* w, Get get, Set set, const Changed& changed) {
+  if (changed) QObject::connect(w, QOverload<int>::of(&QSpinBox::valueChanged), w, [changed] { changed(); });
+  return {[=](const ModelSettings& s) { w->setValue(std::invoke(get, s)); },
+          [=](ModelSettings& s) { std::invoke(set, s, w->value()); }};
+}
+
+template <class Get, class Set>
+SettingsField combo(QComboBox* w, Get get, Set set, const Changed& changed) {
+  if (changed) QObject::connect(w, QOverload<int>::of(&QComboBox::currentIndexChanged), w, [changed] { changed(); });
+  return {[=](const ModelSettings& s) { w->setCurrentIndex(std::invoke(get, s)); },
+          [=](ModelSettings& s) { std::invoke(set, s, w->currentIndex()); }};
+}
+
+template <class Get, class Set>
+SettingsField text(QLineEdit* w, Get get, Set set, const Changed& changed) {
+  if (changed) QObject::connect(w, &QLineEdit::textChanged, w, [changed] { changed(); });
+  return {[=](const ModelSettings& s) { w->setText(std::invoke(get, s)); },
+          [=](ModelSettings& s) { std::invoke(set, s, w->text()); }};
+}
+
+// A bool shown as a radio pair (`on` true, `off` its opposite) or a lone check box (`off` null).
+template <class Get, class Set>
+SettingsField flag(QAbstractButton* on, QAbstractButton* off, Get get, Set set, const Changed& changed) {
+  if (changed) QObject::connect(on, &QAbstractButton::toggled, on, [changed] { changed(); });
+  return {[=](const ModelSettings& s) {
+            const bool value = std::invoke(get, s);
+            on->setChecked(value);
+            if (off) off->setChecked(!value);
+          },
+          [=](ModelSettings& s) { std::invoke(set, s, on->isChecked()); }};
+}
+} // namespace
+
+void SettingsPanel::buildFields() {
+  using M = ModelSettings;
+  const Changed save = [this] { saveSettings(); };
+  const auto forward = [](const M& s) { return s.modelType() == M::ModelType::Forward; };
+  fields_ = {
+      text(txtTitle_, &M::title, &M::setTitle, save),
+      // The simulation type autosaves through onSimulationTypeChanged, which also refreshes the groups.
+      combo(cmbSimulationType_, [](const M& s) { return static_cast<int>(s.simulationType()); },
+            [](M& s, int i) { s.setSimulationType(static_cast<M::SimulationType>(i)); }, {}),
+      flag(rbForward_, rbInverse_, forward,
+           [](M& s, bool f) { s.setModelType(f ? M::ModelType::Forward : M::ModelType::Inverse); }, save),
+      flag(rbPicard_, rbNewtonRaphson_, &M::isPicard, &M::setIsPicard, save),
+      combo(cmbStorageScheme_, &M::storageScheme, &M::setStorageScheme, save),
+      flag(rbConstant_, rbLinear_, &M::isConstantConductivity, &M::setIsConstantConductivity, save),
+      spin(spnMaxIterations_, &M::maxIterations, &M::setMaxIterations, save),
+      spin(spnHeadTolerance_, &M::headTolerance, &M::setHeadTolerance, save),
+      flag(rbPressure_, rbTotal_, &M::isPressureHead, &M::setIsPressureHead, save),
+      flag(chkTracePulse_, nullptr, &M::tracePulse, &M::setTracePulse, save),
+      spin(spnPartitioning_, &M::partitioning, &M::setPartitioning, save),
+      spin(spnForwardRate_, &M::forwardRate, &M::setForwardRate, save),
+      spin(spnBackwardRate_, &M::backwardRate, &M::setBackwardRate, save),
+      spin(spnEquilibrium_, &M::equilibrium, &M::setEquilibrium, save),
+      spin(spnDecay_, &M::decay, &M::setDecay, save),
+  };
+  // Time steps are not rows: TimeStepData refuses edits, so they commit through saveTimeSteps.
+  for (auto* spin : {spnTimeInitial_, spnTimeMaximum_, spnTimeMultiplier_, spnTimeTotal_})
+    connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &SettingsPanel::saveTimeSteps);
+  connect(spnTimeReduction_, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsPanel::saveTimeSteps);
 }
 
 void SettingsPanel::loadSettings() {
-  auto& settings = Module::ProjectManager::instance().modelSettings();
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
 
   isLoading_ = true;
+  editedTimeSteps_.clear();
 
-  // Problem Definition
-  txtTitle_->setText(settings.title());
-  cmbSimulationType_->setCurrentIndex(static_cast<int>(settings.simulationType()));
+  for (const auto& field : fields_) field.load(settings);
 
-  rbForward_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Forward);
-  rbInverse_->setChecked(settings.modelType() == Model::ModelSettings::ModelType::Inverse);
-
-  // Simulation Control
-  rbPicard_->setChecked(settings.isPicard());
-  rbNewtonRaphson_->setChecked(!settings.isPicard());
-  cmbStorageScheme_->setCurrentIndex(settings.storageScheme());
-  rbConstant_->setChecked(settings.isConstantConductivity());
-  rbLinear_->setChecked(!settings.isConstantConductivity());
-  spnMaxIterations_->setValue(settings.maxIterations());
-  spnHeadTolerance_->setValue(settings.headTolerance());
-
-  // Time Steps
-  spnTimeInitial_->setValue(settings.timeStepInitial());
-  spnTimeMaximum_->setValue(settings.timeStepMaximum());
-  spnTimeMultiplier_->setValue(settings.timeStepMultiplier());
-  spnTimeTotal_->setValue(settings.totalTime());
-  spnTimeReduction_->setValue(settings.maxTimeStepReductions());
-
-  // Head Type
-  rbPressure_->setChecked(settings.isPressureHead());
-  rbTotal_->setChecked(!settings.isPressureHead());
-
-  // Solute Transport Properties
-  chkTracePulse_->setChecked(settings.tracePulse());
-  spnPartitioning_->setValue(settings.partitioning());
-  spnForwardRate_->setValue(settings.forwardRate());
-  spnBackwardRate_->setValue(settings.backwardRate());
-  spnEquilibrium_->setValue(settings.equilibrium());
-  spnDecay_->setValue(settings.decay());
+  // Time Steps: TimeStepData is the single owner, and it is what the solver export reads
+  const auto& steps = Module::ProjectManager::instance().timeStepData();
+  spnTimeInitial_->setValue(steps.initialTimeStep());
+  spnTimeMaximum_->setValue(steps.maximumTimeStep());
+  spnTimeMultiplier_->setValue(steps.timeStepMultiplier());
+  spnTimeTotal_->setValue(steps.totalSimulationTime());
+  spnTimeReduction_->setValue(steps.reductionFactor());
+  // A loaded Project can hold values the edit path would refuse; say so now, as Run will
+  lblTimeStepMessage_->setText(QString::fromStdString(steps.baseTimeSteppingMessage()));
+  lblSettingsMessage_->clear(); // a refusal from the previous Project does not apply to this one
 
   isLoading_ = false;
 }
@@ -308,80 +340,63 @@ void SettingsPanel::saveSettings() {
     return;
 
   auto& pm = Module::ProjectManager::instance();
-
-  // Work on a copy so PM can compare and only mark dirty on a real change
   Model::ModelSettings settings = pm.modelSettings();
+  for (const auto& field : fields_) field.save(settings);
 
-  // Problem Definition
-  settings.setTitle(txtTitle_->text());
-  settings.setSimulationType(static_cast<Model::ModelSettings::SimulationType>(
-    cmbSimulationType_->currentIndex()));
-  settings.setModelType(rbForward_->isChecked()
-                          ? Model::ModelSettings::ModelType::Forward
-                          : Model::ModelSettings::ModelType::Inverse);
-
-  // Simulation Control
-  settings.setIsPicard(rbPicard_->isChecked());
-  settings.setStorageScheme(cmbStorageScheme_->currentIndex());
-  settings.setIsConstantConductivity(rbConstant_->isChecked());
-  settings.setMaxIterations(spnMaxIterations_->value());
-  settings.setHeadTolerance(spnHeadTolerance_->value());
-
-  // Time Steps
-  settings.setTimeStepInitial(spnTimeInitial_->value());
-  settings.setTimeStepMaximum(spnTimeMaximum_->value());
-  settings.setTimeStepMultiplier(spnTimeMultiplier_->value());
-  settings.setTotalTime(spnTimeTotal_->value());
-  settings.setMaxTimeStepReductions(spnTimeReduction_->value());
-
-  // Head Type
-  settings.setIsPressureHead(rbPressure_->isChecked());
-
-  // Solute Transport Properties
-  settings.setTracePulse(chkTracePulse_->isChecked());
-  settings.setPartitioning(spnPartitioning_->value());
-  settings.setForwardRate(spnForwardRate_->value());
-  settings.setBackwardRate(spnBackwardRate_->value());
-  settings.setEquilibrium(spnEquilibrium_->value());
-  settings.setDecay(spnDecay_->value());
-
-  // Commit through PM — this marks the project dirty
-  pm.updateModelSettings(settings);
+  // Commit through PM; a write that changes nothing leaves the project clean
+  if (!pm.updateModelSettings(settings)) {
+    // Show what the model kept, in the model fields only: refused time-step entries stay for the user to correct.
+    lblSettingsMessage_->setText(tr("A setting is outside its limits and was not saved."));
+    const QScopedValueRollback loading(isLoading_, true);
+    for (const auto& field : fields_) field.load(pm.modelSettings());
+    return;
+  }
+  lblSettingsMessage_->clear();
 
   emit signalSettingsChanged();
 }
 
-void SettingsPanel::blockAllSignals(const bool block) const {
-  txtTitle_->blockSignals(block);
-  cmbSimulationType_->blockSignals(block);
-  rbForward_->blockSignals(block);
-  rbPicard_->blockSignals(block);
-  cmbStorageScheme_->blockSignals(block);
-  rbConstant_->blockSignals(block);
-  spnMaxIterations_->blockSignals(block);
-  spnHeadTolerance_->blockSignals(block);
-  spnTimeInitial_->blockSignals(block);
-  spnTimeMaximum_->blockSignals(block);
-  spnTimeMultiplier_->blockSignals(block);
-  spnTimeTotal_->blockSignals(block);
-  spnTimeReduction_->blockSignals(block);
-  rbPressure_->blockSignals(block);
-  chkTracePulse_->blockSignals(block);
-  spnPartitioning_->blockSignals(block);
-  spnForwardRate_->blockSignals(block);
-  spnBackwardRate_->blockSignals(block);
-  spnEquilibrium_->blockSignals(block);
-  spnDecay_->blockSignals(block);
+void SettingsPanel::saveTimeSteps() {
+  if (isLoading_)
+    return;
+
+  // TimeStepData is the single owner. Spinboxes show rounded values, so only the ones the user edited are read;
+  // the others keep their stored values. An edit the rule refuses stays in the spinbox and in editedTimeSteps_,
+  // so a later edit of another field commits the whole typed set once it is valid.
+  auto* edited = qobject_cast<QWidget*>(sender());
+  if (edited) editedTimeSteps_.insert(edited);
+
+  auto& pm = Module::ProjectManager::instance();
+  const auto& steps = pm.timeStepData();
+  const auto pick = [this](const QDoubleSpinBox* spin, const double stored) {
+    return editedTimeSteps_.contains(spin) ? spin->value() : stored;
+  };
+  const double initial = pick(spnTimeInitial_, steps.initialTimeStep());
+  const double maximum = pick(spnTimeMaximum_, steps.maximumTimeStep());
+  const double multiplier = pick(spnTimeMultiplier_, steps.timeStepMultiplier());
+  const double total = pick(spnTimeTotal_, steps.totalSimulationTime());
+  const int reduction = editedTimeSteps_.contains(spnTimeReduction_) ? spnTimeReduction_->value()
+                                                                     : steps.reductionFactor();
+
+  std::string message;
+  if (pm.updateTimeStepSettings(initial, maximum, multiplier, total, reduction, &message)) {
+    lblTimeStepMessage_->clear();
+    lblSettingsMessage_->clear(); // a successful write from this panel replaces an earlier model-settings refusal
+    emit signalSettingsChanged();
+  } else {
+    lblTimeStepMessage_->setText(QString::fromStdString(message));
+  }
 }
 
-void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) const {
+void SettingsPanel::onSimulationTypeChanged([[maybe_unused]] int index) {
+  saveSettings(); // store first: both groups read the model's predicates
   updateTransientControls();
   updateTransportControls();
 }
 
 void SettingsPanel::updateTransientControls() const {
-  bool isTransient = cmbSimulationType_->currentIndex() == 1 || cmbSimulationType_->currentIndex() == 3;
-  timeGroup_->setVisible(isTransient); // hidden when irrelevant, not just greyed
+  const auto& settings = Module::ProjectManager::instance().modelSettings();
+  timeGroup_->setVisible(settings.usesTimeFile()); // hidden when irrelevant, not just greyed
 }
 
 void SettingsPanel::updateTransportControls() const {
@@ -390,13 +405,3 @@ void SettingsPanel::updateTransportControls() const {
   transportGroup_->setVisible(hasTransport);
 }
 
-bool SettingsPanel::validateSettings(QString& errorMessage) {
-  const auto& settings = Module::ProjectManager::instance().modelSettings();
-
-  if (!settings.isValid()) {
-    errorMessage = settings.validationError();
-    return false;
-  }
-
-  return true;
-}

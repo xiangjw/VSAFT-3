@@ -2,6 +2,8 @@
 #include "ProjectViewState.h"
 #include "ViewStateIO.h"
 #include "ProjectManager.h"
+#include "EligibilityPrompt.h"
+#include "SimulationEligibility.h"
 #include "ProjectFile.h"
 #include "StressPanel.h"
 #include "VTKView.h"
@@ -60,9 +62,6 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 
 void MainWindow::setCurrentFile(const QString& fileName) {
   currentFile_ = fileName.trimmed();
-
-  // Sync filename with ProjectManager
-  Module::ProjectManager::instance().setProjectFilename(currentFile_.toStdString());
 
   // Update window title
   QString title = "VSAFT3";
@@ -204,42 +203,10 @@ bool MainWindow::loadFile(const QString& fileName) {
       showLoadError(this, loaded, fileName);
       return false;
     }
-    auto& pm = Module::ProjectManager::instance();
-    pm.setProjectFilename(fileName.toStdString());
-
     const ProjectViewState view = ProjectViewState::fromBytes(loaded.viewBlock);
 
-    // Refresh the mesh before restoring view state, including when the project has no grid.
-    if (vtkView_) {
-      vtkView_->updateGrid();
-    }
-
-    // Restore current stress selection
-    auto& stressData = pm.stressData();
-    int currentStressId = stressData.getCurrentStressId();
-    if (currentStressId >= 0) {
-      onCurrentStressChanged(currentStressId);
-    } else if (stressData.getStressCount() > 0) {
-      int firstId = stressData.getAllStresses()[0].id;
-      stressData.setCurrentStress(firstId);
-      onCurrentStressChanged(firstId);
-    }
-
-    refreshProjectPanels();
-    if (bcPanel_) {
-      if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-        bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
-      }
-    }
-    if (settingsPanel_) {
-      settingsPanel_->loadSettings();
-    }
-    if (vtkView_) {
-      vtkView_->updateGrid();
-      vtkView_->updateWellsVisualization();
-    }
+    // projectReplaced (emitted by the load) already refreshed the mesh and every panel.
     ViewStateIO::apply(vtkView_, viewPanel_, legendPanel_, view);
-    if (initialConditionPanel_) initialConditionPanel_->onGridChanged();
 
     QApplication::restoreOverrideCursor();
     updateSaveState(); // enable actRun_ / actSaveAs_ if grid was loaded
@@ -256,6 +223,8 @@ bool MainWindow::loadFile(const QString& fileName) {
 }
 
 bool MainWindow::saveFile(const QString& fileName) {
+  auto& project = Module::ProjectManager::instance();
+  if (!EligibilityPrompt::confirmSave(this, Module::assessSimulationInput(project))) return false;
   try {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     statusBar()->showMessage("Saving project...");
@@ -271,7 +240,6 @@ bool MainWindow::saveFile(const QString& fileName) {
       return false;
     }
 
-    Module::ProjectManager::instance().setProjectFilename(fileName.toStdString());
     statusBar()->showMessage("Project saved", 2000);
     return true;
   } catch (const std::exception& e) {

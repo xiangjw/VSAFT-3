@@ -113,7 +113,7 @@ void PointerTool::selectNodesInPolygon(const Scene& scene) {
     return;
   }
 
-  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput);
+  const auto nodeIds = picking_.nodesInPolygon(picks_, scene.surfaceOutput, scene.view, scene.dims);
   for (const auto nodeId : nodeIds) picks_.addNode(nodeId);
 
   qDebug() << "Polygon selected" << nodeIds.size() << "nodes. Total:" << picks_.nodes().size();
@@ -122,7 +122,7 @@ void PointerTool::selectNodesInPolygon(const Scene& scene) {
 void PointerTool::selectCellsInPolygon(const Scene& scene) {
   if (!scene.grid || picks_.polygon().empty()) return;
 
-  const auto cellIds = picking_.cellsInPolygon(picks_, scene.grid);
+  const auto cellIds = picking_.cellsInPolygon(picks_, scene.grid, scene.view, scene.dims);
   for (const long cellId : cellIds) picks_.addCell(cellId);
 
   qDebug() << "Polygon selected" << cellIds.size() << "cells. Total:" << picks_.cells().size();
@@ -145,7 +145,8 @@ PointerTool::HoverTarget PointerTool::hoverAt(const int x, const int y, const Sc
   // Volume cells, then surface cells mapped back to the volume
   if (const auto hit = picking_.pickCell(x, y, scene.volumeActor)) {
     // Under a layer filter the volume actor draws a compacted copy: map its cell ids back to the full grid
-    auto* shown = scene.volumeActor->GetMapper() ? scene.volumeActor->GetMapper()->GetInputAsDataSet() : nullptr;
+    auto* mapper = scene.volumeActor->GetMapper();
+    auto* shown = mapper ? mapper->GetInput() : nullptr;
     return {HoverTarget::Kind::Cell, PickingService::volumeCellOf(shown, hit->id), -1, hit->pos};
   }
   if (const auto hit = picking_.pickCell(x, y, scene.surfaceActor)) {

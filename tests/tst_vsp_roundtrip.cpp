@@ -1,8 +1,10 @@
 #include <QtTest/QtTest>
+#include "GridAxisEdit.h"
 #include <QDataStream>
 #include <QFile>
 #include <QFileDevice>
 #include <QTemporaryDir>
+#include <cmath>
 #include <limits>
 #include "ProjectFile.h"
 #include "ProjectManager.h"
@@ -60,6 +62,35 @@ private:
         return h + file.mid(Module::kProjectHeaderBytes);
     }
 
+    // The grid block's cell-material list: kept in the file so earlier releases can read it.
+    struct GridMaterialSlot {
+        qint64 start = 0;  // offset of the count
+        qint64 end = 0;    // offset just past the last entry
+        QList<qint32> values;
+    };
+
+    static GridMaterialSlot gridMaterialSlot(const QByteArray& file) {
+        GridMaterialSlot slot;
+        QDataStream ds(file);
+        ds.skipRawData(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8);
+        for (int axis = 0; axis < 3; ++axis) { qint32 n; ds >> n; ds.skipRawData(n * 8); }
+        for (int axis = 0; axis < 3; ++axis) { qint32 n; ds >> n; ds.skipRawData(n); }
+        slot.start = file.size() - ds.device()->bytesAvailable();
+        qint32 n; ds >> n;
+        for (qint32 i = 0; i < n; ++i) { qint32 v; ds >> v; slot.values << v; }
+        slot.end = file.size() - ds.device()->bytesAvailable();
+        return slot;
+    }
+
+    static QByteArray withGridMaterialSlot(const QByteArray& file, const QList<qint32>& values) {
+        const auto old = gridMaterialSlot(file);
+        QByteArray slot;
+        QDataStream ds(&slot, QIODevice::WriteOnly);
+        ds << qint32(values.size());
+        for (qint32 v : values) ds << v;
+        return file.left(old.start) + slot + file.mid(old.end);
+    }
+
 
     // ---- initial conditions: optional trailing section of the body ----
 
@@ -102,6 +133,80 @@ private:
     QTemporaryDir dir_;
 
 private slots:
+    // Guards the settings block layout before its encode and decode are paired: every field gets a distinct value
+    // (so a swap of same-typed fields shows), and the legacy slots stay where older builds read them.
+    void settingsBlockRoundTripsAndKeepsItsLegacySlots() {
+        using S = Model::ModelSettings;
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateTimeStepSettings(0.25, 3.5, 1.5, 90.0, 7));
+        auto s = pm.modelSettings();
+        s.setTitle("distinct");
+        s.setSimulationType(S::SimulationType::SteadyFlowTransientTransport);
+        s.setModelType(S::ModelType::Forward);
+        s.setIsPicard(false);
+        s.setStorageScheme(1);
+        s.setIsConstantConductivity(false);
+        s.setMaxIterations(37);
+        s.setHeadTolerance(0.0031);
+        s.setIsPressureHead(false);
+        s.setTracePulse(true);
+        s.setPartitioning(1.25);
+        s.setForwardRate(2.5);
+        s.setBackwardRate(3.75);
+        s.setEquilibrium(4.5);
+        s.setDecay(5.125);
+        pm.updateModelSettings(s);
+        const auto bytes = savedBytes(false);
+        QVERIFY(!bytes.isEmpty());
+
+        // The settings block repeats the time-step values (section 4 holds the first copy), so the last copy is
+        // the legacy slots: five time-step values, two flags, five transport values, four unused output slots.
+        QByteArray pattern;
+        QDataStream(&pattern, QIODevice::WriteOnly) << 0.25 << 3.5 << 1.5 << 90.0 << qint32(7);
+        const auto slotStart = bytes.lastIndexOf(pattern);
+        QVERIFY(slotStart > 0);
+        QVERIFY(bytes.indexOf(pattern) < slotStart); // section 4's own copy comes first
+        QDataStream tail(bytes.mid(slotStart));
+        double a, b, c, d;
+        qint32 reduction;
+        tail >> a >> b >> c >> d >> reduction;
+        QCOMPARE(a, 0.25);
+        QCOMPARE(b, 3.5);
+        QCOMPARE(c, 1.5);
+        QCOMPARE(d, 90.0);
+        QCOMPARE(reduction, 7);
+        tail.skipRawData(2 + 40);
+        QString dirSlot;
+        quint8 vtk, tecplot;
+        qint32 interval;
+        tail >> dirSlot >> vtk >> tecplot >> interval;
+        QVERIFY(dirSlot.isEmpty());
+        QCOMPARE(int(vtk), 1);
+        QCOMPARE(int(tecplot), 0);
+        QCOMPARE(interval, 10);
+
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(dir_.filePath("good.vsp")).ok());
+        const auto& r = pm.modelSettings();
+        QCOMPARE(r.title(), QString("distinct"));
+        QCOMPARE(int(r.simulationType()), int(S::SimulationType::SteadyFlowTransientTransport));
+        QCOMPARE(int(r.modelType()), int(S::ModelType::Forward));
+        QVERIFY(!r.isPicard());
+        QCOMPARE(r.storageScheme(), 1);
+        QVERIFY(!r.isConstantConductivity());
+        QCOMPARE(r.maxIterations(), 37);
+        QCOMPARE(r.headTolerance(), 0.0031);
+        QVERIFY(!r.isPressureHead());
+        QVERIFY(r.tracePulse());
+        QCOMPARE(r.partitioning(), 1.25);
+        QCOMPARE(r.forwardRate(), 2.5);
+        QCOMPARE(r.backwardRate(), 3.75);
+        QCOMPARE(r.equilibrium(), 4.5);
+        QCOMPARE(r.decay(), 5.125);
+        QCOMPARE(pm.timeStepData().reductionFactor(), 7);
+    }
+
     void hardDataSurvivesSaveAndLoad() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -135,7 +240,7 @@ private slots:
         const QString path = dir_.filePath("notification-edit.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         bool edited = false;
-        const auto connection = connect(&pm.hardData(), &Model::HardData::hardDataChanged, this, [&] {
+        const auto connection = connect(&pm, &Module::ProjectManager::projectReplaced, this, [&] {
             if (!edited) {
                 edited = true;
                 Model::HardDataPoint point;
@@ -418,13 +523,13 @@ private slots:
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
-        QVERIFY(pm.refineGridCells('X', 0, 3, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 3, 2));
         material.setProperty(Model::HydroProperty::Kx,
             Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
         const double beforeSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
-        QVERIFY(pm.setGridSpacing('X', {2.0, 1.0, 1.0, 1.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0, 1.0, 1.0}));
         const double afterSpacing = pm.getCellProperty(0, Model::HydroProperty::Kx);
         QVERIFY(beforeSpacing != afterSpacing);
         QVERIFY(pm.undoStack()->undo());
@@ -444,6 +549,59 @@ private slots:
         for (int cell = 0; cell < 8; ++cell) {
             QCOMPARE(pm.getCellProperty(cell, Model::HydroProperty::Kx), samples[cell]);
         }
+    }
+
+    void unevenGridSamplesFollowMaterialAndGridHistoryThroughReopen() {
+        auto& pm = Module::ProjectManager::instance();
+        using Model::HydroProperty;
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(HydroProperty::Kx,
+            Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
+        QVERIFY(GridAxisEdit::refine(pm, 'Z', 0, 0, 4));
+        QVERIFY(pm.materialData().setCachedRandomFields({
+            {id, HydroProperty::Kx, {0.0, std::log(2.0), std::log(3.0), std::log(4.0),
+                                    std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
+        const auto kx = [&](long cell) { return pm.getCellProperty(cell, HydroProperty::Kx); };
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 11, 47, 48, 59}, id));
+        QCOMPARE(kx(0), 1.0);
+        QCOMPARE(kx(1), 1.0);
+        QCOMPARE(kx(2), 2.0);
+        QCOMPARE(kx(11), 4.0);
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(48), 5.0);
+        QCOMPARE(kx(59), 8.0);
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(59), 8.0);
+
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(79), 8.0);
+        pm.setCellProperty(79, HydroProperty::Kx, 42.0);
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(kx(47), 4.0);
+        QCOMPARE(kx(59), 42.0);
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(79), 42.0);
+
+        const QString path = dir_.filePath("uneven-grid-samples.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(path).ok());
+        QCOMPARE(kx(3), 2.0);
+        QCOMPARE(kx(63), 4.0);
+        QCOMPARE(kx(64), 5.0);
+        QCOMPARE(kx(79), 42.0);
     }
 
     void failedSaveLeavesPreviousFileIntact() {
@@ -546,7 +704,7 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    // An allocation failure after parsing leaves the open project and its undo history untouched.
+    // A truncated body leaves the open project and its undo history untouched.
     void failureWhileApplyingLoad_restoresOpenProject() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -559,9 +717,7 @@ private slots:
         QVERIFY(pm.isDirty());
         vtkSmartPointer<vtkUnstructuredGrid> displayedMesh = pm.gridData().grid();
 
-        pm.failNextLiveLoadForTest(true);
-        const auto r = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto r = loadBytes(other.left(other.size() / 2));
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.gridData().nx(), 2);
         QCOMPARE(pm.gridData().ny(), 2);
@@ -587,9 +743,7 @@ private slots:
         const auto bcConnection = connect(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged, this, [&] {
             visibleBCs = static_cast<int>(pm.bcData().getAllBCs().size());
         });
-        pm.failNextLiveLoadForTest(true);
-        const auto result = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto result = loadBytes(other.left(other.size() / 2));
         disconnect(materialConnection);
         disconnect(bcConnection);
         QCOMPARE(result.error, Err::BadBody);
@@ -610,7 +764,7 @@ private slots:
         const auto failingUndo = connect(pm.undoStack(), &QUndoStack::indexChanged,
                                          this, [] { throw std::bad_alloc(); });
         QSignalSpy canUndoChanged(pm.undoStack(), &QUndoStack::canUndoChanged);
-        QSignalSpy bcChanged(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+        QSignalSpy replaced(&pm, &Module::ProjectManager::projectReplaced);
 
         const auto result = loadBytes(other);
         disconnect(failing);
@@ -619,7 +773,7 @@ private slots:
         QCOMPARE(pm.gridData().nx(), 3);
         QCOMPARE(pm.undoStack()->count(), 0);
         QCOMPARE(canUndoChanged.count(), 1);
-        QCOMPARE(bcChanged.count(), 1);
+        QCOMPARE(replaced.count(), 1);
         QVERIFY(!pm.isDirty());
         QVERIFY(pm.initialConditionData().setUniformHead(42.0));
         QVERIFY(pm.isDirty());
@@ -637,9 +791,7 @@ private slots:
         QVERIFY(pm.removeMaterial(deletedMaterial));
         QVERIFY(pm.removeBC(deletedBC));
 
-        pm.failNextLiveLoadForTest(true);
-        const auto result = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto result = loadBytes(other.left(other.size() / 2));
         QCOMPARE(result.error, Err::BadBody);
 
         const int newMaterial = pm.addMaterial(Model::MaterialDefinition(0, "New material"));
@@ -661,9 +813,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
         pm.setCellProperty(1, Model::HydroProperty::Kx, 12345.0);
 
-        pm.failNextLiveLoadForTest(true);
-        const auto r = loadBytes(other);
-        pm.failNextLiveLoadForTest(false);
+        const auto r = loadBytes(other.left(other.size() / 2));
         QCOMPARE(r.error, Err::BadBody);
         QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 12345.0);
     }
@@ -745,7 +895,7 @@ private slots:
         QVERIFY(stream.device()->seek(Module::kProjectHeaderBytes + 1 + 3 * 4 + 3 * 8 + 4));
         stream << 1e16 << 1.0;
 
-        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 3.0}));
         const auto* mesh = pm.gridData().grid();
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
         QCOMPARE(pm.gridData().grid(), mesh);
@@ -787,7 +937,7 @@ private slots:
 
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         pm.markClean();
-        QVERIFY(pm.setGridSpacing('X', {2.0, 3.0}));
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 3.0}));
         const auto* mesh = pm.gridData().grid();
         const auto result = loadBytes(bytes);
         if (accepted) {
@@ -845,7 +995,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         Model::WellDefinition well;
         well.setName("Observation");
         well.setX(1.0);
@@ -888,7 +1038,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        if (refined) QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        if (refined) QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         const int cell = refined ? 1 : 0;
         Model::MaterialDefinition material(0, "Custom");
         material.setProperty(Model::HydroProperty::Kx, 0.001);
@@ -913,7 +1063,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        QVERIFY(pm.refineGridCells('X', 0, 0, 2));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         constexpr long lastNode = 11; // 2 x 1 x 1 cells give 12 nodes.
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("Head", Model::BCType::Head));
         QCOMPARE(pm.assignBCToNodes(bc, {lastNode}), Module::BCEditResult::Changed);
@@ -1278,6 +1428,56 @@ private slots:
             QVERIFY(result.viewBlock.isEmpty());
             QCOMPARE(pm.gridData().nx(), 3);
         }
+    }
+
+    // ---- cell-to-Material assignment: Material data is the only owner ----
+
+    void savedGridMaterialSlotIsWrittenFromMaterialData() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "m"));
+        QVERIFY(pm.assignMaterialToCells({1}, id));
+        const auto& materials = pm.materialData();
+        QVERIFY(materials.getCellMaterialId(0) != id);
+        const auto slot = gridMaterialSlot(savedBytes(false));
+        QCOMPARE(slot.values, (QList<qint32>{materials.getCellMaterialId(0), id, materials.getCellMaterialId(2)}));
+    }
+
+    void loadIgnoresTheGridMaterialSlot() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+        const int id = pm.addMaterial(Model::MaterialDefinition(0, "m"));
+        QVERIFY(pm.assignMaterialToCells({1}, id));
+        const QByteArray good = savedBytes(false);
+        const int other = pm.materialData().getCellMaterialId(0);
+        QVERIFY(other != id);
+
+        // A slot that disagrees, and one longer than the grid: both must load as the Material data says.
+        for (const QList<qint32>& slot : {QList<qint32>{id, 0, id}, QList<qint32>{9, 9, 9, 9, 9, 9, 9}}) {
+            pm.newProject();
+            QCOMPARE(loadBytes(withGridMaterialSlot(good, slot)).error, Err::None);
+            QCOMPARE(pm.materialData().getCellMaterialId(0), other);
+            QCOMPARE(pm.materialData().getCellMaterialId(1), id);
+            QCOMPARE(pm.materialData().getCellMaterialId(2), other);
+        }
+    }
+
+    void examplesWriteTheGridMaterialSlotFromMaterialData_data() {
+        QTest::addColumn<QString>("example");
+        QTest::newRow("test1") << "test1.vsp";
+        QTest::newRow("test2") << "test2.vsp";
+    }
+
+    void examplesWriteTheGridMaterialSlotFromMaterialData() {
+        QFETCH(QString, example);
+        QVERIFY(Module::loadProjectFile(TstVspRoundTrip::example(example)).ok());
+        const auto& materials = Module::ProjectManager::instance().materialData();
+        const auto slot = gridMaterialSlot(savedBytes(false));
+        QVERIFY(!slot.values.isEmpty());
+        for (int cell = 0; cell < slot.values.size(); ++cell)
+            QCOMPARE(slot.values[cell], materials.getCellMaterialId(cell));
     }
 
     void offsetZeroAndValidOffsetsStillLoad() {

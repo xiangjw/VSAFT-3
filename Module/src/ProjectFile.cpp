@@ -1,4 +1,5 @@
 #include "ProjectFile.h"
+#include "ProjectCodec.h"
 #include "ProjectManager.h"
 #include "ProjectSection.h"
 #include "GridData.h"
@@ -105,12 +106,13 @@ ProjectLoadResult loadProjectFile(const QString& path) {
   const qint64 bodyEnd = hasView ? static_cast<qint64>(viewOffset) : file.size();
   ProjectBodyDevice body(file, kProjectHeaderBytes, bodyEnd - kProjectHeaderBytes);
   QDataStream bodyStream(&body);
-  if (!ProjectManager::instance().readFromStream(bodyStream) ||
-      bodyStream.status() != QDataStream::Ok) {
+  auto contents = decodeProject(bodyStream);
+  if (!contents || bodyStream.status() != QDataStream::Ok) {
     r.error = ProjectLoadError::BadBody;
     r.viewBlock.clear();
     return r;
   }
+  ProjectManager::instance().replaceContents(*contents);
   return r;
 }
 
@@ -135,7 +137,7 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
 
   QDataStream ds(&file);
   ds << kProjectMagic << kProjectVersion << quint64(0);
-  ProjectManager::instance().writeToStream(ds);
+  encodeProject(ds, ProjectManager::instance());
   if (ds.status() != QDataStream::Ok) {
     r.error = ProjectSaveError::WriteFailed;
     const auto& ic = ProjectManager::instance().initialConditionData();
