@@ -392,7 +392,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
       ds << wellId;
       ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
       ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
-      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, (wa.*s.get)());
+      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, s.read(wa));
     }
   }
 
@@ -724,7 +724,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
           whyNot = wellSeriesError(*c.wellData, wellId, stress, problem);
           return false;
         }
-        (wa.*s.set)(values);
+        s.write(wa, values);
       }
       // Each series passed its rule above. Across series, injection needs pumping: earlier builds could save
       // injection data without it, so the load drops that series and reports it instead of refusing the project.

@@ -13,10 +13,10 @@ bool WellStressAssignment::isInjection() const {
                      [](const TimeValue& tv) { return tv.value < 0.0; });
 }
 
-const std::array<WellStressAssignment::WellSeries, 9>& WellStressAssignment::series() {
+const WellStressAssignment::SeriesTable& WellStressAssignment::series() {
   using A = WellStressAssignment;
   using enum WellSeries::Role;
-  static const std::array<WellSeries, 9> table{{
+  static const SeriesTable table{{
       {"Pumping Rates", "m³/day", true, Pumping, false, &A::pumpingRates, &A::setPumpingRates},
       {"Injection Concentration", "mg/L", false, Pumping, true,
        &A::injectionConcentrations, &A::setInjectionConcentrations},
@@ -65,7 +65,7 @@ bool WellStressAssignment::dropInjectionWithoutPumping() {
 
 std::string WellStressAssignment::seriesProblem() const {
   for (const auto& s : series()) {
-    if (auto problem = s.problem((this->*s.get)()); !problem.empty()) return problem;
+    if (auto problem = s.problem(s.read(*this)); !problem.empty()) return problem;
   }
   if (injectionWithoutPumping()) {
     return "Cannot have injection concentration without pumping rates";

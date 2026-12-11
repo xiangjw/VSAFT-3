@@ -7,6 +7,7 @@
 #include <QTabWidget>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -365,6 +366,97 @@ private slots:
         pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping rates allow negative values
         QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
+    }
+
+    // Added points and bulk loads keep the series rule too, not only cell edits; each refusal says why.
+    void addAndBulkLoadKeepTheSeriesRule() {
+        TimeSeriesModel model;
+        model.setSeries(&Model::WellStressAssignment::series()[1]);  // injection: no negative values
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        model.addPoint(0.0, -1.0);
+        QCOMPARE(model.rowCount(), 0);
+        model.addPoint(0.0, 1.0);
+        QCOMPARE(model.rowCount(), 1);
+        model.setData({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.getData()[0].time, 10.0);
+        QCOMPARE(spy.count(), 2);
+    }
+
+    // Shared setup: a stress with wells named "A", "B", ...; each gets the assignment `make(i)` returns.
+    static int stressWithWells(int count, const std::function<Model::WellStressAssignment(int)>& make,
+                               std::vector<int>* wellIds = nullptr) {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.stressData().getCurrentStressId();
+        for (int i = 0; i < count; ++i) {
+            Model::WellDefinition well;
+            well.setName(std::string(1, char('A' + i)));
+            const int wellId = pm.addWell(well);
+            auto assignment = make(i);
+            assignment.setWellId(wellId);
+            assignment.setActive(true);
+            pm.stressData().getStress(stressId)->assignWell(wellId, assignment);
+            if (wellIds) wellIds->push_back(wellId);
+        }
+        return stressId;
+    }
+
+    static TimeSeriesModel* currentSeriesModel(WellAssignDialog& dialog) {
+        auto* tabs = dialog.findChild<QTabWidget*>();
+        auto* view = tabs && tabs->currentWidget() ? tabs->currentWidget()->findChild<QTableView*>() : nullptr;
+        return view ? qobject_cast<TimeSeriesModel*>(view->model()) : nullptr;
+    }
+
+    // Removing the only pumping point would leave injection data without pumping: refused, point kept.
+    void removePointThatBreaksTheWellIsRefused() {
+        const int stressId = stressWithWells(1, [](int) {
+            Model::WellStressAssignment a;
+            a.setPumpingRates({{0.0, 1.0}});
+            a.setInjectionConcentrations({{0.0, 2.0}});
+            return a;
+        });
+        WellAssignDialog dialog(stressId);
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QCOMPARE(model->rowCount(), 1);
+        bool warned = false;
+        QTimer::singleShot(0, &dialog, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QTabWidget*>()->currentWidget()->findChild<QTableView*>()->selectRow(0);
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onRemovePoint"));
+        QVERIFY(warned);
+        QCOMPARE(model->rowCount(), 1);
+    }
+
+    // An edit in one well survives selecting another well and coming back, and is saved on OK.
+    void wellSwitchKeepsEdits() {
+        std::vector<int> wellIds;
+        const int stressId = stressWithWells(2, [](int) {
+            Model::WellStressAssignment a;
+            a.setPumpingRates({{0.0, 1.0}});
+            return a;
+        }, &wellIds);
+        WellAssignDialog dialog(stressId);
+        auto* wells = dialog.findChild<QTableWidget*>();
+        wells->selectRow(0);
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QVERIFY(model->setData(model->index(0, 1), 3.0));
+        wells->selectRow(1);
+        wells->selectRow(0);
+        model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QCOMPARE(model->index(0, 1).data().toDouble(), 3.0);
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        auto& pm = Module::ProjectManager::instance();
+        QCOMPARE(pm.stressData().getStress(stressId)->wellAssignments.at(wellIds[0]).pumpingRates()[0].value, 3.0);
     }
 
     void clearEmitsTimeSeriesChanged() {

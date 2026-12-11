@@ -16,7 +16,7 @@ struct ParseResult {
 };
 
 /** The first non-blank line is a header when it is not numeric and is not counted as skipped. Blank lines are
- *  never counted. With a `series`, rows that break its point rule are left out and counted in rejectedRows. */
+ *  never counted. Rows that break the `series` point rule are left out and counted in rejectedRows. */
 ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSeries& series);
 
 /** Writes "time,value" per line at full precision, so a re-import gives the same numbers. */

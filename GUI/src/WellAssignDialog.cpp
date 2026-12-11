@@ -119,6 +119,13 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
+  // Rows that break the series rule are left out, with one message saying how many
+  if (series_) {
+    const auto before = timeSeries_.size();
+    std::erase_if(timeSeries_, [&](const Model::TimeValue& tv) { return !series_->pointProblem(tv).empty(); });
+    if (const auto dropped = before - timeSeries_.size(); dropped > 0)
+      emit editRejected(QString("%1 row(s) broke the series rule and were left out.").arg(dropped));
+  }
   // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
   std::stable_sort(timeSeries_.begin(), timeSeries_.end());
   timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
@@ -133,6 +140,12 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
 }
 
 void TimeSeriesModel::addPoint(const double time, const double value) {
+  if (series_) {
+    if (const auto bad = series_->pointProblem(Model::TimeValue{time, value}); !bad.empty()) {
+      emit editRejected(QString::fromStdString(bad) + ".");
+      return;
+    }
+  }
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});

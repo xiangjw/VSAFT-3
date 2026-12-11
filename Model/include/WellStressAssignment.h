@@ -240,7 +240,8 @@ public:
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
   };
-  static const std::array<WellSeries, 9>& series();
+  using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
+  static const SeriesTable& series();
 
   // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
   std::string seriesProblem() const;
