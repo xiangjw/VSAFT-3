@@ -7,7 +7,7 @@ Use the Windows CLI from a signed-in desktop session. Run the PowerShell example
 1. Install Cua Driver using the [Windows quickstart](https://cua.ai/docs/cua-driver/quickstart). For an on-demand CLI setup, download the Windows installer and run it with `-NoAutoStart -NoConnect -NoTest`. Confirm that `cua-driver --version` runs in a new PowerShell terminal.
 2. Build the Release application using `check.bat`. Start `cua-driver serve --no-overlay` in a desktop terminal. In the test terminal, use `cua-driver status` to confirm the daemon is running and `cua-driver doctor` to check the interactive session. [Local verification](CI.md#local-verification)
 3. Create a scratch directory for project copies and screenshots. Record the original VSAFT settings under `HKCU\Software\Dr. Yeh\VSAFT3` before launch if they exist. Opening a project updates recent files and closing the app saves the last project, window geometry, and theme.
-4. Launch VSAFT from its Release runtime directory. Use the PID of the process you launched to find its main window.
+4. Launch VSAFT from its Release runtime directory with a visible window. Background delivery controls how input is sent; it does not mean launching the application hidden. Use the PID of the process you launched to find its main window.
 
 ```powershell
 $scratch = Join-Path $env:TEMP ('vsaft-smoke-' + [guid]::NewGuid().ToString('N'))
@@ -28,7 +28,7 @@ $session = "vsaft-smoke-$($vsaft.Id)"
     cua-driver call list_windows
 ```
 
-Repeat `list_windows` after the splash screen closes if the main window is missing. If the executable exits at launch, check that [the Release runtime was staged](CI.md#local-verification).
+Repeat `list_windows` after the splash screen closes if the main window is missing. A hidden launch can leave the process running without an accessible on-screen window; relaunch it normally before testing. If the executable exits at launch, check that [the Release runtime was staged](CI.md#local-verification).
 
 If the window disappears from driver results, confirm the launched PID is still running, then rerun `cua-driver status`, `cua-driver doctor`, and `list_windows` for that PID. Start a fresh snapshot and use the currently reported window ID; modal dialogs have their own IDs. If the window or its controls remain unavailable in background mode, record the last successful step and mark the affected checks unverified. Foreground input still requires explicit approval.
 
@@ -36,7 +36,7 @@ If the window disappears from driver results, confirm the launched PID is still 
 
 1. Copy the main window ID from `list_windows` into `$windowId` below. Read the accessibility tree and PNG together with `get_window_state`. Reuse the same session label for snapshots and actions.
 2. Prefer a fresh `element_token` for accessible buttons. For viewport input and menu fallbacks, take `x` and `y` from the current PNG or an element's `screenshot_frame`. Coordinates are relative to the delivered image, including any downscaling. At 150% display scaling, use the screenshot pixels directly.
-3. Target the exact window with `delivery_mode = 'background'`. Obtain explicit approval before using `foreground`. After each action, read the application again and check the expected window, value, status text, or viewport change. A successful call with `effect: unverifiable` only confirms delivery was attempted.
+3. Target the exact window with `delivery_mode = 'background'`. Obtain explicit approval before using `foreground`. After each action, read the application again and check the expected window, value, status text, or viewport change. A successful call with `effect: unverifiable` only confirms delivery was attempted. Qt may update after the first snapshot; take another snapshot before concluding that an action failed or repeating it.
 
 ```powershell
 # Set $windowId to the VSAFT main window ID reported by list_windows.
