@@ -397,6 +397,35 @@ private slots:
         QCOMPARE(pm.materialData().getCellPropertyValue(0, id, Model::HydroProperty::Kx, false), values[0]);
     }
 
+    // A file from before the random-field section regenerates its fields from the material seeds on load.
+    void fileWithoutRandomFieldSectionRegeneratesFields() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(4, 1, 1, 1.0, 1.0, 1.0));
+        Model::MaterialDefinition material(0, "random");
+        const int id = pm.addMaterial(material);
+        material.setHomogeneous(false);
+        material.setProperty(Model::HydroProperty::Kx,
+            Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                               Model::HydroProperty::Kx));
+        QVERIFY(pm.updateMaterial(id, material));
+        const auto expected = pm.materialData().cachedRandomFields();
+        QCOMPARE(expected.size(), size_t(1));
+
+        // No cells assigned, so the random-field section is the last one: cut it off and point the header at the end.
+        const QByteArray saved = savedBytes(false);
+        const qsizetype section = saved.indexOf(QByteArray("RFLD"));
+        QVERIFY(section > Module::kProjectHeaderBytes);
+        const QByteArray older = saved.left(section);
+        pm.newProject();
+        QCOMPARE(loadBytes(withHeader(older, Module::kProjectMagic, Module::kProjectVersion, older.size())).error,
+                 Err::None);
+
+        const auto fields = pm.materialData().cachedRandomFields();
+        QCOMPARE(fields.size(), size_t(1));
+        QCOMPARE(fields[0].values, expected[0].values);
+    }
+
     void saveRejectsOutOfGridInitialOverrideWithoutReplacingFile() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

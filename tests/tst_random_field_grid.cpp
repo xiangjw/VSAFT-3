@@ -76,6 +76,7 @@ private slots:
                                             Model::HydroProperty::Kx));
     QVERIFY(data.updateMaterial(id, material));
     QVERIFY(!data.regenerateAllRandomFields(MaterialData::fieldGridFor(4, 1, 1, {}, {1.0}, {1.0})).has_value());
+    QVERIFY(data.cachedRandomFields().empty());
   }
 };
 
