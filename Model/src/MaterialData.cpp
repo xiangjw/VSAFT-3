@@ -340,8 +340,8 @@ bool MaterialData::hasRandomFieldInMesh(const SimulationMesh& mesh) const {
 MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
     const SimulationMesh& mesh, const bool isForward, const std::function<bool(vtkIdType)>& cellHasOverride,
     const std::function<HydroPropertySet(vtkIdType)>& cellValues) const {
-  const bool anyOverride = cellHasOverride && std::any_of(mesh.cells().begin(), mesh.cells().end(), cellHasOverride);
-  const bool heterogeneous = isForward && (hasRandomFieldInMesh(mesh) || anyOverride);
+  const bool heterogeneous =
+      isForward && (hasRandomFieldInMesh(mesh) || std::ranges::any_of(mesh.cells(), cellHasOverride));
   const bool perElement = !isForward || heterogeneous;
   SimulationMaterialRows result;
   result.cellRowNumbers.reserve(mesh.cells().size());
@@ -355,7 +355,7 @@ MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
       const auto found = represented.find(id);
       result.rows.push_back(found == represented.end() ? getMaterial(id) : found->second);
       result.cellRowNumbers.push_back(static_cast<vtkIdType>(result.rows.size()));
-      if (heterogeneous && cellValues) result.values.push_back(cellValues(cell));
+      if (heterogeneous) result.values.push_back(cellValues(cell));
     }
   } else {
     std::unordered_map<int, vtkIdType> materialNumbers;

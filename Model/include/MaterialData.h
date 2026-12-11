@@ -207,7 +207,8 @@ public:
   // True if a represented material has a random field in effect (forward run).
   bool hasRandomFieldInMesh(const SimulationMesh& mesh) const;
 
-  // The export layout. The inverse solver always needs one row per cell (nmat == nelem). A forward run reads only
+  // The export layout. The inverse solver always needs one row per cell (nmat == nelem; material.dat is read at
+  // check_input.for:263-267). A forward run reads only
   // material.dat, so it takes one row per cell only when it has a random field or a per-cell override.
   // cellHasOverride reports a grid cell's override (GridData owns those); cellValues supplies the realized values of
   // each row, by grid cell id, and is used only for per-cell rows of a heterogeneous run.
