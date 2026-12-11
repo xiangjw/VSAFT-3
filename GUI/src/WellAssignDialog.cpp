@@ -108,16 +108,20 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 
   bool ok;
   double newValue = value.toDouble(&ok);
-  if (!ok || !std::isfinite(newValue)) // Qt reads "nan" and "inf" as numbers
+  if (!ok || !std::isfinite(newValue)) { // Qt reads "nan" and "inf" as numbers
+    emit editRejected("Enter a finite number.");
     return false;
+  }
 
   if (index.column() == 0) {
     // Changing time: a series may hold one row per time, so refuse a time another row already has
     const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
       return tv.time == newValue && &tv != &timeSeries_[index.row()];
     });
-    if (clashes)
+    if (clashes) {
+      emit editRejected("Another row already has this time.");
       return false;
+    }
     timeSeries_[index.row()].time = newValue;
     // Re-sort to maintain order
     std::sort(timeSeries_.begin(), timeSeries_.end());
@@ -137,8 +141,12 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
-  // Ensure sorted
-  std::sort(timeSeries_.begin(), timeSeries_.end());
+  // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
+  std::stable_sort(timeSeries_.begin(), timeSeries_.end(),
+                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
+  timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
+                                [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
+                    timeSeries_.end());
   endResetModel();
   emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
 }
@@ -411,6 +419,9 @@ void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
   layout->addWidget(tab.chartView);
 
   connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
+  connect(tab.model, &TimeSeriesModel::editRejected, this, [this](const QString& reason) {
+    QMessageBox::warning(this, "Edit Refused", reason);
+  });
 
   tabs_[name] = tab;
   editorTabs_->addTab(tab.widget, name);
@@ -419,6 +430,7 @@ void WellAssignDialog::clearEditorTabs() {
   // Disconnect and delete all tabs
   for (auto& [name, tab] : tabs_) {
     disconnect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
+    disconnect(tab.model, &TimeSeriesModel::editRejected, this, nullptr);
   }
 
   tabs_.clear();
@@ -439,7 +451,9 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 
   // Load new tab data
   currentTabName_ = editorTabs_->tabText(index);
-  loadTabData(currentTabName_); // setData emits timeSeriesChanged, which redraws the chart
+  loadTabData(currentTabName_);
+  // loadTabData returns early with no well selected, so redraw here as well.
+  updateChart(currentTabName_);
 }
 
 void WellAssignDialog::loadTabData(const QString& tabName) {

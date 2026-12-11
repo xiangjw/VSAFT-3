@@ -20,7 +20,10 @@ bool sameTime(const Model::TimeValue& a, const Model::TimeValue& b) {
 ParseResult parse(const QString& text) {
   ParseResult result;
   bool firstLine = true;
-  for (const QString& raw : text.split('\n')) {
+  // Classic Mac files end lines with CR alone; treat CR, LF and CRLF the same.
+  QString normalized = text;
+  normalized.replace('\r', '\n');
+  for (const QString& raw : normalized.split('\n')) {
     const QString line = raw.trimmed();
     if (line.isEmpty()) continue;
     const QStringList parts = line.split(',');

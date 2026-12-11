@@ -209,6 +209,22 @@ private slots:
         QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
     }
 
+    void setDataDropsRepeatedTimes() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
+        QCOMPARE(model.getData().size(), size_t(2));
+        QCOMPARE(model.getData()[1].time, 10.0);
+        QCOMPARE(model.getData()[1].value, 2.0);
+    }
+
+    void refusedTimeEditEmitsReason() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
+        QCOMPARE(spy.count(), 1);
+    }
+
     void clearEmitsTimeSeriesChanged() {
         TimeSeriesModel model;
         model.setData({Model::TimeValue{0.0, 1.0}});

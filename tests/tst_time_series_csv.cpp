@@ -63,6 +63,12 @@ private slots:
     QCOMPARE(result.skippedLines, 0);
   }
 
+  void crOnlyLinesAreRead() {
+    const auto result = TimeSeriesCsv::parse("Time,Value\r0,1\r10,2\r");
+    QCOMPARE(result.points.size(), size_t(2));
+    QCOMPARE(result.skippedLines, 0);
+  }
+
   void formatWritesShortestExactText() {
     const std::vector<Model::TimeValue> points{{0.1, 0.3}};
     QCOMPARE(TimeSeriesCsv::format(points), QString("0.1,0.3\n"));
