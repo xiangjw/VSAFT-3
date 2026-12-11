@@ -726,7 +726,10 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
         }
         (wa.*s.set)(values);
       }
-      // Rules across series (injection needs pumping): such an assignment could never be saved again.
+      // Injection needs pumping, and earlier builds could save injection data without it (removing the last
+      // pumping row kept it). Drop the orphaned series so the project opens and can be saved again.
+      if (wa.hasInjectionConcentration() && !wa.hasPumping()) wa.setInjectionConcentrations({});
+      // Any other rule across series: such an assignment could never be saved again.
       if (const auto problem = wa.seriesProblem(); !problem.empty()) {
         whyNot = wellSeriesError(*c.wellData, wellId, stress, problem);
         return false;

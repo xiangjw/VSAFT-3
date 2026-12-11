@@ -1173,8 +1173,9 @@ private slots:
     }
 
     // Rule: injection concentration needs pumping. updateStress refuses to save such a stress, so a loaded one could
-    // never be edited again; the load refuses it instead.
-    void injectionWithoutPumpingIsRefusedOnLoad() {
+    // never be edited again. Earlier builds could write one (removing the last pumping row kept the injection data),
+    // so the load keeps the well and drops the orphaned injection series instead of refusing the whole project.
+    void injectionWithoutPumpingIsDroppedOnLoad() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
@@ -1195,9 +1196,13 @@ private slots:
         bytes.replace(pumping, QByteArray(4, '\0'));
         pm.newProject();
         const auto r = loadBytes(bytes);
-        QCOMPARE(r.error, Err::BadBody);
-        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
-        QVERIFY2(r.detail.contains("pumping"), qPrintable(r.detail));
+        QCOMPARE(r.error, Err::None);
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        QCOMPARE(stress->wellAssignments.count(wellId), size_t(1));
+        const auto& loaded = stress->wellAssignments.at(wellId);
+        QVERIFY(!loaded.hasInjectionConcentration());
+        QVERIFY(loaded.seriesProblem().empty());
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {
