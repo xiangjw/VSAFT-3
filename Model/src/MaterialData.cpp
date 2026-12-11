@@ -2,8 +2,8 @@
 #include "HydroProperties.h"
 #include "SimulationMesh.h"
 #include <algorithm>
-#include <cassert>
 #include <cmath>
+#include <stdexcept>
 #include <unordered_set>
 #include <QFile>
 #include <QTextStream>
@@ -341,7 +341,7 @@ bool MaterialData::hasRandomFieldInMesh(const SimulationMesh& mesh) const {
 MaterialData::SimulationMaterialRows MaterialData::simulationMaterialRows(
     const SimulationMesh& mesh, const bool isForward, const std::function<bool(vtkIdType)>& cellHasOverride,
     const std::function<HydroPropertySet(vtkIdType)>& cellValues) const {
-  assert(cellHasOverride && cellValues && "simulationMaterialRows needs both callbacks");
+  if (!cellHasOverride || !cellValues) throw std::invalid_argument("simulationMaterialRows needs both callbacks");
   const bool heterogeneous =
       isForward && (hasRandomFieldInMesh(mesh) || std::ranges::any_of(mesh.cells(), cellHasOverride));
   const bool perElement = !isForward || heterogeneous;

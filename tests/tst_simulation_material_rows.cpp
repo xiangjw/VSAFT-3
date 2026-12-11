@@ -102,6 +102,17 @@ private slots:
     QVERIFY(rows.cellRowNumbers == (std::vector<vtkIdType>{1, 2, 3}));
     QVERIFY(rows.values.empty());
   }
+
+  void missingCallbackIsRefusedInEveryBuild() {
+    auto& pm = Module::ProjectManager::instance();
+    setUpHomogeneousProject(pm);
+    if (QTest::currentTestFailed()) return;
+
+    // A homogeneous forward run never calls cellValues, so only an up-front check catches the missing one.
+    const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
+    QVERIFY_THROWS_EXCEPTION(std::invalid_argument, pm.materialData().simulationMaterialRows(
+                                                        mesh, true, [](vtkIdType) { return false; }, {}));
+  }
 };
 
 QTEST_GUILESS_MAIN(TstSimulationMaterialRows)

@@ -209,7 +209,7 @@ public:
 
   // The export layout. The inverse solver always needs one row per cell (nmat == nelem). A forward run reads only
   // material.dat, so it takes one row per cell only when it has a random field or a per-cell override.
-  // Both callbacks are required (never empty). cellHasOverride reports a grid cell's override (GridData owns
+  // Both callbacks are required; an empty one throws std::invalid_argument. cellHasOverride reports a grid cell's override (GridData owns
   // those); cellValues supplies the realized values of each row, by grid cell id, and is used only for per-cell
   // rows of a heterogeneous run. Solver rule: docs/SIMULATION_INPUT.md.
   SimulationMaterialRows simulationMaterialRows(
