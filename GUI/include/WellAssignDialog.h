@@ -23,7 +23,7 @@ public:
 
   /** The Well series whose point rule cell edits must keep; null (the default) applies no rule. Not owned: pass an
    *  entry of Model::WellStressAssignment::series(). */
-  void setSeries(const Model::WellStressAssignment::Series* series) { series_ = series; }
+  void setSeries(const Model::WellStressAssignment::WellSeries* series) { series_ = series; }
 
   void setData(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
@@ -37,7 +37,7 @@ signals:
 
 private:
   std::vector<Model::TimeValue> timeSeries_;
-  const Model::WellStressAssignment::Series* series_{nullptr};
+  const Model::WellStressAssignment::WellSeries* series_{nullptr};
 };
 
 /**
@@ -74,7 +74,7 @@ private:
 
   // Editor management
   void updateEditorTabs();
-  void addEditorTab(const Model::WellStressAssignment::Series& descriptor);
+  void addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries);
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);
@@ -83,7 +83,7 @@ private:
 
   // Tab structure
   struct EditorTab {
-    const Model::WellStressAssignment::Series* descriptor;
+    const Model::WellStressAssignment::WellSeries* wellSeries;
     QWidget* widget;
     TimeSeriesModel* model;
     QTableView* tableView;

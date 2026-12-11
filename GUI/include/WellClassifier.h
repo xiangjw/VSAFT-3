@@ -30,7 +30,7 @@ QString label(Category category);
 QString visibilityKey(Category category);
 
 /** Entries from the Model series table for the well dialog, in table order. Ignores the active flag. */
-std::vector<const Model::WellStressAssignment::Series*>
+std::vector<const Model::WellStressAssignment::WellSeries*>
 editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse);
 
 struct Counts {

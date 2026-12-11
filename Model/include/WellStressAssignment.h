@@ -223,7 +223,7 @@ public:
   // ========== Well series (GLOSSARY: Well series) ==========
 
   // One of the nine time series, in saved order: label, unit, whether values may be negative, and its accessors.
-  struct MODEL_EXPORT Series {
+  struct MODEL_EXPORT WellSeries {
     enum class Role { Pumping, Monitoring };
 
     const char* name;
@@ -233,15 +233,21 @@ public:
     bool requiresTransport;
     const std::vector<TimeValue>& (WellStressAssignment::*get)() const;
     void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
-    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): "" when kept, else a short reason.
-    const char* pointProblem(const TimeValue& point) const;
+    const std::vector<TimeValue>& read(const WellStressAssignment& a) const { return (a.*get)(); }
+    void write(WellStressAssignment& a, const std::vector<TimeValue>& values) const { (a.*set)(values); }
+    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): empty when kept, else a short reason.
+    std::string pointProblem(const TimeValue& point) const;
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
   };
-  static const std::array<Series, 9>& series();
+  static const std::array<WellSeries, 9>& series();
 
   // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
   std::string seriesProblem() const;
+
+  // The problem that writing `values` to `series` would create, empty when it creates none. A problem the well
+  // already has is not reported, so an edit that does not worsen the well is never blocked.
+  std::string problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const;
 
   // Earlier builds could save injection concentration without pumping rates. Removes that series and returns true
   // when it did so; the load uses this to keep the well and say what was dropped.

@@ -1,11 +1,16 @@
 #include <QtTest/QtTest>
 #include "TimeSeriesCsv.h"
 
+namespace {
+// Every import is checked against a series; pumping rates are the plainest rule.
+const auto& kRate = Model::WellStressAssignment::series()[0];
+}  // namespace
+
 class TstTimeSeriesCsv : public QObject {
   Q_OBJECT
 private slots:
   void headerAndRowsAreRead() {
-    const auto result = TimeSeriesCsv::parse("Time,Value\n0,1\n10,2.5\n");
+    const auto result = TimeSeriesCsv::parse("Time,Value\n0,1\n10,2.5\n", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[1].time, 10.0);
     QCOMPARE(result.points[1].value, 2.5);
@@ -13,37 +18,37 @@ private slots:
   }
 
   void noHeaderFirstLineIsData() {
-    const auto result = TimeSeriesCsv::parse("0,1\n10,2\n");
+    const auto result = TimeSeriesCsv::parse("0,1\n10,2\n", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.skippedLines, 0);
   }
 
   void blankAndCrLfLinesAreNotSkipped() {
-    const auto result = TimeSeriesCsv::parse("Time,Value\r\n\r\n0,1\r\n\r\n");
+    const auto result = TimeSeriesCsv::parse("Time,Value\r\n\r\n0,1\r\n\r\n", kRate);
     QCOMPARE(result.points.size(), size_t(1));
     QCOMPARE(result.skippedLines, 0);
   }
 
   void malformedRowsAreCountedAndDropped() {
-    const auto result = TimeSeriesCsv::parse("Time,Value\n0,1\nabc,2\n5\n10,3\n");
+    const auto result = TimeSeriesCsv::parse("Time,Value\n0,1\nabc,2\n5\n10,3\n", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[1].time, 10.0);
     QCOMPARE(result.skippedLines, 2); // "abc,2" and "5"
   }
 
   void extraColumnsAreIgnored() {
-    const auto result = TimeSeriesCsv::parse("Time,Value,Note\n0,1,measured\n");
+    const auto result = TimeSeriesCsv::parse("Time,Value,Note\n0,1,measured\n", kRate);
     QCOMPARE(result.points.size(), size_t(1));
     QCOMPARE(result.skippedLines, 0);
   }
 
   void semicolonFileYieldsNoPoints() {
-    const auto result = TimeSeriesCsv::parse("Time;Value\n0;1\n10;2\n");
+    const auto result = TimeSeriesCsv::parse("Time;Value\n0;1\n10;2\n", kRate);
     QVERIFY(result.points.empty());
     QCOMPARE(result.skippedLines, 2);
   }
   void nonFiniteNumbersAreSkipped() {
-    const auto result = TimeSeriesCsv::parse("0,1\nnan,2\n10,inf\n20,3\n");
+    const auto result = TimeSeriesCsv::parse("0,1\nnan,2\n10,inf\n20,3\n", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[1].time, 20.0);
     QCOMPARE(result.skippedLines, 2);
@@ -52,7 +57,7 @@ private slots:
   // With a series, rows that break its rule are refused on import (counted), not left for the OK button.
   void negativeTimeIsRejectedForAnySeries() {
     const auto& pumping = Model::WellStressAssignment::series()[0];
-    const auto result = TimeSeriesCsv::parse("0,1\n-5,2\n10,3\n", &pumping);
+    const auto result = TimeSeriesCsv::parse("0,1\n-5,2\n10,3\n", pumping);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[0].time, 0.0);
     QCOMPARE(result.rejectedRows, 1);
@@ -61,23 +66,19 @@ private slots:
 
   void negativeValueIsRejectedOnlyWhereNotAllowed() {
     const auto& series = Model::WellStressAssignment::series();
-    QCOMPARE(TimeSeriesCsv::parse("0,-1\n10,2\n", &series[0]).points.size(), size_t(2));  // pumping rates allow negatives
-    const auto injection = TimeSeriesCsv::parse("0,-1\n10,2\n", &series[1]);
+    QCOMPARE(TimeSeriesCsv::parse("0,-1\n10,2\n", series[0]).points.size(), size_t(2));  // pumping rates allow negatives
+    const auto injection = TimeSeriesCsv::parse("0,-1\n10,2\n", series[1]);
     QCOMPARE(injection.points.size(), size_t(1));
     QCOMPARE(injection.rejectedRows, 1);
   }
 
-  void noSeriesAppliesNoRule() {
-    QCOMPARE(TimeSeriesCsv::parse("-5,-1\n").points.size(), size_t(1));
-  }
-
   void numericFirstLineIsNotAHeader() {
-    QCOMPARE(TimeSeriesCsv::parse("5\n10,3\n").skippedLines, 1);
-    QCOMPARE(TimeSeriesCsv::parse("nan,2\n10,3\n").skippedLines, 1);
+    QCOMPARE(TimeSeriesCsv::parse("5\n10,3\n", kRate).skippedLines, 1);
+    QCOMPARE(TimeSeriesCsv::parse("nan,2\n10,3\n", kRate).skippedLines, 1);
   }
 
   void duplicateTimesKeepFirstAndCountTheRest() {
-    const auto result = TimeSeriesCsv::parse("0,1\n10,2\n10,5\n");
+    const auto result = TimeSeriesCsv::parse("0,1\n10,2\n10,5\n", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.points[1].time, 10.0);
     QCOMPARE(result.points[1].value, 2.0);
@@ -86,7 +87,7 @@ private slots:
   }
 
   void crOnlyLinesAreRead() {
-    const auto result = TimeSeriesCsv::parse("Time,Value\r0,1\r10,2\r");
+    const auto result = TimeSeriesCsv::parse("Time,Value\r0,1\r10,2\r", kRate);
     QCOMPARE(result.points.size(), size_t(2));
     QCOMPARE(result.skippedLines, 0);
   }
@@ -98,7 +99,7 @@ private slots:
 
   void formatKeepsFullPrecisionForRoundTrip() {
     const std::vector<Model::TimeValue> points{{1234567.89, 0.1234567891234}};
-    const auto result = TimeSeriesCsv::parse(TimeSeriesCsv::format(points));
+    const auto result = TimeSeriesCsv::parse(TimeSeriesCsv::format(points), kRate);
     QCOMPARE(result.points.size(), size_t(1));
     QCOMPARE(result.points[0].time, 1234567.89);
     QCOMPARE(result.points[0].value, 0.1234567891234);

@@ -85,8 +85,8 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
   if (series_) {
     Model::TimeValue edited = timeSeries_[index.row()];
     (index.column() == 0 ? edited.time : edited.value) = newValue;
-    if (const char* bad = series_->pointProblem(edited); *bad) {
-      emit editRejected(QString::fromLatin1(bad) + ".");
+    if (const auto bad = series_->pointProblem(edited); !bad.empty()) {
+      emit editRejected(QString::fromStdString(bad) + ".");
       return false;
     }
   }
@@ -345,8 +345,8 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  for (const auto* descriptor : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
-    addEditorTab(*descriptor);
+  for (const auto* wellSeries : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
+    addEditorTab(*wellSeries);
 
   // Load data for the first tab
   if (editorTabs_->count() > 0) {
@@ -354,18 +354,18 @@ void WellAssignDialog::updateEditorTabs() {
   }
 }
 
-void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::Series& descriptor) {
-  const auto name = QString::fromUtf8(descriptor.name);
-  const auto unit = QString::fromUtf8(descriptor.unit);
+void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries) {
+  const auto name = QString::fromUtf8(wellSeries.name);
+  const auto unit = QString::fromUtf8(wellSeries.unit);
   EditorTab tab;
-  tab.descriptor = &descriptor;
+  tab.wellSeries = &wellSeries;
   tab.widget = new QWidget(this);
 
   auto* layout = new QHBoxLayout(tab.widget);
 
   tab.tableView = new QTableView(this);
   tab.model = new TimeSeriesModel(this);
-  tab.model->setSeries(tab.descriptor);
+  tab.model->setSeries(tab.wellSeries);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
@@ -433,14 +433,14 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
     return;
 
   const auto& tab = tabs_.at(tabName);
-  tab.model->setData(((*assignments_)[currentWellId_].*tab.descriptor->get)());
+  tab.model->setData(tab.wellSeries->read((*assignments_)[currentWellId_]));
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
   const auto& tab = tabs_.at(tabName);
-  ((*assignments_)[currentWellId_].*tab.descriptor->set)(tab.model->getData());
+  tab.wellSeries->write((*assignments_)[currentWellId_], tab.model->getData());
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
@@ -506,10 +506,7 @@ void WellAssignDialog::onRemovePoint() {
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  const auto& current = assignments_->at(currentWellId_);
-  auto trial = current;
-  (trial.*tab.descriptor->set)(after);
-  if (const auto problem = trial.seriesProblem(); !problem.empty() && current.seriesProblem().empty()) {
+  if (const auto problem = assignments_->at(currentWellId_).problemAfterSetting(*tab.wellSeries, after); !problem.empty()) {
     QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
     return;
   }
@@ -534,7 +531,7 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  const auto result = TimeSeriesCsv::parse(in.readAll(), tab.descriptor);
+  const auto result = TimeSeriesCsv::parse(in.readAll(), *tab.wellSeries);
   const bool hasPoints = !result.points.empty();
   QString message = hasPoints ? QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()))
                               : QString("No usable rows were found. The existing data was kept.");

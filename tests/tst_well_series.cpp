@@ -9,11 +9,11 @@ using Model::WellStressAssignment;
 
 namespace {
 // A monitoring assignment (so it has a function) with one series set; pumping is enabled when the series needs it.
-WellStressAssignment withSeries(const WellStressAssignment::Series& s, const std::vector<TimeValue>& values) {
+WellStressAssignment withSeries(const WellStressAssignment::WellSeries& s, const std::vector<TimeValue>& values) {
   WellStressAssignment a;
   a.setMonitoring(true);
   a.enablePumping();  // injection concentration needs pumping
-  (a.*s.set)(values);
+  s.write(a, values);
   return a;
 }
 }  // namespace
@@ -35,7 +35,7 @@ private slots:
       const auto a = withSeries(s, {{0.0, 1.0}, {2.0, 3.0}});
       QVERIFY2(a.isValid(), s.name);
       QVERIFY2(a.validationMessage().empty(), s.name);
-      QVERIFY2(s.problem((a.*s.get)()).empty(), s.name);
+      QVERIFY2(s.problem(s.read(a)).empty(), s.name);
     }
   }
 
@@ -60,7 +60,7 @@ private slots:
 
     for (const auto& s : WellStressAssignment::series()) {
       const auto a = withSeries(s, {late, invalid, early});
-      const auto& values = (a.*s.get)();
+      const auto& values = s.read(a);
       QCOMPARE(values[0].time, early.time);
       QCOMPARE(values[1].time, late.time);
       QVERIFY(std::isnan(values[2].time));
@@ -128,13 +128,31 @@ private slots:
   // The per-point rule the dialog and CSV import ask: finite time >= 0, finite value, non-negative where required.
   void pointProblemFollowsTheTable() {
     for (const auto& s : WellStressAssignment::series()) {
-      const auto kept = [&s](TimeValue p) { return *s.pointProblem(p) == '\0'; };
+      const auto kept = [&s](TimeValue p) { return s.pointProblem(p).empty(); };
       QVERIFY2(kept({0.0, 1.0}), s.name);
       QVERIFY2(!kept({-1.0, 1.0}), s.name);
       QVERIFY2(!kept({qQNaN(), 1.0}), s.name);
       QVERIFY2(!kept({1.0, qQNaN()}), s.name);
       QCOMPARE(kept({1.0, -1.0}), s.allowNegative);
     }
+  }
+
+  // The dialog asks this before an edit: only a problem the edit would create counts, not one already there.
+  void problemAfterSettingReportsOnlyNewProblems() {
+    const auto& pumping = WellStressAssignment::series()[0];
+    const auto& injection = WellStressAssignment::series()[1];
+    WellStressAssignment a;
+    a.setMonitoring(true);
+    pumping.write(a, {{0.0, 1.0}});
+    injection.write(a, {{0.0, 1.0}});
+    QVERIFY(a.problemAfterSetting(injection, {{0.0, 2.0}}).empty());  // still valid
+    QVERIFY(!a.problemAfterSetting(pumping, {}).empty());             // removing the pumping orphans injection
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}, {5.0, 1.0}}).empty());
+
+    pumping.write(a, {{0.0, 1.0}, {0.0, 1.0}});  // already broken (duplicate time)
+    QVERIFY(!a.seriesProblem().empty());
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}}).empty());  // a fix, or any edit, is not blocked
+    QVERIFY(a.problemAfterSetting(injection, {}).empty());
   }
 
   void assignmentRulesBeyondSeriesStay() {

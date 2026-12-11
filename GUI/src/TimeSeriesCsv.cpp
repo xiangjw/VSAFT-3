@@ -17,7 +17,7 @@ bool sameTime(const Model::TimeValue& a, const Model::TimeValue& b) {
 
 }  // namespace
 
-ParseResult parse(const QString& text, const Model::WellStressAssignment::Series* series) {
+ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSeries& series) {
   ParseResult result;
   bool firstLine = true;
   // Classic Mac files end lines with CR alone; treat CR, LF and CRLF the same.
@@ -34,7 +34,7 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::Series
     // Qt reads "nan" and "inf" as numbers; they would break the sort and reach the solver input.
     if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
       const Model::TimeValue point{time, value};
-      if (series && *series->pointProblem(point)) {
+      if (!series.pointProblem(point).empty()) {
         ++result.rejectedRows;
       } else {
         result.points.push_back(point);

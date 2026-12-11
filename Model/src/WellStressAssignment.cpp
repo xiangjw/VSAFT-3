@@ -13,10 +13,10 @@ bool WellStressAssignment::isInjection() const {
                      [](const TimeValue& tv) { return tv.value < 0.0; });
 }
 
-const std::array<WellStressAssignment::Series, 9>& WellStressAssignment::series() {
+const std::array<WellStressAssignment::WellSeries, 9>& WellStressAssignment::series() {
   using A = WellStressAssignment;
-  using enum Series::Role;
-  static const std::array<Series, 9> table{{
+  using enum WellSeries::Role;
+  static const std::array<WellSeries, 9> table{{
       {"Pumping Rates", "m³/day", true, Pumping, false, &A::pumpingRates, &A::setPumpingRates},
       {"Injection Concentration", "mg/L", false, Pumping, true,
        &A::injectionConcentrations, &A::setInjectionConcentrations},
@@ -33,21 +33,21 @@ const std::array<WellStressAssignment::Series, 9>& WellStressAssignment::series(
   return table;
 }
 
-const char* WellStressAssignment::Series::pointProblem(const TimeValue& tv) const {
+std::string WellStressAssignment::WellSeries::pointProblem(const TimeValue& tv) const {
   if (!std::isfinite(tv.time) || tv.time < 0.0) return "Invalid time";
   if (!std::isfinite(tv.value)) return "Invalid value";
   if (!allowNegative && tv.value < 0.0) return "Negative value not allowed";
   return "";
 }
 
-std::string WellStressAssignment::Series::problem(const std::vector<TimeValue>& values) const {
+std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValue>& values) const {
   // The message is built only when a check fails: valid series are the common case and are checked on every save.
   const auto at = [this](const char* what, size_t i) {
     return std::string(what) + " in " + name + " series at index " + std::to_string(i);
   };
   for (size_t i = 0; i < values.size(); ++i) {
     const auto& tv = values[i];
-    if (const char* bad = pointProblem(tv); *bad) return at(bad, i);
+    if (auto bad = pointProblem(tv); !bad.empty()) return at(bad.c_str(), i);
     if (i > 0 && tv.time <= values[i - 1].time) return std::string(name) + " times must be in ascending order";
   }
   return {};
@@ -71,6 +71,13 @@ std::string WellStressAssignment::seriesProblem() const {
     return "Cannot have injection concentration without pumping rates";
   }
   return {};
+}
+
+std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const {
+  if (!seriesProblem().empty()) return {};
+  auto trial = *this;
+  series.write(trial, values);
+  return trial.seriesProblem();
 }
 
 std::string WellStressAssignment::validationMessage() const {
