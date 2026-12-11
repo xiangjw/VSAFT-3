@@ -15,9 +15,11 @@
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
+#include "TimeSeriesCsv.h"
 #include "Stress.h"
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
@@ -106,11 +108,20 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 
   bool ok;
   double newValue = value.toDouble(&ok);
-  if (!ok)
+  if (!ok || !std::isfinite(newValue)) { // Qt reads "nan" and "inf" as numbers
+    emit editRejected("Enter a finite number.");
     return false;
+  }
 
   if (index.column() == 0) {
-    // Changing time
+    // Changing time: a series may hold one row per time, so refuse a time another row already has
+    const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
+      return tv.time == newValue && &tv != &timeSeries_[index.row()];
+    });
+    if (clashes) {
+      emit editRejected("Another row already has this time.");
+      return false;
+    }
     timeSeries_[index.row()].time = newValue;
     // Re-sort to maintain order
     std::sort(timeSeries_.begin(), timeSeries_.end());
@@ -130,9 +141,14 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
-  // Ensure sorted
-  std::sort(timeSeries_.begin(), timeSeries_.end());
+  // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
+  std::stable_sort(timeSeries_.begin(), timeSeries_.end(),
+                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
+  timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
+                                [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
+                    timeSeries_.end());
   endResetModel();
+  emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
@@ -167,6 +183,7 @@ void TimeSeriesModel::clear() {
   beginResetModel();
   timeSeries_.clear();
   endResetModel();
+  emit timeSeriesChanged();
 }
 
 // ========== WellAssignDialog Implementation ==========
@@ -402,6 +419,9 @@ void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
   layout->addWidget(tab.chartView);
 
   connect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
+  connect(tab.model, &TimeSeriesModel::editRejected, this, [this](const QString& reason) {
+    QMessageBox::warning(this, "Edit Refused", reason);
+  });
 
   tabs_[name] = tab;
   editorTabs_->addTab(tab.widget, name);
@@ -410,6 +430,7 @@ void WellAssignDialog::clearEditorTabs() {
   // Disconnect and delete all tabs
   for (auto& [name, tab] : tabs_) {
     disconnect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
+    disconnect(tab.model, &TimeSeriesModel::editRejected, this, nullptr);
   }
 
   tabs_.clear();
@@ -431,6 +452,7 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
   // Load new tab data
   currentTabName_ = editorTabs_->tabText(index);
   loadTabData(currentTabName_);
+  // loadTabData returns early with no well selected, so redraw here as well.
   updateChart(currentTabName_);
 }
 
@@ -461,8 +483,7 @@ void WellAssignDialog::updateChart(const QString& tabName) {
   }
 
   if (!data.empty()) {
-    double minTime = data.front().time;
-    double maxTime = data.back().time;
+    const auto [minTime, maxTime] = TimeSeriesCsv::timeAxisRange(data);
     tab.axisX->setRange(minTime, maxTime);
 
     auto minmax = std::minmax_element(data.begin(), data.end(),
@@ -525,22 +546,22 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  std::vector<Model::TimeValue> data;
-
-  while (!in.atEnd()) {
-    QString line = in.readLine();
-    QStringList parts = line.split(',');
-    if (parts.size() >= 2) {
-      bool ok1, ok2;
-      double time = parts[0].toDouble(&ok1);
-      double value = parts[1].toDouble(&ok2);
-      if (ok1 && ok2) {
-        data.emplace_back(time, value);
-      }
-    }
+  const auto result = TimeSeriesCsv::parse(in.readAll());
+  // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
+  if (result.points.empty()) {
+    QMessageBox::warning(this, "Import Failed",
+                         "No time,value rows were found in the file, so the existing data was kept.");
+    return;
   }
-
-  tab.model->setData(data);
+  tab.model->setData(result.points);
+  if (result.skippedLines > 0 || result.duplicateTimes > 0) {
+    QString message = QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()));
+    if (result.skippedLines > 0)
+      message += QString(" Skipped %1 lines that are not time,value pairs.").arg(result.skippedLines);
+    if (result.duplicateTimes > 0)
+      message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+    QMessageBox::information(this, "Import Finished", message);
+  }
 }
 
 void WellAssignDialog::onExportData() {
@@ -562,11 +583,7 @@ void WellAssignDialog::onExportData() {
   }
 
   QTextStream out(&file);
-  auto data = tab.model->getData();
-
-  for (const auto& tv : data) {
-    out << tv.time << "," << tv.value << "\n";
-  }
+  out << TimeSeriesCsv::format(tab.model->getData());
 }
 
 void WellAssignDialog::onTimeSeriesChanged() {

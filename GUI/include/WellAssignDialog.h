@@ -29,6 +29,7 @@ public:
 
 signals:
   void timeSeriesChanged();
+  void editRejected(const QString& reason); // a cell edit was refused; reason is shown to the user
 
 private:
   std::vector<Model::TimeValue> timeSeries_;

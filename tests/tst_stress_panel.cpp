@@ -5,6 +5,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QTimer>
+#include <QSignalSpy>
 #include <QUndoStack>
 #include "StressPanel.h"
 #include "WellAssignDialog.h"
@@ -179,6 +180,57 @@ private slots:
         QVERIFY(summary().contains("0 boundary-condition"));
         pm.undoStack()->redo();
         QVERIFY(summary().contains("1 boundary-condition"));
+    }
+    // Replacing a series (as an import does) must tell listeners, so the chart redraws with the new points.
+    void setDataEmitsTimeSeriesChanged() {
+        TimeSeriesModel model;
+        QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void cellEditRejectsNonFinite() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(!model.setData(model.index(0, 0), "nan", Qt::EditRole));
+        QVERIFY(!model.setData(model.index(1, 1), "inf", Qt::EditRole));
+        QCOMPARE(model.getData()[0].time, 0.0);
+        QCOMPARE(model.getData()[1].value, 2.0);
+    }
+
+    void timeEditRejectsDuplicateTime() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
+        QCOMPARE(model.getData().size(), size_t(2));
+        QCOMPARE(model.getData()[0].time, 0.0);
+        QCOMPARE(model.getData()[1].time, 10.0);
+        // Editing a row to its own time is not a duplicate.
+        QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
+    }
+
+    void setDataDropsRepeatedTimes() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
+        QCOMPARE(model.getData().size(), size_t(2));
+        QCOMPARE(model.getData()[1].time, 10.0);
+        QCOMPARE(model.getData()[1].value, 2.0);
+    }
+
+    void refusedTimeEditEmitsReason() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void clearEmitsTimeSeriesChanged() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
+        model.clear();
+        QCOMPARE(spy.count(), 1);
     }
 };
 QTEST_MAIN(TstStressPanel)
