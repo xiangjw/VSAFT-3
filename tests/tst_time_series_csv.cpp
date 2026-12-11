@@ -42,6 +42,12 @@ private slots:
     QVERIFY(result.points.empty());
     QCOMPARE(result.skippedLines, 2);
   }
+  void nonFiniteNumbersAreSkipped() {
+    const auto result = TimeSeriesCsv::parse("0,1\nnan,2\n10,inf\n20,3\n");
+    QCOMPARE(result.points.size(), size_t(2));
+    QCOMPARE(result.points[1].time, 20.0);
+    QCOMPARE(result.skippedLines, 2);
+  }
 };
 
 QTEST_GUILESS_MAIN(TstTimeSeriesCsv)

@@ -5,6 +5,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QTimer>
+#include <QSignalSpy>
 #include <QUndoStack>
 #include "StressPanel.h"
 #include "WellAssignDialog.h"
@@ -179,6 +180,13 @@ private slots:
         QVERIFY(summary().contains("0 boundary-condition"));
         pm.undoStack()->redo();
         QVERIFY(summary().contains("1 boundary-condition"));
+    }
+    // Replacing a series (as an import does) must tell listeners, so the chart redraws with the new points.
+    void setDataEmitsTimeSeriesChanged() {
+        TimeSeriesModel model;
+        QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QCOMPARE(spy.count(), 1);
     }
 };
 QTEST_MAIN(TstStressPanel)

@@ -134,6 +134,7 @@ void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   // Ensure sorted
   std::sort(timeSeries_.begin(), timeSeries_.end());
   endResetModel();
+  emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {

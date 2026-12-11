@@ -2,6 +2,8 @@
 
 #include <QStringList>
 
+#include <cmath>
+
 namespace TimeSeriesCsv {
 
 ParseResult parse(const QString& text) {
@@ -15,7 +17,8 @@ ParseResult parse(const QString& text) {
     bool okValue = false;
     const double time = parts.size() >= 2 ? parts[0].trimmed().toDouble(&okTime) : 0.0;
     const double value = parts.size() >= 2 ? parts[1].trimmed().toDouble(&okValue) : 0.0;
-    if (okTime && okValue) {
+    // Qt reads "nan" and "inf" as numbers; they would break the sort and reach the solver input.
+    if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
       result.points.push_back(Model::TimeValue{time, value});
     } else if (!firstLine) {
       ++result.skippedLines;
