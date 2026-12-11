@@ -104,5 +104,5 @@ private slots:
   }
 };
 
-QTEST_APPLESS_MAIN(TstSimulationMaterialRows)
+QTEST_GUILESS_MAIN(TstSimulationMaterialRows)
 #include "tst_simulation_material_rows.moc"
