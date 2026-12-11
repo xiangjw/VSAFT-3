@@ -15,7 +15,6 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTextStream>
-#include <algorithm>
 
 namespace Module {
 namespace {

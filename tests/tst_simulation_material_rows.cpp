@@ -34,10 +34,11 @@ private slots:
   void forwardHomogeneousExportsOneRowPerMaterial() {
     auto& pm = Module::ProjectManager::instance();
     setUpHomogeneousProject(pm);
+    if (QTest::currentTestFailed()) return;
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     const auto rows = pm.materialData().simulationMaterialRows(
-        mesh, /*isForward*/ true, [](vtkIdType) { return false; }, {});
+        mesh, /*isForward*/ true, [](vtkIdType) { return false; }, [](vtkIdType) { return Model::HydroPropertySet{}; });
     // One row per defined material (the default one and "homogeneous"); every cell shares the second.
     QCOMPARE(rows.rows.size(), size_t(2));
     QVERIFY(rows.cellRowNumbers == (std::vector<vtkIdType>{2, 2, 2}));
@@ -50,7 +51,9 @@ private slots:
     QVERIFY(pm.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
     int id = 0;
     addRandomKxMaterial(pm, id);
+    if (QTest::currentTestFailed()) return;
     assignAllCellsTo(pm, id);
+    if (QTest::currentTestFailed()) return;
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     const auto rows = pm.materialData().simulationMaterialRows(
@@ -63,6 +66,7 @@ private slots:
   void forwardCellOverrideExportsOneRowPerCell() {
     auto& pm = Module::ProjectManager::instance();
     setUpHomogeneousProject(pm);
+    if (QTest::currentTestFailed()) return;
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     // Only cell 1 carries an override, so the export must still go per element with values for every cell.
@@ -76,6 +80,7 @@ private slots:
   void inverseExportsOneRowPerCellWithoutValues() {
     auto& pm = Module::ProjectManager::instance();
     setUpHomogeneousProject(pm);
+    if (QTest::currentTestFailed()) return;
 
     const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
     const auto rows = pm.materialData().simulationMaterialRows(
