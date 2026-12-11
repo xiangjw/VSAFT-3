@@ -41,6 +41,10 @@ add_executable(tst_simulation_eligibility tst_simulation_eligibility.cpp)
 target_link_libraries(tst_simulation_eligibility PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME simulation_eligibility COMMAND tst_simulation_eligibility)
 
+add_executable(tst_simulation_material_rows tst_simulation_material_rows.cpp)
+target_link_libraries(tst_simulation_material_rows PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME simulation_material_rows COMMAND tst_simulation_material_rows)
+
 # SelectionEdit is plain C++ over ProjectManager; the picks and the boundary test are passed in.
 add_executable(tst_selection_edit tst_selection_edit.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SelectionEdit.cpp
@@ -297,7 +301,8 @@ set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit t
     tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_time_series_csv tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_hydro_properties tst_refinement_level tst_random_field_grid)
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_hydro_properties tst_refinement_level tst_random_field_grid
+    tst_simulation_material_rows)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

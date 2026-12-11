@@ -216,11 +216,15 @@ public:
   // True if a represented material has a random field in effect (forward run).
   bool hasRandomFieldInMesh(const SimulationMesh& mesh) const;
 
-  // perElement: one material row per cell (required by the inverse solver, nmat == nelem).
-  // cellValues, with perElement, supplies each row's realized values by grid cell id.
+  // The export layout. The inverse solver always needs one row per cell (nmat == nelem). A forward run reads only
+  // material.dat, so it takes one row per cell only when it has a random field or a per-cell override.
+  // Both callbacks are required; an empty one throws std::invalid_argument. cellHasOverride reports a grid cell's override (GridData owns
+  // those); cellValues supplies the realized values of each row, by grid cell id, and is used only for per-cell
+  // rows of a heterogeneous run. Solver rule: docs/SIMULATION_INPUT.md.
   SimulationMaterialRows simulationMaterialRows(
-      const SimulationMesh& mesh, bool perElement,
-      const std::function<HydroPropertySet(vtkIdType)>& cellValues = {}) const;
+      const SimulationMesh& mesh, bool isForward,
+      const std::function<bool(vtkIdType)>& cellHasOverride,
+      const std::function<HydroPropertySet(vtkIdType)>& cellValues) const;
   bool exportElementFile(const std::string& filepath, vtkUnstructuredGrid* grid, const SimulationMesh& mesh,
                          const SimulationMaterialRows& materials, std::string& errorMessage) const;
   bool exportMaterialFile(const std::string& filepath, bool hasTransport,

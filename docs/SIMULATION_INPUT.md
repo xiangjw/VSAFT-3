@@ -1,6 +1,6 @@
 # Simulation input files
 
-Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. Solver reader and validation: `solver/src code/check_input.for` (`material.dat` at line 263). Test: `tests/tst_input_contract.cpp`.
+Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. The `material.dat` row layout (per material or per element) is decided in `MaterialData::simulationMaterialRows`. Solver reader and validation: `solver/src code/check_input.for` (`material.dat` at line 263). Test: `tests/tst_input_contract.cpp`.
 
 ## material.dat
 
