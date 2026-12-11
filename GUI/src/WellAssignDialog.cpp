@@ -15,6 +15,7 @@
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
@@ -107,7 +108,7 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 
   bool ok;
   double newValue = value.toDouble(&ok);
-  if (!ok)
+  if (!ok || !std::isfinite(newValue)) // Qt reads "nan" and "inf" as numbers
     return false;
 
   if (index.column() == 0) {

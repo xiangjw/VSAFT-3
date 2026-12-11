@@ -188,6 +188,15 @@ private slots:
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QCOMPARE(spy.count(), 1);
     }
+
+    void cellEditRejectsNonFinite() {
+        TimeSeriesModel model;
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(!model.setData(model.index(0, 0), "nan", Qt::EditRole));
+        QVERIFY(!model.setData(model.index(1, 1), "inf", Qt::EditRole));
+        QCOMPARE(model.getData()[0].time, 0.0);
+        QCOMPARE(model.getData()[1].value, 2.0);
+    }
 };
 QTEST_MAIN(TstStressPanel)
 #include "tst_stress_panel.moc"

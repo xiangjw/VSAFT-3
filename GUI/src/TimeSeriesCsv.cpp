@@ -20,8 +20,11 @@ ParseResult parse(const QString& text) {
     // Qt reads "nan" and "inf" as numbers; they would break the sort and reach the solver input.
     if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
       result.points.push_back(Model::TimeValue{time, value});
-    } else if (!firstLine) {
-      ++result.skippedLines;
+    } else {
+      // Only a first line whose first field is not a number is a header.
+      bool firstFieldIsNumber = false;
+      parts[0].trimmed().toDouble(&firstFieldIsNumber);
+      if (!firstLine || firstFieldIsNumber) ++result.skippedLines;
     }
     firstLine = false;
   }

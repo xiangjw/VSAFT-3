@@ -48,6 +48,11 @@ private slots:
     QCOMPARE(result.points[1].time, 20.0);
     QCOMPARE(result.skippedLines, 2);
   }
+
+  void numericFirstLineIsNotAHeader() {
+    QCOMPARE(TimeSeriesCsv::parse("5\n10,3\n").skippedLines, 1);
+    QCOMPARE(TimeSeriesCsv::parse("nan,2\n10,3\n").skippedLines, 1);
+  }
 };
 
 QTEST_GUILESS_MAIN(TstTimeSeriesCsv)
