@@ -92,6 +92,15 @@ private slots:
     }
   }
 
+  // The setters sort, so out-of-order input is checked on the raw values, as the codec and the dialog do.
+  void everySeriesRefusesOutOfOrderTimes() {
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto problem = s.problem({{2.0, 1.0}, {1.0, 2.0}});
+      QVERIFY2(QString::fromStdString(problem).contains("ascending"), s.name);
+      QVERIFY2(QString::fromStdString(problem).contains(s.name), s.name);
+    }
+  }
+
   void negativeValuesFollowTheTable() {
     QStringList nonNegative;
     for (const auto& s : WellStressAssignment::series()) {

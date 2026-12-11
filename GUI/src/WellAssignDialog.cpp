@@ -501,13 +501,17 @@ void WellAssignDialog::onRemovePoint() {
   if (selected.isEmpty())
     return;
 
-  if (tab.model->rowCount() == 1 && tab.descriptor->get == &Model::WellStressAssignment::pumpingRates &&
-      assignments_->at(currentWellId_).hasInjectionConcentration()) {
-    QMessageBox::warning(this, "Remove Point Refused",
-                         "Remove the injection concentration data before removing the last pumping point.");
+  // The Model owns the rules across series (injection needs pumping): ask it about the series after the removal.
+  const int row = selected.first().row();
+  auto after = tab.model->getData();
+  after.erase(after.begin() + row);
+  auto trial = assignments_->at(currentWellId_);
+  (trial.*tab.descriptor->set)(after);
+  if (const auto problem = trial.seriesProblem(); !problem.empty()) {
+    QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
     return;
   }
-  tab.model->removePoint(selected.first().row());
+  tab.model->removePoint(row);
 }
 
 void WellAssignDialog::onImportData() {

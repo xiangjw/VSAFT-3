@@ -1203,6 +1203,10 @@ private slots:
         const auto& loaded = stress->wellAssignments.at(wellId);
         QVERIFY(!loaded.hasInjectionConcentration());
         QVERIFY(loaded.seriesProblem().empty());
+        // The user is told what was dropped, and where.
+        QVERIFY2(r.notice.contains("Observation"), qPrintable(r.notice));
+        QVERIFY2(r.notice.contains("Injection Concentration"), qPrintable(r.notice));
+        QVERIFY(r.detail.isEmpty());
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {

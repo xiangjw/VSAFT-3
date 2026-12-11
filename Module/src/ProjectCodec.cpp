@@ -726,13 +726,13 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c, std::string& whyNot)
         }
         (wa.*s.set)(values);
       }
-      // Injection needs pumping, and earlier builds could save injection data without it (removing the last
-      // pumping row kept it). Drop the orphaned series so the project opens and can be saved again.
-      if (wa.hasInjectionConcentration() && !wa.hasPumping()) wa.setInjectionConcentrations({});
-      // Any other rule across series: such an assignment could never be saved again.
-      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
-        whyNot = wellSeriesError(*c.wellData, wellId, stress, problem);
-        return false;
+      // Each series passed its rule above; the one rule across series is that injection needs pumping. Earlier
+      // builds could save injection data without it (removing the last pumping row kept it), so the load drops
+      // the orphaned series and says so, rather than refusing the project or keeping data no save would accept.
+      if (wa.hasInjectionConcentration() && !wa.hasPumping()) {
+        wa.setInjectionConcentrations({});
+        c.notice += wellSeriesError(*c.wellData, wellId, stress,
+                                    "Injection Concentration dropped: it had no pumping rates") + "\n";
       }
 
       stress.wellAssignments[wellId] = wa;

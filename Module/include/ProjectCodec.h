@@ -32,6 +32,7 @@ struct MODULE_API ProjectContents {
   std::unique_ptr<Model::HardData> hardData;
   Model::ModelSettings modelSettings;
   Model::InitialConditionData initialConditionData;
+  std::string notice; ///< data the decoder dropped to load an older file, one line each; empty when none
 };
 
 // The project body format. Section order and checks live here and nowhere else.

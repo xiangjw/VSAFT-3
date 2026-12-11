@@ -114,6 +114,7 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.viewBlock.clear();
     return r;
   }
+  r.notice = QString::fromStdString(contents->notice).trimmed();
   ProjectManager::instance().replaceContents(*contents);
   return r;
 }

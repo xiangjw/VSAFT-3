@@ -215,6 +215,10 @@ bool MainWindow::loadFile(const QString& fileName) {
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
+    if (!loaded.notice.isEmpty())
+      QMessageBox::warning(this, "Project Loaded With Changes",
+                           QString("Some data could not be loaded and was dropped. The file is unchanged until you save.\n%1")
+                               .arg(loaded.notice));
     return true;
   } catch (const std::exception& e) {
     QApplication::restoreOverrideCursor();
