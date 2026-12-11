@@ -3,6 +3,7 @@
 #include "ModelExport.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <vector>
 #include <string>
 
@@ -20,8 +21,11 @@ struct TimeValue {
 
   TimeValue(const double t, const double v) : time(t), value(v) {}
 
-  // Enable sorting
-  bool operator<(const TimeValue& other) const { return time < other.time; }
+  // Keep invalid NaN times after numeric times so sorting is safe and validation can still report them.
+  bool operator<(const TimeValue& other) const {
+    if (std::isnan(other.time)) return !std::isnan(time);
+    return time < other.time;
+  }
 };
 
 /**

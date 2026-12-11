@@ -1,5 +1,11 @@
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QCheckBox>
+#include <QPushButton>
+#include <QTableView>
+#include <QTableWidget>
+#include <cmath>
+#include <limits>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -166,6 +172,95 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted);
     }
 
+    void pumpingEditorKeepsValidData_data() {
+        QTest::addColumn<double>("lastTime");
+        QTest::newRow("toggle-active") << 0.0;
+        QTest::newRow("remove-last-point") << 1.0;
+        QTest::newRow("add-at-large-time") << 9007199254740992.0;
+        QTest::newRow("add-at-maximum-time") << std::numeric_limits<double>::max();
+    }
+
+    void pumpingEditorKeepsValidData() {
+        QFETCH(double, lastTime);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        auto settings = pm.modelSettings();
+        settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+        QVERIFY(pm.updateModelSettings(settings));
+        const int stressId = pm.stressData().getCurrentStressId();
+        Model::WellDefinition well;
+        well.setName("Pump");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment assignment;
+        assignment.setWellId(wellId);
+        assignment.setActive(true);
+        assignment.setMonitoring(true);
+        assignment.setPumpingRates({{lastTime, 1.0}});
+        assignment.setInjectionConcentrations({{0.0, 2.0}});
+        pm.stressData().getStress(stressId)->assignWell(wellId, assignment);
+
+        WellAssignDialog dialog(stressId);
+        const auto findPumpingView = [&dialog] {
+            auto* tabs = dialog.findChild<QTabWidget*>();
+            return tabs && tabs->currentWidget() ? tabs->currentWidget()->findChild<QTableView*>() : nullptr;
+        };
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+        auto* view = findPumpingView();
+        QVERIFY(view);
+        auto* model = qobject_cast<TimeSeriesModel*>(view->model());
+        QVERIFY(model);
+
+        if (qstrcmp(QTest::currentDataTag(), "toggle-active") == 0) {
+            QVERIFY(model->setData(model->index(0, 1), 3.0));
+            QCheckBox* active = nullptr;
+            for (auto* box : dialog.findChildren<QCheckBox*>()) {
+                if (box->text() == "Active in this stress period") active = box;
+            }
+            QVERIFY(active);
+            active->setChecked(false);
+            active->setChecked(true);
+            view = findPumpingView();
+            QVERIFY(view);
+            QCOMPARE(view->model()->index(0, 1).data().toDouble(), 3.0);
+        } else {
+            const bool removing = qstrcmp(QTest::currentDataTag(), "remove-last-point") == 0;
+            const bool expectWarning = removing || lastTime == std::numeric_limits<double>::max();
+            QString warning;
+            auto closeWarning = [&warning] {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    warning = box->text();
+                    box->accept();
+                }
+            };
+            QTimer timer;
+            timer.setSingleShot(true);
+            connect(&timer, &QTimer::timeout, &dialog, closeWarning);
+            if (expectWarning) timer.start(0);
+            if (removing) view->selectRow(0);
+            QVERIFY(QMetaObject::invokeMethod(&dialog, removing ? "onRemovePoint" : "onAddPoint"));
+            if (expectWarning) {
+                QCOMPARE(model->rowCount(), 1);
+                QVERIFY(warning.contains(removing ? "injection" : "finite", Qt::CaseInsensitive));
+            } else {
+                QCOMPARE(model->rowCount(), 2);
+                const double addedTime = model->getData().back().time;
+                QVERIFY(std::isfinite(addedTime));
+                QVERIFY(addedTime > lastTime);
+            }
+        }
+        QTimer closeUnexpectedWarning;
+        closeUnexpectedWarning.setSingleShot(true);
+        connect(&closeUnexpectedWarning, &QTimer::timeout, &dialog, [] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->accept();
+        });
+        closeUnexpectedWarning.start(0);
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        const auto& saved = pm.stressData().getStress(stressId)->wellAssignments.at(wellId);
+        QCOMPARE(saved.injectionConcentrations(), assignment.injectionConcentrations());
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -266,7 +361,7 @@ private slots:
         TimeSeriesModel pumping;
         pumping.setSeries(&series[0]);
         pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
-        QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping may inject
+        QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping rates allow negative values
         QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
     }
 

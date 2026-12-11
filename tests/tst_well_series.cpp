@@ -49,6 +49,34 @@ private slots:
     }
   }
 
+  void nanTimeSortsAfterFiniteTimesAndIsStillInvalid() {
+    const TimeValue invalid{qQNaN(), 1.0};
+    const TimeValue early{0.0, 1.0};
+    const TimeValue late{2.0, 1.0};
+    QVERIFY(early < invalid);
+    QVERIFY(late < invalid);
+    QVERIFY(!(invalid < late));
+    QVERIFY(!(invalid < invalid));
+
+    for (const auto& s : WellStressAssignment::series()) {
+      const auto a = withSeries(s, {late, invalid, early});
+      const auto& values = (a.*s.get)();
+      QCOMPARE(values[0].time, early.time);
+      QCOMPARE(values[1].time, late.time);
+      QVERIFY(std::isnan(values[2].time));
+      QVERIFY(!a.isValid());
+    }
+
+    WellStressAssignment a;
+    a.addPumpingRate(invalid.time, invalid.value);
+    a.addPumpingRate(early.time, early.value);
+    a.addInjectionConcentration(invalid.time, invalid.value);
+    a.addInjectionConcentration(late.time, late.value);
+    QCOMPARE(a.pumpingRates().front().time, early.time);
+    QCOMPARE(a.injectionConcentrations().front().time, late.time);
+    QVERIFY(!a.isValid());
+  }
+
   void everySeriesRefusesNonFiniteValue() {
     for (const auto& s : WellStressAssignment::series()) {
       const auto a = withSeries(s, {{0.0, std::nan("")}});

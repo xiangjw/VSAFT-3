@@ -61,7 +61,7 @@ private slots:
 
   void negativeValueIsRejectedOnlyWhereNotAllowed() {
     const auto& series = Model::WellStressAssignment::series();
-    QCOMPARE(TimeSeriesCsv::parse("0,-1\n10,2\n", &series[0]).points.size(), size_t(2));  // pumping may inject
+    QCOMPARE(TimeSeriesCsv::parse("0,-1\n10,2\n", &series[0]).points.size(), size_t(2));  // pumping rates allow negatives
     const auto injection = TimeSeriesCsv::parse("0,-1\n10,2\n", &series[1]);
     QCOMPARE(injection.points.size(), size_t(1));
     QCOMPARE(injection.rejectedRows, 1);

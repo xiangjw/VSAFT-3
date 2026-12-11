@@ -11,12 +11,14 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "TimeSeriesCsv.h"
@@ -118,8 +120,7 @@ void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
   // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
-  std::stable_sort(timeSeries_.begin(), timeSeries_.end(),
-                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
+  std::stable_sort(timeSeries_.begin(), timeSeries_.end());
   timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
                                 [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
                     timeSeries_.end());
@@ -315,6 +316,9 @@ void WellAssignDialog::updateWellView(const int wellId) {
   }
 
   const auto& assign = (*assignments_)[wellId];
+  const QSignalBlocker activeBlocker(chkActive_);
+  const QSignalBlocker pumpingBlocker(chkPumping_);
+  const QSignalBlocker monitoringBlocker(chkMonitoring_);
 
   chkActive_->setEnabled(true);
   chkActive_->setChecked(assign.isActive());
@@ -474,14 +478,18 @@ void WellAssignDialog::onAddPoint() {
   auto& tab = tabs_[currentTabName_];
 
   double time = 0.0;
-  double value = 0.0;
-
-  auto data = tab.model->getData();
+  const auto data = tab.model->getData();
   if (!data.empty()) {
-    time = data.back().time + 1.0;
+    const double lastTime = data.back().time;
+    time = lastTime + 1.0;
+    if (!(time > lastTime)) time = std::nextafter(lastTime, std::numeric_limits<double>::infinity());
+    if (!std::isfinite(time)) {
+      QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
+      return;
+    }
   }
 
-  tab.model->addPoint(time, value);
+  tab.model->addPoint(time, 0.0);
 }
 
 void WellAssignDialog::onRemovePoint() {
@@ -493,6 +501,12 @@ void WellAssignDialog::onRemovePoint() {
   if (selected.isEmpty())
     return;
 
+  if (tab.model->rowCount() == 1 && tab.descriptor->get == &Model::WellStressAssignment::pumpingRates &&
+      assignments_->at(currentWellId_).hasInjectionConcentration()) {
+    QMessageBox::warning(this, "Remove Point Refused",
+                         "Remove the injection concentration data before removing the last pumping point.");
+    return;
+  }
   tab.model->removePoint(selected.first().row());
 }
 
@@ -515,26 +529,24 @@ void WellAssignDialog::onImportData() {
 
   QTextStream in(&file);
   const auto result = TimeSeriesCsv::parse(in.readAll(), tab.descriptor);
-  // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
-  if (result.points.empty()) {
-    QString why = "No time,value rows were found in the file";
-    if (result.rejectedRows > 0)
-      why = QString("All %1 rows have a negative time or a value this series cannot have").arg(result.rejectedRows);
-    QMessageBox::warning(this, "Import Failed", why + ", so the existing data was kept.");
+  const bool hasPoints = !result.points.empty();
+  QString message = hasPoints ? QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()))
+                              : QString("No usable rows were found. The existing data was kept.");
+  if (result.skippedLines > 0)
+    message += QString(" Skipped %1 lines without two finite numbers.").arg(result.skippedLines);
+  if (result.rejectedRows > 0)
+    message += QString(" Refused %1 rows with a negative time or a value this series cannot have.")
+                   .arg(result.rejectedRows);
+  if (result.duplicateTimes > 0)
+    message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+
+  if (!hasPoints) {
+    QMessageBox::warning(this, "Import Failed", message);
     return;
   }
   tab.model->setData(result.points);
-  if (result.skippedLines > 0 || result.duplicateTimes > 0 || result.rejectedRows > 0) {
-    QString message = QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()));
-    if (result.skippedLines > 0)
-      message += QString(" Skipped %1 lines that are not time,value pairs.").arg(result.skippedLines);
-    if (result.rejectedRows > 0)
-      message += QString(" Refused %1 rows with a negative time or a value this series cannot have.")
-                     .arg(result.rejectedRows);
-    if (result.duplicateTimes > 0)
-      message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+  if (result.skippedLines > 0 || result.duplicateTimes > 0 || result.rejectedRows > 0)
     QMessageBox::information(this, "Import Finished", message);
-  }
 }
 
 void WellAssignDialog::onExportData() {
@@ -645,14 +657,13 @@ void WellAssignDialog::updateWellStatus(const int wellId) const {
 }
 
 void WellAssignDialog::onWellSelectionChanged() {
+  saveCurrentWell();
   auto selected = tblWells_->selectedItems();
   if (selected.isEmpty()) {
     currentWellId_ = -1;
     updateWellView(-1);
     return;
   }
-
-  saveCurrentWell();
 
   auto* item = tblWells_->item(selected.first()->row(), 0);
   currentWellId_ = item->data(Qt::UserRole).toInt();
@@ -663,6 +674,7 @@ void WellAssignDialog::onActiveToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   assign.setActive(checked);
   updateWellView(currentWellId_);
@@ -673,6 +685,7 @@ void WellAssignDialog::onPumpingToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   if (checked) {
     // Enable pumping - initialize with default zero rate if empty
@@ -689,6 +702,7 @@ void WellAssignDialog::onMonitoringToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   assign.setMonitoring(checked);
   updateWellView(currentWellId_);
