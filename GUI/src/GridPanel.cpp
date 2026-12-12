@@ -1,5 +1,6 @@
 ﻿#include "GridPanel.h"
 #include "AxisCoordinates.h"
+#include "GridInputLimits.h"
 #include <algorithm>
 #include <limits>
 #include <vector>
@@ -71,42 +72,39 @@ void GridPanel::setupUI() {
   // Row 0: NX  |  ΔX
   ndGrid->addWidget(new QLabel("NX:", this), 0, 0);
   spinNX_ = new QSpinBox(this);
-  spinNX_->setRange(1, 500);
+  GridInputLimits::configureCount(spinNX_, GridInputLimits::Axis::X);
   spinNX_->setValue(10);
   ndGrid->addWidget(spinNX_, 0, 1);
 
   ndGrid->addWidget(new QLabel("ΔX:", this), 0, 2);
   spinDX_ = new QDoubleSpinBox(this);
-  spinDX_->setDecimals(3);
-  spinDX_->setRange(0.001, 1e6);
+  GridInputLimits::configureSpacing(spinDX_);
   spinDX_->setValue(1.0);
   ndGrid->addWidget(spinDX_, 0, 3);
 
   // Row 1: NY  |  ΔY
   ndGrid->addWidget(new QLabel("NY:", this), 1, 0);
   spinNY_ = new QSpinBox(this);
-  spinNY_->setRange(1, 500);
+  GridInputLimits::configureCount(spinNY_, GridInputLimits::Axis::Y);
   spinNY_->setValue(10);
   ndGrid->addWidget(spinNY_, 1, 1);
 
   ndGrid->addWidget(new QLabel("ΔY:", this), 1, 2);
   spinDY_ = new QDoubleSpinBox(this);
-  spinDY_->setDecimals(3);
-  spinDY_->setRange(0.001, 1e6);
+  GridInputLimits::configureSpacing(spinDY_);
   spinDY_->setValue(1.0);
   ndGrid->addWidget(spinDY_, 1, 3);
 
   // Row 2: NZ  |  ΔZ
   ndGrid->addWidget(new QLabel("NZ:", this), 2, 0);
   spinNZ_ = new QSpinBox(this);
-  spinNZ_->setRange(1, 200);
+  GridInputLimits::configureCount(spinNZ_, GridInputLimits::Axis::Z);
   spinNZ_->setValue(5);
   ndGrid->addWidget(spinNZ_, 2, 1);
 
   ndGrid->addWidget(new QLabel("ΔZ:", this), 2, 2);
   spinDZ_ = new QDoubleSpinBox(this);
-  spinDZ_->setDecimals(3);
-  spinDZ_->setRange(0.001, 1e6);
+  GridInputLimits::configureSpacing(spinDZ_);
   spinDZ_->setValue(1.0);
   ndGrid->addWidget(spinDZ_, 2, 3);
 

@@ -3,10 +3,13 @@
 #include <QGroupBox>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include "GridPanel.h"
+#include "GridDialog.h"
 #include "ProjectFile.h"
 #include "ProjectManager.h"
 
@@ -46,6 +49,49 @@ class TstGridPanel : public QObject {
   }
 
 private slots:
+  void gridCreationControlsHaveConsistentLimits() {
+    GridPanel panel;
+    GridDialog dialog;
+    auto* tabs = dialog.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    const auto panelCounts = panel.findChildren<QSpinBox*>();
+    const auto uniformCounts = tabs->widget(0)->findChildren<QSpinBox*>();
+    const auto variableCounts = tabs->widget(1)->findChildren<QSpinBox*>();
+    const auto panelSizes = panel.findChildren<QDoubleSpinBox*>();
+    const auto dialogSizes = tabs->widget(0)->findChildren<QDoubleSpinBox*>();
+    QCOMPARE(panelCounts.size(), 3);
+    QCOMPARE(uniformCounts.size(), 3);
+    QCOMPARE(variableCounts.size(), 3);
+    QCOMPARE(panelSizes.size(), 3);
+    QCOMPARE(dialogSizes.size(), 3);
+
+    for (int axis = 0; axis < 3; ++axis) {
+      for (auto* count : {panelCounts[axis], uniformCounts[axis], variableCounts[axis]}) {
+        QCOMPARE(count->minimum(), 1);
+        QCOMPARE(count->maximum(), axis == 2 ? 200 : 500);
+        count->setValue(0);
+        QCOMPARE(count->value(), 1);
+        count->setValue(42);
+        QCOMPARE(count->value(), 42);
+        count->setValue(501);
+        QCOMPARE(count->value(), axis == 2 ? 200 : 500);
+      }
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+      for (auto* size : {panelSizes[axis], dialogSizes[axis]}) {
+        QCOMPARE(size->minimum(), 0.001);
+        QCOMPARE(size->maximum(), 1000000.0);
+        QCOMPARE(size->decimals(), 3);
+        size->setValue(0.0);
+        QCOMPARE(size->value(), 0.001);
+        size->setValue(12.345);
+        QCOMPARE(size->value(), 12.345);
+        size->setValue(1000001.0);
+        QCOMPARE(size->value(), 1000000.0);
+      }
+    }
+  }
+
   void createsGridWithMinimumSpacing() {
     GridPanel panel;
     const auto spacings = panel.findChildren<QDoubleSpinBox*>();
