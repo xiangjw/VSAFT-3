@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QApplication>
 #include <QCheckBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QTableView>
 #include <QTableWidget>
@@ -377,10 +378,14 @@ private slots:
         QCOMPARE(model.rowCount(), 0);
         model.addPoint(0.0, 1.0);
         QCOMPARE(model.rowCount(), 1);
+        model.addPoint(0.0, 2.0);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.getData().front().value, 1.0);
+        QVERIFY(spy.last().front().toString().contains("already has this time"));
         model.setData({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
         QCOMPARE(model.rowCount(), 1);
         QCOMPARE(model.getData()[0].time, 10.0);
-        QCOMPARE(spy.count(), 2);
+        QCOMPARE(spy.count(), 3);
     }
 
     // The drop message is raised once the model is whole again: the dialog shows it in a modal box, and a view
@@ -429,6 +434,54 @@ private slots:
         return view ? qobject_cast<TimeSeriesModel*>(view->model()) : nullptr;
     }
 
+    void retainedMeasurementsCanBeSaved_data() {
+        QTest::addColumn<bool>("repairInEditor");
+        QTest::newRow("toggle-active-after-load-repair") << false;
+        QTest::newRow("confirm-editor-repair") << true;
+    }
+
+    void retainedMeasurementsCanBeSaved() {
+        QFETCH(bool, repairInEditor);
+        std::vector<int> wellIds;
+        const int stressId = stressWithWells(1, [repairInEditor](int) {
+            Model::WellStressAssignment assignment;
+            assignment.setMeasuredHeads({{0.0, 42.0}});
+            if (repairInEditor) assignment.setPumpingRates({{-1.0, -2.0}});
+            return assignment;
+        }, &wellIds);
+        WellAssignDialog dialog(stressId);
+        auto* wells = dialog.findChild<QTableWidget*>();
+        QStringList messages;
+        QTimer dismissMessages;
+        connect(&dismissMessages, &QTimer::timeout, &dialog, [&] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box || box->parentWidget() != &dialog) return;
+            messages.append(box->windowTitle());
+            if (auto* yes = box->button(QMessageBox::Yes)) yes->click();
+            else box->accept();
+        });
+        dismissMessages.start(0);
+        wells->selectRow(0);
+        if (!repairInEditor) {
+            QCheckBox* active = nullptr;
+            for (auto* check : dialog.findChildren<QCheckBox*>()) {
+                if (check->text() == "Active in this stress period") active = check;
+            }
+            QVERIFY(active);
+            QVERIFY(active->isChecked());
+            active->click();
+        }
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        dismissMessages.stop();
+        QCOMPARE(messages.contains("Rows Left Out"), repairInEditor);
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        const auto& saved = Module::ProjectManager::instance().stressData().getStress(stressId)->wellAssignments.at(wellIds.front());
+        QCOMPARE(saved.isActive(), repairInEditor);
+        QVERIFY(!saved.hasFunction());
+        QCOMPARE(saved.measuredHeads().size(), size_t{1});
+        QCOMPARE(saved.measuredHeads().front().value, 42.0);
+    }
+
     // Removing the only pumping point would leave injection data without pumping: refused, point kept.
     void removePointThatBreaksTheWellIsRefused() {
         const int stressId = stressWithWells(1, [](int) {
@@ -469,7 +522,11 @@ private slots:
         auto* model = currentSeriesModel(dialog);
         QVERIFY(model);
         QVERIFY(model->setData(model->index(0, 1), 3.0));
+        QPointer<QWidget> previousPage = dialog.findChild<QTabWidget*>()->currentWidget();
+        QPointer<TimeSeriesModel> previousModel = model;
         wells->selectRow(1);
+        QVERIFY(previousPage.isNull());
+        QVERIFY(previousModel.isNull());
         wells->selectRow(0);
         model = currentSeriesModel(dialog);
         QVERIFY(model);

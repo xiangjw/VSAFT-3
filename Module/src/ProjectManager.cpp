@@ -719,11 +719,21 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
   }
   for (const auto& [wellId, assignment] : candidate.wellAssignments) {
     if (wellId >= 0 && assignment.isValid()) continue;
-    // Load repair can leave measurements on a well with neither role. Preserve them on unrelated edits.
+    // Preserve retained measurements with neither role, including when the editor repairs the last pumping row.
+    // Active may change, but the retained series may not be replaced with new measurements without a role.
     const auto previous = current->wellAssignments.find(wellId);
     if (wellId >= 0 && !assignment.hasFunction() && assignment.seriesProblem().empty() &&
-        previous != current->wellAssignments.end() && previous->second == assignment) {
-      continue;
+        previous != current->wellAssignments.end()) {
+      auto expected = previous->second;
+      expected.setActive(assignment.isActive());
+      if (expected.hasPumping() && !expected.isMonitoring()) {
+        const auto& pumping = Model::WellStressAssignment::series().front();
+        const auto& rates = expected.pumpingRates();
+        if (std::ranges::none_of(rates, [&pumping](const auto& point) { return pumping.pointProblem(point).empty(); })) {
+          expected.setPumpingRates({});
+        }
+      }
+      if (expected == assignment) continue;
     }
     if (whyNot) {
       const auto* well = wellData_->getWell(wellId);

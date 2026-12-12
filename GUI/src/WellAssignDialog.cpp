@@ -151,6 +151,10 @@ void TimeSeriesModel::addPoint(const double time, const double value) {
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});
+  if (it != timeSeries_.end() && it->time == time) {
+    emit editRejected("Another row already has this time.");
+    return;
+  }
   int row = static_cast<int>(std::distance(timeSeries_.begin(), it));
 
   beginInsertRows(QModelIndex(), row, row);
@@ -385,8 +389,8 @@ void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSerie
 
   auto* layout = new QHBoxLayout(tab.widget);
 
-  tab.tableView = new QTableView(this);
-  tab.model = new TimeSeriesModel(this);
+  tab.tableView = new QTableView(tab.widget);
+  tab.model = new TimeSeriesModel(tab.widget);
   tab.model->setSeries(tab.wellSeries);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
@@ -421,15 +425,11 @@ void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSerie
   editorTabs_->addTab(tab.widget, name);
 }
 void WellAssignDialog::clearEditorTabs() {
-  // Disconnect and delete all tabs
-  for (auto& [name, tab] : tabs_) {
-    disconnect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-    disconnect(tab.model, &TimeSeriesModel::editRejected, this, nullptr);
-  }
-
-  tabs_.clear();
-  editorTabs_->clear();
+  const QSignalBlocker blocker(editorTabs_);
   currentTabName_.clear();
+  editorTabs_->clear(); // Removing tabs does not delete their pages.
+  for (const auto& entry : tabs_) delete entry.second.widget;
+  tabs_.clear();
 }
 
 void WellAssignDialog::onCurrentTabChanged(const int index) {

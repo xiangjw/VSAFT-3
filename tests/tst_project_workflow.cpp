@@ -1273,12 +1273,16 @@ private slots:
     QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
     auto* stress = project.stressData().getStress(project.stressData().getCurrentStressId());
     constexpr int repairCount = 51;
+    int firstWell = -1;
     int measuredWell = -1;
+    const int firstStress = stress->id;
+    int secondStress = -1;
     for (int i = 1; i <= repairCount; ++i) {
       Model::WellDefinition well;
-      well.setName("Repair well " + std::to_string(i));
+      well.setName("Repair well " + std::to_string(check == "details" && i == repairCount ? 1 : i));
       const int id = project.addWell(well);
       QVERIFY(id >= 0);
+      if (i == 1) firstWell = id;
       auto& assignment = stress->wellAssignments[id];
       assignment.setWellId(id);
       assignment.setPumpingRates({{123.0, -456.0}});
@@ -1287,6 +1291,14 @@ private slots:
         measuredWell = id;
       }
     }
+    if (check == "details") {
+      Model::Stress namesake;
+      namesake.name = stress->name;
+      namesake.assignWell(firstWell, stress->wellAssignments.at(firstWell));
+      secondStress = project.addStress(namesake);
+      QVERIFY(secondStress >= 0);
+    }
+    const int totalRepairs = repairCount + (secondStress >= 0 ? 1 : 0);
     QVERIFY(Module::saveProjectFile(path, {}).ok());
     const auto record = [](double time, double value) {
       QByteArray bytes;
@@ -1299,7 +1311,7 @@ private slots:
     auto bytes = file.readAll();
     file.close();
     const auto original = record(123.0, -456.0);
-    QCOMPARE(bytes.count(original), repairCount);
+    QCOMPARE(bytes.count(original), totalRepairs);
     bytes.replace(original, record(-123.0, -456.0));
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(bytes), bytes.size());
@@ -1314,27 +1326,39 @@ private slots:
     QVERIFY(!save->isEnabled());
 
     QStringList pages;
-    QTimer::singleShot(0, [&] {
-      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
-        auto* details = dialog->findChild<QPlainTextEdit*>();
-        auto* page = dialog->findChild<QSpinBox*>();
-        if (details && page && check == "details") {
-          for (int number = page->minimum(); number <= page->maximum(); ++number) {
-            page->setValue(number);
-            pages.append(details->toPlainText());
-          }
+    bool sawRepairDialog = false;
+    QTimer dismissDialog;
+    dismissDialog.setSingleShot(true);
+    connect(&dismissDialog, &QTimer::timeout, &window, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->parentWidget() != &window) return;
+      auto* details = dialog->findChild<QPlainTextEdit*>();
+      auto* page = dialog->findChild<QSpinBox*>();
+      sawRepairDialog = details && page;
+      if (sawRepairDialog && check == "details") {
+        for (int number = page->minimum(); number <= page->maximum(); ++number) {
+          page->setValue(number);
+          pages.append(details->toPlainText());
         }
-        dialog->accept();
       }
+      dialog->accept();
     });
+    dismissDialog.start(0);
     QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    dismissDialog.stop();
+    QVERIFY2(sawRepairDialog, "Expected the well series repair dialog");
     QVERIFY(window.windowTitle().contains("well-repairs"));
 
     if (check == "details") {
       QVERIFY(pages.size() > 1);
-      QVERIFY(pages.front().contains("Well 'Repair well 1'"));
-      QVERIFY(pages.back().contains("Well 'Repair well 51'"));
-      QCOMPARE(pages.join('\n').count("Pumping Rates"), repairCount);
+      const auto details = pages.join('\n');
+      const auto repairLabel = [](int wellId, int stressId) {
+        return QString("Well 'Repair well 1' (ID %1) in stress 'Stress01' (ID %2)").arg(wellId).arg(stressId);
+      };
+      QVERIFY(details.contains(repairLabel(firstWell, firstStress)));
+      QVERIFY(details.contains(repairLabel(measuredWell, firstStress)));
+      QVERIFY(details.contains(repairLabel(firstWell, secondStress)));
+      QCOMPARE(details.count("Pumping Rates"), totalRepairs);
     } else if (check == "save") {
       QVERIFY(save->isEnabled());
     } else {

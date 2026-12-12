@@ -674,14 +674,15 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
 
   // Healthy files need no index. Repairs share one label per well and the decoded name of each stress.
   std::unordered_map<int, QString> wellNames;
-  const auto recordRepair = [&](int wellId, const QString& stressName, QString detail) {
+  const auto recordRepair = [&](int wellId, int stressId, const QString& stressName, QString detail) {
     if (c.repairs.empty()) {
       const auto& wells = c.wellData->getAllWells();
       wellNames.reserve(wells.size());
       for (const auto& well : wells) wellNames.try_emplace(well.id(), QString::fromStdString(well.name()));
     }
     const auto found = wellNames.find(wellId);
-    c.repairs.push_back({found == wellNames.end() ? QString::number(wellId) : found->second, stressName, std::move(detail)});
+    c.repairs.push_back({wellId, stressId, found == wellNames.end() ? QStringLiteral("Unknown") : found->second,
+                         stressName, std::move(detail)});
   };
 
   qint32 savedCurrentStressId;
@@ -734,7 +735,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
         // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
         // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
         if (const auto dropped = s.repair(values); dropped > 0) {
-          recordRepair(wellId, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
+          recordRepair(wellId, id, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
                                          .arg(dropped).arg(QString::fromLatin1(s.name)));
         }
         s.write(wa, values);
@@ -742,7 +743,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
       // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
       // drops that series and reports it instead of refusing the project.
       if (wa.dropInjectionWithoutPumping()) {
-        recordRepair(wellId, name, QStringLiteral("Injection Concentration dropped: it had no pumping rates"));
+        recordRepair(wellId, id, name, QStringLiteral("Injection Concentration dropped: it had no pumping rates"));
       }
 
       stress.wellAssignments[wellId] = wa;
