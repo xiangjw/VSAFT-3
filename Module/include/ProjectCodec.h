@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ModuleExport.h"
+#include "ProjectFile.h"
 #include "BoundaryConditionData.h"
 #include "GridData.h"
 #include "HardData.h"
@@ -32,7 +33,7 @@ struct MODULE_API ProjectContents {
   std::unique_ptr<Model::HardData> hardData;
   Model::ModelSettings modelSettings;
   Model::InitialConditionData initialConditionData;
-  std::vector<std::string> notices; ///< data the decoder dropped to load an older file, one entry each; empty when none
+  std::vector<WellSeriesRepair> repairs; ///< data the decoder dropped to load an older file
 };
 
 // The project body format. Section order and checks live here and nowhere else.

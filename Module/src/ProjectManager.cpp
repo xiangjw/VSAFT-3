@@ -491,7 +491,7 @@ void ProjectManager::replaceContents(ProjectContents& c) {
     undoStack_->clear();
   }
   // Repairs leave the opened project different from its file on disk.
-  nonUndoableDirty_ = !c.notices.empty();
+  nonUndoableDirty_ = !c.repairs.empty();
   replacingData_ = false;
   const auto notify = [](const auto& callback) {
     try {
@@ -680,11 +680,27 @@ int ProjectManager::addStress(const Model::Stress& stress) {
     return -1;
   }
 
-  // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
-  // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
-  // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
+  return insertStress(stress.preparedForSave());
+}
+
+int ProjectManager::duplicateStress(const int stressId) {
+  const auto* source = stressData_->getStress(stressId);
+  if (!source) return -1;
+
+  // Legacy repairs can leave valid measurements on a well without a pumping or monitoring role.
+  // Copy the source's assignments as they are, without assigning a role to those wells.
+  for (const auto& [wellId, assignment] : source->wellAssignments) {
+    if (wellId < 0 || !assignment.seriesProblem().empty()) return -1;
+  }
+  Model::Stress copy = *source;
+  copy.name += " (Copy)";
+  return insertStress(copy.preparedForSave());
+}
+
+int ProjectManager::insertStress(const Model::Stress& prepared) {
+  // Grid-edit snapshots store node IDs for the stresses that existed at the time of the edit.
   int id = -1;
-  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress.preparedForSave()); });
+  commitHistoryClearingEdit([&] { id = stressData_->addStress(prepared); });
   return id;
 }
 

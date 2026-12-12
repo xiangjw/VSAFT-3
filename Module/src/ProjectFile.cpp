@@ -112,12 +112,8 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.viewBlock.clear();
     return r;
   }
-  r.repairCount = static_cast<qsizetype>(contents->notices.size());
-  for (const auto& n : contents->notices) {
-    if (!r.notice.isEmpty()) r.notice += '\n';
-    r.notice += QString::fromStdString(n);
-  }
   ProjectManager::instance().replaceContents(*contents);
+  r.repairs = std::move(contents->repairs);
   return r;
 }
 

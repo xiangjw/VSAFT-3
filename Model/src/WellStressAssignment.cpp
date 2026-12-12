@@ -92,21 +92,33 @@ std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, 
     return std::isfinite(a.time) && (!std::isfinite(b.time) || a.time < b.time);
   });
   if (const auto bad = series.problem(sorted); !bad.empty()) {
-    // Compare counts by violation so one existing error cannot mask a different error or an extra bad row.
+    // Track invalid rows as well as each violation. A row can fail more than one rule.
     const auto violations = [&series](const std::vector<TimeValue>& points) {
-      std::array<size_t, 4> counts{};
+      std::array<size_t, 5> counts{};
+      double lastValidTime = -1.0; // valid times are nonnegative
       for (size_t i = 0; i < points.size(); ++i) {
         const auto& p = points[i];
-        if (!std::isfinite(p.time) || p.time < 0.0) ++counts[0];
-        if (!std::isfinite(p.value)) ++counts[1];
-        if (!series.allowNegative && std::isfinite(p.value) && p.value < 0.0) ++counts[2];
-        if (i > 0 && std::isfinite(p.time) && p.time <= points[i - 1].time) ++counts[3];
+        const bool invalidTime = !std::isfinite(p.time) || p.time < 0.0;
+        const bool invalidValue = !std::isfinite(p.value);
+        const bool negativeValue = !series.allowNegative && !invalidValue && p.value < 0.0;
+        const bool outOfOrder = i > 0 && std::isfinite(p.time) && p.time <= points[i - 1].time;
+        counts[0] += invalidTime;
+        counts[1] += invalidValue;
+        counts[2] += negativeValue;
+        counts[3] += outOfOrder;
+        // Count rows repair would drop: repeated times among otherwise valid points.
+        if (invalidTime || invalidValue || negativeValue || p.time == lastValidTime) {
+          ++counts[4];
+        } else {
+          lastValidTime = p.time;
+        }
       }
       return counts;
     };
     const auto before = violations(series.read(*this));
     const auto after = violations(sorted);
-    constexpr std::array messages{"Invalid time", "Invalid value", "Negative value not allowed", "times must be in ascending order"};
+    constexpr std::array messages{"Invalid time", "Invalid value", "Negative value not allowed",
+                                  "times must be in ascending order", "the edit would increase the number of invalid rows"};
     for (size_t i = 0; i < after.size(); ++i) {
       if (after[i] > before[i]) return std::string(series.name) + ": " + messages[i];
     }

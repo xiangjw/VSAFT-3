@@ -158,6 +158,17 @@ private slots:
     QVERIFY(a.problemAfterSetting(injection, {}).empty());
   }
 
+  void editCannotSpreadExistingViolationsAcrossMoreRows() {
+    const auto& pumping = WellStressAssignment::series()[0];
+    WellStressAssignment assignment;
+    pumping.write(assignment, {{-1.0, qQNaN()}});
+    QVERIFY(!assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, qQNaN()}}).empty());
+    QVERIFY(assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, 2.0}}).empty());
+
+    pumping.write(assignment, {{1.0, 1.0}, {1.0, qQNaN()}});
+    QVERIFY(assignment.problemAfterSetting(pumping, {{1.0, qQNaN()}, {1.0, 1.0}}).empty());
+  }
+
   // A problem in one series must not hide a new problem in another: removing the pumping still orphans injection.
   void problemAfterSettingSeesNewProblemsInAWellAlreadyBrokenElsewhere() {
     const auto& pumping = WellStressAssignment::series()[0];

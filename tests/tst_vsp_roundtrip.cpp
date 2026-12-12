@@ -1113,8 +1113,9 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         const auto r = loadBytes(bytes);
         QCOMPARE(r.error, Err::None);
-        QVERIFY2(r.notice.contains("Observation"), qPrintable(r.notice));
-        QVERIFY2(r.notice.contains("Measured Head"), qPrintable(r.notice));
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Observation"));
+        QVERIFY(r.repairs.front().text().contains("Measured Head"));
         const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
         QVERIFY(stress);
         const auto& heads = stress->wellAssignments.begin()->second.measuredHeads();
@@ -1220,7 +1221,7 @@ private slots:
         QVERIFY(!bytes.isEmpty());
         const auto r = loadBytes(bytes);
         QCOMPARE(r.error, Err::None);
-        QVERIFY2(r.notice.isEmpty(), qPrintable(r.notice));
+        QVERIFY(r.repairs.empty());
         auto& pm = Module::ProjectManager::instance();
         const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
         QVERIFY(stress);
@@ -1237,7 +1238,8 @@ private slots:
         QVERIFY(!bytes.isEmpty());
         const auto r = loadBytes(bytes);
         QCOMPARE(r.error, Err::None);
-        QVERIFY2(r.notice.contains("Measured Head"), qPrintable(r.notice));
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Measured Head"));
         Module::ProjectManager::instance().newProject();
     }
 
@@ -1273,8 +1275,9 @@ private slots:
         QVERIFY(!loaded.hasInjectionConcentration());
         QVERIFY(loaded.seriesProblem().empty());
         // The user is told what was dropped, and where.
-        QVERIFY2(r.notice.contains("Observation"), qPrintable(r.notice));
-        QVERIFY2(r.notice.contains("Injection Concentration"), qPrintable(r.notice));
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Observation"));
+        QVERIFY(r.repairs.front().text().contains("Injection Concentration"));
         QVERIFY(r.detail.isEmpty());
         // The file on disk still has the orphaned data, so the open project must count as changed.
         QVERIFY(pm.isDirty());

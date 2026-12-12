@@ -13,6 +13,8 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QScopeGuard>
 #include <QAbstractButton>
@@ -1254,14 +1256,25 @@ private slots:
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
   }
-  void projectLoadWarningExposesEveryRepair() {
+  void openingRepairedProject_data() {
+    QTest::addColumn<QString>("check");
+    QTest::newRow("details") << QString("details");
+    QTest::newRow("save") << QString("save");
+    QTest::newRow("copy") << QString("copy");
+  }
+
+  void openingRepairedProject() {
+    QFETCH(QString, check);
     QTemporaryDir files;
     QVERIFY(files.isValid());
     const QString path = files.filePath("well-repairs.vsp");
     auto& project = Module::ProjectManager::instance();
     project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
     auto* stress = project.stressData().getStress(project.stressData().getCurrentStressId());
-    for (int i = 1; i <= 11; ++i) {
+    constexpr int repairCount = 51;
+    int measuredWell = -1;
+    for (int i = 1; i <= repairCount; ++i) {
       Model::WellDefinition well;
       well.setName("Repair well " + std::to_string(i));
       const int id = project.addWell(well);
@@ -1269,6 +1282,10 @@ private slots:
       auto& assignment = stress->wellAssignments[id];
       assignment.setWellId(id);
       assignment.setPumpingRates({{123.0, -456.0}});
+      if (i == repairCount) {
+        Model::WellStressAssignment::series()[2].write(assignment, {{1.0, 42.0}});
+        measuredWell = id;
+      }
     }
     QVERIFY(Module::saveProjectFile(path, {}).ok());
     const auto record = [](double time, double value) {
@@ -1282,24 +1299,61 @@ private slots:
     auto bytes = file.readAll();
     file.close();
     const auto original = record(123.0, -456.0);
-    QCOMPARE(bytes.count(original), 11);
+    QCOMPARE(bytes.count(original), repairCount);
     bytes.replace(original, record(-123.0, -456.0));
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(file.write(bytes), bytes.size());
     file.close();
     project.newProject();
     MainWindow window;
-    QString details;
+    QAction* save = nullptr;
+    for (auto* action : window.findChildren<QAction*>()) {
+      if (action->shortcut() == QKeySequence(QKeySequence::Save)) save = action;
+    }
+    QVERIFY(save);
+    QVERIFY(!save->isEnabled());
+
+    QStringList pages;
     QTimer::singleShot(0, [&] {
-      if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-        details = dialog->detailedText();
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+        auto* details = dialog->findChild<QPlainTextEdit*>();
+        auto* page = dialog->findChild<QSpinBox*>();
+        if (details && page && check == "details") {
+          for (int number = page->minimum(); number <= page->maximum(); ++number) {
+            page->setValue(number);
+            pages.append(details->toPlainText());
+          }
+        }
         dialog->accept();
       }
     });
     QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
     QVERIFY(window.windowTitle().contains("well-repairs"));
-    QCOMPARE(details.count("Pumping Rates"), 11);
-    QVERIFY(details.contains("Well 'Repair well 11'"));
+
+    if (check == "details") {
+      QVERIFY(pages.size() > 1);
+      QVERIFY(pages.front().contains("Well 'Repair well 1'"));
+      QVERIFY(pages.back().contains("Well 'Repair well 51'"));
+      QCOMPARE(pages.join('\n').count("Pumping Rates"), repairCount);
+    } else if (check == "save") {
+      QVERIFY(save->isEnabled());
+    } else {
+      auto* panel = window.findChild<StressPanel*>();
+      QVERIFY(panel);
+      auto* table = panel->findChild<QTableWidget*>();
+      QVERIFY(table);
+      table->selectRow(0);
+      for (auto* button : panel->findChildren<QPushButton*>()) {
+        if (button->text() == "Copy") button->click();
+      }
+      const auto& stresses = project.stressData().getAllStresses();
+      QCOMPARE(stresses.size(), size_t{2});
+      QCOMPARE(stresses.back().name, stresses.front().name + " (Copy)");
+      const auto& assignment = stresses.back().wellAssignments.at(measuredWell);
+      QVERIFY(!assignment.hasFunction());
+      QCOMPARE(assignment.measuredHeads().size(), size_t{1});
+      QCOMPARE(assignment.measuredHeads().front().value, 42.0);
+    }
   }
 
   // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.

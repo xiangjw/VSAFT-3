@@ -26,7 +26,56 @@
 #include <QStatusBar>
 #include <QDir>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QSpinBox>
 #include <QTimer>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace {
+void showProjectRepairs(QWidget* parent, const std::vector<Module::WellSeriesRepair>& repairs) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(QObject::tr("Project Loaded With Changes"));
+  dialog.resize(680, 420);
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* summary = new QLabel(QObject::tr("Well series repairs: %1. Save the project to keep the changes.")
+                                 .arg(repairs.size()), &dialog);
+  summary->setWordWrap(true);
+  layout->addWidget(summary);
+
+  auto* details = new QPlainTextEdit(&dialog);
+  details->setReadOnly(true);
+  details->setAccessibleName(QObject::tr("Well series repair details"));
+  layout->addWidget(details);
+
+  constexpr size_t repairsPerPage = 10;
+  const auto pageCount = 1 + (repairs.size() - 1) / repairsPerPage;
+  auto* page = new QSpinBox(&dialog);
+  page->setRange(1, static_cast<int>(pageCount));
+  page->setPrefix(QObject::tr("Page "));
+  page->setSuffix(QObject::tr(" of %1").arg(pageCount));
+  page->setAccessibleName(QObject::tr("Repair details page"));
+  layout->addWidget(page, 0, Qt::AlignLeft);
+  page->setVisible(pageCount > 1);
+  const auto showPage = [details, &repairs](int number) {
+    const size_t begin = (number - 1) * repairsPerPage;
+    const size_t end = std::min(begin + repairsPerPage, repairs.size());
+    QStringList lines;
+    for (size_t i = begin; i < end; ++i) lines.append(repairs[i].text());
+    details->setPlainText(lines.join(QStringLiteral("\n")));
+  };
+  QObject::connect(page, &QSpinBox::valueChanged, &dialog, showPage);
+  showPage(1);
+
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+  layout->addWidget(buttons);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  dialog.exec();
+}
+} // namespace
 
 bool MainWindow::checkDirty() {
   if (!Module::ProjectManager::instance().isDirty()) {
@@ -89,6 +138,7 @@ void MainWindow::setCurrentFile(const QString& fileName) {
     updateRecentFileActions();
   }
 
+  updateMenuState();
   updateSaveState();
 }
 
@@ -215,15 +265,7 @@ bool MainWindow::loadFile(const QString& fileName) {
     // The legend rows change the sidebar's height after Qt relays its layout requests.
     QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize);
     statusBar()->showMessage("Project loaded", 2000);
-    if (loaded.repairCount > 0) {
-      QMessageBox warning(QMessageBox::Warning, "Project Loaded With Changes",
-                          QString("Loading repaired %1 well series. The project is marked as changed. "
-                                  "Show Details lists the data that was dropped. Save to keep the changes.")
-                              .arg(loaded.repairCount),
-                          QMessageBox::Ok, this);
-      warning.setDetailedText(loaded.notice);
-      warning.exec();
-    }
+    if (!loaded.repairs.empty()) showProjectRepairs(this, loaded.repairs);
     return true;
   } catch (const std::exception& e) {
     QApplication::restoreOverrideCursor();
