@@ -86,13 +86,34 @@ std::string WellStressAssignment::seriesProblem() const {
 }
 
 std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const {
-  auto trial = *this;
-  series.write(trial, values);
-  // A problem the well already has, in any series, does not block the edit; one the edit creates does.
-  if (series.problem(series.read(*this)).empty()) {
-    if (auto bad = series.problem(series.read(trial)); !bad.empty()) return bad;
+  // Setters normalize time order. Sort finite times here without passing NaNs to a setter's comparator.
+  auto sorted = values;
+  std::sort(sorted.begin(), sorted.end(), [](const TimeValue& a, const TimeValue& b) {
+    return std::isfinite(a.time) && (!std::isfinite(b.time) || a.time < b.time);
+  });
+  if (const auto bad = series.problem(sorted); !bad.empty()) {
+    // Compare counts by violation so one existing error cannot mask a different error or an extra bad row.
+    const auto violations = [&series](const std::vector<TimeValue>& points) {
+      std::array<size_t, 4> counts{};
+      for (size_t i = 0; i < points.size(); ++i) {
+        const auto& p = points[i];
+        if (!std::isfinite(p.time) || p.time < 0.0) ++counts[0];
+        if (!std::isfinite(p.value)) ++counts[1];
+        if (!series.allowNegative && std::isfinite(p.value) && p.value < 0.0) ++counts[2];
+        if (i > 0 && std::isfinite(p.time) && p.time <= points[i - 1].time) ++counts[3];
+      }
+      return counts;
+    };
+    const auto before = violations(series.read(*this));
+    const auto after = violations(sorted);
+    constexpr std::array messages{"Invalid time", "Invalid value", "Negative value not allowed", "times must be in ascending order"};
+    for (size_t i = 0; i < after.size(); ++i) {
+      if (after[i] > before[i]) return std::string(series.name) + ": " + messages[i];
+    }
   }
-  if (!injectionWithoutPumping() && trial.injectionWithoutPumping()) return kInjectionNeedsPumping;
+  const bool pumping = series.get == &WellStressAssignment::pumpingRates ? !values.empty() : hasPumping();
+  const bool injection = series.get == &WellStressAssignment::injectionConcentrations ? !values.empty() : hasInjectionConcentration();
+  if (!injectionWithoutPumping() && injection && !pumping) return kInjectionNeedsPumping;
   return {};
 }
 

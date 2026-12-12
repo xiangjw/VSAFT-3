@@ -23,6 +23,7 @@
 #include <new>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <vtkUnstructuredGrid.h>
 #if defined(Q_OS_WIN)
 #ifndef NOMINMAX
@@ -60,9 +61,8 @@ quint64 availableLoadMemory() {
 }
 
 
-std::string wellSeriesError(const Model::WellData& wells, int wellId, const Model::Stress& stress,
+std::string wellSeriesError(const Model::WellDefinition* well, int wellId, const Model::Stress& stress,
                             const std::string& problem) {
-  const auto* well = wells.getWell(wellId);
   return "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name + "': " + problem;
 }
 
@@ -386,7 +386,7 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
     for (const auto& [wellId, wa] : stress.wellAssignments) {
       // A backstop: updateStress refuses such an assignment and the load repairs one, so none should reach here.
       if (const auto problem = wa.seriesProblem(); !problem.empty()) {
-        if (whyNot) *whyNot = wellSeriesError(pm.wellData(), wellId, stress, problem);
+        if (whyNot) *whyNot = wellSeriesError(pm.wellData().getWell(wellId), wellId, stress, problem);
         ds.setStatus(QDataStream::WriteFailed);
         return;
       }
@@ -672,6 +672,18 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // ---- 6. Stresses ----
   c.stressData->clearAll();
 
+  // Healthy files need no index. Once a repair needs a name, index the loaded wells for all notices.
+  std::unordered_map<int, const Model::WellDefinition*> wellsById;
+  const auto recordRepair = [&](int wellId, const Model::Stress& stress, const std::string& problem) {
+    if (c.notices.empty()) {
+      const auto& wells = c.wellData->getAllWells();
+      wellsById.reserve(wells.size());
+      for (const auto& well : wells) wellsById.try_emplace(well.id(), &well);
+    }
+    const auto found = wellsById.find(wellId);
+    c.notices.push_back(wellSeriesError(found != wellsById.end() ? found->second : nullptr, wellId, stress, problem));
+  };
+
   qint32 savedCurrentStressId;
   ds >> savedCurrentStressId;
   qint32 numStresses;
@@ -722,17 +734,15 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
         // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
         // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
         if (const auto dropped = s.repair(values); dropped > 0) {
-          c.notices.push_back(wellSeriesError(*c.wellData, wellId, stress,
-                                              std::to_string(dropped) + " row(s) of " + s.name +
-                                                  " were dropped: invalid or repeated time, or invalid value"));
+          recordRepair(wellId, stress, std::to_string(dropped) + " row(s) of " + s.name +
+                                           " were dropped: invalid or repeated time, or invalid value");
         }
         s.write(wa, values);
       }
       // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
       // drops that series and reports it instead of refusing the project.
       if (wa.dropInjectionWithoutPumping()) {
-        c.notices.push_back(wellSeriesError(*c.wellData, wellId, stress,
-                                            "Injection Concentration dropped: it had no pumping rates"));
+        recordRepair(wellId, stress, "Injection Concentration dropped: it had no pumping rates");
       }
 
       stress.wellAssignments[wellId] = wa;

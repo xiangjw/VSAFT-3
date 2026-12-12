@@ -295,7 +295,6 @@ signals:
 private:
   ProjectManager();
   // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
-  std::string refusalReason(const Model::Stress& candidate) const;
   // Commits initial-condition overrides as one undoable edit; see the .cpp for the rules.
   bool commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired);
 

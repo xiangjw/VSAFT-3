@@ -112,13 +112,12 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.viewBlock.clear();
     return r;
   }
+  r.repairCount = static_cast<qsizetype>(contents->notices.size());
   for (const auto& n : contents->notices) {
     if (!r.notice.isEmpty()) r.notice += '\n';
     r.notice += QString::fromStdString(n);
   }
   ProjectManager::instance().replaceContents(*contents);
-  // The file on disk still holds the dropped data, so the open project counts as changed until it is saved.
-  if (!r.notice.isEmpty()) ProjectManager::instance().markDirty();
   return r;
 }
 

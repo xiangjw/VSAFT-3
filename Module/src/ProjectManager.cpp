@@ -490,7 +490,8 @@ void ProjectManager::replaceContents(ProjectContents& c) {
     const QSignalBlocker blocker(undoStack_.get());
     undoStack_->clear();
   }
-  nonUndoableDirty_ = false;
+  // Repairs leave the opened project different from its file on disk.
+  nonUndoableDirty_ = !c.notices.empty();
   replacingData_ = false;
   const auto notify = [](const auto& callback) {
     try {
@@ -687,16 +688,6 @@ int ProjectManager::addStress(const Model::Stress& stress) {
   return id;
 }
 
-std::string ProjectManager::refusalReason(const Model::Stress& candidate) const {
-  const auto badWell = candidate.firstInvalidWellId();
-  if (!candidate.hasValidName() || !badWell || *badWell < 0) {
-    return candidate.validationMessage();
-  }
-  const auto& assignment = candidate.wellAssignments.at(*badWell);
-  const auto* well = wellData_->getWell(*badWell);
-  return "Well '" + (well ? well->name() : std::to_string(*badWell)) + "': " + assignment.validationMessage();
-}
-
 bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
   const auto* current = stressData_->getStress(stressId);
   if (!current) {
@@ -706,9 +697,23 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
 
   // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
   const Model::Stress candidate = stress.preparedForSave();
-  // A stored stress that is already invalid cannot be saved even unchanged. This matches the rule for new input.
-  if (!candidate.isValid()) {
-    if (whyNot) *whyNot = refusalReason(candidate);
+  if (!candidate.hasValidName()) {
+    if (whyNot) *whyNot = candidate.validationMessage();
+    return false;
+  }
+  for (const auto& [wellId, assignment] : candidate.wellAssignments) {
+    if (wellId >= 0 && assignment.isValid()) continue;
+    // Load repair can leave measurements on a well with neither role. Preserve them on unrelated edits.
+    const auto previous = current->wellAssignments.find(wellId);
+    if (wellId >= 0 && !assignment.hasFunction() && assignment.seriesProblem().empty() &&
+        previous != current->wellAssignments.end() && previous->second == assignment) {
+      continue;
+    }
+    if (whyNot) {
+      const auto* well = wellData_->getWell(wellId);
+      *whyNot = wellId < 0 ? "Invalid well ID: " + std::to_string(wellId)
+                          : "Well '" + (well ? well->name() : std::to_string(wellId)) + "': " + assignment.validationMessage();
+    }
     return false;
   }
 

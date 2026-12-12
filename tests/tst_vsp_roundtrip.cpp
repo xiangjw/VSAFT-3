@@ -1124,6 +1124,63 @@ private slots:
         pm.newProject();
     }
 
+    void repairedProjectIsPublishedDirty() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(-1.0, 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        auto& pm = Module::ProjectManager::instance();
+        QList<bool> dirtyAtReplacement;
+        QObject observer;
+        connect(&pm, &Module::ProjectManager::projectReplaced, &observer,
+                [&] { dirtyAtReplacement.append(pm.isDirty()); });
+        QSignalSpy dirtyChanged(&pm, &Module::ProjectManager::dirtyChanged);
+
+        QVERIFY(loadBytes(bytes).ok());
+        QCOMPARE(dirtyAtReplacement, QList<bool>{true});
+        QCOMPARE(dirtyChanged.size(), 1);
+        QCOMPARE(dirtyChanged.at(0).at(0).toBool(), true);
+
+        dirtyChanged.clear();
+        dirtyAtReplacement.clear();
+        QVERIFY(loadBytes(bytes).ok());
+        QCOMPARE(dirtyAtReplacement, QList<bool>{true});
+        QVERIFY(dirtyChanged.isEmpty());
+        pm.newProject();
+    }
+
+    void stressCanBeRenamedAfterRepairRemovesItsLastPumpingRow() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::WellDefinition well;
+        well.setName("Repair well");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        const int stressId = pm.stressData().getCurrentStressId();
+        auto& assignment = pm.stressData().getStress(stressId)->wellAssignments[wellId];
+        assignment.setWellId(wellId);
+        assignment.setPumpingRates({{123.0, -456.0}});
+        assignment.setMeasuredHeads({{0.0, 10.0}});
+        auto bytes = savedBytes(false);
+        const auto validRow = timeValueRecord(123.0, -456.0);
+        QCOMPARE(bytes.count(validRow), 1);
+        bytes.replace(validRow, timeValueRecord(-123.0, -456.0));
+        QVERIFY(loadBytes(bytes).ok());
+
+        auto edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed stress";
+        std::string reason;
+        QVERIFY2(pm.updateStress(stressId, edited, &reason), reason.c_str());
+        const auto* renamed = pm.stressData().getStress(stressId);
+        QCOMPARE(renamed->name, std::string("Renamed stress"));
+        const auto& saved = renamed->wellAssignments.at(wellId);
+        QCOMPARE(saved.measuredHeads().front().value, 10.0);
+        QVERIFY(!saved.hasFunction());
+
+        edited.wellAssignments.at(wellId).setMeasuredHeads({{0.0, 20.0}});
+        QVERIFY(!pm.updateStress(stressId, edited));
+        pm.newProject();
+    }
+
     // The 16 bytes of one saved time-value record.
 private:
     static QByteArray timeValueRecord(double t, double v) {

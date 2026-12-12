@@ -151,7 +151,10 @@ private slots:
 
     pumping.write(a, {{0.0, 1.0}, {0.0, 1.0}});  // already broken (duplicate time)
     QVERIFY(!a.seriesProblem().empty());
-    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}}).empty());  // a fix, or any edit, is not blocked
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}}).empty());
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 2.0}, {0.0, 3.0}}).empty());
+    QVERIFY(a.problemAfterSetting(pumping, {{-1.0, 1.0}}).find("Invalid time") != std::string::npos);
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}, {0.0, 3.0}}).find("ascending") != std::string::npos);
     QVERIFY(a.problemAfterSetting(injection, {}).empty());
   }
 

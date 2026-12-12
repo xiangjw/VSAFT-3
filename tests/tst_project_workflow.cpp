@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDataStream>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLineEdit>
@@ -1253,6 +1254,54 @@ private slots:
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
   }
+  void projectLoadWarningExposesEveryRepair() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("well-repairs.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    auto* stress = project.stressData().getStress(project.stressData().getCurrentStressId());
+    for (int i = 1; i <= 11; ++i) {
+      Model::WellDefinition well;
+      well.setName("Repair well " + std::to_string(i));
+      const int id = project.addWell(well);
+      QVERIFY(id >= 0);
+      auto& assignment = stress->wellAssignments[id];
+      assignment.setWellId(id);
+      assignment.setPumpingRates({{123.0, -456.0}});
+    }
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    const auto record = [](double time, double value) {
+      QByteArray bytes;
+      QDataStream stream(&bytes, QIODevice::WriteOnly);
+      stream << time << value;
+      return bytes;
+    };
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    file.close();
+    const auto original = record(123.0, -456.0);
+    QCOMPARE(bytes.count(original), 11);
+    bytes.replace(original, record(-123.0, -456.0));
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+    project.newProject();
+    MainWindow window;
+    QString details;
+    QTimer::singleShot(0, [&] {
+      if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        details = dialog->detailedText();
+        dialog->accept();
+      }
+    });
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    QVERIFY(window.windowTitle().contains("well-repairs"));
+    QCOMPARE(details.count("Pumping Rates"), 11);
+    QVERIFY(details.contains("Well 'Repair well 11'"));
+  }
+
   // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
   void openingGridlessProjectDisablesRunAndSaveAs() {
     QTemporaryDir files;
