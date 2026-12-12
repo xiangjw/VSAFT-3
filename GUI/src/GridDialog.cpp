@@ -1,5 +1,6 @@
 ﻿#include "GridDialog.h"
 #include "ProjectManager.h"
+#include "GridInputLimits.h"
 #include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
@@ -90,19 +91,19 @@ void GridDialog::createUniformTab() {
 
   dimLayout->addWidget(new QLabel("Number of cells in X:", this), 0, 0);
   spinNX_ = new QSpinBox(this);
-  spinNX_->setRange(1, 500);
+  GridInputLimits::configureCount(spinNX_, GridInputLimits::Axis::X);
   spinNX_->setValue(10);
   dimLayout->addWidget(spinNX_, 0, 1);
 
   dimLayout->addWidget(new QLabel("Number of cells in Y:", this), 1, 0);
   spinNY_ = new QSpinBox(this);
-  spinNY_->setRange(1, 500);
+  GridInputLimits::configureCount(spinNY_, GridInputLimits::Axis::Y);
   spinNY_->setValue(10);
   dimLayout->addWidget(spinNY_, 1, 1);
 
   dimLayout->addWidget(new QLabel("Number of cells in Z:", this), 2, 0);
   spinNZ_ = new QSpinBox(this);
-  spinNZ_->setRange(1, 200);
+  GridInputLimits::configureCount(spinNZ_, GridInputLimits::Axis::Z);
   spinNZ_->setValue(5);
   dimLayout->addWidget(spinNZ_, 2, 1);
 
@@ -114,22 +115,19 @@ void GridDialog::createUniformTab() {
 
   sizeLayout->addWidget(new QLabel("Cell size in X (ΔX):", this), 0, 0);
   spinDX_ = new QDoubleSpinBox(this);
-  spinDX_->setRange(0.001, 1e6);
-  spinDX_->setDecimals(3);
+  GridInputLimits::configureSpacing(spinDX_);
   spinDX_->setValue(1.0);
   sizeLayout->addWidget(spinDX_, 0, 1);
 
   sizeLayout->addWidget(new QLabel("Cell size in Y (ΔY):", this), 1, 0);
   spinDY_ = new QDoubleSpinBox(this);
-  spinDY_->setRange(0.001, 1e6);
-  spinDY_->setDecimals(3);
+  GridInputLimits::configureSpacing(spinDY_);
   spinDY_->setValue(1.0);
   sizeLayout->addWidget(spinDY_, 1, 1);
 
   sizeLayout->addWidget(new QLabel("Cell size in Z (ΔZ):", this), 2, 0);
   spinDZ_ = new QDoubleSpinBox(this);
-  spinDZ_->setRange(0.001, 1e6);
-  spinDZ_->setDecimals(3);
+  GridInputLimits::configureSpacing(spinDZ_);
   spinDZ_->setValue(1.0);
   sizeLayout->addWidget(spinDZ_, 2, 1);
 
@@ -175,19 +173,19 @@ void GridDialog::createVariableTab() {
   auto* countLayout = new QHBoxLayout();
   countLayout->addWidget(new QLabel("NX:", this));
   spinVarNX_ = new QSpinBox(this);
-  spinVarNX_->setRange(1, 500);
+  GridInputLimits::configureCount(spinVarNX_, GridInputLimits::Axis::X);
   spinVarNX_->setValue(10);
   countLayout->addWidget(spinVarNX_);
 
   countLayout->addWidget(new QLabel("NY:", this));
   spinVarNY_ = new QSpinBox(this);
-  spinVarNY_->setRange(1, 500);
+  GridInputLimits::configureCount(spinVarNY_, GridInputLimits::Axis::Y);
   spinVarNY_->setValue(10);
   countLayout->addWidget(spinVarNY_);
 
   countLayout->addWidget(new QLabel("NZ:", this));
   spinVarNZ_ = new QSpinBox(this);
-  spinVarNZ_->setRange(1, 200);
+  GridInputLimits::configureCount(spinVarNZ_, GridInputLimits::Axis::Z);
   spinVarNZ_->setValue(5);
   countLayout->addWidget(spinVarNZ_);
   countLayout->addStretch();
