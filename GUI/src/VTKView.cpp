@@ -374,8 +374,8 @@ bool VTKView::loadProjectMesh() {
     display_ = GridRenderer();
     overlays_ = {};
     emptyHint_->show();
-    updateWellsVisualization();
   }
+  updateWellsVisualization(); // wells exist without a grid; a project with a grid draws them in rebuildGridPresentation
   return false;
 }
 
@@ -579,6 +579,7 @@ void VTKView::setView(const ViewDirection direction) {
 void VTKView::updateWellsVisualization() {
   // Wells can be defined before the grid exists, so only the visualizer is required
   if (!wellVisualizer_) return;
+  ++wellDrawCount_;
 
   auto& pm = Module::ProjectManager::instance();
 

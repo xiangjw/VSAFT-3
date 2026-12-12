@@ -141,6 +141,10 @@ The interface sketches were written before the extractions. What was built:
 - Duplicate layer code shrinks by about 300 lines in 3.2a.
 - The public interface of `VTKView` does not change in Phase 3. Narrowing it
   is Phase 4 work, together with `MainWindow`.
+- Exception (2026-12-11): `VTKView::wellDrawCount()` is a read-only test seam, added in a598fe9 for the replace flow
+  (issue #190). It counts `updateWellsVisualization` calls, so a test can check that a project replace draws the
+  wells once. Drawing the wells is otherwise unobservable without an OpenGL window. It changes no behaviour. Phase 4
+  may drop it or move it behind a test hook when it narrows the interface.
 
 ## Step 3.5h: `PointerTool` (interaction)
 

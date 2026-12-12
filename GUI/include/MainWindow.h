@@ -64,6 +64,7 @@ private slots:
   // Help
   void onTecplotDirectory();
   void onCurrentStressChanged(int stressId) const;
+  void showCurrentStress() const; // legend well counts and the status message, without redrawing the viewport
   void onSaveView();
   void onLoadView();
   void updateMaterialComboBox() const;
