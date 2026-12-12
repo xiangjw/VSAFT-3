@@ -53,6 +53,14 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 - Themes are `GUI/styles/{default,dark,blue}.qss`, applied by `ThemeLoader`.
   Widgets pick up styles through `Theme::setRole`.
 
+On Project replacement, `MainWindow` updates the viewport Grid before its
+coordinated panel refresh. `StressPanel` also listens for replacement directly
+so its summary stays current when used without `MainWindow`. The MainWindow panel
+refresh updates that summary again. This inexpensive duplicate is retained
+because avoiding it would require coordinating the panel's standalone and
+MainWindow lifecycles, including selection of a previously missing current
+Stress.
+
 ## Data flow
 
 1. The user edits the project in `GUI`. Each edit goes through an undo command

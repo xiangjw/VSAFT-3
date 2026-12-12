@@ -107,6 +107,21 @@ QList<vtkIdType> visibleCellIds(VTKView& view) {
   }
   return {};
 }
+
+class GridRefreshObserver {
+public:
+  GridRefreshObserver(QTableWidget& table, VTKView& view) {
+    auto record = [this, &view] { observations.append(visibleCellIds(view)); };
+    QObject::connect(table.model(), &QAbstractItemModel::rowsInserted, &context_, record);
+    QObject::connect(table.model(), &QAbstractItemModel::rowsRemoved, &context_, record);
+    QObject::connect(table.model(), &QAbstractItemModel::dataChanged, &context_, record);
+  }
+
+  QList<QList<vtkIdType>> observations;
+
+private:
+  QObject context_;
+};
 }
 
 class TstProjectWorkflow : public QObject {
@@ -1040,6 +1055,42 @@ private slots:
     QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
   }
 
+  void gridReplacementUpdatesViewportBeforePanels() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    Model::HardDataPoint point;
+    point.hydraulicConductivityX = 1.0;
+    project.hardData().addDataPoint(point);
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    auto* table = window.findChild<HardDataPanel*>()->findChild<QTableWidget*>();
+    QVERIFY(view);
+    QVERIFY(table);
+    view->updateGrid();
+    QCOMPARE(visibleCellIds(*view).size(), 1);
+    QCOMPARE(table->rowCount(), 1);
+    auto* gridPanel = window.findChild<GridPanel*>();
+    QVERIFY(gridPanel);
+    QVERIFY(QMetaObject::invokeMethod(gridPanel, "onEditXSpacing", Qt::DirectConnection));
+    auto* spacingTable = gridPanel->findChild<QTableWidget*>();
+    QVERIFY(spacingTable);
+    GridRefreshObserver gridRefresh(*spacingTable, *view);
+    QList<QList<vtkIdType>> viewportAtPanelRefresh;
+    const auto connection = connect(table->model(), &QAbstractItemModel::rowsRemoved, &window,
+                                    [&] { viewportAtPanelRefresh.append(visibleCellIds(*view)); });
+    const auto disconnectRefresh = qScopeGuard([&] { disconnect(connection); });
+
+    QVERIFY(project.createNewGrid(3, 1, 1, 1.0, 1.0, 1.0));
+
+    QVERIFY(!gridRefresh.observations.isEmpty());
+    for (const auto& cells : gridRefresh.observations) QCOMPARE(cells.size(), 3);
+    QVERIFY(!viewportAtPanelRefresh.isEmpty());
+    for (const auto& cells : viewportAtPanelRefresh) QCOMPARE(cells.size(), 3);
+    QCOMPARE(visibleCellIds(*view).size(), 3);
+    QVERIFY(hasLabel(window, QString::fromUtf8("3 × 1 × 1")));
+  }
+
   void newProjectClearsDisplayWhenGridDialogCancelled() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -1055,6 +1106,16 @@ private slots:
     auto* view = window.findChild<VTKView*>();
     QVERIFY(view);
     view->updateGrid();
+    auto* gridPanel = window.findChild<GridPanel*>();
+    QVERIFY(gridPanel);
+    QVERIFY(QMetaObject::invokeMethod(gridPanel, "onEditXSpacing", Qt::DirectConnection));
+    auto* spacingTable = gridPanel->findChild<QTableWidget*>();
+    QVERIFY(spacingTable);
+    GridRefreshObserver gridRefresh(*spacingTable, *view);
+    QList<QList<vtkIdType>> viewportAtPanelRefresh;
+    const auto connection = connect(hardDataTable->model(), &QAbstractItemModel::rowsRemoved, &window,
+                                    [&] { viewportAtPanelRefresh.append(visibleCellIds(*view)); });
+    const auto disconnectRefresh = qScopeGuard([&] { disconnect(connection); });
 
     QTimer::singleShot(0, [] {
       if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->reject();
@@ -1065,6 +1126,10 @@ private slots:
     QVERIFY(hasLabel(window, "No grid"));
     QCOMPARE(view->maxLayerCount(), 0);
     QCOMPARE(hardDataTable->rowCount(), 0);
+    QVERIFY(!gridRefresh.observations.isEmpty());
+    for (const auto& cells : gridRefresh.observations) QVERIFY(cells.isEmpty());
+    QVERIFY(!viewportAtPanelRefresh.isEmpty());
+    for (const auto& cells : viewportAtPanelRefresh) QVERIFY(cells.isEmpty());
     QVERIFY(!project.isDirty());
   }
 
@@ -1138,14 +1203,28 @@ private slots:
     auto* hardDataTable = window.findChild<HardDataPanel*>()->findChild<QTableWidget*>();
     QVERIFY(hardDataTable);
     QCOMPARE(hardDataTable->rowCount(), 1);
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    auto* gridPanel = window.findChild<GridPanel*>();
+    QVERIFY(gridPanel);
+    QVERIFY(QMetaObject::invokeMethod(gridPanel, "onEditXSpacing", Qt::DirectConnection));
+    auto* spacingTable = gridPanel->findChild<QTableWidget*>();
+    QVERIFY(spacingTable);
+    GridRefreshObserver gridRefresh(*spacingTable, *view);
+    QList<QList<vtkIdType>> viewportAtPanelRefresh;
+    const auto connection = connect(hardDataTable->model(), &QAbstractItemModel::rowsRemoved, &window,
+                                    [&] { viewportAtPanelRefresh.append(visibleCellIds(*view)); });
+    const auto disconnectRefresh = qScopeGuard([&] { disconnect(connection); });
 
     auto* load = recentAction(window, validPath);
     QVERIFY(load);
     load->trigger();
     QVERIFY(hasLabel(window, QString::fromUtf8("2 × 1 × 3")));
     QCOMPARE(hardDataTable->rowCount(), 0);
-    auto* view = window.findChild<VTKView*>();
-    QVERIFY(view);
+    QVERIFY(!gridRefresh.observations.isEmpty());
+    for (const auto& cells : gridRefresh.observations) QCOMPARE(cells.size(), 6);
+    QVERIFY(!viewportAtPanelRefresh.isEmpty());
+    for (const auto& cells : viewportAtPanelRefresh) QCOMPARE(cells.size(), 6);
     QCOMPARE(view->maxLayerCount(), 2);
     QCOMPARE(visibleCellIds(*view), (QList<vtkIdType>{1, 3, 5}));
     auto* panel = window.findChild<ViewPanel*>();
@@ -1176,10 +1255,16 @@ private slots:
 
     auto* empty = recentAction(window, emptyPath);
     QVERIFY(empty);
+    viewportAtPanelRefresh.clear();
+    gridRefresh.observations.clear();
     empty->trigger();
     QVERIFY(hasLabel(window, "No grid"));
     QCOMPARE(window.findChild<VTKView*>()->maxLayerCount(), 0);
     QCOMPARE(hardDataTable->rowCount(), 0);
+    QVERIFY(!gridRefresh.observations.isEmpty());
+    for (const auto& cells : gridRefresh.observations) QVERIFY(cells.isEmpty());
+    QVERIFY(!viewportAtPanelRefresh.isEmpty());
+    for (const auto& cells : viewportAtPanelRefresh) QVERIFY(cells.isEmpty());
     QVERIFY(!project.isDirty());
   }
 
@@ -1422,6 +1507,17 @@ private slots:
       int ones = 0;  // the legend still counts the pumping well
       for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
       QVERIFY(ones >= 1);
+      auto* stressPanel = window.findChild<StressPanel*>();
+      QVERIFY(stressPanel);
+      auto* stressTable = stressPanel->findChild<QTableWidget*>();
+      QVERIFY(stressTable);
+      QCOMPARE(stressTable->rowCount(), 1);
+      QVERIFY(stressTable->item(0, 1));
+      QCOMPARE(stressTable->item(0, 1)->text(), QString("Stress01"));
+      bool foundSummary = false;
+      for (const auto* label : stressPanel->findChildren<QLabel*>())
+        foundSummary |= label->text() == QString::fromUtf8("Stress01 · Active · 0 boundary-condition nodes assigned");
+      QVERIFY(foundSummary);
     }
   }
   // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
