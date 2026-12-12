@@ -3,6 +3,7 @@
 #include <QtCharts>
 #include <map>
 #include <memory>
+#include <set>
 #include "WellStressAssignment.h"
 
 /**
@@ -21,6 +22,10 @@ public:
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
+  /** The Well series whose point rule cell edits must keep; null (the default) applies no rule. Not owned: pass an
+   *  entry of Model::WellStressAssignment::series(). */
+  void setSeries(const Model::WellStressAssignment::WellSeries* series) { series_ = series; }
+
   void setData(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
   void addPoint(double time, double value);
@@ -33,6 +38,7 @@ signals:
 
 private:
   std::vector<Model::TimeValue> timeSeries_;
+  const Model::WellStressAssignment::WellSeries* series_{nullptr};
 };
 
 /**
@@ -69,7 +75,7 @@ private:
 
   // Editor management
   void updateEditorTabs();
-  void addEditorTab(const QString& name, const QString& unit);
+  void addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries);
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);
@@ -78,8 +84,7 @@ private:
 
   // Tab structure
   struct EditorTab {
-    QString name;
-    QString unit;
+    const Model::WellStressAssignment::WellSeries* wellSeries;
     QWidget* widget;
     TimeSeriesModel* model;
     QTableView* tableView;
@@ -93,6 +98,7 @@ private:
   int stressId_;
   int currentWellId_{-1};
   std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
+  std::set<int> wellsRepairedOnLoad_; // wells whose series lost rows when loaded into the editor; OK asks first
 
   // UI Components - Stress Info
   QLineEdit* txtName_;

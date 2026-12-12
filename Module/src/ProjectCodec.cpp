@@ -23,6 +23,7 @@
 #include <new>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <vtkUnstructuredGrid.h>
 #if defined(Q_OS_WIN)
 #ifndef NOMINMAX
@@ -59,6 +60,11 @@ quint64 availableLoadMemory() {
 #endif
 }
 
+
+std::string wellSeriesError(const Model::WellDefinition* well, int wellId, const Model::Stress& stress,
+                            const std::string& problem) {
+  return "Well '" + (well ? well->name() : std::to_string(wellId)) + "' in stress '" + stress.name + "': " + problem;
+}
 
 void writeTimeValues(QDataStream& ds, const std::vector<Model::TimeValue>& series) {
   ds << static_cast<qint32>(series.size());
@@ -247,7 +253,8 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   return true;
 }
 
-void encodeProject(QDataStream& ds, const ProjectManager& pm) {
+void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
+  if (whyNot) whyNot->clear();
   // ---- 1. Grid ----
   quint8 hasGrid = pm.gridData().isInitialized() ? 1 : 0;
   ds << hasGrid;
@@ -377,18 +384,16 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm) {
 
     ds << static_cast<qint32>(stress.wellAssignments.size());
     for (const auto& [wellId, wa] : stress.wellAssignments) {
+      // A backstop: updateStress refuses such an assignment and the load repairs one, so none should reach here.
+      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
+        if (whyNot) *whyNot = wellSeriesError(pm.wellData().getWell(wellId), wellId, stress, problem);
+        ds.setStatus(QDataStream::WriteFailed);
+        return;
+      }
       ds << wellId;
       ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
       ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
-      writeTimeValues(ds, wa.pumpingRates());
-      writeTimeValues(ds, wa.injectionConcentrations());
-      writeTimeValues(ds, wa.measuredHeads());
-      writeTimeValues(ds, wa.measuredFluxX());
-      writeTimeValues(ds, wa.measuredFluxY());
-      writeTimeValues(ds, wa.measuredFluxZ());
-      writeTimeValues(ds, wa.measuredMoisture());
-      writeTimeValues(ds, wa.measuredConcentrations());
-      writeTimeValues(ds, wa.measuredConcentrationFlux());
+      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, s.read(wa));
     }
   }
 
@@ -667,6 +672,19 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   // ---- 6. Stresses ----
   c.stressData->clearAll();
 
+  // Healthy files need no index. Repairs share one label per well and the decoded name of each stress.
+  std::unordered_map<int, QString> wellNames;
+  const auto recordRepair = [&](int wellId, int stressId, const QString& stressName, QString detail) {
+    if (c.repairs.empty()) {
+      const auto& wells = c.wellData->getAllWells();
+      wellNames.reserve(wells.size());
+      for (const auto& well : wells) wellNames.try_emplace(well.id(), QString::fromStdString(well.name()));
+    }
+    const auto found = wellNames.find(wellId);
+    c.repairs.push_back({wellId, stressId, found == wellNames.end() ? QStringLiteral("Unknown") : found->second,
+                         stressName, std::move(detail)});
+  };
+
   qint32 savedCurrentStressId;
   ds >> savedCurrentStressId;
   qint32 numStresses;
@@ -711,25 +729,22 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
       wa.setActive(isActive != 0);
       wa.setMonitoring(isMonitoring != 0);
 
-      std::vector<Model::TimeValue> series;
-      if (!readTimeValues(ds, series)) return false;
-      wa.setPumpingRates(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setInjectionConcentrations(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredHeads(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxX(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxY(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredFluxZ(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredMoisture(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredConcentrations(series);
-      if (!readTimeValues(ds, series)) return false;
-      wa.setMeasuredConcentrationFlux(series);
+      std::vector<Model::TimeValue> values;
+      for (const auto& s : Model::WellStressAssignment::series()) {
+        if (!readTimeValues(ds, values)) return false;
+        // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
+        // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
+        if (const auto dropped = s.repair(values); dropped > 0) {
+          recordRepair(wellId, id, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
+                                         .arg(dropped).arg(QString::fromLatin1(s.name)));
+        }
+        s.write(wa, values);
+      }
+      // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
+      // drops that series and reports it instead of refusing the project.
+      if (wa.dropInjectionWithoutPumping()) {
+        recordRepair(wellId, id, name, QStringLiteral("Injection Concentration dropped: it had no pumping rates"));
+      }
 
       stress.wellAssignments[wellId] = wa;
     }

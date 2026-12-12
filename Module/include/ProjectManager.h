@@ -249,6 +249,7 @@ public:
   const Model::StressData& stressData() const { return *stressData_; }
 
   int addStress(const Model::Stress& stress);
+  int duplicateStress(int stressId);
   // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
   // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
   // when the stress is unknown or invalid after that.
@@ -295,7 +296,6 @@ signals:
 private:
   ProjectManager();
   // Why a candidate stress cannot be saved. Names the failing well, not its internal id.
-  std::string refusalReason(const Model::Stress& candidate) const;
   // Commits initial-condition overrides as one undoable edit; see the .cpp for the rules.
   bool commitInitialConditions(const std::map<long, std::optional<Model::State>>& desired);
 
@@ -320,6 +320,7 @@ private:
   void emitIfDirtyChanged();
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
   // Dirty, publishing only the final dirty state.
+  int insertStress(const Model::Stress& prepared);
   void commitHistoryClearingEdit(const std::function<void()>& change);
 
   // Holds dirtyChanged while alive, then publishes the final state once (nothing if it did not change).

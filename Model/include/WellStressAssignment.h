@@ -1,6 +1,9 @@
 ﻿#pragma once
 
 #include "ModelExport.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <vector>
 #include <string>
 
@@ -18,8 +21,11 @@ struct TimeValue {
 
   TimeValue(const double t, const double v) : time(t), value(v) {}
 
-  // Enable sorting
-  bool operator<(const TimeValue& other) const { return time < other.time; }
+  // Keep invalid NaN times after numeric times so sorting is safe and validation can still report them.
+  bool operator<(const TimeValue& other) const {
+    if (std::isnan(other.time)) return !std::isnan(time);
+    return time < other.time;
+  }
 };
 
 /**
@@ -214,11 +220,49 @@ public:
   // Is this an injection well? (has negative pumping rates)
   bool isInjection() const;
 
-  // Validation
-  bool isValid() const;
-  std::string validationMessage() const;
+  // ========== Well series (GLOSSARY: Well series) ==========
+
+  // One of the nine time series, in saved order: label, unit, whether values may be negative, and its accessors.
+  struct MODEL_EXPORT WellSeries {
+    enum class Role { Pumping, Monitoring };
+
+    const char* name;
+    const char* unit;
+    bool allowNegative;
+    Role role;
+    bool requiresTransport;
+    const std::vector<TimeValue>& (WellStressAssignment::*get)() const;
+    void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
+    const std::vector<TimeValue>& read(const WellStressAssignment& a) const { return (a.*get)(); }
+    void write(WellStressAssignment& a, const std::vector<TimeValue>& values) const { (a.*set)(values); }
+    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): empty when kept, else a short reason.
+    std::string pointProblem(const TimeValue& point) const;
+    // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
+    std::string problem(const std::vector<TimeValue>& values) const;
+    // Makes `values` keep the rule: leaves out points that break it and repeats of a time (the first stays), sorts
+    // by time. Returns how many rows were left out; `problem(values)` is empty afterwards.
+    size_t repair(std::vector<TimeValue>& values) const;
+  };
+  using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
+  static const SeriesTable& series();
+
+  // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
+  std::string seriesProblem() const;
+
+  // The problem that writing `values` to `series` would create, empty when it creates none. A problem the well
+  // already has is not reported, so an edit that does not worsen the well is never blocked.
+  std::string problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const;
+
+  // Earlier builds could save injection concentration without pumping rates. Removes that series and returns true
+  // when it did so; the load uses this to keep the well and say what was dropped.
+  bool dropInjectionWithoutPumping();
+
+  // Validation: seriesProblem() plus the requirement of a function (pumping or monitoring).
+  bool isValid() const { return hasFunction() && seriesProblem().empty(); }
+  std::string validationMessage() const; // "Valid", as in every Model class, or the first problem
 
 private:
+  bool injectionWithoutPumping() const;
   int wellId_{0};
   bool isActive_{true}; // Can disable temporarily
 

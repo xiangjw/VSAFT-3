@@ -3,6 +3,7 @@
 #include "ModuleExport.h"
 #include <QByteArray>
 #include <QString>
+#include <vector>
 
 namespace Module {
 
@@ -17,9 +18,24 @@ enum class ProjectLoadError {
   BadBody     ///< decodeProject rejected the project body
 };
 
+struct WellSeriesRepair {
+  // QString shares repeated labels. Format the combined text only when displaying this repair.
+  int wellId;
+  int stressId;
+  QString well;
+  QString stress;
+  QString detail;
+
+  QString text() const {
+    return QStringLiteral("Well '%1' (ID %2) in stress '%3' (ID %4): %5")
+        .arg(well, QString::number(wellId), stress, QString::number(stressId), detail);
+  }
+};
+
 struct ProjectLoadResult {
   ProjectLoadError error = ProjectLoadError::None;
-  QString detail;       ///< OS error text for CannotOpen
+  QString detail;       ///< OS error text for CannotOpen; a reason for some view-block errors
+  std::vector<WellSeriesRepair> repairs; ///< a repaired project opens marked changed
   QByteArray viewBlock; ///< raw bytes after the project body; empty when the file has none. The GUI parses them.
   bool ok() const { return error == ProjectLoadError::None; }
 };

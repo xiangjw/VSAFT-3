@@ -12,11 +12,12 @@ struct ParseResult {
   std::vector<Model::TimeValue> points;
   int skippedLines{0}; // data lines that do not hold two finite numbers
   int duplicateTimes{0}; // rows dropped because an earlier row has the same time
+  int rejectedRows{0}; // two-number rows that break the series rule (negative time, or negative where not allowed)
 };
 
 /** The first non-blank line is a header when it is not numeric and is not counted as skipped. Blank lines are
- *  never counted. */
-ParseResult parse(const QString& text);
+ *  never counted. Rows that break the `series` point rule are left out and counted in rejectedRows. */
+ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSeries& series);
 
 /** Writes "time,value" per line at full precision, so a re-import gives the same numbers. */
 QString format(const std::vector<Model::TimeValue>& points);

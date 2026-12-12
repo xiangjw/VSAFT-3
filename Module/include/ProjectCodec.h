@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ModuleExport.h"
+#include "ProjectFile.h"
 #include "BoundaryConditionData.h"
 #include "GridData.h"
 #include "HardData.h"
@@ -32,10 +33,12 @@ struct MODULE_API ProjectContents {
   std::unique_ptr<Model::HardData> hardData;
   Model::ModelSettings modelSettings;
   Model::InitialConditionData initialConditionData;
+  std::vector<WellSeriesRepair> repairs; ///< data the decoder dropped to load an older file
 };
 
 // The project body format. Section order and checks live here and nowhere else.
-MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project);
+// Sets WriteFailed for invalid project data and fills whyNot when a specific reason is available.
+MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project, std::string* whyNot = nullptr);
 // Null when the stream is bad, truncated or inconsistent. The device must be random-access.
 MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds);
 

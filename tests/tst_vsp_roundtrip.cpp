@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include "ProjectFile.h"
+#include "ProjectCodec.h"
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
 #include "GridData.h"
@@ -1054,6 +1055,232 @@ private slots:
         QCOMPARE(observations.size(), 2);
         QCOMPARE(observations[0].simplified(), QByteArray("1 1"));
         QCOMPARE(observations[1].simplified(), QByteArray("19 \"Observation\" 1 10 2 3 0.5"));
+    }
+
+    void invalidWellSeriesSavePreservesExistingFile_data() {
+        QTest::addColumn<bool>("injectionWithoutPumping");
+        QTest::newRow("negative-time") << false;
+        QTest::newRow("injection-without-pumping") << true;
+    }
+
+    void invalidWellSeriesSavePreservesExistingFile() {
+        QFETCH(bool, injectionWithoutPumping);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        stress->name = "Test Stress";
+        const QByteArray good = savedBytes(false);
+        QVERIFY(!good.isEmpty());
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setMonitoring(true);
+        if (injectionWithoutPumping) bad.setInjectionConcentrations({{0.0, 1.0}});
+        else bad.setMeasuredHeads({{-1.0, 10.0}});
+        stress->wellAssignments[wellId] = bad;
+        pm.markDirty();
+
+        const QString path = dir_.filePath("good.vsp");
+        const auto r = Module::saveProjectFile(path, {});
+        QCOMPARE(r.error, SaveErr::WriteFailed);
+        QVERIFY2(r.detail.contains("Observation"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains("Test Stress"), qPrintable(r.detail));
+        QVERIFY2(r.detail.contains(injectionWithoutPumping ? "pumping" : "Measured Head"), qPrintable(r.detail));
+        QCOMPARE(readAll(path), good);
+        QVERIFY(pm.isDirty());
+    }
+
+    void decodeAcceptsSavedBodyAndRejectsNoDevice() {
+        Module::ProjectManager::instance().newProject();
+        const QByteArray bytes = savedBytes(false);
+        QDataStream valid(bytes.mid(Module::kProjectHeaderBytes));
+        QVERIFY(Module::decodeProject(valid));
+
+        QDataStream noDevice;
+        QVERIFY(!Module::decodeProject(noDevice));
+    }
+
+    // Earlier builds loaded any series, so a file can hold rows the rule now forbids (here a negative time). The load
+    // keeps the project and the good rows, and the notice names the well and series that lost rows.
+    void badWellSeriesRowsAreDroppedOnLoadWithWellAndSeriesNamed() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(-1.0, 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        auto& pm = Module::ProjectManager::instance();
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Observation"));
+        QVERIFY(r.repairs.front().text().contains("Measured Head"));
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        const auto& heads = stress->wellAssignments.begin()->second.measuredHeads();
+        QCOMPARE(heads.size(), size_t(1));
+        QCOMPARE(heads[0].time, 2.0);
+        QVERIFY(pm.isDirty());  // the file on disk still has the dropped row
+        pm.newProject();
+    }
+
+    void repairedProjectIsPublishedDirty() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(-1.0, 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        auto& pm = Module::ProjectManager::instance();
+        QList<bool> dirtyAtReplacement;
+        QObject observer;
+        connect(&pm, &Module::ProjectManager::projectReplaced, &observer,
+                [&] { dirtyAtReplacement.append(pm.isDirty()); });
+        QSignalSpy dirtyChanged(&pm, &Module::ProjectManager::dirtyChanged);
+
+        QVERIFY(loadBytes(bytes).ok());
+        QCOMPARE(dirtyAtReplacement, QList<bool>{true});
+        QCOMPARE(dirtyChanged.size(), 1);
+        QCOMPARE(dirtyChanged.at(0).at(0).toBool(), true);
+
+        dirtyChanged.clear();
+        dirtyAtReplacement.clear();
+        QVERIFY(loadBytes(bytes).ok());
+        QCOMPARE(dirtyAtReplacement, QList<bool>{true});
+        QVERIFY(dirtyChanged.isEmpty());
+        pm.newProject();
+    }
+
+    void stressCanBeRenamedAfterRepairRemovesItsLastPumpingRow() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::WellDefinition well;
+        well.setName("Repair well");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        const int stressId = pm.stressData().getCurrentStressId();
+        auto& assignment = pm.stressData().getStress(stressId)->wellAssignments[wellId];
+        assignment.setWellId(wellId);
+        assignment.setPumpingRates({{123.0, -456.0}});
+        assignment.setMeasuredHeads({{0.0, 10.0}});
+        auto bytes = savedBytes(false);
+        const auto validRow = timeValueRecord(123.0, -456.0);
+        QCOMPARE(bytes.count(validRow), 1);
+        bytes.replace(validRow, timeValueRecord(-123.0, -456.0));
+        QVERIFY(loadBytes(bytes).ok());
+
+        auto edited = *pm.stressData().getStress(stressId);
+        edited.name = "Renamed stress";
+        std::string reason;
+        QVERIFY2(pm.updateStress(stressId, edited, &reason), reason.c_str());
+        const auto* renamed = pm.stressData().getStress(stressId);
+        QCOMPARE(renamed->name, std::string("Renamed stress"));
+        const auto& saved = renamed->wellAssignments.at(wellId);
+        QCOMPARE(saved.measuredHeads().front().value, 10.0);
+        QVERIFY(!saved.hasFunction());
+
+        edited.wellAssignments.at(wellId).setMeasuredHeads({{0.0, 20.0}});
+        QVERIFY(!pm.updateStress(stressId, edited));
+        pm.newProject();
+    }
+
+    // The 16 bytes of one saved time-value record.
+private:
+    static QByteArray timeValueRecord(double t, double v) {
+        QByteArray b;
+        QDataStream ds(&b, QIODevice::WriteOnly);
+        ds << t << v;
+        return b;
+    }
+
+    // Saves a monitoring well and replaces its two contiguous measured-head records in the saved bytes.
+    void headSeriesFile(const QByteArray& replacement, QByteArray& result) {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment watch;
+        watch.setWellId(wellId);
+        watch.setMonitoring(true);
+        watch.setMeasuredHeads({{1.0, 10.0}, {2.0, 20.0}});
+        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = watch;
+        QByteArray bytes = savedBytes(false);
+        const QByteArray inOrder = timeValueRecord(1.0, 10.0) + timeValueRecord(2.0, 20.0);
+        QCOMPARE(bytes.count(inOrder), 1);
+        bytes.replace(inOrder, replacement);
+        pm.newProject();
+        result = std::move(bytes);
+    }
+
+private slots:
+    // Rule: times are sorted. Out-of-order rows lose nothing, so they load sorted without a notice.
+    void wellSeriesOutOfOrderLoadsSorted() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(2.0, 20.0) + timeValueRecord(1.0, 10.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        QVERIFY(r.repairs.empty());
+        auto& pm = Module::ProjectManager::instance();
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        const auto& heads = stress->wellAssignments.begin()->second.measuredHeads();
+        QCOMPARE(heads.size(), size_t(2));
+        QCOMPARE(heads[0].time, 1.0);
+        pm.newProject();
+    }
+
+    // A NaN time is dropped before any sort (a NaN breaks the ordering std::sort relies on).
+    void wellSeriesNaNTimeRowIsDroppedOnLoad() {
+        QByteArray bytes;
+        headSeriesFile(timeValueRecord(qQNaN(), 10.0) + timeValueRecord(2.0, 20.0), bytes);
+        QVERIFY(!bytes.isEmpty());
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Measured Head"));
+        Module::ProjectManager::instance().newProject();
+    }
+
+    // Rule: injection concentration needs pumping. updateStress refuses to save such a stress, so a loaded one could
+    // never be edited again. Earlier builds could write one (removing the last pumping row kept the injection data),
+    // so the load keeps the well and drops the orphaned injection series instead of refusing the whole project.
+    void injectionWithoutPumpingIsDroppedOnLoad() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("Observation");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment bad;
+        bad.setWellId(wellId);
+        bad.setMonitoring(true);
+        bad.setPumpingRates({{17.0, 123.0}});
+        bad.setInjectionConcentrations({{0.0, 1.0}});
+        pm.stressData().getStress(pm.stressData().getCurrentStressId())->wellAssignments[wellId] = bad;
+        QByteArray bytes = savedBytes(false);
+        QByteArray pumping;
+        QDataStream(&pumping, QIODevice::WriteOnly) << qint32(1) << 17.0 << 123.0;
+        QCOMPARE(bytes.count(pumping), 1);
+        bytes.replace(pumping, QByteArray(4, '\0'));
+        pm.newProject();
+        const auto r = loadBytes(bytes);
+        QCOMPARE(r.error, Err::None);
+        const auto* stress = pm.stressData().getStress(pm.stressData().getCurrentStressId());
+        QVERIFY(stress);
+        QCOMPARE(stress->wellAssignments.count(wellId), size_t(1));
+        const auto& loaded = stress->wellAssignments.at(wellId);
+        QVERIFY(!loaded.hasInjectionConcentration());
+        QVERIFY(loaded.seriesProblem().empty());
+        // The user is told what was dropped, and where.
+        QCOMPARE(r.repairs.size(), size_t{1});
+        QVERIFY(r.repairs.front().text().contains("Observation"));
+        QVERIFY(r.repairs.front().text().contains("Injection Concentration"));
+        QVERIFY(r.detail.isEmpty());
+        // The file on disk still has the orphaned data, so the open project must count as changed.
+        QVERIFY(pm.isDirty());
     }
 
     void refinedMaterialPropertiesRoundTrip_data() {

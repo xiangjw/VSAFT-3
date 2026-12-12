@@ -52,18 +52,15 @@ void Counts::add(const Category category) {
   }
 }
 
-std::vector<int> editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
-  std::vector<int> series;
-  const auto addRange = [&series](int first, int end) {
-    for (int s = first; s < end; ++s) series.push_back(s);
-  };
-  if (assignment.hasPumping()) {
-    series.push_back(kPumping);
-    if (hasTransport) series.push_back(kInjection);
-  }
-  if (assignment.isMonitoring() && isInverse) {
-    addRange(kFlowFirst, kTransportFirst);
-    if (hasTransport) addRange(kTransportFirst, kSeriesCount);
+std::vector<const Model::WellStressAssignment::WellSeries*>
+editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
+  using Assignment = Model::WellStressAssignment;
+  const bool pumping = assignment.hasPumping();
+  const bool monitoring = assignment.isMonitoring() && isInverse;
+  std::vector<const Assignment::WellSeries*> series;
+  for (const auto& entry : Assignment::series()) {
+    const bool enabled = entry.role == Assignment::WellSeries::Role::Pumping ? pumping : monitoring;
+    if (enabled && (hasTransport || !entry.requiresTransport)) series.push_back(&entry);
   }
   return series;
 }

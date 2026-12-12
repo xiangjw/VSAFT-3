@@ -113,6 +113,7 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     return r;
   }
   ProjectManager::instance().replaceContents(*contents);
+  r.repairs = std::move(contents->repairs);
   return r;
 }
 
@@ -137,9 +138,15 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
 
   QDataStream ds(&file);
   ds << kProjectMagic << kProjectVersion << quint64(0);
-  encodeProject(ds, ProjectManager::instance());
+  std::string whyNot;
+  encodeProject(ds, ProjectManager::instance(), &whyNot);
   if (ds.status() != QDataStream::Ok) {
     r.error = ProjectSaveError::WriteFailed;
+    file.cancelWriting();
+    if (!whyNot.empty()) {
+      r.detail = QString::fromStdString(whyNot);
+      return r;
+    }
     const auto& ic = ProjectManager::instance().initialConditionData();
     r.detail = ic.isValid() ? QStringLiteral("project data could not be serialized")
                             : QString::fromStdString("invalid initial conditions: " + ic.validationMessage());
@@ -151,7 +158,6 @@ ProjectSaveResult saveProjectFile(const QString& path, const QByteArray& viewBlo
         break;
       }
     }
-    file.cancelWriting();
     return r;
   }
 

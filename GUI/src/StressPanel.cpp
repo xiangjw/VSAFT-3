@@ -134,14 +134,7 @@ void StressPanel::onDuplicateStress() {
     return;
 
   int stressId = tblStresses_->item(items.first()->row(), 0)->data(Qt::UserRole).toInt();
-  auto* stress = Module::ProjectManager::instance().stressData().getStress(stressId);
-  if (!stress)
-    return;
-
-  Model::Stress copy = *stress;
-  copy.name = stress->name + " (Copy)";
-
-  Module::ProjectManager::instance().addStress(copy); // stressesChanged rebuilds the table
+  Module::ProjectManager::instance().duplicateStress(stressId); // stressesChanged rebuilds the table
 }
 
 void StressPanel::onRemoveStress() {

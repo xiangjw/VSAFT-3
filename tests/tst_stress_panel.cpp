@@ -1,5 +1,15 @@
 #include <QtTest/QtTest>
 #include <QApplication>
+#include <QCheckBox>
+#include <QPointer>
+#include <QPushButton>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <limits>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -166,6 +176,95 @@ private slots:
         QVERIFY(dialog.result() != QDialog::Accepted);
     }
 
+    void pumpingEditorKeepsValidData_data() {
+        QTest::addColumn<double>("lastTime");
+        QTest::newRow("toggle-active") << 0.0;
+        QTest::newRow("remove-last-point") << 1.0;
+        QTest::newRow("add-at-large-time") << 9007199254740992.0;
+        QTest::newRow("add-at-maximum-time") << std::numeric_limits<double>::max();
+    }
+
+    void pumpingEditorKeepsValidData() {
+        QFETCH(double, lastTime);
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        auto settings = pm.modelSettings();
+        settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+        QVERIFY(pm.updateModelSettings(settings));
+        const int stressId = pm.stressData().getCurrentStressId();
+        Model::WellDefinition well;
+        well.setName("Pump");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment assignment;
+        assignment.setWellId(wellId);
+        assignment.setActive(true);
+        assignment.setMonitoring(true);
+        assignment.setPumpingRates({{lastTime, 1.0}});
+        assignment.setInjectionConcentrations({{0.0, 2.0}});
+        pm.stressData().getStress(stressId)->assignWell(wellId, assignment);
+
+        WellAssignDialog dialog(stressId);
+        const auto findPumpingView = [&dialog] {
+            auto* tabs = dialog.findChild<QTabWidget*>();
+            return tabs && tabs->currentWidget() ? tabs->currentWidget()->findChild<QTableView*>() : nullptr;
+        };
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+        auto* view = findPumpingView();
+        QVERIFY(view);
+        auto* model = qobject_cast<TimeSeriesModel*>(view->model());
+        QVERIFY(model);
+
+        if (qstrcmp(QTest::currentDataTag(), "toggle-active") == 0) {
+            QVERIFY(model->setData(model->index(0, 1), 3.0));
+            QCheckBox* active = nullptr;
+            for (auto* box : dialog.findChildren<QCheckBox*>()) {
+                if (box->text() == "Active in this stress period") active = box;
+            }
+            QVERIFY(active);
+            active->setChecked(false);
+            active->setChecked(true);
+            view = findPumpingView();
+            QVERIFY(view);
+            QCOMPARE(view->model()->index(0, 1).data().toDouble(), 3.0);
+        } else {
+            const bool removing = qstrcmp(QTest::currentDataTag(), "remove-last-point") == 0;
+            const bool expectWarning = removing || lastTime == std::numeric_limits<double>::max();
+            QString warning;
+            auto closeWarning = [&warning] {
+                if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    warning = box->text();
+                    box->accept();
+                }
+            };
+            QTimer timer;
+            timer.setSingleShot(true);
+            connect(&timer, &QTimer::timeout, &dialog, closeWarning);
+            if (expectWarning) timer.start(0);
+            if (removing) view->selectRow(0);
+            QVERIFY(QMetaObject::invokeMethod(&dialog, removing ? "onRemovePoint" : "onAddPoint"));
+            if (expectWarning) {
+                QCOMPARE(model->rowCount(), 1);
+                QVERIFY(warning.contains(removing ? "injection" : "finite", Qt::CaseInsensitive));
+            } else {
+                QCOMPARE(model->rowCount(), 2);
+                const double addedTime = model->getData().back().time;
+                QVERIFY(std::isfinite(addedTime));
+                QVERIFY(addedTime > lastTime);
+            }
+        }
+        QTimer closeUnexpectedWarning;
+        closeUnexpectedWarning.setSingleShot(true);
+        connect(&closeUnexpectedWarning, &QTimer::timeout, &dialog, [] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->accept();
+        });
+        closeUnexpectedWarning.start(0);
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        const auto& saved = pm.stressData().getStress(stressId)->wellAssignments.at(wellId);
+        QCOMPARE(saved.injectionConcentrations(), assignment.injectionConcentrations());
+    }
+
     void summaryTracksGridReplacement() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -247,6 +346,195 @@ private slots:
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
         QCOMPARE(spy.count(), 1);
+    }
+
+    // Cell edits obey the series rule at once, without a window: a negative time anywhere, a negative value
+    // only where the series forbids it.
+    void cellEditRefusedByTheSeriesRule() {
+        const auto& series = Model::WellStressAssignment::series();
+        TimeSeriesModel injection;
+        injection.setSeries(&series[1]);
+        injection.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QSignalSpy spy(&injection, &TimeSeriesModel::editRejected);
+        QVERIFY(!injection.setData(injection.index(0, 0), "-1", Qt::EditRole));
+        QVERIFY(!injection.setData(injection.index(1, 1), "-2", Qt::EditRole));
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(injection.getData()[0].time, 0.0);
+        QCOMPARE(injection.getData()[1].value, 2.0);
+
+        TimeSeriesModel pumping;
+        pumping.setSeries(&series[0]);
+        pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping rates allow negative values
+        QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
+    }
+
+    // Added points and bulk loads keep the series rule too, not only cell edits; each refusal says why.
+    void addAndBulkLoadKeepTheSeriesRule() {
+        TimeSeriesModel model;
+        model.setSeries(&Model::WellStressAssignment::series()[1]);  // injection: no negative values
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        model.addPoint(0.0, -1.0);
+        QCOMPARE(model.rowCount(), 0);
+        model.addPoint(0.0, 1.0);
+        QCOMPARE(model.rowCount(), 1);
+        model.addPoint(0.0, 2.0);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.getData().front().value, 1.0);
+        QVERIFY(spy.last().front().toString().contains("already has this time"));
+        model.setData({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.getData()[0].time, 10.0);
+        QCOMPARE(spy.count(), 3);
+    }
+
+    // The drop message is raised once the model is whole again: the dialog shows it in a modal box, and a view
+    // that repaints during that box must not meet a half-reset model. Duplicate times count as dropped rows too.
+    void bulkLoadWarnsAfterTheResetAndCountsDuplicates() {
+        TimeSeriesModel model;
+        model.setSeries(&Model::WellStressAssignment::series()[1]);
+        int resets = 0;
+        int resetsWhenWarned = -1;
+        int rowsWhenWarned = -1;
+        QString text;
+        connect(&model, &QAbstractItemModel::modelReset, [&] { ++resets; });
+        connect(&model, &TimeSeriesModel::editRejected, [&](const QString& why) {
+            resetsWhenWarned = resets;
+            rowsWhenWarned = model.rowCount();
+            text = why;
+        });
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{0.0, 2.0}, Model::TimeValue{5.0, -2.0}});
+        QCOMPARE(resetsWhenWarned, 1);
+        QCOMPARE(rowsWhenWarned, 1);
+        QVERIFY2(text.startsWith("2 row"), qPrintable(text));
+    }
+
+    // Shared setup: a stress with wells named "A", "B", ...; each gets the assignment `make(i)` returns.
+    static int stressWithWells(int count, const std::function<Model::WellStressAssignment(int)>& make,
+                               std::vector<int>* wellIds = nullptr) {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.stressData().getCurrentStressId();
+        for (int i = 0; i < count; ++i) {
+            Model::WellDefinition well;
+            well.setName(std::string(1, char('A' + i)));
+            const int wellId = pm.addWell(well);
+            auto assignment = make(i);
+            assignment.setWellId(wellId);
+            assignment.setActive(true);
+            pm.stressData().getStress(stressId)->assignWell(wellId, assignment);
+            if (wellIds) wellIds->push_back(wellId);
+        }
+        return stressId;
+    }
+
+    static TimeSeriesModel* currentSeriesModel(WellAssignDialog& dialog) {
+        auto* tabs = dialog.findChild<QTabWidget*>();
+        auto* view = tabs && tabs->currentWidget() ? tabs->currentWidget()->findChild<QTableView*>() : nullptr;
+        return view ? qobject_cast<TimeSeriesModel*>(view->model()) : nullptr;
+    }
+
+    void retainedMeasurementsCanBeSaved_data() {
+        QTest::addColumn<bool>("repairInEditor");
+        QTest::newRow("toggle-active-after-load-repair") << false;
+        QTest::newRow("confirm-editor-repair") << true;
+    }
+
+    void retainedMeasurementsCanBeSaved() {
+        QFETCH(bool, repairInEditor);
+        std::vector<int> wellIds;
+        const int stressId = stressWithWells(1, [repairInEditor](int) {
+            Model::WellStressAssignment assignment;
+            assignment.setMeasuredHeads({{0.0, 42.0}});
+            if (repairInEditor) assignment.setPumpingRates({{-1.0, -2.0}});
+            return assignment;
+        }, &wellIds);
+        WellAssignDialog dialog(stressId);
+        auto* wells = dialog.findChild<QTableWidget*>();
+        QStringList messages;
+        QTimer dismissMessages;
+        connect(&dismissMessages, &QTimer::timeout, &dialog, [&] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box || box->parentWidget() != &dialog) return;
+            messages.append(box->windowTitle());
+            if (auto* yes = box->button(QMessageBox::Yes)) yes->click();
+            else box->accept();
+        });
+        dismissMessages.start(0);
+        wells->selectRow(0);
+        if (!repairInEditor) {
+            QCheckBox* active = nullptr;
+            for (auto* check : dialog.findChildren<QCheckBox*>()) {
+                if (check->text() == "Active in this stress period") active = check;
+            }
+            QVERIFY(active);
+            QVERIFY(active->isChecked());
+            active->click();
+        }
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        dismissMessages.stop();
+        QCOMPARE(messages.contains("Rows Left Out"), repairInEditor);
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        const auto& saved = Module::ProjectManager::instance().stressData().getStress(stressId)->wellAssignments.at(wellIds.front());
+        QCOMPARE(saved.isActive(), repairInEditor);
+        QVERIFY(!saved.hasFunction());
+        QCOMPARE(saved.measuredHeads().size(), size_t{1});
+        QCOMPARE(saved.measuredHeads().front().value, 42.0);
+    }
+
+    // Removing the only pumping point would leave injection data without pumping: refused, point kept.
+    void removePointThatBreaksTheWellIsRefused() {
+        const int stressId = stressWithWells(1, [](int) {
+            Model::WellStressAssignment a;
+            a.setPumpingRates({{0.0, 1.0}});
+            a.setInjectionConcentrations({{0.0, 2.0}});
+            return a;
+        });
+        WellAssignDialog dialog(stressId);
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QCOMPARE(model->rowCount(), 1);
+        bool warned = false;
+        QTimer::singleShot(0, &dialog, [&warned] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                warned = true;
+                box->accept();
+            }
+        });
+        dialog.findChild<QTabWidget*>()->currentWidget()->findChild<QTableView*>()->selectRow(0);
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onRemovePoint"));
+        QVERIFY(warned);
+        QCOMPARE(model->rowCount(), 1);
+    }
+
+    // An edit in one well survives selecting another well and coming back, and is saved on OK.
+    void wellSwitchKeepsEdits() {
+        std::vector<int> wellIds;
+        const int stressId = stressWithWells(2, [](int) {
+            Model::WellStressAssignment a;
+            a.setPumpingRates({{0.0, 1.0}});
+            return a;
+        }, &wellIds);
+        WellAssignDialog dialog(stressId);
+        auto* wells = dialog.findChild<QTableWidget*>();
+        wells->selectRow(0);
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QVERIFY(model->setData(model->index(0, 1), 3.0));
+        QPointer<QWidget> previousPage = dialog.findChild<QTabWidget*>()->currentWidget();
+        QPointer<TimeSeriesModel> previousModel = model;
+        wells->selectRow(1);
+        QVERIFY(previousPage.isNull());
+        QVERIFY(previousModel.isNull());
+        wells->selectRow(0);
+        model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QCOMPARE(model->index(0, 1).data().toDouble(), 3.0);
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        auto& pm = Module::ProjectManager::instance();
+        QCOMPARE(pm.stressData().getStress(stressId)->wellAssignments.at(wellIds[0]).pumpingRates()[0].value, 3.0);
     }
 
     void clearEmitsTimeSeriesChanged() {

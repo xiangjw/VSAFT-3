@@ -11,12 +11,14 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "TimeSeriesCsv.h"
@@ -24,40 +26,6 @@
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
-namespace {
-using Series = std::vector<Model::TimeValue>;
-using Assignment = Model::WellStressAssignment;
-
-// Every time series the dialog can edit: label, unit and where it lives in a WellStressAssignment.
-struct SeriesInfo {
-  const char* name;
-  const char* unit;
-  const Series& (Assignment::*get)() const;
-  void (Assignment::*set)(const Series&);
-};
-
-const SeriesInfo kSeries[] = {
-    {"Pumping Rates", "m³/day", &Assignment::pumpingRates, &Assignment::setPumpingRates},
-    {"Injection Concentration", "mg/L", &Assignment::injectionConcentrations, &Assignment::setInjectionConcentrations},
-    {"Measured Head", "m", &Assignment::measuredHeads, &Assignment::setMeasuredHeads},
-    {"Measured Flux X", "m³/day", &Assignment::measuredFluxX, &Assignment::setMeasuredFluxX},
-    {"Measured Flux Y", "m³/day", &Assignment::measuredFluxY, &Assignment::setMeasuredFluxY},
-    {"Measured Flux Z", "m³/day", &Assignment::measuredFluxZ, &Assignment::setMeasuredFluxZ},
-    {"Measured Moisture", "-", &Assignment::measuredMoisture, &Assignment::setMeasuredMoisture},
-    {"Measured Concentration", "mg/L", &Assignment::measuredConcentrations, &Assignment::setMeasuredConcentrations},
-    {"Measured Concentration Flux", "mg/day", &Assignment::measuredConcentrationFlux,
-     &Assignment::setMeasuredConcentrationFlux},
-};
-// Indices into kSeries are WellClassifier::kPumping etc.; editorSeries returns them, so the table must match.
-static_assert(std::size(kSeries) == WellClassifier::kSeriesCount, "kSeries and WellClassifier indices diverged");
-
-const SeriesInfo* findSeries(const QString& name) {
-  for (const auto& s : kSeries) {
-    if (name == QLatin1String(s.name)) return &s;
-  }
-  return nullptr;
-}
-}  // namespace
 // ========== TimeSeriesModel Implementation ==========
 
 TimeSeriesModel::TimeSeriesModel(QObject* parent) : QAbstractTableModel(parent) {}
@@ -113,6 +81,16 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
     return false;
   }
 
+  // The series rule for the point as it would be after the edit, so a bad cell is refused now, not at OK.
+  if (series_) {
+    Model::TimeValue edited = timeSeries_[index.row()];
+    (index.column() == 0 ? edited.time : edited.value) = newValue;
+    if (const auto bad = series_->pointProblem(edited); !bad.empty()) {
+      emit editRejected(QString::fromStdString(bad) + ".");
+      return false;
+    }
+  }
+
   if (index.column() == 0) {
     // Changing time: a series may hold one row per time, so refuse a time another row already has
     const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
@@ -141,14 +119,22 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
-  // Ensure sorted, and keep one row per time (the first in file order) as the solver needs one value per time.
-  std::stable_sort(timeSeries_.begin(), timeSeries_.end(),
-                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
-  timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
-                                [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
-                    timeSeries_.end());
+  // Rows that break the series rule or repeat a time are left out (the first in file order stays: the solver needs
+  // one value per time), sorted by time. Without a series only the order and repeats are handled.
+  size_t dropped = 0;
+  if (series_) {
+    dropped = series_->repair(timeSeries_);
+  } else {
+    std::stable_sort(timeSeries_.begin(), timeSeries_.end());
+    timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
+                                  [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
+                      timeSeries_.end());
+  }
   endResetModel();
   emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
+  // After the reset: the dialog shows this in a modal box, and the views repaint meanwhile.
+  if (dropped > 0)
+    emit editRejected(QString("%1 row(s) broke the series rule or repeated a time and were left out.").arg(dropped));
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
@@ -156,9 +142,19 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
 }
 
 void TimeSeriesModel::addPoint(const double time, const double value) {
+  if (series_) {
+    if (const auto bad = series_->pointProblem(Model::TimeValue{time, value}); !bad.empty()) {
+      emit editRejected(QString::fromStdString(bad) + ".");
+      return;
+    }
+  }
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});
+  if (it != timeSeries_.end() && it->time == time) {
+    emit editRejected("Another row already has this time.");
+    return;
+  }
   int row = static_cast<int>(std::distance(timeSeries_.begin(), it));
 
   beginInsertRows(QModelIndex(), row, row);
@@ -299,6 +295,13 @@ void WellAssignDialog::setupUI() {
       return;
     }
     saveCurrentWell();
+    if (!wellsRepairedOnLoad_.empty()) {
+      const auto answer = QMessageBox::question(this, "Rows Left Out",
+                                                "Some rows were left out when a well's series was loaded, because they broke "
+                                                "the series rule or repeated a time. Save without them?",
+                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+      if (answer != QMessageBox::Yes) return;
+    }
     // Save here, while the dialog is still open, so a refused edit can be fixed instead of lost.
     Model::Stress edited = *stress;
     edited.name = txtName_->text().toStdString();
@@ -339,6 +342,9 @@ void WellAssignDialog::updateWellView(const int wellId) {
   }
 
   const auto& assign = (*assignments_)[wellId];
+  const QSignalBlocker activeBlocker(chkActive_);
+  const QSignalBlocker pumpingBlocker(chkPumping_);
+  const QSignalBlocker monitoringBlocker(chkMonitoring_);
 
   chkActive_->setEnabled(true);
   chkActive_->setChecked(assign.isActive());
@@ -365,8 +371,8 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  for (const int s : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
-    addEditorTab(kSeries[s].name, kSeries[s].unit);
+  for (const auto* wellSeries : WellClassifier::editorSeries((*assignments_)[currentWellId_], hasTransport, isInverse))
+    addEditorTab(*wellSeries);
 
   // Load data for the first tab
   if (editorTabs_->count() > 0) {
@@ -374,16 +380,18 @@ void WellAssignDialog::updateEditorTabs() {
   }
 }
 
-void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
+void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries) {
+  const auto name = QString::fromUtf8(wellSeries.name);
+  const auto unit = QString::fromUtf8(wellSeries.unit);
   EditorTab tab;
-  tab.name = name;
-  tab.unit = unit;
+  tab.wellSeries = &wellSeries;
   tab.widget = new QWidget(this);
 
   auto* layout = new QHBoxLayout(tab.widget);
 
-  tab.tableView = new QTableView(this);
-  tab.model = new TimeSeriesModel(this);
+  tab.tableView = new QTableView(tab.widget);
+  tab.model = new TimeSeriesModel(tab.widget);
+  tab.model->setSeries(tab.wellSeries);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);
@@ -417,15 +425,11 @@ void WellAssignDialog::addEditorTab(const QString& name, const QString& unit) {
   editorTabs_->addTab(tab.widget, name);
 }
 void WellAssignDialog::clearEditorTabs() {
-  // Disconnect and delete all tabs
-  for (auto& [name, tab] : tabs_) {
-    disconnect(tab.model, &TimeSeriesModel::timeSeriesChanged, this, &WellAssignDialog::onTimeSeriesChanged);
-    disconnect(tab.model, &TimeSeriesModel::editRejected, this, nullptr);
-  }
-
-  tabs_.clear();
-  editorTabs_->clear();
+  const QSignalBlocker blocker(editorTabs_);
   currentTabName_.clear();
+  editorTabs_->clear(); // Removing tabs does not delete their pages.
+  for (const auto& entry : tabs_) delete entry.second.widget;
+  tabs_.clear();
 }
 
 void WellAssignDialog::onCurrentTabChanged(const int index) {
@@ -447,18 +451,21 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 }
 
 void WellAssignDialog::loadTabData(const QString& tabName) {
-  const auto* series = findSeries(tabName);
-  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
+  if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  tabs_[tabName].model->setData(((*assignments_)[currentWellId_].*series->get)());
+  const auto& tab = tabs_.at(tabName);
+  const auto stored = tab.wellSeries->read((*assignments_)[currentWellId_]);
+  tab.model->setData(stored);
+  // The model leaves out rows that break the rule; the editor shows the cause, and OK asks before saving the rest.
+  if (tab.model->getData().size() < stored.size()) wellsRepairedOnLoad_.insert(currentWellId_);
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
-  const auto* series = findSeries(tabName);
-  if (!series || !tabs_.contains(tabName) || currentWellId_ < 0)
+  if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
-  ((*assignments_)[currentWellId_].*series->set)(tabs_[tabName].model->getData());
+  const auto& tab = tabs_.at(tabName);
+  tab.wellSeries->write((*assignments_)[currentWellId_], tab.model->getData());
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
@@ -496,14 +503,18 @@ void WellAssignDialog::onAddPoint() {
   auto& tab = tabs_[currentTabName_];
 
   double time = 0.0;
-  double value = 0.0;
-
-  auto data = tab.model->getData();
+  const auto data = tab.model->getData();
   if (!data.empty()) {
-    time = data.back().time + 1.0;
+    const double lastTime = data.back().time;
+    time = lastTime + 1.0;
+    if (!(time > lastTime)) time = std::nextafter(lastTime, std::numeric_limits<double>::infinity());
+    if (!std::isfinite(time)) {
+      QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
+      return;
+    }
   }
 
-  tab.model->addPoint(time, value);
+  tab.model->addPoint(time, 0.0);
 }
 
 void WellAssignDialog::onRemovePoint() {
@@ -515,7 +526,16 @@ void WellAssignDialog::onRemovePoint() {
   if (selected.isEmpty())
     return;
 
-  tab.model->removePoint(selected.first().row());
+  // The Model owns the rules across series (injection needs pumping): ask it about the well after the removal.
+  // Only a removal that creates a problem is refused; a problem already in the well is not this edit's to block.
+  const int row = selected.first().row();
+  auto after = tab.model->getData();
+  after.erase(after.begin() + row);
+  if (const auto problem = assignments_->at(currentWellId_).problemAfterSetting(*tab.wellSeries, after); !problem.empty()) {
+    QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
+    return;
+  }
+  tab.model->removePoint(row);
 }
 
 void WellAssignDialog::onImportData() {
@@ -536,22 +556,25 @@ void WellAssignDialog::onImportData() {
   }
 
   QTextStream in(&file);
-  const auto result = TimeSeriesCsv::parse(in.readAll());
-  // Keep the existing points when nothing usable was read, so a wrong file cannot wipe the series.
-  if (result.points.empty()) {
-    QMessageBox::warning(this, "Import Failed",
-                         "No time,value rows were found in the file, so the existing data was kept.");
+  const auto result = TimeSeriesCsv::parse(in.readAll(), *tab.wellSeries);
+  const bool hasPoints = !result.points.empty();
+  QString message = hasPoints ? QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()))
+                              : QString("No usable rows were found. The existing data was kept.");
+  if (result.skippedLines > 0)
+    message += QString(" Skipped %1 lines without two finite numbers.").arg(result.skippedLines);
+  if (result.rejectedRows > 0)
+    message += QString(" Refused %1 rows with a negative time or a value this series cannot have.")
+                   .arg(result.rejectedRows);
+  if (result.duplicateTimes > 0)
+    message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+
+  if (!hasPoints) {
+    QMessageBox::warning(this, "Import Failed", message);
     return;
   }
   tab.model->setData(result.points);
-  if (result.skippedLines > 0 || result.duplicateTimes > 0) {
-    QString message = QString("Imported %1 rows.").arg(static_cast<int>(result.points.size()));
-    if (result.skippedLines > 0)
-      message += QString(" Skipped %1 lines that are not time,value pairs.").arg(result.skippedLines);
-    if (result.duplicateTimes > 0)
-      message += QString(" Dropped %1 rows whose time repeats an earlier row.").arg(result.duplicateTimes);
+  if (result.skippedLines > 0 || result.duplicateTimes > 0 || result.rejectedRows > 0)
     QMessageBox::information(this, "Import Finished", message);
-  }
 }
 
 void WellAssignDialog::onExportData() {
@@ -662,14 +685,13 @@ void WellAssignDialog::updateWellStatus(const int wellId) const {
 }
 
 void WellAssignDialog::onWellSelectionChanged() {
+  saveCurrentWell();
   auto selected = tblWells_->selectedItems();
   if (selected.isEmpty()) {
     currentWellId_ = -1;
     updateWellView(-1);
     return;
   }
-
-  saveCurrentWell();
 
   auto* item = tblWells_->item(selected.first()->row(), 0);
   currentWellId_ = item->data(Qt::UserRole).toInt();
@@ -680,6 +702,7 @@ void WellAssignDialog::onActiveToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   assign.setActive(checked);
   updateWellView(currentWellId_);
@@ -690,6 +713,7 @@ void WellAssignDialog::onPumpingToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   if (checked) {
     // Enable pumping - initialize with default zero rate if empty
@@ -706,6 +730,7 @@ void WellAssignDialog::onMonitoringToggled(const bool checked) {
   if (currentWellId_ < 0)
     return;
 
+  saveCurrentWell();
   auto& assign = (*assignments_)[currentWellId_];
   assign.setMonitoring(checked);
   updateWellView(currentWellId_);

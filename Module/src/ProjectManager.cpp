@@ -490,7 +490,8 @@ void ProjectManager::replaceContents(ProjectContents& c) {
     const QSignalBlocker blocker(undoStack_.get());
     undoStack_->clear();
   }
-  nonUndoableDirty_ = false;
+  // Repairs leave the opened project different from its file on disk.
+  nonUndoableDirty_ = !c.repairs.empty();
   replacingData_ = false;
   const auto notify = [](const auto& callback) {
     try {
@@ -679,22 +680,28 @@ int ProjectManager::addStress(const Model::Stress& stress) {
     return -1;
   }
 
-  // Adding or removing a stress is not undoable. Grid-edit snapshots hold per-stress node ids in the
-  // old grid numbering, so a stress that appears (or vanishes) after the snapshot would be restored
-  // wrongly. Dropping the history is the simplest way to guarantee no stale command can run.
-  int id = -1;
-  commitHistoryClearingEdit([&] { id = stressData_->addStress(stress.preparedForSave()); });
-  return id;
+  return insertStress(stress.preparedForSave());
 }
 
-std::string ProjectManager::refusalReason(const Model::Stress& candidate) const {
-  const auto badWell = candidate.firstInvalidWellId();
-  if (!candidate.hasValidName() || !badWell || *badWell < 0) {
-    return candidate.validationMessage();
+int ProjectManager::duplicateStress(const int stressId) {
+  const auto* source = stressData_->getStress(stressId);
+  if (!source) return -1;
+
+  // Legacy repairs can leave valid measurements on a well without a pumping or monitoring role.
+  // Copy the source's assignments as they are, without assigning a role to those wells.
+  for (const auto& [wellId, assignment] : source->wellAssignments) {
+    if (wellId < 0 || !assignment.seriesProblem().empty()) return -1;
   }
-  const auto& assignment = candidate.wellAssignments.at(*badWell);
-  const auto* well = wellData_->getWell(*badWell);
-  return "Well '" + (well ? well->name() : std::to_string(*badWell)) + "': " + assignment.validationMessage();
+  Model::Stress copy = *source;
+  copy.name += " (Copy)";
+  return insertStress(copy.preparedForSave());
+}
+
+int ProjectManager::insertStress(const Model::Stress& prepared) {
+  // Grid-edit snapshots store node IDs for the stresses that existed at the time of the edit.
+  int id = -1;
+  commitHistoryClearingEdit([&] { id = stressData_->addStress(prepared); });
+  return id;
 }
 
 bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
@@ -706,9 +713,33 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
 
   // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
   const Model::Stress candidate = stress.preparedForSave();
-  // A stored stress that is already invalid cannot be saved even unchanged. This matches the rule for new input.
-  if (!candidate.isValid()) {
-    if (whyNot) *whyNot = refusalReason(candidate);
+  if (!candidate.hasValidName()) {
+    if (whyNot) *whyNot = candidate.validationMessage();
+    return false;
+  }
+  for (const auto& [wellId, assignment] : candidate.wellAssignments) {
+    if (wellId >= 0 && assignment.isValid()) continue;
+    // Preserve retained measurements with neither role, including when the editor repairs the last pumping row.
+    // Active may change, but the retained series may not be replaced with new measurements without a role.
+    const auto previous = current->wellAssignments.find(wellId);
+    if (wellId >= 0 && !assignment.hasFunction() && assignment.seriesProblem().empty() &&
+        previous != current->wellAssignments.end()) {
+      auto expected = previous->second;
+      expected.setActive(assignment.isActive());
+      if (expected.hasPumping() && !expected.isMonitoring()) {
+        const auto& pumping = Model::WellStressAssignment::series().front();
+        const auto& rates = expected.pumpingRates();
+        if (std::ranges::none_of(rates, [&pumping](const auto& point) { return pumping.pointProblem(point).empty(); })) {
+          expected.setPumpingRates({});
+        }
+      }
+      if (expected == assignment) continue;
+    }
+    if (whyNot) {
+      const auto* well = wellData_->getWell(wellId);
+      *whyNot = wellId < 0 ? "Invalid well ID: " + std::to_string(wellId)
+                          : "Well '" + (well ? well->name() : std::to_string(wellId)) + "': " + assignment.validationMessage();
+    }
     return false;
   }
 

@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDataStream>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLineEdit>
@@ -12,6 +13,8 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QScopeGuard>
 #include <QAbstractButton>
@@ -1254,6 +1257,130 @@ private slots:
     for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
     QCOMPARE(ones, 2);
   }
+  void openingRepairedProject_data() {
+    QTest::addColumn<QString>("check");
+    QTest::newRow("details") << QString("details");
+    QTest::newRow("save") << QString("save");
+    QTest::newRow("copy") << QString("copy");
+  }
+
+  void openingRepairedProject() {
+    QFETCH(QString, check);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("well-repairs.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    auto* stress = project.stressData().getStress(project.stressData().getCurrentStressId());
+    constexpr int repairCount = 51;
+    int firstWell = -1;
+    int measuredWell = -1;
+    const int firstStress = stress->id;
+    int secondStress = -1;
+    for (int i = 1; i <= repairCount; ++i) {
+      Model::WellDefinition well;
+      well.setName("Repair well " + std::to_string(check == "details" && i == repairCount ? 1 : i));
+      const int id = project.addWell(well);
+      QVERIFY(id >= 0);
+      if (i == 1) firstWell = id;
+      auto& assignment = stress->wellAssignments[id];
+      assignment.setWellId(id);
+      assignment.setPumpingRates({{123.0, -456.0}});
+      if (i == repairCount) {
+        Model::WellStressAssignment::series()[2].write(assignment, {{1.0, 42.0}});
+        measuredWell = id;
+      }
+    }
+    if (check == "details") {
+      Model::Stress namesake;
+      namesake.name = stress->name;
+      namesake.assignWell(firstWell, stress->wellAssignments.at(firstWell));
+      secondStress = project.addStress(namesake);
+      QVERIFY(secondStress >= 0);
+    }
+    const int totalRepairs = repairCount + (secondStress >= 0 ? 1 : 0);
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    const auto record = [](double time, double value) {
+      QByteArray bytes;
+      QDataStream stream(&bytes, QIODevice::WriteOnly);
+      stream << time << value;
+      return bytes;
+    };
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    file.close();
+    const auto original = record(123.0, -456.0);
+    QCOMPARE(bytes.count(original), totalRepairs);
+    bytes.replace(original, record(-123.0, -456.0));
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+    project.newProject();
+    MainWindow window;
+    QAction* save = nullptr;
+    for (auto* action : window.findChildren<QAction*>()) {
+      if (action->shortcut() == QKeySequence(QKeySequence::Save)) save = action;
+    }
+    QVERIFY(save);
+    QVERIFY(!save->isEnabled());
+
+    QStringList pages;
+    bool sawRepairDialog = false;
+    QTimer dismissDialog;
+    dismissDialog.setSingleShot(true);
+    connect(&dismissDialog, &QTimer::timeout, &window, [&] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog || dialog->parentWidget() != &window) return;
+      auto* details = dialog->findChild<QPlainTextEdit*>();
+      auto* page = dialog->findChild<QSpinBox*>();
+      sawRepairDialog = details && page;
+      if (sawRepairDialog && check == "details") {
+        for (int number = page->minimum(); number <= page->maximum(); ++number) {
+          page->setValue(number);
+          pages.append(details->toPlainText());
+        }
+      }
+      dialog->accept();
+    });
+    dismissDialog.start(0);
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    dismissDialog.stop();
+    QVERIFY2(sawRepairDialog, "Expected the well series repair dialog");
+    QVERIFY(window.windowTitle().contains("well-repairs"));
+
+    if (check == "details") {
+      QVERIFY(pages.size() > 1);
+      const auto details = pages.join('\n');
+      const auto repairLabel = [](int wellId, int stressId) {
+        return QString("Well 'Repair well 1' (ID %1) in stress 'Stress01' (ID %2)").arg(wellId).arg(stressId);
+      };
+      QVERIFY(details.contains(repairLabel(firstWell, firstStress)));
+      QVERIFY(details.contains(repairLabel(measuredWell, firstStress)));
+      QVERIFY(details.contains(repairLabel(firstWell, secondStress)));
+      QCOMPARE(details.count("Pumping Rates"), totalRepairs);
+    } else if (check == "save") {
+      QVERIFY(save->isEnabled());
+    } else {
+      auto* panel = window.findChild<StressPanel*>();
+      QVERIFY(panel);
+      auto* table = panel->findChild<QTableWidget*>();
+      QVERIFY(table);
+      table->selectRow(0);
+      for (auto* button : panel->findChildren<QPushButton*>()) {
+        if (button->text() == "Copy") button->click();
+      }
+      const auto& stresses = project.stressData().getAllStresses();
+      QCOMPARE(stresses.size(), size_t{2});
+      QCOMPARE(stresses.back().name, stresses.front().name + " (Copy)");
+      const auto& assignment = stresses.back().wellAssignments.at(measuredWell);
+      QVERIFY(!assignment.hasFunction());
+      QCOMPARE(assignment.measuredHeads().size(), size_t{1});
+      QCOMPARE(assignment.measuredHeads().front().value, 42.0);
+    }
+  }
+
   // A replace draws the 3D wells once: the viewport redraw in updateGrid covers the stress change that follows.
   void openingProjectDrawsWellsOnce() {
     // Cases: with/without grid, and a file saved with stresses but none selected (the replace selects the first)
