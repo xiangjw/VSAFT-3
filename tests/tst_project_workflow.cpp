@@ -39,6 +39,7 @@
 #include "BoundaryConditionData.h"
 #include "ControlPanel.h"
 #include "HardData.h"
+#include "WellVisualizer.h"
 #include "HardDataPanel.h"
 #include "MainWindow.h"
 #include "ProjectFile.h"
@@ -1380,6 +1381,49 @@ private slots:
     }
   }
 
+  // A replace draws the 3D wells once: the viewport redraw in updateGrid covers the stress change that follows.
+  void openingProjectDrawsWellsOnce() {
+    // Cases: with/without grid, and a file saved with stresses but none selected (the replace selects the first)
+    for (const int mode : {0, 1, 2}) {
+      const bool withGrid = mode != 1;
+      const bool noCurrent = mode == 2;
+      QTemporaryDir files;
+      QVERIFY(files.isValid());
+      const QString path = files.filePath("wells.vsp");
+      auto& project = Module::ProjectManager::instance();
+      project.newProject();
+      if (withGrid) QVERIFY(project.createNewGrid(2, 2, 2, 1.0, 1.0, 1.0));
+      Model::WellDefinition well;
+      well.setName("W1");
+      const int wellId = project.addWell(well);
+      Model::Stress edited = *project.stressData().getCurrentStress();
+      Model::WellStressAssignment assignment;
+      assignment.setWellId(wellId);
+      assignment.enablePumping();
+      edited.wellAssignments[wellId] = assignment;
+      project.updateStress(edited.id, edited);
+      if (noCurrent) project.stressData().setCurrentStress(-1);
+      QVERIFY(Module::saveProjectFile(path, {}).ok());
+      project.newProject();
+      QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+      settings.setValue("Files/recentFileList", QStringList{path});
+      settings.sync();
+      MainWindow window;
+      auto* view = window.findChild<VTKView*>();
+      QVERIFY(view);
+      auto* load = recentAction(window, path);
+      QVERIFY(load);
+      const int before = view->wellDrawCount();
+      load->trigger();
+      QVERIFY2(project.wellData().getAllWells().size() == 1, "the well was not loaded");
+      QCOMPARE(view->wellDrawCount() - before, 1);
+      // The single draw used the stress the replace selected: the well is drawn as pumping, not as not assigned
+      QCOMPARE(view->getWellVisualizer().getPumpingCount(), 1);
+      int ones = 0;  // the legend still counts the pumping well
+      for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
+      QVERIFY(ones >= 1);
+    }
+  }
   // Regression: opening a project with no grid enabled Run and Save As; both follow the grid.
   void openingGridlessProjectDisablesRunAndSaveAs() {
     QTemporaryDir files;

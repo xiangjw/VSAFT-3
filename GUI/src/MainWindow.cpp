@@ -228,8 +228,11 @@ void MainWindow::onCurrentStressChanged(const int stressId) const {
   if (vtkView_) {
     vtkView_->onCurrentStressChanged();
   }
+  showCurrentStress();
+}
 
-  // VTKView::onCurrentStressChanged already redrew the wells; only the legend counts remain
+// The legend counts and the status message; the viewport is the caller's business.
+void MainWindow::showCurrentStress() const {
   if (legendPanel_) {
     legendPanel_->refreshWellCounts();
   }
