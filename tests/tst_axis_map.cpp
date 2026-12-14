@@ -1,11 +1,25 @@
 #include <QtTest/QtTest>
 #include "AxisMap.h"
+#include "NodeHistory.h"
 
 using Module::AxisMap;
 using Module::NodeMap;
 using Ints = std::vector<int>;
 using Levels = std::vector<unsigned char>;
 using Coords = std::vector<double>;
+
+// X splits 1 -> 2 cells, Y and Z stay: old nodes 0..7 (2 x 2 x 2); old node 1 becomes new node 2 (3 x 2 x 2).
+static void splitX(AxisMap (&axes)[3]) {
+  axes[0] = Module::makeAxisMap({1}, {2});
+  axes[1] = Module::makeAxisMap({1}, {1});
+  axes[2] = Module::makeAxisMap({1}, {1});
+}
+
+static Model::State headOf(double head) {
+  Model::State state;
+  state.setHead(head);
+  return state;
+}
 
 class TstAxisMap : public QObject {
   Q_OBJECT
@@ -103,6 +117,56 @@ private slots:
     const NodeMap map(axes);
     QCOMPARE(map(1), -1L);
     QCOMPARE(map(2), 1L);
+  }
+
+  void nodeHistoryMovesEntriesWithTheirNodes() {
+    AxisMap axes[3];
+    splitX(axes);
+    Module::NodeSnapshot current;
+    current.bc[7][1] = 5;
+    current.overrides[1] = headOf(44.0);
+    const auto result = Module::transferNodeHistory(current, {}, axes);
+    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.moved.bc.at(7).at(2), 5);
+    QCOMPARE(result.moved.overrides.size(), size_t(1));
+    QCOMPARE(result.moved.overrides.at(2).head().value(), 44.0);
+    QVERIFY(result.dropped.bc.empty());
+    QVERIFY(result.dropped.overrides.empty());
+  }
+
+  void nodeHistoryDropsEntriesWithoutACounterpart() {
+    // Coarsening back: the old grid has 3 x 2 x 2 nodes; old node 1 has no counterpart, old node 2 becomes node 1.
+    const AxisMap axes[3] = {Module::reverseNodeMap(Module::makeAxisMap({1}, {2})),
+                             Module::reverseNodeMap(Module::makeAxisMap({1}, {1})),
+                             Module::reverseNodeMap(Module::makeAxisMap({1}, {1}))};
+    Module::NodeSnapshot current;
+    current.bc[7][1] = 5;
+    current.bc[7][2] = 6;
+    current.overrides[1] = headOf(10.0);
+    const auto result = Module::transferNodeHistory(current, {}, axes);
+    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.moved.bc.at(7).at(1), 6);
+    QVERIFY(result.moved.overrides.empty());
+    QCOMPARE(result.dropped.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.dropped.bc.at(7).at(1), 5); // keeps its old id
+    QCOMPARE(result.dropped.overrides.at(1).head().value(), 10.0);
+  }
+
+  void nodeHistoryRestoresEntriesOnlyWhereTheNodeHasNoMatch() {
+    AxisMap axes[3];
+    splitX(axes);
+    Module::NodeSnapshot current;
+    current.bc[7][1] = 5; // moves to node 2
+    Module::NodeSnapshot restore; // in the new numbering
+    restore.bc[7][1] = 9;         // new node 1 is the midpoint: no old counterpart, comes back
+    restore.bc[7][2] = 4;         // new node 2 is old node 1: `current` already decides it
+    restore.overrides[1] = headOf(3.0);
+    const auto result = Module::transferNodeHistory(current, restore, axes);
+    QCOMPARE(result.moved.bc.at(7).size(), size_t(2));
+    QCOMPARE(result.moved.bc.at(7).at(1), 9);
+    QCOMPARE(result.moved.bc.at(7).at(2), 5);
+    QCOMPARE(result.moved.overrides.at(1).head().value(), 3.0);
+    QVERIFY(result.dropped.bc.empty());
   }
 };
 
