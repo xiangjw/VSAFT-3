@@ -22,7 +22,7 @@ Follow [docs/RELEASE.md](docs/RELEASE.md) for any installer or version bump.
 
 ## Workflow
 
-For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests.
+For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests. A behaviour-preserving refactor needs no new failing test; the existing tests must still pass.
 
 ## Architecture reviews
 
@@ -32,11 +32,11 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 ## Git
 
-Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/code-review` on its diff against `main`. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
+Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/mattpocock-skills:code-review` with `main` as the fixed point. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
 
 ## UI Verification
 
-For GUI layout or workflow changes, launch `VSaft3.exe` from `binaries\Release` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified.
+For GUI layout or workflow changes, launch `VSaft3.exe` from `binaries\Release` and check the result on screen before reporting it done. If the app cannot be launched, state that the layout was not visually verified. This includes refactors of GUI code; when foreground input is not approved, say so and ask.
 
 ## Build and Test Environment (Windows)
 
