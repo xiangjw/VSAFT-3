@@ -168,6 +168,22 @@ private slots:
     QCOMPARE(result.moved.overrides.at(1).head().value(), 3.0);
     QVERIFY(result.dropped.bc.empty());
   }
+
+  void nodeHistoryWithEmptyRestoreOnlyTransfersCurrent() {
+    AxisMap axes[3];
+    splitX(axes);
+    Module::NodeSnapshot current;
+    current.bc[7][1] = 5;
+    current.overrides[1] = headOf(44.0);
+    const auto result = Module::transferNodeHistory(current, Module::NodeSnapshot{}, axes);
+    QCOMPARE(result.moved.bc.size(), size_t(1));
+    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.moved.bc.at(7).at(2), 5);
+    QCOMPARE(result.moved.overrides.size(), size_t(1));
+    QCOMPARE(result.moved.overrides.at(2).head().value(), 44.0);
+    QVERIFY(result.dropped.bc.empty());
+    QVERIFY(result.dropped.overrides.empty());
+  }
 };
 
 QTEST_APPLESS_MAIN(TstAxisMap)
