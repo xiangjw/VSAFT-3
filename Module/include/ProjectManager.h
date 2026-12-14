@@ -71,15 +71,15 @@ private:
   friend class ProjectManager;
   void recordGridEdit(std::unique_ptr<GridEditCommand> command, PreparedGridEdit& edit, size_t byteBudget);
   // Publish Qt's stack notifications after the model and history have both committed. Each one goes through
-  // `run`, so a caller can isolate a failing listener.
-  template <class Run>
-  void publishState(const bool wasClean, const Run& run) {
-    run([&] { emit indexChanged(index()); });
-    run([&] { emit canUndoChanged(canUndo()); });
-    run([&] { emit undoTextChanged(undoText()); });
-    run([&] { emit canRedoChanged(canRedo()); });
-    run([&] { emit redoTextChanged(redoText()); });
-    if (isClean() != wasClean) run([&] { emit cleanChanged(isClean()); });
+  // `invoke`, so a caller can isolate a failing listener.
+  template <class Invoke>
+  void publishState(const bool wasClean, const Invoke& invoke) {
+    invoke([&] { emit indexChanged(index()); });
+    invoke([&] { emit canUndoChanged(canUndo()); });
+    invoke([&] { emit undoTextChanged(undoText()); });
+    invoke([&] { emit canRedoChanged(canRedo()); });
+    invoke([&] { emit redoTextChanged(redoText()); });
+    if (isClean() != wasClean) invoke([&] { emit cleanChanged(isClean()); });
   }
   // A grid step publishes the stack signals, then tells the manager the grid changed.
   void publishGridStep(ProjectManager& manager, bool withCells, bool wasClean);
