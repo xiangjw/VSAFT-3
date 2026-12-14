@@ -13,8 +13,9 @@ namespace GridAxisEdit {
 inline bool apply(Module::ProjectManager& pm, const char direction, const std::vector<double>& spacing,
                   const std::vector<unsigned char>& levels) {
   const auto& grid = pm.gridData();
-  if (!grid.isInitialized() || (direction != 'X' && direction != 'Y' && direction != 'Z')) return false;
-  const auto& stored = direction == 'X' ? grid.xRefinement() : direction == 'Y' ? grid.yRefinement() : grid.zRefinement();
+  const int axis = Model::GridData::axisIndex(direction);
+  if (!grid.isInitialized() || axis < 0) return false;
+  const auto& stored = grid.refinement(axis);
   std::vector<int> subdivisions(levels.begin(), levels.end());
   for (size_t layer = 0; layer < subdivisions.size() && layer < stored.size(); ++layer) {
     if (subdivisions[layer] == 1) subdivisions[layer] = std::max<int>(1, stored[layer]);
@@ -29,8 +30,9 @@ inline bool setSpacing(Module::ProjectManager& pm, const char direction, const s
 inline bool refine(Module::ProjectManager& pm, const char direction, const int start, const int end,
                    const unsigned char level) {
   const auto& grid = pm.gridData();
-  if (!grid.isInitialized() || (direction != 'X' && direction != 'Y' && direction != 'Z')) return false;
-  const auto& spacing = direction == 'X' ? grid.xSpacing() : direction == 'Y' ? grid.ySpacing() : grid.zSpacing();
+  const int axis = Model::GridData::axisIndex(direction);
+  if (!grid.isInitialized() || axis < 0) return false;
+  const auto& spacing = grid.spacing(axis);
   if (level < 2 || level > Module::ProjectManager::kMaxRefinementLevel || start < 0 ||
       end >= static_cast<int>(spacing.size()) || start > end) {
     return false;
