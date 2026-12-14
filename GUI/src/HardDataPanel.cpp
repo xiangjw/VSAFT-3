@@ -199,8 +199,8 @@ void HardDataPanel::showEditDialog(const int index) {
   std::vector<PropertyWidget> propertyWidgets;
 
   auto addProperty = [&](const Model::HydroProperty prop, const QString& label,
-                         const double min, const double max, double defaultVal, const int decimals,
-                         const std::optional<double> existingValue) {
+                         const double min, const double max, double defaultVal, const int decimals) {
+    const std::optional<double> existingValue = existingPoint.value(prop);
     auto* chk = new QCheckBox("Measured", &dialog);
     auto* spn = new QDoubleSpinBox(&dialog);
     spn->setRange(min, max);
@@ -221,50 +221,45 @@ void HardDataPanel::showEditDialog(const int index) {
 
   // Saturated flow properties (0-4)
   addProperty(Model::HydroProperty::Kx, "Kx:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityX : std::nullopt); // ✅ FIXED
+              1e-12, 1e6, 1e-5, 6);
   addProperty(Model::HydroProperty::Ky, "Ky:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityY : std::nullopt); // ✅ FIXED
+              1e-12, 1e6, 1e-5, 6);
   addProperty(Model::HydroProperty::Kz, "Kz:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityZ : std::nullopt); // ✅ FIXED
+              1e-12, 1e6, 1e-5, 6);
   addProperty(Model::HydroProperty::Porosity, "Porosity:",
-              0.0, 1.0, 0.3, 3,
-              isEdit ? existingPoint.porosity : std::nullopt);
+              0.0, 1.0, 0.3, 3);
   addProperty(Model::HydroProperty::Ss, "Specific Storage:",
-              1e-12, 1.0, 1e-5, 6,
-              isEdit ? existingPoint.specificStorage : std::nullopt);
+              1e-12, 1.0, 1e-5, 6);
 
   // Relative conductivity parameters (5-10)
   formLayout->addRow(new QLabel("<i>Van Genuchten Parameters:</i>", &dialog));
-  addProperty(Model::HydroProperty::AlphaX, "Alpha X:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaX, "Beta X:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::AlphaY, "Alpha Y:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaY, "Beta Y:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::AlphaZ, "Alpha Z:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaZ, "Beta Z:", 0.0, 100.0, 1.0, 4, std::nullopt);
+  addProperty(Model::HydroProperty::AlphaX, "Alpha X:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::BetaX, "Beta X:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::AlphaY, "Alpha Y:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::BetaY, "Beta Y:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::AlphaZ, "Alpha Z:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::BetaZ, "Beta Z:", 0.0, 100.0, 1.0, 4);
 
   // Moisture release curve parameters (11-14)
   formLayout->addRow(new QLabel("<i>Moisture Content:</i>", &dialog));
-  addProperty(Model::HydroProperty::AlphaM, "Alpha M:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaM, "Beta M:", 1.0, 10.0, 2.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::SaturatedContent, "Saturated Content:", 0.0, 1.0, 0.4, 3, std::nullopt);
-  addProperty(Model::HydroProperty::ResidualContent, "Residual Content:", 0.0, 1.0, 0.05, 3, std::nullopt);
+  addProperty(Model::HydroProperty::AlphaM, "Alpha M:", 0.0, 100.0, 1.0, 4);
+  addProperty(Model::HydroProperty::BetaM, "Beta M:", 1.0, 10.0, 2.0, 4);
+  addProperty(Model::HydroProperty::SaturatedContent, "Saturated Content:", 0.0, 1.0, 0.4, 3);
+  addProperty(Model::HydroProperty::ResidualContent, "Residual Content:", 0.0, 1.0, 0.05, 3);
 
   // ✅ Transport parameters (15-19) - ONLY if simulation has transport
   if (hasTransport) {
     formLayout->addRow(new QLabel("<i>Transport Properties:</i>", &dialog));
     addProperty(Model::HydroProperty::Longitudinal, "Longitudinal Dispersivity:",
-                0.0, 1000.0, 1.0, 3, std::nullopt);
+                0.0, 1000.0, 1.0, 3);
     addProperty(Model::HydroProperty::Transverse, "Transverse Dispersivity:",
-                0.0, 1000.0, 0.1, 3, std::nullopt);
+                0.0, 1000.0, 0.1, 3);
     addProperty(Model::HydroProperty::Diffusion, "Diffusion Coeff:",
-                0.0, 1e-6, 1e-9, 10, std::nullopt);
+                0.0, 1e-6, 1e-9, 10);
     addProperty(Model::HydroProperty::BulkDensity, "Bulk Density:",
-                1000.0, 3000.0, 2650.0, 1, std::nullopt);
+                1000.0, 3000.0, 2650.0, 1);
     addProperty(Model::HydroProperty::DistributionCoef, "Distribution Coeff:",
-                0.0, 100.0, 0.0, 6, std::nullopt);
+                0.0, 100.0, 0.0, 6);
   }
 
   scrollArea->setWidget(contentWidget);
