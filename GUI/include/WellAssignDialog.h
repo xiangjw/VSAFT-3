@@ -13,7 +13,9 @@ class TimeSeriesModel : public QAbstractTableModel {
   Q_OBJECT
 
 public:
-  explicit TimeSeriesModel(QObject* parent = nullptr);
+  /** `series` is the Well series whose rule every row must satisfy. Not owned: pass an entry of
+   *  Model::WellStressAssignment::series(). */
+  explicit TimeSeriesModel(const Model::WellStressAssignment::WellSeries& series, QObject* parent = nullptr);
 
   int rowCount(const QModelIndex& parent = QModelIndex()) const override;
   int columnCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -21,10 +23,6 @@ public:
   QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
-
-  /** The Well series whose point rule cell edits must keep; null (the default) applies no rule. Not owned: pass an
-   *  entry of Model::WellStressAssignment::series(). */
-  void setSeries(const Model::WellStressAssignment::WellSeries* series) { series_ = series; }
 
   void setData(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
@@ -37,8 +35,11 @@ signals:
   void editRejected(const QString& reason); // a cell edit was refused; reason is shown to the user
 
 private:
+  // Tells the user why a row was refused; true when `problem` (a WellSeries reason) is not empty.
+  bool rejectIfProblem(const std::string& problem);
+
   std::vector<Model::TimeValue> timeSeries_;
-  const Model::WellStressAssignment::WellSeries* series_{nullptr};
+  const Model::WellStressAssignment::WellSeries& series_;
 };
 
 /**

@@ -24,6 +24,12 @@
 #include "StressData.h"
 #include "Stress.h"
 
+// The pumping series: allows negative values, so tests that need no particular rule can use it.
+static const Model::WellStressAssignment::WellSeries& pumpingSeries() { return Model::WellStressAssignment::series()[0]; }
+
+// The injection series: no negative values, so tests can check that the rule refuses them.
+static const Model::WellStressAssignment::WellSeries& injectionSeries() { return Model::WellStressAssignment::series()[1]; }
+
 class TstStressPanel : public QObject {
     Q_OBJECT
 private slots:
@@ -306,14 +312,14 @@ private slots:
     }
     // Replacing a series (as an import does) must tell listeners, so the chart redraws with the new points.
     void setDataEmitsTimeSeriesChanged() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QCOMPARE(spy.count(), 1);
     }
 
     void cellEditRejectsNonFinite() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "nan", Qt::EditRole));
         QVERIFY(!model.setData(model.index(1, 1), "inf", Qt::EditRole));
@@ -322,7 +328,7 @@ private slots:
     }
 
     void timeEditRejectsDuplicateTime() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
         QCOMPARE(model.getData().size(), size_t(2));
@@ -333,7 +339,7 @@ private slots:
     }
 
     void setDataDropsRepeatedTimes() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
         QCOMPARE(model.getData().size(), size_t(2));
         QCOMPARE(model.getData()[1].time, 10.0);
@@ -341,7 +347,7 @@ private slots:
     }
 
     void refusedTimeEditEmitsReason() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
@@ -351,9 +357,7 @@ private slots:
     // Cell edits obey the series rule at once, without a window: a negative time anywhere, a negative value
     // only where the series forbids it.
     void cellEditRefusedByTheSeriesRule() {
-        const auto& series = Model::WellStressAssignment::series();
-        TimeSeriesModel injection;
-        injection.setSeries(&series[1]);
+        TimeSeriesModel injection(injectionSeries());
         injection.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QSignalSpy spy(&injection, &TimeSeriesModel::editRejected);
         QVERIFY(!injection.setData(injection.index(0, 0), "-1", Qt::EditRole));
@@ -362,17 +366,30 @@ private slots:
         QCOMPARE(injection.getData()[0].time, 0.0);
         QCOMPARE(injection.getData()[1].value, 2.0);
 
-        TimeSeriesModel pumping;
-        pumping.setSeries(&series[0]);
+        TimeSeriesModel pumping(pumpingSeries());
         pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping rates allow negative values
         QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
     }
 
+    // A valid edit of either column is accepted on a row among several others: the row being edited is not a clash
+    // with itself, and a time moved onto another row's time is.
+    void validCellEditsAmongSeveralRowsAreAccepted() {
+        TimeSeriesModel model(injectionSeries());
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{5.0, 2.0}, Model::TimeValue{10.0, 3.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        QVERIFY(model.setData(model.index(1, 1), "7", Qt::EditRole));
+        QCOMPARE(model.getData()[1].value, 7.0);
+        QVERIFY(model.setData(model.index(1, 0), "6", Qt::EditRole));
+        QCOMPARE(model.getData()[1].time, 6.0);
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(!model.setData(model.index(1, 0), "10", Qt::EditRole));
+        QCOMPARE(spy.count(), 1);
+    }
+
     // Added points and bulk loads keep the series rule too, not only cell edits; each refusal says why.
     void addAndBulkLoadKeepTheSeriesRule() {
-        TimeSeriesModel model;
-        model.setSeries(&Model::WellStressAssignment::series()[1]);  // injection: no negative values
+        TimeSeriesModel model(injectionSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         model.addPoint(0.0, -1.0);
         QCOMPARE(model.rowCount(), 0);
@@ -391,8 +408,7 @@ private slots:
     // The drop message is raised once the model is whole again: the dialog shows it in a modal box, and a view
     // that repaints during that box must not meet a half-reset model. Duplicate times count as dropped rows too.
     void bulkLoadWarnsAfterTheResetAndCountsDuplicates() {
-        TimeSeriesModel model;
-        model.setSeries(&Model::WellStressAssignment::series()[1]);
+        TimeSeriesModel model(injectionSeries());
         int resets = 0;
         int resetsWhenWarned = -1;
         int rowsWhenWarned = -1;
@@ -538,7 +554,7 @@ private slots:
     }
 
     void clearEmitsTimeSeriesChanged() {
-        TimeSeriesModel model;
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.clear();
