@@ -27,6 +27,17 @@ class TstCellProvenance : public QObject {
     return Module::CellBase::snapshot(materials, none, settings(inverse));
   }
 
+  static int addRandomMaterial(Model::MaterialData& materials, const bool estimated = false) {
+    Model::MaterialDefinition mat(0, "random");
+    mat.setHomogeneous(false);
+    mat.setProperty(HydroProperty::Kx, Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0,
+                                                          1.0, 1.0, HydroProperty::Kx));
+    mat.setPropertyEstimation(HydroProperty::Kx, estimated);
+    const int id = materials.addMaterial(mat);
+    materials.regenerateAllRandomFields(Model::MaterialData::fieldGridFor(2, 1, 1, {1.0}, {1.0}, {1.0}));
+    return id;
+  }
+
 private slots:
   void resetToMaterialTakesTheMaterialValueAndClearsTheMask() {
     Model::MaterialData materials;
@@ -81,25 +92,29 @@ private slots:
   }
 
   void refinedCellsTakeTheirBaseCellsSample() {
-    // A Material sample varies by base cell, so the sample chosen for a refined cell shows which base cell was used.
+    // Base cells 0 and 1 hold different random values, so the sample a refined cell takes shows through.
     Model::MaterialData materials;
-    const int id = addMaterial(materials, 2.0, 3.0);
+    const int id = addRandomMaterial(materials);
+    const double sample0 = kx(materials.getCellProperties(0, id, false));
+    const double sample1 = kx(materials.getCellProperties(1, id, false));
+    QVERIFY(sample0 != sample1);
+
+    // Base cell 0 is split into cells 0 and 1; base cell 1 is cell 2.
     const std::vector<unsigned char> refinement[3] = {{2, 1}, {1}, {1}};
     const auto refined = Module::CellBase::snapshot(materials, refinement, settings(false));
-    // Cells 0 and 1 are the two halves of base cell 0; cell 2 is base cell 1. Same Material, so same value,
-    // and the lookup must not run past the base grid.
-    for (long cell = 0; cell < 3; ++cell) {
-      QCOMPARE(kx(refined.resetToMaterial(cell, id).properties), 2.0);
-    }
+    QCOMPARE(kx(refined.resetToMaterial(0, id).properties), sample0);
+    QCOMPARE(kx(refined.resetToMaterial(1, id).properties), sample0);
+    QCOMPARE(kx(refined.resetToMaterial(2, id).properties), sample1);
   }
 
   void inverseFlagReachesTheMaterialLookup() {
+    // An estimated property uses its mean in an inverse run and its random field in a forward run.
     Model::MaterialData materials;
-    const int id = addMaterial(materials, 2.0, 3.0);
-    const auto forward = base(materials, false).baseProperties(0, id);
-    const auto inverse = base(materials, true).baseProperties(0, id);
-    QCOMPARE(forward.getValue(HydroProperty::Kx), materials.getCellProperties(0, id, false).getValue(HydroProperty::Kx));
-    QCOMPARE(inverse.getValue(HydroProperty::Kx), materials.getCellProperties(0, id, true).getValue(HydroProperty::Kx));
+    const int id = addRandomMaterial(materials, true);
+    const double forward = kx(base(materials, false).baseProperties(0, id));
+    const double inverse = kx(base(materials, true).baseProperties(0, id));
+    QCOMPARE(inverse, 1e-3);
+    QVERIFY(forward != inverse);
   }
 };
 
