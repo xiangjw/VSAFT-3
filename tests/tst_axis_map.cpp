@@ -50,6 +50,22 @@ private slots:
     QCOMPARE(map.node, (Ints{0, -1, 1, -1, 2}));
   }
 
+  void refinementNodeMapFollowsNodesThatCoincideAfterRounding() {
+    // 1e16 has a spacing of 2, so two new nodes land on the same coordinate as old node 1.
+    const double base = 1e16;
+    const auto map = Module::makeRefinementNodeMap({base, base + 2, base + 4, base + 6},
+                                                   {base, base + 2, base + 2, base + 4, base + 6}, Levels{3},
+                                                   Levels{4});
+    QCOMPARE(map.node, (Ints{0, 1, 1, 2, 3}));
+  }
+
+  void refinementNodeMapDecidesPerLayer() {
+    // Layer 0 keeps its endpoints and pairs by coordinate; layer 1's end moved, so it pairs by fraction.
+    const auto map =
+        Module::makeRefinementNodeMap({0, 1, 2, 3, 4}, {0, 1, 2, 2.25, 2.5, 2.75, 4.5}, Levels{2, 2}, Levels{2, 4});
+    QCOMPARE(map.node, (Ints{0, 1, 2, -1, 3, -1, 4}));
+  }
+
   void refinementNodeMapIgnoresCoordinatesOfWrongSize() {
     const auto map = Module::makeRefinementNodeMap({0, 1}, {0, 1}, Levels{0}, Levels{3});
     QCOMPARE(map.node, (Ints{0, -1, -1, 1}));

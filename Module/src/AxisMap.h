@@ -4,6 +4,7 @@
 // a project.
 
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 namespace Module {
@@ -55,8 +56,8 @@ inline AxisMap reverseNodeMap(const AxisMap& forward) {
 // coordinate, so a node that coincides with another after rounding (1e16 + 2 in a 3- and a 4-split) still follows,
 // whatever happens to the other layers. A layer whose endpoints moved pairs by subdivision fraction instead.
 inline AxisMap makeRefinementNodeMap(const std::vector<double>& oldCoords, const std::vector<double>& newCoords,
-                              const std::vector<unsigned char>& from,
-                              const std::vector<unsigned char>& to) {
+                                     const std::vector<unsigned char>& from,
+                                     const std::vector<unsigned char>& to) {
   const auto oldCounts = layerCounts(from);
   const auto newCounts = layerCounts(to);
   AxisMap map = makeAxisMap(oldCounts, newCounts);
