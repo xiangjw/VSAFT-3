@@ -31,14 +31,12 @@ AssignMaterialCommand::AssignMaterialCommand(const std::vector<long>& cellIds,
 void AssignMaterialCommand::undo() {
   // Restore old assignments; the per-cell call does not signal, one signal is emitted below
   auto& materials = manager_->materialData();
-  const bool inverse = manager_->modelSettings().isInverse();
-  const auto& grid = manager_->gridData();
-  const auto baseCellId = grid.baseCellMap();
+  const auto base = CellBase::live(manager_->gridData(), materials, manager_->modelSettings());
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
     manager_->gridData().setCellProperties(
-        static_cast<int>(cellId), inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), materials,
-                                                  static_cast<int>(baseCellId(cellId)), oldMatId, inverse));
+        static_cast<int>(cellId),
+        base.inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), cellId, oldMatId));
     manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
@@ -48,9 +46,8 @@ void AssignMaterialCommand::redo() {
   // Captured here, not at construction: cell properties can be edited by hand between an undo and this redo,
   // and the next undo must restore what this redo actually overwrites.
   auto& materials = manager_->materialData();
-  const bool inverse = manager_->modelSettings().isInverse();
   const auto& grid = manager_->gridData();
-  const auto baseCellId = grid.baseCellMap();
+  const auto base = CellBase::live(grid, materials, manager_->modelSettings());
   const auto& allAssignments = materials.getAllCellAssignments();
   oldMaterialIds_.clear();
   oldProperties_.clear();
@@ -62,13 +59,12 @@ void AssignMaterialCommand::redo() {
     oldMaterialIds_[cellId] = oldMatId;
     oldProperties_[cellId] = manager_->getCellProperties(cellId);
     oldExplicit_[cellId] = grid.cellPropertyMask(cellId);
-    oldManual_[cellId] = overriddenProperties(oldProperties_[cellId], oldExplicit_[cellId], materials,
-                                              static_cast<int>(baseCellId(cellId)), oldMatId, inverse);
+    oldManual_[cellId] = base.overridden(oldProperties_[cellId], oldExplicit_[cellId], cellId, oldMatId);
   }
 
   materials.assignMaterialToCells(cellIds_, newMaterialId_);
   for (const long cellId : cellIds_) {
-    const auto cell = resetToMaterial(materials, static_cast<int>(baseCellId(cellId)), newMaterialId_, inverse);
+    const auto cell = base.resetToMaterial(cellId, newMaterialId_);
     manager_->gridData().setCellProperties(static_cast<int>(cellId), cell.properties);
     manager_->gridData().setCellPropertyMask(cellId, cell.mask);
   }

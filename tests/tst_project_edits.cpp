@@ -3752,7 +3752,7 @@ private slots:
         QCOMPARE(kx(pm, 1), sample);
         QCOMPARE(kx(pm, 0), sample);
 
-        Module::refreshCellProperties(pm.gridData(), pm.materialData(), false); // forward model
+        Module::refreshCellProperties(pm.gridData(), pm.materialData(), Model::ModelSettings{}); // forward model
         QCOMPARE(kx(pm, 1), kx(pm, 0));
         const auto refreshed = pm.gridData().cellProperties();
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));

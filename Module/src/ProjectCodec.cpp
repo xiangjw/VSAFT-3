@@ -127,15 +127,16 @@ bool rebuildGridMesh(Model::GridData& grid) {
   return true;
 }
 
-void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials, const bool inverse) {
+void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials,
+                           const Model::ModelSettings& settings) {
   if (!grid.isInitialized()) return;
   // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
   // material keeps its stored value: it has no definition to derive one from.
   const int slotCount = grid.cellPropertyCount();
-  const auto baseCellId = grid.baseCellMap();
+  const auto base = CellBase::live(grid, materials, settings);
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
-      const auto cell = resetToMaterial(materials, static_cast<int>(baseCellId(cellId)), materialId, inverse);
+      const auto cell = base.resetToMaterial(cellId, materialId);
       grid.setCellProperties(cellId, cell.properties);
       grid.setCellPropertyMask(cellId, cell.mask);
     }
@@ -781,7 +782,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     if (!c.materialData->regenerateAllRandomFields(field)) return false;
   }
   // Restore material-derived values before applying saved per-cell overrides.
-  refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings.isInverse());
+  refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings);
   if (nextSection == ProjectSection::CellProperties) {
     if (!Sections::decodeCellProperties(ds, c)) return false;
     nextSection = readProjectSection(ds);

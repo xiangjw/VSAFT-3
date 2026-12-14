@@ -80,11 +80,9 @@ QByteArray taggedSection(const QDataStream& like, const ProjectSection tag, Writ
 // Every cell property a user set by hand, as (cell, property index, value), in cell order.
 template <class Visit>
 void visitCellOverrides(const ProjectManager& pm, const Visit& visit) {
-  const auto baseCellId = pm.gridData().baseCellMap();
-  const bool inverse = pm.modelSettings().isInverse();
+  const auto base = CellBase::live(pm.gridData(), pm.materialData(), pm.modelSettings());
   for (int cell = 0; cell < pm.gridData().cellPropertyCount(); ++cell) {
-    const auto baseline = baseProperties(pm.materialData(), static_cast<int>(baseCellId(cell)),
-                                         pm.materialData().getCellMaterialId(cell), inverse);
+    const auto baseline = base.baseProperties(cell, pm.materialData().getCellMaterialId(cell));
     const auto& actual = pm.gridData().cellProperties()[cell];
     const auto overridden = overriddenProperties(actual, pm.gridData().cellPropertyMask(cell), baseline);
     for (int index = 0; index < Model::HYDRO_PROPERTY_COUNT; ++index) {
