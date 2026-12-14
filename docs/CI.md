@@ -12,7 +12,7 @@ The workflow checks out the event commit, configures a fresh workspace, and runs
 2. Verify a passing `windows` job on a same-repository pull request. If a job stays queued, check its requested labels and runner assignment in GitHub Actions.
 3. On a GitHub plan that supports branch protection for this private repository, require the passing Windows check on `main`.
 
-Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge --match-head-commit <sha>` once `windows` is green.
+Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge --match-head-commit <sha>` once `windows` is green. With the T3 tools, `watch_pull_request` (`until: merged`) waits for the check, then `pull_request_merge` with `method: merge` and `expectedHeadSha` does the same; `auto: true` fails here. Afterwards sync `main` with `git pull --ff-only` and delete the branch locally and on origin.
 
 ## Local verification
 
@@ -25,6 +25,8 @@ Enable the pre-commit UI lint once per clone with `git config core.hooksPath .gi
 ```powershell
 .\check.bat tst_project_edits '^project_edits$'
 ```
+
+A clang-cl access violation in a source file usually follows a real compile error, such as a removed helper that a call site still uses. Rebuild that one target with `.\check.bat <target>` to see the diagnostic.
 
 When a focused test fails, `ctest --output-on-failure` and `check.bat` do not show the QtTest assertion here. Run the test binary with its output written to a file, then read the file:
 
