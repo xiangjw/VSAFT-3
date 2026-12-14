@@ -323,26 +323,10 @@ void remapCells(const ProjectManager& manager, const AxisMap (&axes)[3],
   });
 }
 
-double currentOrigin(const Model::GridData& grid, const int axis) {
-  return axis == 0 ? grid.originX() : axis == 1 ? grid.originY() : grid.originZ();
-}
-
-int gridAxisIndex(const char direction) {
-  return direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1;
-}
-
-const std::vector<unsigned char>& currentRefinement(const Model::GridData& grid, const int axis) {
-  return axis == 0 ? grid.xRefinement() : axis == 1 ? grid.yRefinement() : grid.zRefinement();
-}
-
-const std::vector<double>& currentSpacing(const Model::GridData& grid, const int axis) {
-  return axis == 0 ? grid.xSpacing() : axis == 1 ? grid.ySpacing() : grid.zSpacing();
-}
-
 using GridCoordinates = std::array<std::vector<double>, 3>;
 
 std::vector<double> coordinatesForAxis(const Model::GridData& grid, const GridState& state, const int axis) {
-  return Model::axisCoordinates(currentOrigin(grid, axis), state.spacing[axis], state.refinement[axis]);
+  return Model::axisCoordinates(grid.origin(axis), state.spacing[axis], state.refinement[axis]);
 }
 
 void makeEditMaps(const Model::GridData& grid, const GridState& from, const GridState& to,
@@ -563,14 +547,14 @@ void ProjectManager::notifyGridEdit(const bool withCells) {
 
 GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, const std::vector<double>& spacing,
                                                          const std::vector<int>& subdivisions) try {
-  const int axis = gridAxisIndex(direction);
+  const int axis = Model::GridData::axisIndex(direction);
   const auto& grid = *gridData_;
   const std::array<int, 3> cells{grid.nx(), grid.ny(), grid.nz()};
   if (!grid.isInitialized() || axis < 0 || spacing.size() != static_cast<size_t>(cells[axis]) ||
       subdivisions.size() != spacing.size()) {
     return {};
   }
-  const auto& storedSplits = currentRefinement(grid, axis);
+  const auto& storedSplits = grid.refinement(axis);
   auto targetSplits = storedSplits;
   for (size_t layer = 0; layer < spacing.size(); ++layer) {
     const int requested = subdivisions[layer];
@@ -604,11 +588,11 @@ GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, 
     count = counts->cells;
   }
   GridCoordinates targetCoords;
-  targetCoords[axis] = Model::axisCoordinates(currentOrigin(grid, axis), spacing, after.refinement[axis]);
+  targetCoords[axis] = Model::axisCoordinates(grid.origin(axis), spacing, after.refinement[axis]);
   if (!Model::axisRepresentable(targetCoords[axis])) {
     return {GridAxisEditStatus::UnrepresentableCoordinates};
   }
-  const bool spacingChanged = spacing != currentSpacing(grid, axis);
+  const bool spacingChanged = spacing != grid.spacing(axis);
   if (!refines && !spacingChanged) {
     return {GridAxisEditStatus::Unchanged};
   }

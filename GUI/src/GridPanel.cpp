@@ -211,18 +211,12 @@ void GridPanel::onEditZSpacing() {
   showSpacingEditor('Z', "Z-Direction Cell Spacing");
 }
 
-namespace {
-// Spacing of one axis ('X', 'Y' or 'Z') in the project's grid.
-const std::vector<double>& axisSpacing(const Model::GridData& grid, char direction) {
-  return direction == 'X' ? grid.xSpacing() : direction == 'Y' ? grid.ySpacing() : grid.zSpacing();
-}
-}  // namespace
-
 void GridPanel::showSpacingEditor(const char direction, const QString& title) {
   currentDirection_ = direction;
   spacingGroup_->setTitle(title);
 
-  const auto& spacing = axisSpacing(Module::ProjectManager::instance().gridData(), currentDirection_);
+  const auto& grid = Module::ProjectManager::instance().gridData();
+  const auto& spacing = grid.spacing(Model::GridData::axisIndex(currentDirection_));
   if (spacing.empty()) {
     QMessageBox::information(this, "No Grid",
                              "Please create a grid first before editing spacing.");
@@ -238,9 +232,9 @@ void GridPanel::showSpacingEditor(const char direction, const QString& title) {
 // Rows for the current direction from the project's spacing; Refine shows the layer's stored split (1 = none).
 void GridPanel::fillSpacingTable() {
   const auto& grid = Module::ProjectManager::instance().gridData();
-  const auto& spacing = axisSpacing(grid, currentDirection_);
-  const auto& splits = currentDirection_ == 'X' ? grid.xRefinement()
-                     : currentDirection_ == 'Y' ? grid.yRefinement() : grid.zRefinement();
+  const int axis = Model::GridData::axisIndex(currentDirection_);
+  const auto& spacing = grid.spacing(axis);
+  const auto& splits = grid.refinement(axis);
   const int count = static_cast<int>(spacing.size());
   spacingTable_->setRowCount(count);
 

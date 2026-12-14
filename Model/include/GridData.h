@@ -200,6 +200,15 @@ public:
 
   void setOrigin(double x, double y, double z);
 
+  // ========== Per-axis access ==========
+  // Axis index 0, 1, 2 is X, Y, Z. axisIndex turns a direction letter into it, or -1 for anything else.
+  static int axisIndex(const char direction) { return direction == 'X' ? 0 : direction == 'Y' ? 1 : direction == 'Z' ? 2 : -1; }
+  double origin(const int axis) const { return axis == 0 ? originX_ : axis == 1 ? originY_ : originZ_; }
+  const std::vector<double>& spacing(const int axis) const { return axis == 0 ? xSpacing_ : axis == 1 ? ySpacing_ : zSpacing_; }
+  const std::vector<unsigned char>& refinement(const int axis) const {
+    return axis == 0 ? xRefinement_ : axis == 1 ? yRefinement_ : zRefinement_;
+  }
+
   // ========== Variable Spacing (Cell Sizes) ==========
   const std::vector<double>& xSpacing() const { return xSpacing_; }
   const std::vector<double>& ySpacing() const { return ySpacing_; }
