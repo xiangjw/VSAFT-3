@@ -119,13 +119,13 @@ private slots:
     QCOMPARE(map(2), 1L);
   }
 
-  void nodeHistoryMovesEntriesWithTheirNodes() {
+  void nodeHistoryCarriesEntriesWithTheirNodes() {
     AxisMap axes[3];
     splitX(axes);
-    Module::NodeSnapshot current;
-    current.bc[7][1] = 5;
-    current.overrides[1] = headOf(44.0);
-    const auto result = Module::transferNodeHistory(current, {}, axes);
+    Module::NodeSnapshot leaving;
+    leaving.bc[7][1] = 5;
+    leaving.overrides[1] = headOf(44.0);
+    const auto result = Module::transferNodeHistory(leaving, {}, axes);
     QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
     QCOMPARE(result.carried.bc.at(7).at(2), 5);
     QCOMPARE(result.carried.overrides.size(), size_t(1));
@@ -139,11 +139,11 @@ private slots:
     const AxisMap axes[3] = {Module::reverseNodeMap(Module::makeAxisMap({1}, {2})),
                              Module::reverseNodeMap(Module::makeAxisMap({1}, {1})),
                              Module::reverseNodeMap(Module::makeAxisMap({1}, {1}))};
-    Module::NodeSnapshot current;
-    current.bc[7][1] = 5;
-    current.bc[7][2] = 6;
-    current.overrides[1] = headOf(10.0);
-    const auto result = Module::transferNodeHistory(current, {}, axes);
+    Module::NodeSnapshot leaving;
+    leaving.bc[7][1] = 5;
+    leaving.bc[7][2] = 6;
+    leaving.overrides[1] = headOf(10.0);
+    const auto result = Module::transferNodeHistory(leaving, {}, axes);
     QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
     QCOMPARE(result.carried.bc.at(7).at(1), 6);
     QVERIFY(result.carried.overrides.empty());
@@ -155,13 +155,13 @@ private slots:
   void nodeHistoryRestoresEntriesOnlyWhereTheNodeHasNoMatch() {
     AxisMap axes[3];
     splitX(axes);
-    Module::NodeSnapshot current;
-    current.bc[7][1] = 5; // moves to node 2
+    Module::NodeSnapshot leaving;
+    leaving.bc[7][1] = 5; // moves to node 2
     Module::NodeSnapshot restore; // in the new numbering
     restore.bc[7][1] = 9;         // new node 1 is the midpoint: no old counterpart, comes back
-    restore.bc[7][2] = 4;         // new node 2 is old node 1: `current` already decides it
+    restore.bc[7][2] = 4;         // new node 2 is old node 1: `leaving` already decides it
     restore.overrides[1] = headOf(3.0);
-    const auto result = Module::transferNodeHistory(current, restore, axes);
+    const auto result = Module::transferNodeHistory(leaving, restore, axes);
     QCOMPARE(result.carried.bc.at(7).size(), size_t(2));
     QCOMPARE(result.carried.bc.at(7).at(1), 9);
     QCOMPARE(result.carried.bc.at(7).at(2), 5);
@@ -169,14 +169,17 @@ private slots:
     QVERIFY(result.dropped.bc.empty());
   }
 
-  void nodeHistoryWithEmptyRestoreOnlyTransfersCurrent() {
+  void nodeHistoryRestoreThatMapsBackDoesNotOverrideTheLeavingEntries() {
+    // Every restore entry sits on a node that has a counterpart, so none of them comes back.
     AxisMap axes[3];
     splitX(axes);
-    Module::NodeSnapshot current;
-    current.bc[7][1] = 5;
-    current.overrides[1] = headOf(44.0);
-    const auto result = Module::transferNodeHistory(current, Module::NodeSnapshot{}, axes);
-    QCOMPARE(result.carried.bc.size(), size_t(1));
+    Module::NodeSnapshot leaving;
+    leaving.bc[7][1] = 5;
+    leaving.overrides[1] = headOf(44.0);
+    Module::NodeSnapshot restore;
+    restore.bc[7][2] = 4;
+    restore.overrides[2] = headOf(3.0);
+    const auto result = Module::transferNodeHistory(leaving, restore, axes);
     QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
     QCOMPARE(result.carried.bc.at(7).at(2), 5);
     QCOMPARE(result.carried.overrides.size(), size_t(1));
