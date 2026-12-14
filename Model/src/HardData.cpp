@@ -9,6 +9,30 @@ namespace Model {
 
 // ========== HardDataPoint ==========
 
+namespace {
+using Field = std::optional<double> HardDataPoint::*;
+// In HydroProperty enum order.
+constexpr Field kFields[] = {
+  &HardDataPoint::hydraulicConductivityX, &HardDataPoint::hydraulicConductivityY,
+  &HardDataPoint::hydraulicConductivityZ, &HardDataPoint::porosity,
+  &HardDataPoint::specificStorage, &HardDataPoint::alphaX, &HardDataPoint::betaX,
+  &HardDataPoint::alphaY, &HardDataPoint::betaY, &HardDataPoint::alphaZ,
+  &HardDataPoint::betaZ, &HardDataPoint::alphaM, &HardDataPoint::betaM,
+  &HardDataPoint::saturatedContent, &HardDataPoint::residualContent,
+  &HardDataPoint::longitudinalDispersivity, &HardDataPoint::transverseDispersivity,
+  &HardDataPoint::diffusionCoefficient, &HardDataPoint::bulkDensity,
+  &HardDataPoint::distributionCoefficient
+};
+}  // namespace
+
+std::optional<double>& HardDataPoint::value(HydroProperty property) {
+  return this->*kFields[static_cast<int>(property)];
+}
+
+const std::optional<double>& HardDataPoint::value(HydroProperty property) const {
+  return this->*kFields[static_cast<int>(property)];
+}
+
 bool HardDataPoint::isValid() const {
   // Check coordinates
   if (std::isnan(x) || std::isinf(x))

@@ -307,27 +307,17 @@ private slots:
     void allHardDataMeasurementsRoundTrip() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
-        std::optional<double> Model::HardDataPoint::* fields[] = {
-            &Model::HardDataPoint::hydraulicConductivityX, &Model::HardDataPoint::hydraulicConductivityY,
-            &Model::HardDataPoint::hydraulicConductivityZ, &Model::HardDataPoint::porosity,
-            &Model::HardDataPoint::specificStorage, &Model::HardDataPoint::alphaX, &Model::HardDataPoint::betaX,
-            &Model::HardDataPoint::alphaY, &Model::HardDataPoint::betaY, &Model::HardDataPoint::alphaZ,
-            &Model::HardDataPoint::betaZ, &Model::HardDataPoint::alphaM, &Model::HardDataPoint::betaM,
-            &Model::HardDataPoint::saturatedContent, &Model::HardDataPoint::residualContent,
-            &Model::HardDataPoint::longitudinalDispersivity, &Model::HardDataPoint::transverseDispersivity,
-            &Model::HardDataPoint::diffusionCoefficient, &Model::HardDataPoint::bulkDensity,
-            &Model::HardDataPoint::distributionCoefficient
-        };
         Model::HardDataPoint point;
-        for (int index = 0; index < 20; ++index) point.*fields[index] = (index + 1) / 100.0;
+        const auto& props = Model::allHydroProperties();
+        for (size_t index = 0; index < props.size(); ++index) point.value(props[index]) = (index + 1) / 100.0;
         pm.hardData().addDataPoint(point);
         const QString path = dir_.filePath("all-hard-data.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         pm.newProject();
         QVERIFY(Module::loadProjectFile(path).ok());
         QCOMPARE(pm.hardData().count(), 1);
-        for (int index = 0; index < 20; ++index)
-            QCOMPARE((pm.hardData().getDataPoint(0)->*fields[index]).value_or(-1), (index + 1) / 100.0);
+        for (size_t index = 0; index < props.size(); ++index)
+            QCOMPARE(pm.hardData().getDataPoint(0)->value(props[index]).value_or(-1), (index + 1) / 100.0);
     }
 
     void hardDataCsvStillImportsAndExports() {

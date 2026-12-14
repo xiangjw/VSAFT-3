@@ -1,5 +1,6 @@
 ﻿#include "HardDataPanel.h"
 #include <QGroupBox>
+#include <iterator>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "ModelSettings.h"
@@ -110,50 +111,14 @@ void HardDataPanel::refreshTable() const {
     tblHardData_->setItem(row, 0, new QTableWidgetItem(locStr));
 
     // ✅ Column 1: Property abbreviations (e.g., "Kx, Ky, n")
+    // Abbreviations in HydroProperty enum order.
+    static const char* const kAbbreviations[] = {
+      "Kx", "Ky", "Kz", "n", "Ss", "αX", "βX", "αY", "βY", "αZ", "βZ",
+      "αM", "βM", "θs", "θr", "αL", "αT", "D", "ρb", "Kd"};
+    static_assert(std::size(kAbbreviations) == Model::HYDRO_PROPERTY_COUNT);
     QStringList measured;
-    if (point.hydraulicConductivityX.has_value())
-      measured << "Kx";
-    if (point.hydraulicConductivityY.has_value())
-      measured << "Ky";
-    if (point.hydraulicConductivityZ.has_value())
-      measured << "Kz";
-    if (point.porosity.has_value())
-      measured << "n";
-    if (point.specificStorage.has_value())
-      measured << "Ss";
-
-    if (point.alphaX.has_value())
-      measured << "αX";
-    if (point.betaX.has_value())
-      measured << "βX";
-    if (point.alphaY.has_value())
-      measured << "αY";
-    if (point.betaY.has_value())
-      measured << "βY";
-    if (point.alphaZ.has_value())
-      measured << "αZ";
-    if (point.betaZ.has_value())
-      measured << "βZ";
-
-    if (point.alphaM.has_value())
-      measured << "αM";
-    if (point.betaM.has_value())
-      measured << "βM";
-    if (point.saturatedContent.has_value())
-      measured << "θs";
-    if (point.residualContent.has_value())
-      measured << "θr";
-
-    if (point.longitudinalDispersivity.has_value())
-      measured << "αL";
-    if (point.transverseDispersivity.has_value())
-      measured << "αT";
-    if (point.diffusionCoefficient.has_value())
-      measured << "D";
-    if (point.bulkDensity.has_value())
-      measured << "ρb";
-    if (point.distributionCoefficient.has_value())
-      measured << "Kd";
+    for (const auto property : Model::allHydroProperties())
+      if (point.value(property).has_value()) measured << kAbbreviations[static_cast<int>(property)];
 
     QString propsStr = measured.isEmpty() ? "(none)" : measured.join(", ");
     tblHardData_->setItem(row, 1, new QTableWidgetItem(propsStr));
@@ -323,79 +288,7 @@ void HardDataPanel::showEditDialog(const int index) {
       if (pw.checkbox->isChecked()) {
         double value = pw.spinbox->value();
 
-        // Map to HardDataPoint fields
-        switch (pw.property) {
-          // Saturated flow (0-4)
-          case Model::HydroProperty::Kx:
-            point.hydraulicConductivityX = value;
-            break;
-          case Model::HydroProperty::Ky:
-            point.hydraulicConductivityY = value;
-            break;
-          case Model::HydroProperty::Kz:
-            point.hydraulicConductivityZ = value;
-            break;
-          case Model::HydroProperty::Porosity:
-            point.porosity = value;
-            break;
-          case Model::HydroProperty::Ss:
-            point.specificStorage = value;
-            break;
-
-          // Relative conductivity (5-10)
-          case Model::HydroProperty::AlphaX:
-            point.alphaX = value;
-            break;
-          case Model::HydroProperty::BetaX:
-            point.betaX = value;
-            break;
-          case Model::HydroProperty::AlphaY:
-            point.alphaY = value;
-            break;
-          case Model::HydroProperty::BetaY:
-            point.betaY = value;
-            break;
-          case Model::HydroProperty::AlphaZ:
-            point.alphaZ = value;
-            break;
-          case Model::HydroProperty::BetaZ:
-            point.betaZ = value;
-            break;
-
-          // Moisture release (11-14)
-          case Model::HydroProperty::AlphaM:
-            point.alphaM = value;
-            break;
-          case Model::HydroProperty::BetaM:
-            point.betaM = value;
-            break;
-          case Model::HydroProperty::SaturatedContent:
-            point.saturatedContent = value;
-            break;
-          case Model::HydroProperty::ResidualContent:
-            point.residualContent = value;
-            break;
-
-          // Transport (15-19)
-          case Model::HydroProperty::Longitudinal:
-            point.longitudinalDispersivity = value;
-            break;
-          case Model::HydroProperty::Transverse:
-            point.transverseDispersivity = value;
-            break;
-          case Model::HydroProperty::Diffusion:
-            point.diffusionCoefficient = value;
-            break;
-          case Model::HydroProperty::BulkDensity:
-            point.bulkDensity = value;
-            break;
-          case Model::HydroProperty::DistributionCoef:
-            point.distributionCoefficient = value;
-            break;
-
-          default:
-            break;
-        }
+        point.value(pw.property) = value;
       }
     }
 

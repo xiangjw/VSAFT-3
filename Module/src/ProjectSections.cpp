@@ -18,18 +18,8 @@
 namespace Module {
 
 namespace {
-constexpr std::optional<double> Model::HardDataPoint::* kHardDataProperties[] = {
-  &Model::HardDataPoint::hydraulicConductivityX, &Model::HardDataPoint::hydraulicConductivityY,
-  &Model::HardDataPoint::hydraulicConductivityZ, &Model::HardDataPoint::porosity,
-  &Model::HardDataPoint::specificStorage, &Model::HardDataPoint::alphaX, &Model::HardDataPoint::betaX,
-  &Model::HardDataPoint::alphaY, &Model::HardDataPoint::betaY, &Model::HardDataPoint::alphaZ,
-  &Model::HardDataPoint::betaZ, &Model::HardDataPoint::alphaM, &Model::HardDataPoint::betaM,
-  &Model::HardDataPoint::saturatedContent, &Model::HardDataPoint::residualContent,
-  &Model::HardDataPoint::longitudinalDispersivity, &Model::HardDataPoint::transverseDispersivity,
-  &Model::HardDataPoint::diffusionCoefficient, &Model::HardDataPoint::bulkDensity,
-  &Model::HardDataPoint::distributionCoefficient
-};
-constexpr int kHardDataPropertyCount = std::size(kHardDataProperties);
+// The .vsp hard-data field order is the HydroProperty enum order.
+const int kHardDataPropertyCount = static_cast<int>(Model::allHydroProperties().size());
 
 // Optional trailing section of the project body: initial conditions. Absent when they are the defaults, so files
 // without it (every file written before it existed) load with default initial conditions.
@@ -167,8 +157,9 @@ std::optional<QByteArray> encodeHardData(const QDataStream& like, const ProjectM
   if (pm.hardData().isEmpty()) return QByteArray();
   for (const auto& point : pm.hardData().getAllDataPoints()) {
     if (!point.isValid()) return std::nullopt;
-    for (const auto property : kHardDataProperties) {
-      if ((point.*property) && !std::isfinite(*(point.*property))) return std::nullopt;
+    for (const auto property : Model::allHydroProperties()) {
+      const auto& v = point.value(property);
+      if (v && !std::isfinite(*v)) return std::nullopt;
     }
   }
   return taggedSection(like, ProjectSection::HardData, [&](QDataStream& out) {
@@ -177,10 +168,10 @@ std::optional<QByteArray> encodeHardData(const QDataStream& like, const ProjectM
       out << point.x << point.y << point.z;
       quint32 mask = 0;
       for (int index = 0; index < kHardDataPropertyCount; ++index)
-        if ((point.*kHardDataProperties[index]).has_value()) mask |= quint32(1) << index;
+        if (point.value(Model::allHydroProperties()[index]).has_value()) mask |= quint32(1) << index;
       out << mask;
-      for (const auto property : kHardDataProperties)
-        if (point.*property) out << *(point.*property);
+      for (const auto property : Model::allHydroProperties())
+        if (const auto& v = point.value(property)) out << *v;
     }
   });
 }
@@ -314,7 +305,7 @@ bool decodeHardData(QDataStream& ds, ProjectContents& c) {
         double value;
         ds >> value;
         if (ds.status() != QDataStream::Ok || !std::isfinite(value)) return false;
-        point.*kHardDataProperties[index] = value;
+        point.value(Model::allHydroProperties()[index]) = value;
       }
     }
     if (!point.isValid()) return false;

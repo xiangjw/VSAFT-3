@@ -42,6 +42,10 @@ add_executable(tst_grid_axis tst_grid_axis.cpp)
 target_link_libraries(tst_grid_axis PRIVATE Qt6::Core Qt6::Test Model)
 add_test(NAME grid_axis COMMAND tst_grid_axis)
 
+add_executable(tst_hard_data tst_hard_data.cpp)
+target_link_libraries(tst_hard_data PRIVATE Qt6::Core Qt6::Test Model)
+add_test(NAME hard_data COMMAND tst_hard_data)
+
 add_executable(tst_random_field_grid tst_random_field_grid.cpp)
 target_link_libraries(tst_random_field_grid PRIVATE Qt6::Core Qt6::Test Model)
 add_test(NAME random_field_grid COMMAND tst_random_field_grid)
@@ -314,7 +318,7 @@ set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit t
     tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_time_series_csv tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
-    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_axis_map tst_hydro_properties tst_refinement_level tst_random_field_grid tst_grid_axis
+    tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_axis_map tst_hydro_properties tst_refinement_level tst_random_field_grid tst_grid_axis tst_hard_data
     tst_simulation_material_rows tst_well_series)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})

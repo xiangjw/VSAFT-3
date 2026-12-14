@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "HydroProperties.h"
 #include "ModelExport.h"
 #include <string>
 #include <vector>
@@ -46,6 +47,9 @@ struct MODEL_EXPORT HardDataPoint {
   std::optional<double> bulkDensity;
   std::optional<double> distributionCoefficient;
 
+  // The measured value of one property, by HydroProperty (the one property-to-field mapping).
+  std::optional<double>& value(HydroProperty property);
+  const std::optional<double>& value(HydroProperty property) const;
 
   // Validation
   bool isValid() const;
