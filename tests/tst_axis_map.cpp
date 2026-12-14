@@ -126,10 +126,10 @@ private slots:
     current.bc[7][1] = 5;
     current.overrides[1] = headOf(44.0);
     const auto result = Module::transferNodeHistory(current, {}, axes);
-    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
-    QCOMPARE(result.moved.bc.at(7).at(2), 5);
-    QCOMPARE(result.moved.overrides.size(), size_t(1));
-    QCOMPARE(result.moved.overrides.at(2).head().value(), 44.0);
+    QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.carried.bc.at(7).at(2), 5);
+    QCOMPARE(result.carried.overrides.size(), size_t(1));
+    QCOMPARE(result.carried.overrides.at(2).head().value(), 44.0);
     QVERIFY(result.dropped.bc.empty());
     QVERIFY(result.dropped.overrides.empty());
   }
@@ -144,9 +144,9 @@ private slots:
     current.bc[7][2] = 6;
     current.overrides[1] = headOf(10.0);
     const auto result = Module::transferNodeHistory(current, {}, axes);
-    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
-    QCOMPARE(result.moved.bc.at(7).at(1), 6);
-    QVERIFY(result.moved.overrides.empty());
+    QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.carried.bc.at(7).at(1), 6);
+    QVERIFY(result.carried.overrides.empty());
     QCOMPARE(result.dropped.bc.at(7).size(), size_t(1));
     QCOMPARE(result.dropped.bc.at(7).at(1), 5); // keeps its old id
     QCOMPARE(result.dropped.overrides.at(1).head().value(), 10.0);
@@ -162,10 +162,10 @@ private slots:
     restore.bc[7][2] = 4;         // new node 2 is old node 1: `current` already decides it
     restore.overrides[1] = headOf(3.0);
     const auto result = Module::transferNodeHistory(current, restore, axes);
-    QCOMPARE(result.moved.bc.at(7).size(), size_t(2));
-    QCOMPARE(result.moved.bc.at(7).at(1), 9);
-    QCOMPARE(result.moved.bc.at(7).at(2), 5);
-    QCOMPARE(result.moved.overrides.at(1).head().value(), 3.0);
+    QCOMPARE(result.carried.bc.at(7).size(), size_t(2));
+    QCOMPARE(result.carried.bc.at(7).at(1), 9);
+    QCOMPARE(result.carried.bc.at(7).at(2), 5);
+    QCOMPARE(result.carried.overrides.at(1).head().value(), 3.0);
     QVERIFY(result.dropped.bc.empty());
   }
 
@@ -176,11 +176,11 @@ private slots:
     current.bc[7][1] = 5;
     current.overrides[1] = headOf(44.0);
     const auto result = Module::transferNodeHistory(current, Module::NodeSnapshot{}, axes);
-    QCOMPARE(result.moved.bc.size(), size_t(1));
-    QCOMPARE(result.moved.bc.at(7).size(), size_t(1));
-    QCOMPARE(result.moved.bc.at(7).at(2), 5);
-    QCOMPARE(result.moved.overrides.size(), size_t(1));
-    QCOMPARE(result.moved.overrides.at(2).head().value(), 44.0);
+    QCOMPARE(result.carried.bc.size(), size_t(1));
+    QCOMPARE(result.carried.bc.at(7).size(), size_t(1));
+    QCOMPARE(result.carried.bc.at(7).at(2), 5);
+    QCOMPARE(result.carried.overrides.size(), size_t(1));
+    QCOMPARE(result.carried.overrides.at(2).head().value(), 44.0);
     QVERIFY(result.dropped.bc.empty());
     QVERIFY(result.dropped.overrides.empty());
   }

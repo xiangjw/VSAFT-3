@@ -495,7 +495,7 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       AxisMap axes[3];
       makeEditMaps(grid, current, *this, targetCoords, axes);
       auto transfer = transferNodeHistory(leavingNodes, nodes, axes);
-      edit.nodes = std::move(transfer.moved);
+      edit.nodes = std::move(transfer.carried);
       leavingNodes = std::move(transfer.dropped);
     }
     forEachMaterialAssignment(materialAssignments, [&](long id, int materialId) {
@@ -631,7 +631,7 @@ GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, 
     // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
     // entries that undo drops (redo can only follow an undo).
     auto transfer = transferNodeHistory(before.nodes, after.nodes, axes);
-    edit.nodes = std::move(transfer.moved);
+    edit.nodes = std::move(transfer.carried);
     before.nodes = std::move(transfer.dropped);
     after.captureCells(*this, edit.properties, edit.assignments, edit.masks);
   }
