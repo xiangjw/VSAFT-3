@@ -94,11 +94,6 @@ public:
     return materialId == 0 ? Model::HydroPropertySet{} : materials_->getCellProperties(sample(cellId), materialId, inverse_);
   }
 
-  // Resets `properties` to the base value (an unassigned cell is left alone: its value is its own).
-  void applyBase(Model::HydroPropertySet& properties, const long cellId, const int materialId) const {
-    if (materialId != 0) properties = baseProperties(cellId, materialId);
-  }
-
   // Which properties of `actual` are overridden. An unassigned cell has no base to inherit from, so every
   // property is its own.
   Model::CellPropertyMask overridden(const Model::HydroPropertySet& actual, const Model::CellPropertyMask& explicitMask,
@@ -123,6 +118,11 @@ public:
   }
 
 private:
+  // Resets `properties` to the base value (an unassigned cell is left alone: its value is its own).
+  void applyBase(Model::HydroPropertySet& properties, const long cellId, const int materialId) const {
+    if (materialId != 0) properties = baseProperties(cellId, materialId);
+  }
+
   CellBase(const Model::MaterialData& materials, Model::BaseCellMap baseCell, const bool inverse)
     : materials_(&materials), baseCell_(std::move(baseCell)), inverse_(inverse) {}
 
