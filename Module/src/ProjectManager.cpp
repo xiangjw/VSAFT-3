@@ -496,14 +496,7 @@ void ProjectManager::replaceContents(ProjectContents& c) {
       qWarning("Project loaded, but a notification handler failed");
     }
   };
-  notify([&] { emit undoStack_->indexChanged(undoStack_->index()); });
-  notify([&] { emit undoStack_->canUndoChanged(undoStack_->canUndo()); });
-  notify([&] { emit undoStack_->undoTextChanged(undoStack_->undoText()); });
-  notify([&] { emit undoStack_->canRedoChanged(undoStack_->canRedo()); });
-  notify([&] { emit undoStack_->redoTextChanged(undoStack_->redoText()); });
-  if (wasClean != undoStack_->isClean()) {
-    notify([&] { emit undoStack_->cleanChanged(undoStack_->isClean()); });
-  }
+  undoStack_->publishState(wasClean, notify);
   holdDirtySignal_ = wasHoldingDirtySignal;
   notify([&] { emitIfDirtyChanged(); });
   // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.

@@ -161,14 +161,7 @@ bool ProjectUndoStack::redo() {
 }
 
 void ProjectUndoStack::publishGridStep(ProjectManager& manager, const bool withCells, const bool wasClean) {
-  emit indexChanged(index());
-  emit canUndoChanged(canUndo());
-  emit undoTextChanged(undoText());
-  emit canRedoChanged(canRedo());
-  emit redoTextChanged(redoText());
-  if (isClean() != wasClean) {
-    emit cleanChanged(isClean());
-  }
+  publishState(wasClean, [](const auto& emitSignal) { emitSignal(); });
   manager.notifyGridEdit(withCells);
 }
 
