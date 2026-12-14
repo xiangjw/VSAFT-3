@@ -149,7 +149,7 @@ ProjectManager::ProjectManager()
 }
 
 // ========== Grid Operations ==========
-// NOTE: Grid operations are implemented in ProjectManager_Grid.cpp
+// NOTE: Grid operations are implemented in GridManager.cpp
 
 // ========== Material Operations ==========
 
