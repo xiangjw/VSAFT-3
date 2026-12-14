@@ -42,6 +42,14 @@ std::string WellStressAssignment::WellSeries::pointProblem(const TimeValue& tv) 
   return "";
 }
 
+std::string WellStressAssignment::WellSeries::rowProblem(const std::vector<TimeValue>& rows, const TimeValue& point,
+                                                         const size_t replacing) const {
+  if (auto bad = pointProblem(point); !bad.empty()) return bad;
+  for (size_t i = 0; i < rows.size(); ++i)
+    if (i != replacing && rows[i].time == point.time) return "Another row already has this time";
+  return {};
+}
+
 std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValue>& values) const {
   // The message is built only when a check fails: valid series are the common case and are checked on every save.
   const auto at = [this](const char* what, size_t i) {

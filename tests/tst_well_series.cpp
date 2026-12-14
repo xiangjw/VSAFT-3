@@ -137,6 +137,17 @@ private slots:
     }
   }
 
+  // The dialog asks this for a new or edited row: the point rule, plus one row per time among the other rows.
+  void rowProblemRefusesATimeAnotherRowHas() {
+    const auto& s = WellStressAssignment::series()[0];
+    const std::vector<TimeValue> rows{{1.0, 1.0}, {2.0, 2.0}};
+    QVERIFY(s.rowProblem(rows, {3.0, 1.0}).empty());                    // new time: kept
+    QCOMPARE(s.rowProblem(rows, {2.0, 9.0}), std::string("Another row already has this time"));  // taken time
+    QVERIFY(s.rowProblem(rows, {2.0, 9.0}, 1).empty());                 // row 1 edited in place: its own time is fine
+    QVERIFY(!s.rowProblem(rows, {1.0, 2.0}, 1).empty());                // row 1 moved onto row 0's time: refused
+    QVERIFY(!s.rowProblem(rows, {-1.0, 1.0}).empty());                  // the point rule still applies
+  }
+
   // The dialog asks this before an edit: only a problem the edit would create counts, not one already there.
   void problemAfterSettingReportsOnlyNewProblems() {
     const auto& pumping = WellStressAssignment::series()[0];

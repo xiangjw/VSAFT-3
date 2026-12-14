@@ -28,7 +28,8 @@
 
 // ========== TimeSeriesModel Implementation ==========
 
-TimeSeriesModel::TimeSeriesModel(QObject* parent) : QAbstractTableModel(parent) {}
+TimeSeriesModel::TimeSeriesModel(const Model::WellStressAssignment::WellSeries& series, QObject* parent)
+    : QAbstractTableModel(parent), series_(series) {}
 
 int TimeSeriesModel::rowCount(const QModelIndex& parent) const {
   return parent.isValid() ? 0 : static_cast<int>(timeSeries_.size());
@@ -81,25 +82,15 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
     return false;
   }
 
-  // The series rule for the point as it would be after the edit, so a bad cell is refused now, not at OK.
-  if (series_) {
-    Model::TimeValue edited = timeSeries_[index.row()];
-    (index.column() == 0 ? edited.time : edited.value) = newValue;
-    if (const auto bad = series_->pointProblem(edited); !bad.empty()) {
-      emit editRejected(QString::fromStdString(bad) + ".");
-      return false;
-    }
+  // The series rule for the row as it would be after the edit, so a bad cell is refused now, not at OK.
+  Model::TimeValue edited = timeSeries_[index.row()];
+  (index.column() == 0 ? edited.time : edited.value) = newValue;
+  if (const auto bad = series_.rowProblem(timeSeries_, edited, static_cast<size_t>(index.row())); !bad.empty()) {
+    emit editRejected(QString::fromStdString(bad) + ".");
+    return false;
   }
 
   if (index.column() == 0) {
-    // Changing time: a series may hold one row per time, so refuse a time another row already has
-    const bool clashes = std::any_of(timeSeries_.begin(), timeSeries_.end(), [&](const Model::TimeValue& tv) {
-      return tv.time == newValue && &tv != &timeSeries_[index.row()];
-    });
-    if (clashes) {
-      emit editRejected("Another row already has this time.");
-      return false;
-    }
     timeSeries_[index.row()].time = newValue;
     // Re-sort to maintain order
     std::sort(timeSeries_.begin(), timeSeries_.end());
@@ -120,16 +111,8 @@ void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
   // Rows that break the series rule or repeat a time are left out (the first in file order stays: the solver needs
-  // one value per time), sorted by time. Without a series only the order and repeats are handled.
-  size_t dropped = 0;
-  if (series_) {
-    dropped = series_->repair(timeSeries_);
-  } else {
-    std::stable_sort(timeSeries_.begin(), timeSeries_.end());
-    timeSeries_.erase(std::unique(timeSeries_.begin(), timeSeries_.end(),
-                                  [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time == b.time; }),
-                      timeSeries_.end());
-  }
+  // one value per time), sorted by time.
+  const size_t dropped = series_.repair(timeSeries_);
   endResetModel();
   emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
   // After the reset: the dialog shows this in a modal box, and the views repaint meanwhile.
@@ -142,19 +125,13 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
 }
 
 void TimeSeriesModel::addPoint(const double time, const double value) {
-  if (series_) {
-    if (const auto bad = series_->pointProblem(Model::TimeValue{time, value}); !bad.empty()) {
-      emit editRejected(QString::fromStdString(bad) + ".");
-      return;
-    }
+  if (const auto bad = series_.rowProblem(timeSeries_, Model::TimeValue{time, value}); !bad.empty()) {
+    emit editRejected(QString::fromStdString(bad) + ".");
+    return;
   }
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});
-  if (it != timeSeries_.end() && it->time == time) {
-    emit editRejected("Another row already has this time.");
-    return;
-  }
   int row = static_cast<int>(std::distance(timeSeries_.begin(), it));
 
   beginInsertRows(QModelIndex(), row, row);
@@ -390,8 +367,7 @@ void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSerie
   auto* layout = new QHBoxLayout(tab.widget);
 
   tab.tableView = new QTableView(tab.widget);
-  tab.model = new TimeSeriesModel(tab.widget);
-  tab.model->setSeries(tab.wellSeries);
+  tab.model = new TimeSeriesModel(wellSeries, tab.widget);
   tab.tableView->setModel(tab.model);
   tab.tableView->setMaximumWidth(250);
   layout->addWidget(tab.tableView);

@@ -237,6 +237,10 @@ public:
     void write(WellStressAssignment& a, const std::vector<TimeValue>& values) const { (a.*set)(values); }
     // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): empty when kept, else a short reason.
     std::string pointProblem(const TimeValue& point) const;
+    // The rule for `point` as a row among `rows`: pointProblem, plus one row per time. `replacing` is the index of
+    // the row being edited (ignored for the clash check), or kNewRow for a new row. Empty when kept, else a reason.
+    static constexpr size_t kNewRow = static_cast<size_t>(-1);
+    std::string rowProblem(const std::vector<TimeValue>& rows, const TimeValue& point, size_t replacing = kNewRow) const;
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
     // Makes `values` keep the rule: leaves out points that break it and repeats of a time (the first stays), sorts
