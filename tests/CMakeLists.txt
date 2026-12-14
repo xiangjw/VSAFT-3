@@ -26,7 +26,7 @@ target_include_directories(tst_cell_provenance PRIVATE ${PROJECT_SOURCE_DIR}/Mod
 add_test(NAME cell_provenance COMMAND tst_cell_provenance)
 
 add_executable(tst_axis_map tst_axis_map.cpp)
-target_link_libraries(tst_axis_map PRIVATE Qt6::Core Qt6::Test)
+target_link_libraries(tst_axis_map PRIVATE Qt6::Core Qt6::Test Module)
 target_include_directories(tst_axis_map PRIVATE ${PROJECT_SOURCE_DIR}/Module/src)
 add_test(NAME axis_map COMMAND tst_axis_map)
 

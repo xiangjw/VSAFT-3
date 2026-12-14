@@ -1,6 +1,7 @@
 #include "ProjectManager.h"
 #include "AxisCoordinates.h"
 #include "AxisMap.h"
+#include "NodeHistory.h"
 #include "GridBuilder.h"
 #include "GridCounts.h"
 #include "GridData.h"
@@ -322,47 +323,6 @@ void remapCells(const ProjectManager& manager, const AxisMap (&axes)[3],
   });
 }
 
-NodeSnapshot transferNodeHistory(NodeSnapshot& current, const NodeSnapshot& restore, const AxisMap axes[3]) {
-  const NodeMap newId(axes);
-  NodeSnapshot next;
-  NodeSnapshot dropped;
-  for (const auto& [stressId, nodes] : current.bc) {
-    for (const auto& [nodeId, bcId] : nodes) {
-      if (const long id = newId(nodeId); id >= 0) {
-        next.bc[stressId][id] = bcId;
-      } else {
-        dropped.bc[stressId][nodeId] = bcId;
-      }
-    }
-  }
-  for (const auto& [nodeId, state] : current.overrides) {
-    if (const long id = newId(nodeId); id >= 0) {
-      next.overrides[id] = state;
-    } else {
-      dropped.overrides[nodeId] = state;
-    }
-  }
-  if (!restore.bc.empty() || !restore.overrides.empty()) {
-    AxisMap back[3];
-    for (int axis = 0; axis < 3; ++axis) back[axis] = reverseNodeMap(axes[axis]);
-    const NodeMap backId(back);
-    for (const auto& [stressId, nodes] : restore.bc) {
-      for (const auto& [nodeId, bcId] : nodes) {
-        if (backId(nodeId) < 0) {
-          next.bc[stressId][nodeId] = bcId;
-        }
-      }
-    }
-    for (const auto& [nodeId, state] : restore.overrides) {
-      if (backId(nodeId) < 0) {
-        next.overrides[nodeId] = state;
-      }
-    }
-  }
-  current = std::move(dropped);
-  return next;
-}
-
 double currentOrigin(const Model::GridData& grid, const int axis) {
   return axis == 0 ? grid.originX() : axis == 1 ? grid.originY() : grid.originZ();
 }
@@ -534,7 +494,9 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
     } else {
       AxisMap axes[3];
       makeEditMaps(grid, current, *this, targetCoords, axes);
-      edit.nodes = transferNodeHistory(leavingNodes, nodes, axes);
+      auto transfer = transferNodeHistory(leavingNodes, nodes, axes);
+      edit.nodes = std::move(transfer.carried);
+      leavingNodes = std::move(transfer.dropped);
     }
     forEachMaterialAssignment(materialAssignments, [&](long id, int materialId) {
       edit.assignments.emplace(id, materialId);
@@ -668,7 +630,9 @@ GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, 
     remapCells(*this, axes, edit.assignments, edit.properties, edit.masks);
     // The command keeps only what this edit drops; after.nodes stays empty until undo fills it with the
     // entries that undo drops (redo can only follow an undo).
-    edit.nodes = transferNodeHistory(before.nodes, after.nodes, axes);
+    auto transfer = transferNodeHistory(before.nodes, after.nodes, axes);
+    edit.nodes = std::move(transfer.carried);
+    before.nodes = std::move(transfer.dropped);
     after.captureCells(*this, edit.properties, edit.assignments, edit.masks);
   }
   edit.prepareRandomFields(*this, refines);
