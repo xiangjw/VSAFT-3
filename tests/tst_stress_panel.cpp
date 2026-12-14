@@ -372,6 +372,21 @@ private slots:
         QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
     }
 
+    // A valid edit of either column is accepted on a row among several others: the row being edited is not a clash
+    // with itself, and a time moved onto another row's time is.
+    void validCellEditsAmongSeveralRowsAreAccepted() {
+        TimeSeriesModel model(injectionSeries());
+        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{5.0, 2.0}, Model::TimeValue{10.0, 3.0}});
+        QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
+        QVERIFY(model.setData(model.index(1, 1), "7", Qt::EditRole));
+        QCOMPARE(model.getData()[1].value, 7.0);
+        QVERIFY(model.setData(model.index(1, 0), "6", Qt::EditRole));
+        QCOMPARE(model.getData()[1].time, 6.0);
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(!model.setData(model.index(1, 0), "10", Qt::EditRole));
+        QCOMPARE(spy.count(), 1);
+    }
+
     // Added points and bulk loads keep the series rule too, not only cell edits; each refusal says why.
     void addAndBulkLoadKeepTheSeriesRule() {
         TimeSeriesModel model(injectionSeries());
