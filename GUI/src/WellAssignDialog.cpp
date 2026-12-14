@@ -85,10 +85,8 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
   // The series rule for the row as it would be after the edit, so a bad cell is refused now, not at OK.
   Model::TimeValue edited = timeSeries_[index.row()];
   (index.column() == 0 ? edited.time : edited.value) = newValue;
-  if (const auto bad = series_.rowProblem(timeSeries_, edited, static_cast<size_t>(index.row())); !bad.empty()) {
-    emit editRejected(QString::fromStdString(bad) + ".");
+  if (refuses(series_.rowProblem(timeSeries_, edited, static_cast<size_t>(index.row()))))
     return false;
-  }
 
   if (index.column() == 0) {
     timeSeries_[index.row()].time = newValue;
@@ -124,11 +122,16 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
   return timeSeries_;
 }
 
+bool TimeSeriesModel::refuses(const std::string& problem) {
+  if (problem.empty())
+    return false;
+  emit editRejected(QString::fromStdString(problem) + ".");
+  return true;
+}
+
 void TimeSeriesModel::addPoint(const double time, const double value) {
-  if (const auto bad = series_.rowProblem(timeSeries_, Model::TimeValue{time, value}); !bad.empty()) {
-    emit editRejected(QString::fromStdString(bad) + ".");
+  if (refuses(series_.rowProblem(timeSeries_, Model::TimeValue{time, value})))
     return;
-  }
   // Insert in sorted position
   auto it = std::lower_bound(timeSeries_.begin(), timeSeries_.end(),
                              Model::TimeValue{time, value});

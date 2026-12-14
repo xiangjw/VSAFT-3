@@ -24,6 +24,9 @@
 #include "StressData.h"
 #include "Stress.h"
 
+// The pumping series: allows negative values, so tests that need no particular rule can use it.
+static const Model::WellStressAssignment::WellSeries& pumpingSeries() { return Model::WellStressAssignment::series()[0]; }
+
 class TstStressPanel : public QObject {
     Q_OBJECT
 private slots:
@@ -306,14 +309,14 @@ private slots:
     }
     // Replacing a series (as an import does) must tell listeners, so the chart redraws with the new points.
     void setDataEmitsTimeSeriesChanged() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QCOMPARE(spy.count(), 1);
     }
 
     void cellEditRejectsNonFinite() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "nan", Qt::EditRole));
         QVERIFY(!model.setData(model.index(1, 1), "inf", Qt::EditRole));
@@ -322,7 +325,7 @@ private slots:
     }
 
     void timeEditRejectsDuplicateTime() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
         QCOMPARE(model.getData().size(), size_t(2));
@@ -333,7 +336,7 @@ private slots:
     }
 
     void setDataDropsRepeatedTimes() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
         QCOMPARE(model.getData().size(), size_t(2));
         QCOMPARE(model.getData()[1].time, 10.0);
@@ -341,7 +344,7 @@ private slots:
     }
 
     void refusedTimeEditEmitsReason() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
@@ -534,7 +537,7 @@ private slots:
     }
 
     void clearEmitsTimeSeriesChanged() {
-        TimeSeriesModel model(Model::WellStressAssignment::series()[0]);
+        TimeSeriesModel model(pumpingSeries());
         model.setData({Model::TimeValue{0.0, 1.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.clear();

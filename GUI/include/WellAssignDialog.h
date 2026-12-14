@@ -35,6 +35,9 @@ signals:
   void editRejected(const QString& reason); // a cell edit was refused; reason is shown to the user
 
 private:
+  // Tells the user why a row was refused; true when `problem` (a WellSeries reason) is not empty.
+  bool refuses(const std::string& problem);
+
   std::vector<Model::TimeValue> timeSeries_;
   const Model::WellStressAssignment::WellSeries& series_;
 };
