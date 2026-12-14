@@ -172,14 +172,13 @@ bool ProjectManager::assignMaterialToCells(const std::vector<long>& cellIds, con
     }
   }
 
-  const bool inverse = modelSettings_.isInverse();
-  const auto baseCellId = gridData_->baseCellMap();
+  const auto base = CellBase::live(*gridData_, *materialData_, modelSettings_);
   const auto cellChanges = [&](const long cellId) {
     // An override counts even when it equals the Material value: assignment clears it (resetToMaterial).
     if (materialData_->getCellMaterialId(cellId) != materialId) return true;
     if (gridData_->cellPropertyMask(cellId).any()) return true;
     return !sameProperties(gridData_->getCellProperties(static_cast<int>(cellId)),
-                           baseProperties(*materialData_, static_cast<int>(baseCellId(cellId)), materialId, inverse));
+                           base.baseProperties(cellId, materialId));
   };
   std::unordered_set<long> seen;
   std::vector<long> changedCells;
@@ -209,15 +208,14 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
 // Re-inherits the Material value of each assigned cell in `cells`, keeping explicit overrides. Callers own the
 // signal and the dirty flag, so their timing stays as it was.
 static void refreshCellsFromMaterial(Model::GridData& grid, const Model::MaterialData& materials,
-                                     const std::ranges::input_range auto& cells, const bool inverse) {
-  const auto baseCellId = grid.baseCellMap();
+                                     const Model::ModelSettings& settings, const std::ranges::input_range auto& cells) {
+  const auto base = CellBase::live(grid, materials, settings);
   for (const long cellId : cells) {
     const int materialId = materials.getCellMaterialId(cellId);
     if (materialId == 0) continue;
     grid.setCellProperties(
         static_cast<int>(cellId),
-        inheritMaterial({}, grid.cellProperties()[cellId], grid.cellPropertyMask(cellId), materials,
-                        static_cast<int>(baseCellId(cellId)), materialId, inverse));
+        base.inheritMaterial({}, grid.cellProperties()[cellId], grid.cellPropertyMask(cellId), cellId, materialId));
   }
 }
 
@@ -241,10 +239,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     }
   }
 
-  const auto baseCellId = gridData_->baseCellMap();
-  const auto assignedProperties = [&](const long cellId) {
-    return materialData_->getCellProperties(static_cast<int>(baseCellId(cellId)), materialId, isInverseProblem);
-  };
+  const auto base = CellBase::live(*gridData_, *materialData_, modelSettings_);
+  const auto assignedProperties = [&](const long cellId) { return base.baseProperties(cellId, materialId); };
   if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
         const auto mask = gridData_->cellPropertyMask(cellId);
         return overriddenProperties(gridData_->cellProperties()[cellId], mask, assignedProperties(cellId)) == mask;
@@ -263,7 +259,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                field.ny, field.nz, field.dx, field.dy, field.dz);
 
   if (success && gridExists) {
-    refreshCellsFromMaterial(*gridData_, *materialData_, affectedCells, isInverseProblem);
+    refreshCellsFromMaterial(*gridData_, *materialData_, modelSettings_, affectedCells);
     emit gridData_->cellPropertiesChanged();
   }
   if (success) {
@@ -526,8 +522,8 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (inverseChanged && gridData_->isInitialized()) {
     // An estimated property reads its mean in an inverse run and its random field otherwise: inherited Cell
     // values follow the model type, explicit overrides stay.
-    refreshCellsFromMaterial(*gridData_, *materialData_, std::views::iota(0L, gridData_->cellPropertyCount()),
-                             modelSettings_.isInverse());
+    refreshCellsFromMaterial(*gridData_, *materialData_, modelSettings_,
+                             std::views::iota(0L, gridData_->cellPropertyCount()));
     emit gridData_->cellPropertiesChanged();
   }
   markDirty();

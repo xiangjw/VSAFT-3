@@ -7,14 +7,16 @@
 // One rule each:
 //  - Overridden: the explicit mask bit is set, or the value is not bit-identical to the base value.
 //  - NaN: compared bitwise, so a NaN equal to a NaN base is inherited, never overridden.
-//  - Inverse model: the base value comes from MaterialData with the inverse flag; use ModelSettings::isInverse() for it.
+//  - Inverse model: the base value comes from MaterialData with the inverse flag; CellBase carries the flag.
 
+#include "BaseCellMap.h"
 #include "GridData.h"
 #include "MaterialData.h"
 #include "ModelSettings.h"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace Module {
@@ -32,20 +34,6 @@ inline bool sameProperties(const Model::HydroPropertySet& a, const Model::HydroP
   return std::ranges::equal(a.properties, b.properties, sameProperty);
 }
 
-// Base value of a cell: the Material's value for the sample, or the built-in default when unassigned.
-inline Model::HydroPropertySet baseProperties(const Model::MaterialData& materials, const int sampleId,
-                                              const int materialId, const bool inverse) {
-  return materialId == 0 ? Model::HydroPropertySet{} : materials.getCellProperties(sampleId, materialId, inverse);
-}
-
-// Resets `properties` to the base value (unassigned cells are left alone: their value is their own).
-inline void applyBaseProperties(Model::HydroPropertySet& properties, const Model::MaterialData& materials,
-                                const int sampleId, const int materialId, const bool inverse) {
-  if (materialId != 0) {
-    properties = materials.getCellProperties(sampleId, materialId, inverse);
-  }
-}
-
 // Which properties of `actual` are overridden relative to `base`.
 inline Model::CellPropertyMask overriddenProperties(const Model::HydroPropertySet& actual,
                                                     Model::CellPropertyMask explicitMask,
@@ -54,15 +42,6 @@ inline Model::CellPropertyMask overriddenProperties(const Model::HydroPropertySe
     explicitMask[i] = explicitMask[i] || !sameProperty(actual.properties[i], base.properties[i]);
   }
   return explicitMask;
-}
-
-// To restore a cell: an unassigned cell has no base to inherit from, so every property is its own.
-inline Model::CellPropertyMask overriddenProperties(const Model::HydroPropertySet& actual,
-                                                    const Model::CellPropertyMask& explicitMask,
-                                                    const Model::MaterialData& materials, const int sampleId,
-                                                    const int materialId, const bool inverse) {
-  if (materialId == 0) return Model::CellPropertyMask{}.set();
-  return overriddenProperties(actual, explicitMask, baseProperties(materials, sampleId, materialId, inverse));
 }
 
 // A hand edit made `previous` into `edited`: the changed properties become explicit.
@@ -85,29 +64,73 @@ inline void restoreOverrides(Model::HydroPropertySet& properties, const Model::H
   }
 }
 
-// Writing a Cell from its Material has two named rules. Both return the value; the caller writes it, because
-// snapshot restore writes into a saved span and map, not the live grid.
-
 struct CellValue {
   Model::HydroPropertySet properties;
   Model::CellPropertyMask mask;
 };
 
-// Reset to Material, clear mask: assignment and project load. The Material's value, no overrides.
-inline CellValue resetToMaterial(const Model::MaterialData& materials, const int sampleId, const int materialId,
-                                 const bool inverse) {
-  return {materials.getCellProperties(sampleId, materialId, inverse), {}};
-}
+// Where a Cell's base value comes from: the Material, the Cell's sample (its unrefined ancestor) and the inverse
+// flag. Build one per batch; no caller reads isInverse() or the base cell map for provenance itself.
+// Every method returns the value and the caller writes it, because snapshot restore writes into a saved span and
+// map, not the live grid.
+class CellBase {
+public:
+  using Refinement = std::vector<unsigned char>[3];
 
-// Inherit, keep overrides: undo and Material edits. Starts from `start` (kept for an unassigned cell), takes the
-// Material's value, then puts back `saved` for every property in `overridden`. The caller owns the mask.
-inline Model::HydroPropertySet inheritMaterial(Model::HydroPropertySet start, const Model::HydroPropertySet& saved,
-                                               const Model::CellPropertyMask& overridden,
-                                               const Model::MaterialData& materials, const int sampleId,
-                                               const int materialId, const bool inverse) {
-  applyBaseProperties(start, materials, sampleId, materialId, inverse);
-  restoreOverrides(start, saved, overridden);
-  return start;
-}
+  // The live project: the grid's current refinement.
+  static CellBase live(const Model::GridData& grid, const Model::MaterialData& materials,
+                       const Model::ModelSettings& settings) {
+    return CellBase(materials, grid.baseCellMap(), settings.isInverse());
+  }
+
+  // A saved grid state: the refinement it was captured with, not the live one.
+  static CellBase snapshot(const Model::MaterialData& materials, const Refinement& refinement,
+                           const Model::ModelSettings& settings) {
+    return CellBase(materials, Model::BaseCellMap(refinement), settings.isInverse());
+  }
+
+  // Base value: the Material's value for the sample, or the built-in default when unassigned.
+  Model::HydroPropertySet baseProperties(const long cellId, const int materialId) const {
+    return materialId == 0 ? Model::HydroPropertySet{} : materials_->getCellProperties(sample(cellId), materialId, inverse_);
+  }
+
+  // Resets `properties` to the base value (an unassigned cell is left alone: its value is its own).
+  void applyBase(Model::HydroPropertySet& properties, const long cellId, const int materialId) const {
+    if (materialId != 0) properties = baseProperties(cellId, materialId);
+  }
+
+  // Which properties of `actual` are overridden. An unassigned cell has no base to inherit from, so every
+  // property is its own.
+  Model::CellPropertyMask overridden(const Model::HydroPropertySet& actual, const Model::CellPropertyMask& explicitMask,
+                                     const long cellId, const int materialId) const {
+    if (materialId == 0) return Model::CellPropertyMask{}.set();
+    return overriddenProperties(actual, explicitMask, baseProperties(cellId, materialId));
+  }
+
+  // Reset to Material, clear mask: assignment and project load. The Material's value, no overrides.
+  CellValue resetToMaterial(const long cellId, const int materialId) const {
+    return {materials_->getCellProperties(sample(cellId), materialId, inverse_), {}};
+  }
+
+  // Inherit, keep overrides: undo and Material edits. Starts from `start` (kept for an unassigned cell), takes the
+  // Material's value, then puts back `saved` for every property in `overriddenMask`. The caller owns the mask.
+  Model::HydroPropertySet inheritMaterial(Model::HydroPropertySet start, const Model::HydroPropertySet& saved,
+                                          const Model::CellPropertyMask& overriddenMask, const long cellId,
+                                          const int materialId) const {
+    applyBase(start, cellId, materialId);
+    restoreOverrides(start, saved, overriddenMask);
+    return start;
+  }
+
+private:
+  CellBase(const Model::MaterialData& materials, Model::BaseCellMap baseCell, const bool inverse)
+    : materials_(&materials), baseCell_(std::move(baseCell)), inverse_(inverse) {}
+
+  int sample(const long cellId) const { return static_cast<int>(baseCell_(cellId)); }
+
+  const Model::MaterialData* materials_;
+  Model::BaseCellMap baseCell_;
+  bool inverse_;
+};
 
 } // namespace Module
