@@ -1,6 +1,7 @@
 #include "HardData.h"
 #include <cmath>
 #include <iterator>
+#include <stdexcept>
 #include <algorithm>
 #include <numeric>
 #include <fstream>
@@ -25,14 +26,20 @@ constexpr Field kFields[] = {
   &HardDataPoint::distributionCoefficient
 };
 static_assert(std::size(kFields) == HYDRO_PROPERTY_COUNT, "one field per HydroProperty");
+
+size_t fieldIndex(HydroProperty property) {
+  const int index = static_cast<int>(property);
+  if (index < 0 || index >= HYDRO_PROPERTY_COUNT) throw std::runtime_error("Unknown hydraulic property");
+  return static_cast<size_t>(index);
+}
 }  // namespace
 
 std::optional<double>& HardDataPoint::value(HydroProperty property) {
-  return this->*kFields[static_cast<int>(property)];
+  return this->*kFields[fieldIndex(property)];
 }
 
 const std::optional<double>& HardDataPoint::value(HydroProperty property) const {
-  return this->*kFields[static_cast<int>(property)];
+  return this->*kFields[fieldIndex(property)];
 }
 
 bool HardDataPoint::isValid() const {

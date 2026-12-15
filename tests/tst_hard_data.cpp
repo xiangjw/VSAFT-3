@@ -22,6 +22,13 @@ private slots:
         for (size_t i = 0; i < std::size(order); ++i) QCOMPARE(p.value(order[i]).value_or(-1), double(i + 1));
     }
 
+    void valueRejectsAnUnknownProperty() {
+        Model::HardDataPoint p;
+        const auto bad = static_cast<Model::HydroProperty>(Model::HYDRO_PROPERTY_COUNT);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, p.value(bad));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, p.value(static_cast<Model::HydroProperty>(-1)));
+    }
+
     void everyPropertyHasItsOwnField() {
         Model::HardDataPoint p;
         std::set<const void*> seen;
