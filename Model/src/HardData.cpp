@@ -1,5 +1,6 @@
 #include "HardData.h"
 #include <cmath>
+#include <iterator>
 #include <algorithm>
 #include <numeric>
 #include <fstream>
@@ -23,6 +24,7 @@ constexpr Field kFields[] = {
   &HardDataPoint::diffusionCoefficient, &HardDataPoint::bulkDensity,
   &HardDataPoint::distributionCoefficient
 };
+static_assert(std::size(kFields) == HYDRO_PROPERTY_COUNT, "one field per HydroProperty");
 }  // namespace
 
 std::optional<double>& HardDataPoint::value(HydroProperty property) {

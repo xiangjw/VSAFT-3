@@ -1,5 +1,6 @@
 #include "HardData.h"
 #include <QtTest/QtTest>
+#include <iterator>
 #include <set>
 
 class HardDataTest : public QObject {
@@ -17,7 +18,8 @@ private slots:
                            P::BetaY, P::AlphaZ, P::BetaZ, P::AlphaM, P::BetaM, P::SaturatedContent,
                            P::ResidualContent, P::Longitudinal, P::Transverse, P::Diffusion,
                            P::BulkDensity, P::DistributionCoef};
-        for (int i = 0; i < 20; ++i) QCOMPARE(p.value(order[i]).value_or(-1), double(i + 1));
+        static_assert(std::size(order) == Model::HYDRO_PROPERTY_COUNT);
+        for (size_t i = 0; i < std::size(order); ++i) QCOMPARE(p.value(order[i]).value_or(-1), double(i + 1));
     }
 
     void everyPropertyHasItsOwnField() {
