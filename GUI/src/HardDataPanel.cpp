@@ -1,6 +1,7 @@
 ﻿#include "HardDataPanel.h"
 #include <QGroupBox>
 #include <iterator>
+#include <memory>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "ModelSettings.h"
@@ -16,6 +17,7 @@
 #include <QDialog>
 #include <QFormLayout>
 #include <QDoubleSpinBox>
+#include <QLineEdit>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -186,7 +188,19 @@ void HardDataPanel::showEditDialog(const int index) {
   spnZ->setDecimals(2);
   spnZ->setValue(isEdit ? existingPoint.z : 0.0);
   formLayout->addRow("Z Coordinate:", spnZ);
-  const double shownX = spnX->value(), shownY = spnY->value(), shownZ = spnZ->value();
+
+  // Set once the user types into a spin box. Comparing values cannot tell a typed value from an untouched
+  // one when the typed text equals what is shown, and valueChanged does not fire for that case.
+  // textChanged fires on typing but not when the field merely gains or loses focus.
+  auto trackEdits = [&dialog](QDoubleSpinBox* spin) {
+    auto edited = std::make_shared<bool>(false);
+    // lineEdit() is protected in Qt; the spin box's editor is its child.
+    QObject::connect(spin->findChild<QLineEdit*>(), &QLineEdit::textChanged, &dialog, [edited] { *edited = true; });
+    return edited;
+  };
+  const auto xEdited = trackEdits(spnX);
+  const auto yEdited = trackEdits(spnY);
+  const auto zEdited = trackEdits(spnZ);
 
   formLayout->addRow(new QLabel("<b>Hydraulic Properties:</b><br><i>(Check measured properties)</i>", &dialog));
 
@@ -195,7 +209,7 @@ void HardDataPanel::showEditDialog(const int index) {
     QCheckBox* checkbox;
     QDoubleSpinBox* spinbox;
     Model::HydroProperty property;
-    double shown;  // What the spin box showed on opening, after its rounding and clamping.
+    std::shared_ptr<bool> edited;
   };
 
   std::vector<PropertyWidget> propertyWidgets;
@@ -219,7 +233,7 @@ void HardDataPanel::showEditDialog(const int index) {
     layout->addWidget(spn);
     formLayout->addRow(label, layout);
 
-    propertyWidgets.push_back({chk, spn, prop, spn->value()});
+    propertyWidgets.push_back({chk, spn, prop, trackEdits(spn)});
   };
 
   // Saturated flow properties (0-4)
@@ -268,18 +282,18 @@ void HardDataPanel::showEditDialog(const int index) {
   if (dialog.exec() == QDialog::Accepted) {
     // Start from the existing point so properties the dialog does not show (transport, when the
     // simulation has none) are kept.
-    // A spin box the user left alone keeps the stored value, which it may have rounded or clamped.
+    // A spin box the user did not change keeps the stored value, which it may have rounded or clamped.
     Model::HardDataPoint point = existingPoint;
-    if (spnX->value() != shownX) point.x = spnX->value();
-    if (spnY->value() != shownY) point.y = spnY->value();
-    if (spnZ->value() != shownZ) point.z = spnZ->value();
+    if (*xEdited) point.x = spnX->value();
+    if (*yEdited) point.y = spnY->value();
+    if (*zEdited) point.z = spnZ->value();
 
     for (const auto& pw : propertyWidgets) {
-      auto& value = point.value(pw.property);
+      auto& stored = point.value(pw.property);
       if (!pw.checkbox->isChecked())
-        value.reset();
-      else if (!value || pw.spinbox->value() != pw.shown)
-        value = pw.spinbox->value();
+        stored.reset();
+      else if (!stored || *pw.edited)
+        stored = pw.spinbox->value();
     }
 
     if (!point.isValid()) {

@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QLineEdit>
 #include <QComboBox>
 #include <QDataStream>
 #include <QDoubleSpinBox>
@@ -1202,6 +1203,51 @@ private slots:
     QCOMPARE(edited->value(Model::HydroProperty::Kx), std::optional<double>(1e-8));
     QCOMPARE(edited->value(Model::HydroProperty::Ky), std::optional<double>(2e6));
     QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.3456));
+  }
+
+  // A value the user types must be saved even when it equals what the spin box showed, e.g. 0.346 for a
+  // stored 0.3456, and a value above the spin box's maximum is clamped, so only a typed value can fix it.
+  void editingAHardDataPointStoresValuesTheUserTypes() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    Model::HardDataPoint point;
+    point.x = 0.125;
+    point.value(Model::HydroProperty::Ky) = 2e6;
+    point.value(Model::HydroProperty::Porosity) = 0.3456;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    // Spin boxes in creation order: X, Y, Z, then one per property in enum order (Kx, Ky, Kz, Porosity, ...).
+    QTimer::singleShot(0, [] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      const auto spins = dialog->findChildren<QDoubleSpinBox*>();
+      // Type over each field, so the edit is what a user does: X stored 0.125 shows as 0.13,
+      // Ky stored 2e6 is clamped to the 1e6 maximum, Porosity stored 0.3456 shows as 0.346.
+      for (const auto& [spin, text] : {std::pair{spins[0], "0.13"}, std::pair{spins[4], "1000000"},
+                                       std::pair{spins[6], "0.346"}}) {
+        auto* editor = spin->findChild<QLineEdit*>();
+        editor->selectAll();
+        QTest::keyClicks(editor, text);
+      }
+      dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->x, 0.13);
+    QCOMPARE(edited->value(Model::HydroProperty::Ky), std::optional<double>(1e6));
+    QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.346));
   }
 
   // A property ticked in the add dialog without typing a value must store the catalogue default.
