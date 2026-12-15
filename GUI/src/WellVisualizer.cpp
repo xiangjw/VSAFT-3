@@ -112,7 +112,7 @@ WellVisualizer::WellActor WellVisualizer::createWellActor(const double x, const 
   wellActor.actor->SetMapper(wellActor.mapper);
 
   // Get color for well type
-  QColor color = getWellColor(wellType);
+  QColor color = WellClassifier::color(wellType);
   wellActor.actor->GetProperty()->SetColor(color.redF(), color.greenF(), color.blueF());
   wellActor.actor->GetProperty()->SetOpacity(0.8);
 
@@ -139,20 +139,6 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
 
   // Length is 2× radius (proportional cylinder)
   length = 2.0 * radius;
-}
-
-QColor WellVisualizer::getWellColor(const WellType wellType) {
-  switch (wellType) {
-    case WellType::Pumping:
-      return {255, 0, 0}; // Red
-    case WellType::Monitoring:
-      return {0, 0, 255}; // Blue
-    case WellType::Both:
-      return {255, 128, 0}; // Orange
-    case WellType::NotAssigned:
-    default:
-      return {128, 128, 128}; // Gray
-  }
 }
 
 void WellVisualizer::setVisibility(const bool visible) {

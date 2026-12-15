@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QColor>
+#include "WellClassifier.h"
 
 class QVBoxLayout;
 
@@ -17,18 +18,10 @@ public:
   explicit WellLegendPanel(QWidget* parent = nullptr);
   ~WellLegendPanel() override = default;
 
-  /**
-   * @brief Update the counts for each well category
-   * @param notUsed Number of wells defined but not assigned in current stress
-   * @param pumpingOnly Number of wells used only for pumping
-   * @param monitoringOnly Number of wells used only for monitoring
-   * @param both Number of wells used for both pumping and monitoring
-   */
-  void updateCounts(int notUsed, int pumpingOnly, int monitoringOnly, int both);
+  void updateCounts(const WellClassifier::Counts& counts);
   QMap<QString, bool> getVisibilityStates() const;
   void setVisibilityStates(const QMap<QString, bool>& states) const;
 signals:
-  void categoryVisibilityChanged(int category, bool visible);
   void wellVisibilityChanged(int wellId, bool visible);
   void wellTypeVisibilityChanged(const QString& wellType, bool visible);
 
@@ -37,31 +30,21 @@ private:
   bool hasWells_{false};
   QCheckBox* allCheckbox_{nullptr};  // "All Wells" checkbox
 
-  // Legend items for each category
-  QWidget* createLegendItem(const QString& name, const QColor& color, int category);
-
   struct CategoryItem {
     QCheckBox* checkbox{nullptr};
     QPushButton* colorButton{nullptr};
     QLabel* nameLabel{nullptr};
     QLabel* countLabel{nullptr};
-    QColor color;
   };
 
-  // 4 categories
-  enum Category {
-    PumpingOnly = 0,
-    MonitoringOnly = 1,
-    Both = 2,
-    NotUsed = 3
-  };
+  CategoryItem items_[4];  // indexed by int(WellClassifier::Category)
+  // Row order in the legend.
+  static constexpr WellClassifier::Category kCategories[4] = {
+      WellClassifier::Category::Pumping, WellClassifier::Category::Monitoring,
+      WellClassifier::Category::Both, WellClassifier::Category::NotAssigned};
 
-  CategoryItem items_[4];
-
+  const CategoryItem& item(WellClassifier::Category category) const { return items_[static_cast<int>(category)]; }
+  CategoryItem& item(WellClassifier::Category category) { return items_[static_cast<int>(category)]; }
   void setupUI();
-  void updateCategoryCount(int category, int count) const;
-  static QString getCategoryName(int category);
-  static QString getCategoryTypeName(int category);  // Get type name for signals
-  static QColor getDefaultColor(int category);
   void updateAllCheckboxState() const;  // Update "All" checkbox based on individual states
 };

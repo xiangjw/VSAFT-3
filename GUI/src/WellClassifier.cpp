@@ -33,6 +33,26 @@ QString label(const Category category) {
   return "Not Assigned";
 }
 
+QString legendLabel(const Category category) {
+  switch (category) {
+    case Category::Pumping: return "Pumping Wells";
+    case Category::Monitoring: return "Monitoring Wells";
+    case Category::Both: return "Pumping & Monitoring";
+    case Category::NotAssigned: break;
+  }
+  return "Not Assigned";
+}
+
+QColor color(const Category category) {
+  switch (category) {
+    case Category::Pumping: return {255, 0, 0};
+    case Category::Monitoring: return {0, 0, 255};
+    case Category::Both: return {255, 128, 0};
+    case Category::NotAssigned: break;
+  }
+  return {128, 128, 128};
+}
+
 QString visibilityKey(const Category category) {
   switch (category) {
     case Category::Pumping: return "Pumping";
@@ -50,6 +70,16 @@ void Counts::add(const Category category) {
     case Category::Both: ++both; break;
     case Category::NotAssigned: ++notAssigned; break;
   }
+}
+
+int Counts::of(const Category category) const {
+  switch (category) {
+    case Category::Pumping: return pumping;
+    case Category::Monitoring: return monitoring;
+    case Category::Both: return both;
+    case Category::NotAssigned: break;
+  }
+  return notAssigned;
 }
 
 std::vector<const Model::WellStressAssignment::WellSeries*>

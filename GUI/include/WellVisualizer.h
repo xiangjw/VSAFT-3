@@ -41,7 +41,6 @@ public:
                    const double gridBounds[6]);
 
   void clearWells(vtkRenderer* renderer);
-  static QColor getWellColor(WellType wellType);
   void setVisibility(bool visible);
 
   // Well counts by type in current stress

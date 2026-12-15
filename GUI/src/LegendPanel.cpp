@@ -51,11 +51,6 @@ void LegendPanel::setBoundaryConditions(const std::vector<Model::BoundaryConditi
   layout()->invalidate();
 }
 
-void LegendPanel::updateWellCounts(const int notAssigned, const int pumping, const int monitoring,
-                                   const int both) const {
-  wellLegend_->updateCounts(notAssigned, pumping, monitoring, both);
-}
-
 void LegendPanel::refreshWellCounts() const {
   auto& wellData = Module::ProjectManager::instance().wellData();
   auto& stressData = Module::ProjectManager::instance().stressData();
@@ -65,7 +60,7 @@ void LegendPanel::refreshWellCounts() const {
 
   WellClassifier::Counts counts;
   for (const auto& well : allWells) counts.add(WellClassifier::classify(currentStress, well.id()));
-  updateWellCounts(counts.notAssigned, counts.pumping, counts.monitoring, counts.both);
+  wellLegend_->updateCounts(counts);
 }
 
 // ADD: Get material visibility states

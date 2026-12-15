@@ -32,6 +32,18 @@ private slots:
     QCOMPARE(label(Category::Monitoring), QString("Monitoring"));
     QCOMPARE(label(Category::Both), QString("Pumping & Monitoring"));
   }
+  void colorsAreFixedPerCategory() {
+    QCOMPARE(color(Category::NotAssigned), QColor(128, 128, 128));
+    QCOMPARE(color(Category::Pumping), QColor(255, 0, 0));
+    QCOMPARE(color(Category::Monitoring), QColor(0, 0, 255));
+    QCOMPARE(color(Category::Both), QColor(255, 128, 0));
+  }
+  void legendLabelsNameWellRows() {
+    QCOMPARE(legendLabel(Category::NotAssigned), QString("Not Assigned"));
+    QCOMPARE(legendLabel(Category::Pumping), QString("Pumping Wells"));
+    QCOMPARE(legendLabel(Category::Monitoring), QString("Monitoring Wells"));
+    QCOMPARE(legendLabel(Category::Both), QString("Pumping & Monitoring"));
+  }
   void visibilityKeysMatchSavedProjects() {
     QCOMPARE(visibilityKey(Category::NotAssigned), QString("NotAssigned"));
     QCOMPARE(visibilityKey(Category::Pumping), QString("Pumping"));
@@ -47,6 +59,11 @@ private slots:
     QCOMPARE(c.pumping, 1);
     QCOMPARE(c.monitoring, 1);
     QCOMPARE(c.both, 3);
+    QCOMPARE(c.of(Category::NotAssigned), 2);
+    QCOMPARE(c.of(Category::Pumping), 1);
+    QCOMPARE(c.of(Category::Monitoring), 1);
+    QCOMPARE(c.of(Category::Both), 3);
+    QCOMPARE(c.total(), 7);
   }
   // One stress holding a well per combination: id = bits (present, active, pumping, monitoring).
   // Wells that are not present have no assignment. Count, legend toggle and hover must agree.
