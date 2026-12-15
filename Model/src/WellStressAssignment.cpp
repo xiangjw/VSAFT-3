@@ -1,6 +1,7 @@
 #include "WellStressAssignment.h"
 #include <cmath>
 #include <algorithm>
+#include <limits>
 
 namespace Model {
 
@@ -71,6 +72,16 @@ size_t WellStressAssignment::WellSeries::repair(std::vector<TimeValue>& values) 
                            [](const TimeValue& a, const TimeValue& b) { return a.time == b.time; }),
                values.end());
   return before - values.size();
+}
+
+std::optional<double> timeAfterLast(const std::vector<TimeValue>& values) {
+  if (values.empty()) return 0.0;
+  const double lastTime = values.back().time;
+  if (!std::isfinite(lastTime)) return std::nullopt;
+  double time = lastTime + 1.0;
+  if (!(time > lastTime)) time = std::nextafter(lastTime, std::numeric_limits<double>::infinity());
+  if (!std::isfinite(time)) return std::nullopt;
+  return time;
 }
 
 bool WellStressAssignment::injectionWithoutPumping() const {
