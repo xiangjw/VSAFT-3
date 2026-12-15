@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QLineEdit>
 #include <QComboBox>
 #include <QDataStream>
 #include <QDoubleSpinBox>
@@ -1131,6 +1132,192 @@ private slots:
     QVERIFY(!viewportAtPanelRefresh.isEmpty());
     for (const auto& cells : viewportAtPanelRefresh) QVERIFY(cells.isEmpty());
     QVERIFY(!project.isDirty());
+  }
+
+  // Pressing OK on an edit must keep every measured value, including the ones the dialog does not show
+  // (transport properties of a flow-only simulation).
+  void editingAHardDataPointKeepsValuesTheDialogHides() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyStateFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(!settings.hasTransport());
+    Model::HardDataPoint point;
+    point.value(Model::HydroProperty::Kx) = 2.0;
+    point.value(Model::HydroProperty::AlphaX) = 3.0;
+    point.value(Model::HydroProperty::Longitudinal) = 4.0;
+    point.value(Model::HydroProperty::DistributionCoef) = 5.0;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->value(Model::HydroProperty::Kx), std::optional<double>(2.0));
+    QCOMPARE(edited->value(Model::HydroProperty::AlphaX), std::optional<double>(3.0));
+    QCOMPARE(edited->value(Model::HydroProperty::Longitudinal), std::optional<double>(4.0));
+    QCOMPARE(edited->value(Model::HydroProperty::DistributionCoef), std::optional<double>(5.0));
+  }
+
+  // Accepting the edit dialog untouched must not round or clamp values to the spin boxes.
+  void editingAHardDataPointKeepsValuesTheSpinBoxesCannotShow() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    Model::HardDataPoint point;
+    point.x = 0.125;
+    point.value(Model::HydroProperty::Kx) = 1e-8;
+    point.value(Model::HydroProperty::Ky) = 2e6;
+    point.value(Model::HydroProperty::Porosity) = 0.3456;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->x, 0.125);
+    QCOMPARE(edited->value(Model::HydroProperty::Kx), std::optional<double>(1e-8));
+    QCOMPARE(edited->value(Model::HydroProperty::Ky), std::optional<double>(2e6));
+    QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.3456));
+  }
+
+  // A value the user types must be saved even when it equals what the spin box showed, e.g. 0.346 for a
+  // stored 0.3456, and a value above the spin box's maximum is clamped, so only a typed value can fix it.
+  void editingAHardDataPointStoresValuesTheUserTypes() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    Model::HardDataPoint point;
+    point.x = 0.125;
+    point.value(Model::HydroProperty::Ky) = 2e6;
+    point.value(Model::HydroProperty::Porosity) = 0.3456;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    // Spin boxes in creation order: X, Y, Z, then one per property in enum order (Kx, Ky, Kz, Porosity, ...).
+    QTimer::singleShot(0, [] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      const auto spins = dialog->findChildren<QDoubleSpinBox*>();
+      // Type over each field, so the edit is what a user does: X stored 0.125 shows as 0.13,
+      // Ky stored 2e6 is clamped to the 1e6 maximum, Porosity stored 0.3456 shows as 0.346.
+      for (const auto& [spin, text] : {std::pair{spins[0], "0.13"}, std::pair{spins[4], "1000000"},
+                                       std::pair{spins[6], "0.346"}}) {
+        auto* editor = spin->findChild<QLineEdit*>();
+        editor->selectAll();
+        QTest::keyClicks(editor, text);
+      }
+      dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->x, 0.13);
+    QCOMPARE(edited->value(Model::HydroProperty::Ky), std::optional<double>(1e6));
+    QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.346));
+  }
+
+  // A value the user changes with the spin arrows, keys or wheel is saved. Stepping sets the spin box
+  // without emitting textChanged on its editor, so the edit must be detected another way.
+  void editingAHardDataPointStoresValuesTheUserSteps() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    Model::HardDataPoint point;
+    point.x = 0.125;
+    point.value(Model::HydroProperty::Porosity) = 0.3;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    // Spin boxes in creation order: X, Y, Z, then one per property in enum order (Kx, Ky, Kz, Porosity, ...).
+    QTimer::singleShot(0, [] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      const auto spins = dialog->findChildren<QDoubleSpinBox*>();
+      auto* porosity = spins[6];
+      porosity->setSingleStep(0.1);
+      porosity->stepUp();
+      dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->x, 0.125);
+    QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.4));
+  }
+
+  // A property ticked in the add dialog without typing a value must store the catalogue default.
+  void hardDataDialogStartsFromCatalogueDefaults() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyFlowTransientTransport);
+    project.updateModelSettings(settings);
+    QVERIFY(settings.hasTransport());
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+
+    QTimer::singleShot(0, [] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      for (auto* box : dialog->findChildren<QCheckBox*>()) box->setChecked(true);
+      dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onAddPoint", Qt::DirectConnection));
+
+    const auto* added = project.hardData().getDataPoint(0);
+    QVERIFY(added);
+    const Model::HydroPropertySet catalogue;
+    for (const auto property : Model::allHydroProperties()) {
+      QVERIFY2(added->value(property).has_value(), Model::hydroPropertyToString(property).c_str());
+      QVERIFY2(qFuzzyCompare(*added->value(property), catalogue[property].mean),
+               Model::hydroPropertyToString(property).c_str());
+    }
   }
 
   // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,

@@ -1,5 +1,7 @@
 ﻿#include "HardDataPanel.h"
 #include <QGroupBox>
+#include <iterator>
+#include <memory>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
 #include "ModelSettings.h"
@@ -15,6 +17,7 @@
 #include <QDialog>
 #include <QFormLayout>
 #include <QDoubleSpinBox>
+#include <QLineEdit>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -110,50 +113,14 @@ void HardDataPanel::refreshTable() const {
     tblHardData_->setItem(row, 0, new QTableWidgetItem(locStr));
 
     // ✅ Column 1: Property abbreviations (e.g., "Kx, Ky, n")
+    // Abbreviations in HydroProperty enum order.
+    static const char* const kAbbreviations[] = {
+      "Kx", "Ky", "Kz", "n", "Ss", "αX", "βX", "αY", "βY", "αZ", "βZ",
+      "αM", "βM", "θs", "θr", "αL", "αT", "D", "ρb", "Kd"};
+    static_assert(std::size(kAbbreviations) == Model::HYDRO_PROPERTY_COUNT);
     QStringList measured;
-    if (point.hydraulicConductivityX.has_value())
-      measured << "Kx";
-    if (point.hydraulicConductivityY.has_value())
-      measured << "Ky";
-    if (point.hydraulicConductivityZ.has_value())
-      measured << "Kz";
-    if (point.porosity.has_value())
-      measured << "n";
-    if (point.specificStorage.has_value())
-      measured << "Ss";
-
-    if (point.alphaX.has_value())
-      measured << "αX";
-    if (point.betaX.has_value())
-      measured << "βX";
-    if (point.alphaY.has_value())
-      measured << "αY";
-    if (point.betaY.has_value())
-      measured << "βY";
-    if (point.alphaZ.has_value())
-      measured << "αZ";
-    if (point.betaZ.has_value())
-      measured << "βZ";
-
-    if (point.alphaM.has_value())
-      measured << "αM";
-    if (point.betaM.has_value())
-      measured << "βM";
-    if (point.saturatedContent.has_value())
-      measured << "θs";
-    if (point.residualContent.has_value())
-      measured << "θr";
-
-    if (point.longitudinalDispersivity.has_value())
-      measured << "αL";
-    if (point.transverseDispersivity.has_value())
-      measured << "αT";
-    if (point.diffusionCoefficient.has_value())
-      measured << "D";
-    if (point.bulkDensity.has_value())
-      measured << "ρb";
-    if (point.distributionCoefficient.has_value())
-      measured << "Kd";
+    for (const auto property : Model::allHydroProperties())
+      if (point.value(property).has_value()) measured << kAbbreviations[static_cast<int>(property)];
 
     QString propsStr = measured.isEmpty() ? "(none)" : measured.join(", ");
     tblHardData_->setItem(row, 1, new QTableWidgetItem(propsStr));
@@ -222,6 +189,22 @@ void HardDataPanel::showEditDialog(const int index) {
   spnZ->setValue(isEdit ? existingPoint.z : 0.0);
   formLayout->addRow("Z Coordinate:", spnZ);
 
+  // Set once the user changes a spin box, by typing or by stepping. Comparing values cannot tell a
+  // changed value from an untouched one when the typed text equals what is shown, and valueChanged does
+  // not fire for that case. Stepping (arrows, keys, wheel) sets the spin box without emitting textChanged
+  // on its editor, so valueChanged covers it. textChanged fires on typing but not on focus alone.
+  auto trackEdits = [&dialog](QDoubleSpinBox* spin) {
+    auto edited = std::make_shared<bool>(false);
+    auto markEdited = [edited] { *edited = true; };
+    // lineEdit() is protected in Qt; the spin box's editor is its child.
+    QObject::connect(spin->findChild<QLineEdit*>(), &QLineEdit::textChanged, &dialog, markEdited);
+    QObject::connect(spin, &QDoubleSpinBox::valueChanged, &dialog, markEdited);
+    return edited;
+  };
+  const auto xEdited = trackEdits(spnX);
+  const auto yEdited = trackEdits(spnY);
+  const auto zEdited = trackEdits(spnZ);
+
   formLayout->addRow(new QLabel("<b>Hydraulic Properties:</b><br><i>(Check measured properties)</i>", &dialog));
 
   // ✅ ALL 20 PROPERTIES with checkboxes
@@ -229,18 +212,20 @@ void HardDataPanel::showEditDialog(const int index) {
     QCheckBox* checkbox;
     QDoubleSpinBox* spinbox;
     Model::HydroProperty property;
+    std::shared_ptr<bool> edited;
   };
 
   std::vector<PropertyWidget> propertyWidgets;
 
+  const Model::HydroPropertySet catalogueDefaults;
   auto addProperty = [&](const Model::HydroProperty prop, const QString& label,
-                         const double min, const double max, double defaultVal, const int decimals,
-                         const std::optional<double> existingValue) {
+                         const double min, const double max, const int decimals) {
+    const std::optional<double> existingValue = existingPoint.value(prop);
     auto* chk = new QCheckBox("Measured", &dialog);
     auto* spn = new QDoubleSpinBox(&dialog);
     spn->setRange(min, max);
     spn->setDecimals(decimals);
-    spn->setValue(existingValue.value_or(defaultVal));
+    spn->setValue(existingValue.value_or(catalogueDefaults[prop].mean));
     spn->setEnabled(existingValue.has_value());
     chk->setChecked(existingValue.has_value());
 
@@ -251,55 +236,40 @@ void HardDataPanel::showEditDialog(const int index) {
     layout->addWidget(spn);
     formLayout->addRow(label, layout);
 
-    propertyWidgets.push_back({chk, spn, prop});
+    propertyWidgets.push_back({chk, spn, prop, trackEdits(spn)});
   };
 
   // Saturated flow properties (0-4)
-  addProperty(Model::HydroProperty::Kx, "Kx:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityX : std::nullopt); // ✅ FIXED
-  addProperty(Model::HydroProperty::Ky, "Ky:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityY : std::nullopt); // ✅ FIXED
-  addProperty(Model::HydroProperty::Kz, "Kz:",
-              1e-12, 1e6, 1e-5, 6,
-              isEdit ? existingPoint.hydraulicConductivityZ : std::nullopt); // ✅ FIXED
-  addProperty(Model::HydroProperty::Porosity, "Porosity:",
-              0.0, 1.0, 0.3, 3,
-              isEdit ? existingPoint.porosity : std::nullopt);
-  addProperty(Model::HydroProperty::Ss, "Specific Storage:",
-              1e-12, 1.0, 1e-5, 6,
-              isEdit ? existingPoint.specificStorage : std::nullopt);
+  addProperty(Model::HydroProperty::Kx, "Kx:", 1e-12, 1e6, 6);
+  addProperty(Model::HydroProperty::Ky, "Ky:", 1e-12, 1e6, 6);
+  addProperty(Model::HydroProperty::Kz, "Kz:", 1e-12, 1e6, 6);
+  addProperty(Model::HydroProperty::Porosity, "Porosity:", 0.0, 1.0, 3);
+  addProperty(Model::HydroProperty::Ss, "Specific Storage:", 1e-12, 1.0, 6);
 
   // Relative conductivity parameters (5-10)
   formLayout->addRow(new QLabel("<i>Van Genuchten Parameters:</i>", &dialog));
-  addProperty(Model::HydroProperty::AlphaX, "Alpha X:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaX, "Beta X:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::AlphaY, "Alpha Y:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaY, "Beta Y:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::AlphaZ, "Alpha Z:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaZ, "Beta Z:", 0.0, 100.0, 1.0, 4, std::nullopt);
+  addProperty(Model::HydroProperty::AlphaX, "Alpha X:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::BetaX, "Beta X:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::AlphaY, "Alpha Y:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::BetaY, "Beta Y:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::AlphaZ, "Alpha Z:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::BetaZ, "Beta Z:", 0.0, 100.0, 4);
 
   // Moisture release curve parameters (11-14)
   formLayout->addRow(new QLabel("<i>Moisture Content:</i>", &dialog));
-  addProperty(Model::HydroProperty::AlphaM, "Alpha M:", 0.0, 100.0, 1.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::BetaM, "Beta M:", 1.0, 10.0, 2.0, 4, std::nullopt);
-  addProperty(Model::HydroProperty::SaturatedContent, "Saturated Content:", 0.0, 1.0, 0.4, 3, std::nullopt);
-  addProperty(Model::HydroProperty::ResidualContent, "Residual Content:", 0.0, 1.0, 0.05, 3, std::nullopt);
+  addProperty(Model::HydroProperty::AlphaM, "Alpha M:", 0.0, 100.0, 4);
+  addProperty(Model::HydroProperty::BetaM, "Beta M:", 1.0, 10.0, 4);
+  addProperty(Model::HydroProperty::SaturatedContent, "Saturated Content:", 0.0, 1.0, 3);
+  addProperty(Model::HydroProperty::ResidualContent, "Residual Content:", 0.0, 1.0, 3);
 
   // ✅ Transport parameters (15-19) - ONLY if simulation has transport
   if (hasTransport) {
     formLayout->addRow(new QLabel("<i>Transport Properties:</i>", &dialog));
-    addProperty(Model::HydroProperty::Longitudinal, "Longitudinal Dispersivity:",
-                0.0, 1000.0, 1.0, 3, std::nullopt);
-    addProperty(Model::HydroProperty::Transverse, "Transverse Dispersivity:",
-                0.0, 1000.0, 0.1, 3, std::nullopt);
-    addProperty(Model::HydroProperty::Diffusion, "Diffusion Coeff:",
-                0.0, 1e-6, 1e-9, 10, std::nullopt);
-    addProperty(Model::HydroProperty::BulkDensity, "Bulk Density:",
-                1000.0, 3000.0, 2650.0, 1, std::nullopt);
-    addProperty(Model::HydroProperty::DistributionCoef, "Distribution Coeff:",
-                0.0, 100.0, 0.0, 6, std::nullopt);
+    addProperty(Model::HydroProperty::Longitudinal, "Longitudinal Dispersivity:", 0.0, 1000.0, 3);
+    addProperty(Model::HydroProperty::Transverse, "Transverse Dispersivity:", 0.0, 1000.0, 3);
+    addProperty(Model::HydroProperty::Diffusion, "Diffusion Coeff:", 0.0, 1e-6, 10);
+    addProperty(Model::HydroProperty::BulkDensity, "Bulk Density:", 1000.0, 3000.0, 1);
+    addProperty(Model::HydroProperty::DistributionCoef, "Distribution Coeff:", 0.0, 100.0, 6);
   }
 
   scrollArea->setWidget(contentWidget);
@@ -313,90 +283,20 @@ void HardDataPanel::showEditDialog(const int index) {
   layout->addWidget(buttonBox);
 
   if (dialog.exec() == QDialog::Accepted) {
-    Model::HardDataPoint point;
-    point.x = spnX->value();
-    point.y = spnY->value();
-    point.z = spnZ->value();
+    // Start from the existing point so properties the dialog does not show (transport, when the
+    // simulation has none) are kept.
+    // A spin box the user did not change keeps the stored value, which it may have rounded or clamped.
+    Model::HardDataPoint point = existingPoint;
+    if (*xEdited) point.x = spnX->value();
+    if (*yEdited) point.y = spnY->value();
+    if (*zEdited) point.z = spnZ->value();
 
-    // ✅ Set all measured properties
     for (const auto& pw : propertyWidgets) {
-      if (pw.checkbox->isChecked()) {
-        double value = pw.spinbox->value();
-
-        // Map to HardDataPoint fields
-        switch (pw.property) {
-          // Saturated flow (0-4)
-          case Model::HydroProperty::Kx:
-            point.hydraulicConductivityX = value;
-            break;
-          case Model::HydroProperty::Ky:
-            point.hydraulicConductivityY = value;
-            break;
-          case Model::HydroProperty::Kz:
-            point.hydraulicConductivityZ = value;
-            break;
-          case Model::HydroProperty::Porosity:
-            point.porosity = value;
-            break;
-          case Model::HydroProperty::Ss:
-            point.specificStorage = value;
-            break;
-
-          // Relative conductivity (5-10)
-          case Model::HydroProperty::AlphaX:
-            point.alphaX = value;
-            break;
-          case Model::HydroProperty::BetaX:
-            point.betaX = value;
-            break;
-          case Model::HydroProperty::AlphaY:
-            point.alphaY = value;
-            break;
-          case Model::HydroProperty::BetaY:
-            point.betaY = value;
-            break;
-          case Model::HydroProperty::AlphaZ:
-            point.alphaZ = value;
-            break;
-          case Model::HydroProperty::BetaZ:
-            point.betaZ = value;
-            break;
-
-          // Moisture release (11-14)
-          case Model::HydroProperty::AlphaM:
-            point.alphaM = value;
-            break;
-          case Model::HydroProperty::BetaM:
-            point.betaM = value;
-            break;
-          case Model::HydroProperty::SaturatedContent:
-            point.saturatedContent = value;
-            break;
-          case Model::HydroProperty::ResidualContent:
-            point.residualContent = value;
-            break;
-
-          // Transport (15-19)
-          case Model::HydroProperty::Longitudinal:
-            point.longitudinalDispersivity = value;
-            break;
-          case Model::HydroProperty::Transverse:
-            point.transverseDispersivity = value;
-            break;
-          case Model::HydroProperty::Diffusion:
-            point.diffusionCoefficient = value;
-            break;
-          case Model::HydroProperty::BulkDensity:
-            point.bulkDensity = value;
-            break;
-          case Model::HydroProperty::DistributionCoef:
-            point.distributionCoefficient = value;
-            break;
-
-          default:
-            break;
-        }
-      }
+      auto& stored = point.value(pw.property);
+      if (!pw.checkbox->isChecked())
+        stored.reset();
+      else if (!stored || *pw.edited)
+        stored = pw.spinbox->value();
     }
 
     if (!point.isValid()) {

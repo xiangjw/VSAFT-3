@@ -1,0 +1,42 @@
+#include "HardData.h"
+#include <QtTest/QtTest>
+#include <iterator>
+#include <set>
+
+class HardDataTest : public QObject {
+    Q_OBJECT
+private slots:
+    void valueReturnsTheNamedField() {
+        using P = Model::HydroProperty;
+        Model::HardDataPoint p;
+        p.hydraulicConductivityX = 1; p.hydraulicConductivityY = 2; p.hydraulicConductivityZ = 3;
+        p.porosity = 4; p.specificStorage = 5; p.alphaX = 6; p.betaX = 7; p.alphaY = 8; p.betaY = 9;
+        p.alphaZ = 10; p.betaZ = 11; p.alphaM = 12; p.betaM = 13; p.saturatedContent = 14;
+        p.residualContent = 15; p.longitudinalDispersivity = 16; p.transverseDispersivity = 17;
+        p.diffusionCoefficient = 18; p.bulkDensity = 19; p.distributionCoefficient = 20;
+        const P order[] = {P::Kx, P::Ky, P::Kz, P::Porosity, P::Ss, P::AlphaX, P::BetaX, P::AlphaY,
+                           P::BetaY, P::AlphaZ, P::BetaZ, P::AlphaM, P::BetaM, P::SaturatedContent,
+                           P::ResidualContent, P::Longitudinal, P::Transverse, P::Diffusion,
+                           P::BulkDensity, P::DistributionCoef};
+        static_assert(std::size(order) == Model::HYDRO_PROPERTY_COUNT);
+        for (size_t i = 0; i < std::size(order); ++i) QCOMPARE(p.value(order[i]).value_or(-1), double(i + 1));
+    }
+
+    void valueRejectsAnUnknownProperty() {
+        Model::HardDataPoint p;
+        const auto bad = static_cast<Model::HydroProperty>(Model::HYDRO_PROPERTY_COUNT);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, p.value(bad));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, p.value(static_cast<Model::HydroProperty>(-1)));
+    }
+
+    void everyPropertyHasItsOwnField() {
+        Model::HardDataPoint p;
+        std::set<const void*> seen;
+        for (const auto property : Model::allHydroProperties())
+            QVERIFY(seen.insert(&p.value(property)).second);
+        QCOMPARE(int(seen.size()), Model::HYDRO_PROPERTY_COUNT);
+    }
+};
+
+QTEST_GUILESS_MAIN(HardDataTest)
+#include "tst_hard_data.moc"
