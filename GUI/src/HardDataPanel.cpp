@@ -273,18 +273,18 @@ void HardDataPanel::showEditDialog(const int index) {
   layout->addWidget(buttonBox);
 
   if (dialog.exec() == QDialog::Accepted) {
-    Model::HardDataPoint point;
+    // Start from the existing point so properties the dialog does not show (transport, when the
+    // simulation has none) are kept.
+    Model::HardDataPoint point = existingPoint;
     point.x = spnX->value();
     point.y = spnY->value();
     point.z = spnZ->value();
 
-    // ✅ Set all measured properties
     for (const auto& pw : propertyWidgets) {
-      if (pw.checkbox->isChecked()) {
-        double value = pw.spinbox->value();
-
-        point.value(pw.property) = value;
-      }
+      if (pw.checkbox->isChecked())
+        point.value(pw.property) = pw.spinbox->value();
+      else
+        point.value(pw.property).reset();
     }
 
     if (!point.isValid()) {

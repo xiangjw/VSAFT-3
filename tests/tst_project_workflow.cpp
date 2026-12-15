@@ -1133,6 +1133,43 @@ private slots:
     QVERIFY(!project.isDirty());
   }
 
+  // Pressing OK on an edit must keep every measured value, including the ones the dialog does not show
+  // (transport properties of a flow-only simulation).
+  void editingAHardDataPointKeepsValuesTheDialogHides() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyStateFlow);
+    project.updateModelSettings(settings);
+    QVERIFY(!settings.hasTransport());
+    Model::HardDataPoint point;
+    point.value(Model::HydroProperty::Kx) = 2.0;
+    point.value(Model::HydroProperty::AlphaX) = 3.0;
+    point.value(Model::HydroProperty::Longitudinal) = 4.0;
+    point.value(Model::HydroProperty::DistributionCoef) = 5.0;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->value(Model::HydroProperty::Kx), std::optional<double>(2.0));
+    QCOMPARE(edited->value(Model::HydroProperty::AlphaX), std::optional<double>(3.0));
+    QCOMPARE(edited->value(Model::HydroProperty::Longitudinal), std::optional<double>(4.0));
+    QCOMPARE(edited->value(Model::HydroProperty::DistributionCoef), std::optional<double>(5.0));
+  }
+
   // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,
   // the same as a Settings edit does.
   void openingProjectsRefreshesHardDataPanelVisibility() {
