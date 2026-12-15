@@ -186,6 +186,7 @@ void HardDataPanel::showEditDialog(const int index) {
   spnZ->setDecimals(2);
   spnZ->setValue(isEdit ? existingPoint.z : 0.0);
   formLayout->addRow("Z Coordinate:", spnZ);
+  const double shownX = spnX->value(), shownY = spnY->value(), shownZ = spnZ->value();
 
   formLayout->addRow(new QLabel("<b>Hydraulic Properties:</b><br><i>(Check measured properties)</i>", &dialog));
 
@@ -194,6 +195,7 @@ void HardDataPanel::showEditDialog(const int index) {
     QCheckBox* checkbox;
     QDoubleSpinBox* spinbox;
     Model::HydroProperty property;
+    double shown;  // What the spin box showed on opening, after its rounding and clamping.
   };
 
   std::vector<PropertyWidget> propertyWidgets;
@@ -217,7 +219,7 @@ void HardDataPanel::showEditDialog(const int index) {
     layout->addWidget(spn);
     formLayout->addRow(label, layout);
 
-    propertyWidgets.push_back({chk, spn, prop});
+    propertyWidgets.push_back({chk, spn, prop, spn->value()});
   };
 
   // Saturated flow properties (0-4)
@@ -266,16 +268,18 @@ void HardDataPanel::showEditDialog(const int index) {
   if (dialog.exec() == QDialog::Accepted) {
     // Start from the existing point so properties the dialog does not show (transport, when the
     // simulation has none) are kept.
+    // A spin box the user left alone keeps the stored value, which it may have rounded or clamped.
     Model::HardDataPoint point = existingPoint;
-    point.x = spnX->value();
-    point.y = spnY->value();
-    point.z = spnZ->value();
+    if (spnX->value() != shownX) point.x = spnX->value();
+    if (spnY->value() != shownY) point.y = spnY->value();
+    if (spnZ->value() != shownZ) point.z = spnZ->value();
 
     for (const auto& pw : propertyWidgets) {
-      if (pw.checkbox->isChecked())
-        point.value(pw.property) = pw.spinbox->value();
-      else
-        point.value(pw.property).reset();
+      auto& value = point.value(pw.property);
+      if (!pw.checkbox->isChecked())
+        value.reset();
+      else if (!value || pw.spinbox->value() != pw.shown)
+        value = pw.spinbox->value();
     }
 
     if (!point.isValid()) {

@@ -1170,6 +1170,40 @@ private slots:
     QCOMPARE(edited->value(Model::HydroProperty::DistributionCoef), std::optional<double>(5.0));
   }
 
+  // Accepting the edit dialog untouched must not round or clamp values to the spin boxes.
+  void editingAHardDataPointKeepsValuesTheSpinBoxesCannotShow() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    Model::HardDataPoint point;
+    point.x = 0.125;
+    point.value(Model::HydroProperty::Kx) = 1e-8;
+    point.value(Model::HydroProperty::Ky) = 2e6;
+    point.value(Model::HydroProperty::Porosity) = 0.3456;
+    QVERIFY(project.hardData().addDataPoint(point) >= 0);
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+    auto* table = panel->findChild<QTableWidget*>();
+    QVERIFY(table);
+    table->selectRow(0);
+
+    QTimer::singleShot(0, [] {
+      if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onEditPoint", Qt::DirectConnection));
+
+    const auto* edited = project.hardData().getDataPoint(0);
+    QVERIFY(edited);
+    QCOMPARE(edited->x, 0.125);
+    QCOMPARE(edited->value(Model::HydroProperty::Kx), std::optional<double>(1e-8));
+    QCOMPARE(edited->value(Model::HydroProperty::Ky), std::optional<double>(2e6));
+    QCOMPARE(edited->value(Model::HydroProperty::Porosity), std::optional<double>(0.3456));
+  }
+
   // A property ticked in the add dialog without typing a value must store the catalogue default.
   void hardDataDialogStartsFromCatalogueDefaults() {
     auto& project = Module::ProjectManager::instance();
