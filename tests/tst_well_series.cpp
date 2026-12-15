@@ -31,22 +31,22 @@ private slots:
     QCOMPARE(QString(table.back().name), QString("Measured Concentration Flux"));
   }
 
-  void nextFreeTimeStartsAtZeroAndStepsPastTheLastTime() {
-    QCOMPARE(Model::nextFreeTime({}), std::optional<double>(0.0));
-    QCOMPARE(Model::nextFreeTime({{0.0, 1.0}}), std::optional<double>(1.0));
-    QCOMPARE(Model::nextFreeTime({{0.0, 1.0}, {2.5, 1.0}}), std::optional<double>(3.5));
+  void timeAfterLastStartsAtZeroAndStepsPastTheLastTime() {
+    QCOMPARE(Model::timeAfterLast({}), std::optional<double>(0.0));
+    QCOMPARE(Model::timeAfterLast({{0.0, 1.0}}), std::optional<double>(1.0));
+    QCOMPARE(Model::timeAfterLast({{0.0, 1.0}, {2.5, 1.0}}), std::optional<double>(3.5));
   }
 
-  void nextFreeTimeAdvancesWhenOneUnitDoesNotMove() {
+  void timeAfterLastAdvancesWhenOneUnitDoesNotMove() {
     // 2^53 + 1 is not representable, so last + 1.0 equals last; the next double is the free time.
     const double last = 9007199254740992.0;
-    QCOMPARE(Model::nextFreeTime({{last, 1.0}}), std::optional<double>(std::nextafter(last, INFINITY)));
+    QCOMPARE(Model::timeAfterLast({{last, 1.0}}), std::optional<double>(std::nextafter(last, INFINITY)));
   }
 
-  void nextFreeTimeIsEmptyWhenNoLaterFiniteTimeExists() {
+  void timeAfterLastIsEmptyWhenNoLaterFiniteTimeExists() {
     const double inf = std::numeric_limits<double>::infinity();
-    for (const double last : {std::numeric_limits<double>::max(), inf, std::nan("")})
-      QVERIFY2(!Model::nextFreeTime({{last, 1.0}}).has_value(), qPrintable(QString::number(last)));
+    for (const double last : {std::numeric_limits<double>::max(), inf, -inf, std::nan("")})
+      QVERIFY2(!Model::timeAfterLast({{last, 1.0}}).has_value(), qPrintable(QString::number(last)));
   }
 
   void everySeriesAcceptsSortedNonNegativeTimes() {

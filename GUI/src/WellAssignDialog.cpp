@@ -480,7 +480,7 @@ void WellAssignDialog::onAddPoint() {
 
   auto& tab = tabs_[currentTabName_];
 
-  const auto time = Model::nextFreeTime(tab.model->getData());
+  const auto time = Model::timeAfterLast(tab.model->getData());
   if (!time) {
     QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
     return;

@@ -32,7 +32,7 @@ struct TimeValue {
 // The time to add after the last point of `values` (time 0 when empty): one unit later, or the next
 // representable time when that does not advance. Empty when no later finite time exists, including when
 // the last time is not finite.
-MODEL_EXPORT std::optional<double> nextFreeTime(const std::vector<TimeValue>& values);
+MODEL_EXPORT std::optional<double> timeAfterLast(const std::vector<TimeValue>& values);
 
 /**
  * @brief How a well is used in a specific stress period
