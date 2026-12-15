@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QColor>
+#include <iterator>
 #include "WellClassifier.h"
 
 class QVBoxLayout;
@@ -37,11 +38,12 @@ private:
     QLabel* countLabel{nullptr};
   };
 
-  CategoryItem items_[4];  // indexed by int(WellClassifier::Category)
   // Row order in the legend.
   static constexpr WellClassifier::Category kCategories[4] = {
       WellClassifier::Category::Pumping, WellClassifier::Category::Monitoring,
       WellClassifier::Category::Both, WellClassifier::Category::NotAssigned};
+  // Indexed by int(WellClassifier::Category); sized from kCategories so the two cannot drift apart.
+  CategoryItem items_[std::size(kCategories)];
 
   const CategoryItem& item(WellClassifier::Category category) const { return items_[static_cast<int>(category)]; }
   CategoryItem& item(WellClassifier::Category category) { return items_[static_cast<int>(category)]; }

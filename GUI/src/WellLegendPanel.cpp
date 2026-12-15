@@ -1,4 +1,4 @@
-#include "WellLegendPanel.h"
+﻿#include "WellLegendPanel.h"
 #include "ThemeLoader.h"
 #include <QHBoxLayout>
 #include <QLabel>
@@ -39,7 +39,10 @@ void WellLegendPanel::setupUI() {
     itemLayout->setSpacing(4);
     itemLayout->setContentsMargins(12, 2, 2, 2);
 
+    // The key matches what VTKView and saved projects expect.
+    const QString key = WellClassifier::visibilityKey(category);
     row.checkbox = new QCheckBox(this);
+    row.checkbox->setObjectName("legend-visible-" + key);
     row.checkbox->setChecked(true);
     row.checkbox->setFixedSize(20, 20);
     row.checkbox->setToolTip("Toggle visibility");
@@ -56,7 +59,9 @@ void WellLegendPanel::setupUI() {
         "}").arg(color.red()).arg(color.green()).arg(color.blue()));
 
     row.nameLabel = new QLabel(WellClassifier::legendLabel(category), this);
+    row.nameLabel->setObjectName("legend-name-" + key);
     row.countLabel = new QLabel("(0)", this);
+    row.countLabel->setObjectName("legend-count-" + key);
     Theme::setRole(row.countLabel, "muted");
 
     itemLayout->addWidget(row.checkbox);
@@ -65,7 +70,6 @@ void WellLegendPanel::setupUI() {
     itemLayout->addWidget(row.countLabel);
     mainLayout_->addLayout(itemLayout);
 
-    // The key matches what VTKView and saved projects expect.
     connect(row.checkbox, &QCheckBox::toggled, this, [this, category](const bool checked) {
       emit wellTypeVisibilityChanged(WellClassifier::visibilityKey(category), checked);
       updateAllCheckboxState();
@@ -87,7 +91,7 @@ void WellLegendPanel::updateCounts(const WellClassifier::Counts& counts) {
 }
 
 void WellLegendPanel::updateAllCheckboxState() const {
-  // ✅ Update "All" checkbox based on individual checkboxes
+  // Update "All" checkbox based on individual checkboxes
   // If all are checked, "All" should be checked
   // If none are checked, "All" should be unchecked
   // If some are checked, "All" should be unchecked

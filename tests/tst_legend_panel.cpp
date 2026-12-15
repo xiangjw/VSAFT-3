@@ -4,6 +4,7 @@
 #include "MaterialDefinition.h"
 #include <QCheckBox>
 #include <QLabel>
+#include <QLayout>
 #include "WellLegendPanel.h"
 #include "WellClassifier.h"
 
@@ -85,23 +86,27 @@ private slots:
         QVERIFY(all->isChecked());
     }
 
-    // Each row's label sits next to its own count, in the legend's order.
+    // Each row's name and count are found by the row's saved key, and the rows sit in the legend's order.
     void wellLegend_rowsPairLabelWithCountInOrder() {
         using WellClassifier::Category;
         WellLegendPanel panel;
         panel.updateCounts({2, 3, 4, 5});  // notAssigned, pumping, monitoring, both
-        QStringList texts;
-        for (auto* l : panel.findChildren<QLabel*>()) texts << l->text();
-        const int p = texts.indexOf(WellClassifier::legendLabel(Category::Pumping));
-        QVERIFY(p >= 0);
-        const QStringList expected = {WellClassifier::legendLabel(Category::Pumping), "(3)",
-                                      WellClassifier::legendLabel(Category::Monitoring), "(4)",
-                                      WellClassifier::legendLabel(Category::Both), "(5)",
-                                      WellClassifier::legendLabel(Category::NotAssigned), "(2)"};
-        // Row order is Pumping, Monitoring, Both, Not Assigned; a name and its count are adjacent labels.
-        QStringList rows;
-        for (int i = p; i < texts.size() && rows.size() < 8; ++i) rows << texts[i];
-        QCOMPARE(rows, expected);
+        const struct { Category category; int count; } rows[] = {
+            {Category::Pumping, 3}, {Category::Monitoring, 4}, {Category::Both, 5}, {Category::NotAssigned, 2}};
+        panel.resize(300, 400);
+        panel.layout()->activate();
+        int previousY = -1;
+        for (const auto& row : rows) {
+            const QString key = WellClassifier::visibilityKey(row.category);
+            auto* name = panel.findChild<QLabel*>("legend-name-" + key);
+            auto* count = panel.findChild<QLabel*>("legend-count-" + key);
+            QVERIFY(name);
+            QVERIFY(count);
+            QCOMPARE(name->text(), WellClassifier::legendLabel(row.category));
+            QCOMPARE(count->text(), QString("(%1)").arg(row.count));
+            QVERIFY(name->y() > previousY);
+            previousY = name->y();
+        }
     }
 
     void wellLegend_visibilityStatesRoundTripWithoutSignals() {
@@ -130,8 +135,11 @@ private slots:
         QSignalSpy spy(&panel, &WellLegendPanel::wellTypeVisibilityChanged);
         panel.setVisibilityStates({{"Both", true}});  // no-op, must stay silent
         QCOMPARE(spy.count(), 0);
-        for (auto* box : panel.findChildren<QCheckBox*>())
-            if (box->toolTip() == "Toggle visibility") box->setChecked(false);
+        for (const char* key : {"Pumping", "Monitoring", "Both", "NotAssigned"}) {
+            auto* box = panel.findChild<QCheckBox*>(QString("legend-visible-") + key);
+            QVERIFY(box);
+            box->setChecked(false);
+        }
         QStringList keys;
         for (const auto& args : spy) keys << args.at(0).toString();
         keys.sort();
