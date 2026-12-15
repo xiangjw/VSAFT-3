@@ -481,19 +481,13 @@ void WellAssignDialog::onAddPoint() {
 
   auto& tab = tabs_[currentTabName_];
 
-  double time = 0.0;
-  const auto data = tab.model->getData();
-  if (!data.empty()) {
-    const double lastTime = data.back().time;
-    time = lastTime + 1.0;
-    if (!(time > lastTime)) time = std::nextafter(lastTime, std::numeric_limits<double>::infinity());
-    if (!std::isfinite(time)) {
-      QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
-      return;
-    }
+  const auto time = Model::WellStressAssignment::WellSeries::nextFreeTime(tab.model->getData());
+  if (!time) {
+    QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
+    return;
   }
 
-  tab.model->addPoint(time, 0.0);
+  tab.model->addPoint(*time, 0.0);
 }
 
 void WellAssignDialog::onRemovePoint() {

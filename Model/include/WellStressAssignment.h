@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <vector>
 #include <string>
 
@@ -246,6 +247,9 @@ public:
     // Makes `values` keep the rule: leaves out points that break it and repeats of a time (the first stays), sorts
     // by time. Returns how many rows were left out; `problem(values)` is empty afterwards.
     size_t repair(std::vector<TimeValue>& values) const;
+    // The time to add after the last point of `values` (time 0 when empty): one unit later, or the next
+    // representable time when that does not advance. Empty when no later finite time exists.
+    static std::optional<double> nextFreeTime(const std::vector<TimeValue>& values);
   };
   using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
   static const SeriesTable& series();

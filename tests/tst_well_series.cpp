@@ -30,6 +30,28 @@ private slots:
     QCOMPARE(QString(table.back().name), QString("Measured Concentration Flux"));
   }
 
+  void nextFreeTimeStartsAtZeroAndStepsPastTheLastTime() {
+    using Series = WellStressAssignment::WellSeries;
+    QCOMPARE(Series::nextFreeTime({}), std::optional<double>(0.0));
+    QCOMPARE(Series::nextFreeTime({{0.0, 1.0}}), std::optional<double>(1.0));
+    QCOMPARE(Series::nextFreeTime({{0.0, 1.0}, {2.5, 1.0}}), std::optional<double>(3.5));
+  }
+
+  void nextFreeTimeAdvancesWhenOneUnitDoesNotMove() {
+    using Series = WellStressAssignment::WellSeries;
+    // 2^53 + 1 is not representable, so last + 1.0 equals last; the next double is the free time.
+    const double last = 9007199254740992.0;
+    const auto next = Series::nextFreeTime({{last, 1.0}});
+    QVERIFY(next.has_value());
+    QVERIFY(*next > last);
+    QVERIFY(std::isfinite(*next));
+  }
+
+  void nextFreeTimeIsEmptyWhenNoLaterFiniteTimeExists() {
+    using Series = WellStressAssignment::WellSeries;
+    QVERIFY(!Series::nextFreeTime({{std::numeric_limits<double>::max(), 1.0}}).has_value());
+  }
+
   void everySeriesAcceptsSortedNonNegativeTimes() {
     for (const auto& s : WellStressAssignment::series()) {
       const auto a = withSeries(s, {{0.0, 1.0}, {2.0, 3.0}});
