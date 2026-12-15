@@ -1170,6 +1170,38 @@ private slots:
     QCOMPARE(edited->value(Model::HydroProperty::DistributionCoef), std::optional<double>(5.0));
   }
 
+  // A property ticked in the add dialog without typing a value must store the catalogue default.
+  void hardDataDialogStartsFromCatalogueDefaults() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 3, 1.0, 1.0, 1.0));
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyFlowTransientTransport);
+    project.updateModelSettings(settings);
+    QVERIFY(settings.hasTransport());
+    MainWindow window;
+    auto* panel = window.findChild<HardDataPanel*>();
+    QVERIFY(panel);
+
+    QTimer::singleShot(0, [] {
+      auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+      if (!dialog) return;
+      for (auto* box : dialog->findChildren<QCheckBox*>()) box->setChecked(true);
+      dialog->accept();
+    });
+    QVERIFY(QMetaObject::invokeMethod(panel, "onAddPoint", Qt::DirectConnection));
+
+    const auto* added = project.hardData().getDataPoint(0);
+    QVERIFY(added);
+    const Model::HydroPropertySet catalogue;
+    for (const auto property : Model::allHydroProperties()) {
+      QVERIFY2(added->value(property).has_value(), Model::hydroPropertyToString(property).c_str());
+      QVERIFY2(qFuzzyCompare(*added->value(property), catalogue[property].mean),
+               Model::hydroPropertyToString(property).c_str());
+    }
+  }
+
   // Opening a project must show the Hard Data panel for an Inverse model and hide it for a Forward one,
   // the same as a Settings edit does.
   void openingProjectsRefreshesHardDataPanelVisibility() {
