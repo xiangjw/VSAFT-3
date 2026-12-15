@@ -1226,15 +1226,22 @@ private slots:
     QVERIFY(table);
     table->selectRow(0);
 
-    // Spin boxes in creation order: X, Y, Z, then one per property in enum order (Kx, Ky, Kz, Porosity, ...).
+    // Spin boxes are found by object name: coordinateX, and property<enum value> for each property.
     QTimer::singleShot(0, [] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
-      const auto spins = dialog->findChildren<QDoubleSpinBox*>();
+      const auto property = [dialog](Model::HydroProperty p) {
+        return dialog->findChild<QDoubleSpinBox*>(QString("property%1").arg(static_cast<int>(p)));
+      };
       // Type over each field, so the edit is what a user does: X stored 0.125 shows as 0.13,
       // Ky stored 2e6 is clamped to the 1e6 maximum, Porosity stored 0.3456 shows as 0.346.
-      for (const auto& [spin, text] : {std::pair{spins[0], "0.13"}, std::pair{spins[4], "1000000"},
-                                       std::pair{spins[6], "0.346"}}) {
+      for (const auto& [spin, text] : {std::pair{dialog->findChild<QDoubleSpinBox*>("coordinateX"), "0.13"},
+                                       std::pair{property(Model::HydroProperty::Ky), "1000000"},
+                                       std::pair{property(Model::HydroProperty::Porosity), "0.346"}}) {
+        if (!spin) {  // close the dialog so the compare below fails instead of the test hanging
+          dialog->reject();
+          return;
+        }
         auto* editor = spin->findChild<QLineEdit*>();
         editor->selectAll();
         QTest::keyClicks(editor, text);
@@ -1270,12 +1277,11 @@ private slots:
     QVERIFY(table);
     table->selectRow(0);
 
-    // Spin boxes in creation order: X, Y, Z, then one per property in enum order (Kx, Ky, Kz, Porosity, ...).
+    // Spin boxes are found by object name: coordinateX, and property<enum value> for each property.
     QTimer::singleShot(0, [] {
       auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
       if (!dialog) return;
-      const auto spins = dialog->findChildren<QDoubleSpinBox*>();
-      auto* porosity = spins[6];
+      auto* porosity = dialog->findChild<QDoubleSpinBox*>(QString("property%1").arg(static_cast<int>(Model::HydroProperty::Porosity)));
       porosity->setSingleStep(0.1);
       porosity->stepUp();
       dialog->accept();

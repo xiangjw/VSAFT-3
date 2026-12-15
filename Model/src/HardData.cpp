@@ -275,10 +275,10 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     // Optional properties
 
     if (std::getline(iss, token, ',') && !token.empty()) {
-      point.porosity = std::stod(token);
+      point.value(HydroProperty::Porosity) = std::stod(token);
     }
     if (std::getline(iss, token, ',') && !token.empty()) {
-      point.specificStorage = std::stod(token);
+      point.value(HydroProperty::Ss) = std::stod(token);
     }
 
     if (point.isValid()) {
@@ -306,12 +306,12 @@ bool HardData::exportToCSV(const std::string& filename, std::string& errorMessag
         << point.y << ","
         << point.z << ",";
 
-    if (point.porosity.has_value())
-      file << *point.porosity;
+    if (const auto porosity = point.value(HydroProperty::Porosity))
+      file << *porosity;
     file << ",";
 
-    if (point.specificStorage.has_value())
-      file << *point.specificStorage;
+    if (const auto ss = point.value(HydroProperty::Ss))
+      file << *ss;
     file << ",";
 
     file << "\n";

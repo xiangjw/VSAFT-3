@@ -172,6 +172,7 @@ void HardDataPanel::showEditDialog(const int index) {
   formLayout->addRow(new QLabel("<b>Location:</b>", &dialog));
 
   auto* spnX = new QDoubleSpinBox(&dialog);
+  spnX->setObjectName("coordinateX");
   spnX->setRange(-100000, 100000);
   spnX->setDecimals(2);
   spnX->setValue(isEdit ? existingPoint.x : 0.0);
@@ -223,6 +224,7 @@ void HardDataPanel::showEditDialog(const int index) {
     const std::optional<double> existingValue = existingPoint.value(prop);
     auto* chk = new QCheckBox("Measured", &dialog);
     auto* spn = new QDoubleSpinBox(&dialog);
+    spn->setObjectName(QString("property%1").arg(static_cast<int>(prop)));
     spn->setRange(min, max);
     spn->setDecimals(decimals);
     spn->setValue(existingValue.value_or(catalogueDefaults[prop].mean));
