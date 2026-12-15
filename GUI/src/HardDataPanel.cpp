@@ -189,13 +189,16 @@ void HardDataPanel::showEditDialog(const int index) {
   spnZ->setValue(isEdit ? existingPoint.z : 0.0);
   formLayout->addRow("Z Coordinate:", spnZ);
 
-  // Set once the user types into a spin box. Comparing values cannot tell a typed value from an untouched
-  // one when the typed text equals what is shown, and valueChanged does not fire for that case.
-  // textChanged fires on typing but not when the field merely gains or loses focus.
+  // Set once the user changes a spin box, by typing or by stepping. Comparing values cannot tell a
+  // changed value from an untouched one when the typed text equals what is shown, and valueChanged does
+  // not fire for that case. Stepping (arrows, keys, wheel) sets the spin box without emitting textChanged
+  // on its editor, so valueChanged covers it. textChanged fires on typing but not on focus alone.
   auto trackEdits = [&dialog](QDoubleSpinBox* spin) {
     auto edited = std::make_shared<bool>(false);
+    auto markEdited = [edited] { *edited = true; };
     // lineEdit() is protected in Qt; the spin box's editor is its child.
-    QObject::connect(spin->findChild<QLineEdit*>(), &QLineEdit::textChanged, &dialog, [edited] { *edited = true; });
+    QObject::connect(spin->findChild<QLineEdit*>(), &QLineEdit::textChanged, &dialog, markEdited);
+    QObject::connect(spin, &QDoubleSpinBox::valueChanged, &dialog, markEdited);
     return edited;
   };
   const auto xEdited = trackEdits(spnX);
