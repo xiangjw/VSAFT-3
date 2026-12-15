@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <limits>
 #include "ModelSettings.h"
 #include "ProjectManager.h"
 #include "TimeSeriesCsv.h"
@@ -481,7 +480,7 @@ void WellAssignDialog::onAddPoint() {
 
   auto& tab = tabs_[currentTabName_];
 
-  const auto time = Model::WellStressAssignment::WellSeries::nextFreeTime(tab.model->getData());
+  const auto time = Model::nextFreeTime(tab.model->getData());
   if (!time) {
     QMessageBox::warning(this, "Add Point Refused", "No later finite time is available for this series.");
     return;

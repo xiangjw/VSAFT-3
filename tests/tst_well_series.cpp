@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
 
 using Model::TimeValue;
 using Model::WellStressAssignment;
@@ -31,25 +32,21 @@ private slots:
   }
 
   void nextFreeTimeStartsAtZeroAndStepsPastTheLastTime() {
-    using Series = WellStressAssignment::WellSeries;
-    QCOMPARE(Series::nextFreeTime({}), std::optional<double>(0.0));
-    QCOMPARE(Series::nextFreeTime({{0.0, 1.0}}), std::optional<double>(1.0));
-    QCOMPARE(Series::nextFreeTime({{0.0, 1.0}, {2.5, 1.0}}), std::optional<double>(3.5));
+    QCOMPARE(Model::nextFreeTime({}), std::optional<double>(0.0));
+    QCOMPARE(Model::nextFreeTime({{0.0, 1.0}}), std::optional<double>(1.0));
+    QCOMPARE(Model::nextFreeTime({{0.0, 1.0}, {2.5, 1.0}}), std::optional<double>(3.5));
   }
 
   void nextFreeTimeAdvancesWhenOneUnitDoesNotMove() {
-    using Series = WellStressAssignment::WellSeries;
     // 2^53 + 1 is not representable, so last + 1.0 equals last; the next double is the free time.
     const double last = 9007199254740992.0;
-    const auto next = Series::nextFreeTime({{last, 1.0}});
-    QVERIFY(next.has_value());
-    QVERIFY(*next > last);
-    QVERIFY(std::isfinite(*next));
+    QCOMPARE(Model::nextFreeTime({{last, 1.0}}), std::optional<double>(std::nextafter(last, INFINITY)));
   }
 
   void nextFreeTimeIsEmptyWhenNoLaterFiniteTimeExists() {
-    using Series = WellStressAssignment::WellSeries;
-    QVERIFY(!Series::nextFreeTime({{std::numeric_limits<double>::max(), 1.0}}).has_value());
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const double last : {std::numeric_limits<double>::max(), inf, std::nan("")})
+      QVERIFY2(!Model::nextFreeTime({{last, 1.0}}).has_value(), qPrintable(QString::number(last)));
   }
 
   void everySeriesAcceptsSortedNonNegativeTimes() {

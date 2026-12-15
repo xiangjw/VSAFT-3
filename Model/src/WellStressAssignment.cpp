@@ -74,7 +74,7 @@ size_t WellStressAssignment::WellSeries::repair(std::vector<TimeValue>& values) 
   return before - values.size();
 }
 
-std::optional<double> WellStressAssignment::WellSeries::nextFreeTime(const std::vector<TimeValue>& values) {
+std::optional<double> nextFreeTime(const std::vector<TimeValue>& values) {
   if (values.empty()) return 0.0;
   const double lastTime = values.back().time;
   double time = lastTime + 1.0;
