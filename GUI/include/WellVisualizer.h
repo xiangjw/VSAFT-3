@@ -42,9 +42,6 @@ public:
   void clearWells(vtkRenderer* renderer);
   void setVisibility(bool visible);
 
-  // Well counts by type in current stress
-  const WellClassifier::Counts& counts() const { return counts_; }
-
   // Control individual well visibility
   void setWellVisible(int wellId, bool visible);
 
@@ -69,7 +66,6 @@ private:
   std::map<int, WellActor> wellActors_;
   std::unordered_map<int, bool> wellVisibility_;
   std::unordered_map<int, QString> wellNames_;
-  WellClassifier::Counts counts_;
 
   static WellActor createWellActor(double x, double y, double z,
                                    WellType wellType,
