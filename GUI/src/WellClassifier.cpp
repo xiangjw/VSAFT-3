@@ -33,7 +33,7 @@ struct CategoryInfo {
   const char* legendLabel;  // legend row name
   int red, green, blue;
   const char* key;          // saved in projects: do not change
-  int Counts::*count;
+  int Counts::*count;       // pointer to this category's field in Counts
 };
 
 constexpr CategoryInfo kInfo[] = {
@@ -42,8 +42,11 @@ constexpr CategoryInfo kInfo[] = {
     {"Monitoring", "Monitoring Wells", 0, 0, 255, "Monitoring", &Counts::monitoring},
     {"Pumping & Monitoring", "Pumping & Monitoring", 255, 128, 0, "Both", &Counts::both},
 };
+// Row count only: row order and duplicates are pinned by the label, colour and key tests in tst_well_classifier.cpp.
 static_assert(std::size(kInfo) == static_cast<int>(Category::Both) + 1, "one kInfo row per Category");
 
+// Precondition: `category` is a named enumerator. Category is an enum class and nothing casts an int to it,
+// so the old switches' fallback to NotAssigned is unreachable and the table needs no range check.
 const CategoryInfo& info(const Category category) { return kInfo[static_cast<int>(category)]; }
 
 }  // namespace
