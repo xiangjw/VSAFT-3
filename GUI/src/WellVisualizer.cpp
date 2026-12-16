@@ -17,11 +17,7 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
                                  const std::map<int, Model::WellStressAssignment>& wellAssignments,
                                  vtkRenderer* renderer,
                                  const double gridBounds[6]) {
-  // Reset counts
-  notAssignedCount_ = 0;
-  pumpingCount_ = 0;
-  monitoringCount_ = 0;
-  bothCount_ = 0;
+  counts_ = {};
 
   wellNames_.clear();
   for (const auto& well : wells) wellNames_[well.id()] = QString::fromStdString(well.name());
@@ -44,21 +40,7 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
     wellActors_[well.id()] = wellActor;
     renderer->AddActor(wellActor.actor);
 
-    // Update counts
-    switch (type) {
-      case WellType::NotAssigned:
-        notAssignedCount_++;
-        break;
-      case WellType::Pumping:
-        pumpingCount_++;
-        break;
-      case WellType::Monitoring:
-        monitoringCount_++;
-        break;
-      case WellType::Both:
-        bothCount_++;
-        break;
-    }
+    counts_.add(type);
 
     // ✅ Apply visibility state
     bool isVisible = true;
@@ -80,12 +62,7 @@ void WellVisualizer::clearWells(vtkRenderer* renderer) {
   }
 
   wellActors_.clear();
-
-  // Reset counts
-  notAssignedCount_ = 0;
-  pumpingCount_ = 0;
-  monitoringCount_ = 0;
-  bothCount_ = 0;
+  counts_ = {};
 }
 
 WellVisualizer::WellActor WellVisualizer::createWellActor(const double x, const double y, const double bottomZ,

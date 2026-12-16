@@ -44,10 +44,10 @@ public:
   void setVisibility(bool visible);
 
   // Well counts by type in current stress
-  int getNotAssignedCount() const { return notAssignedCount_; }
-  int getPumpingCount() const { return pumpingCount_; }
-  int getMonitoringCount() const { return monitoringCount_; }
-  int getBothCount() const { return bothCount_; }
+  int getNotAssignedCount() const { return counts_.of(WellType::NotAssigned); }
+  int getPumpingCount() const { return counts_.of(WellType::Pumping); }
+  int getMonitoringCount() const { return counts_.of(WellType::Monitoring); }
+  int getBothCount() const { return counts_.of(WellType::Both); }
 
   // Control individual well visibility
   void setWellVisible(int wellId, bool visible);
@@ -73,10 +73,7 @@ private:
   std::map<int, WellActor> wellActors_;
   std::unordered_map<int, bool> wellVisibility_;
   std::unordered_map<int, QString> wellNames_;
-  int notAssignedCount_{0};
-  int pumpingCount_{0};
-  int monitoringCount_{0};
-  int bothCount_{0};
+  WellClassifier::Counts counts_;
 
   static WellActor createWellActor(double x, double y, double z,
                                    WellType wellType,
