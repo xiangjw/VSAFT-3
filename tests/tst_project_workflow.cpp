@@ -144,7 +144,7 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
-  // Regression: the window icon is a .ico; without the qico plugin staged beside the exe it loads empty.
+  // Regression: the window icon is app.ico, which needs the qico plugin in this test's imageformats folder.
   void applicationIconDecodes() {
     QVERIFY(!QIcon(":/icons/app.ico").pixmap(16, 16).isNull());
   }
