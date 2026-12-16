@@ -5,7 +5,6 @@
 #include <QLabel>
 #include <QCheckBox>
 #include <QPushButton>
-#include <QColor>
 #include <iterator>
 #include "WellClassifier.h"
 
@@ -42,6 +41,9 @@ private:
   static constexpr WellClassifier::Category kCategories[4] = {
       WellClassifier::Category::Pumping, WellClassifier::Category::Monitoring,
       WellClassifier::Category::Both, WellClassifier::Category::NotAssigned};
+  // A new category must add a row: Both is the last enum value, so its ordinal plus one is the row count.
+  static_assert(static_cast<int>(WellClassifier::Category::Both) + 1 == static_cast<int>(std::size(kCategories)),
+                "WellLegendPanel needs one row per WellClassifier::Category");
   // Indexed by int(WellClassifier::Category); sized from kCategories so the two cannot drift apart.
   CategoryItem items_[std::size(kCategories)];
 
