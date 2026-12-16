@@ -126,23 +126,26 @@ private slots:
             if (box->text() == "All") all = box;
         QVERIFY(all);
         QVERIFY(!all->isChecked());
-        panel.setVisibilityStates({{"NotAssigned", true}, {"Monitoring", true}});
+        panel.setVisibilityStates({{WellClassifier::visibilityKey(Category::NotAssigned), true},
+                                   {WellClassifier::visibilityKey(Category::Monitoring), true}});
         QVERIFY(all->isChecked());
     }
 
     void wellLegend_toggleEmitsSavedKey() {
         WellLegendPanel panel;
         QSignalSpy spy(&panel, &WellLegendPanel::wellTypeVisibilityChanged);
-        panel.setVisibilityStates({{"Both", true}});  // no-op, must stay silent
+        using WellClassifier::Category;
+        panel.setVisibilityStates({{WellClassifier::visibilityKey(Category::Both), true}});  // no-op, must stay silent
         QCOMPARE(spy.count(), 0);
-        for (const char* key : {"Pumping", "Monitoring", "Both", "NotAssigned"}) {
-            auto* box = panel.findChild<QCheckBox*>(QString("legend-visible-") + key);
+        for (const auto category : {Category::Pumping, Category::Monitoring, Category::Both, Category::NotAssigned}) {
+            auto* box = panel.findChild<QCheckBox*>("legend-visible-" + WellClassifier::visibilityKey(category));
             QVERIFY(box);
             box->setChecked(false);
         }
         QStringList keys;
         for (const auto& args : spy) keys << args.at(0).toString();
         keys.sort();
+        // Expected keys are literals, the independent record of what saved projects contain.
         QCOMPARE(keys, (QStringList{"Both", "Monitoring", "NotAssigned", "Pumping"}));
     }
 };
