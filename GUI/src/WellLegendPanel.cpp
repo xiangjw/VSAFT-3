@@ -27,8 +27,8 @@ void WellLegendPanel::setupUI() {
   connect(allCheckbox_, &QCheckBox::toggled, this, [this](const bool checked) {
     // Update all category checkboxes
     
-      for (auto& item : items_) {
-      item.checkbox->setChecked(checked);
+      for (auto& row : items_) {
+      row.checkbox->setChecked(checked);
     }
   });
 
@@ -97,8 +97,8 @@ void WellLegendPanel::updateAllCheckboxState() const {
   // If some are checked, "All" should be unchecked
 
   bool allChecked = true;
-  for (const auto& item : items_) {
-    if (!item.checkbox->isChecked()) {
+  for (const auto& row : items_) {
+    if (!row.checkbox->isChecked()) {
       allChecked = false;
       break;
     }
@@ -112,6 +112,7 @@ void WellLegendPanel::updateAllCheckboxState() const {
 
 // Every row is built by setupUI() in the constructor, before any accessor can run, so the
 // checkboxes are never null here and the enum-indexed items_ array needs no range check.
+// The constructor is the only place that creates the panel, so no caller can run earlier.
 // Covered by wellLegend_visibilityStatesRoundTripWithoutSignals and wellLegend_toggleEmitsSavedKey.
 
 // Get visibility states
@@ -125,12 +126,12 @@ QMap<QString, bool> WellLegendPanel::getVisibilityStates() const {
 // Set visibility states
 void WellLegendPanel::setVisibilityStates(const QMap<QString, bool>& states) const {
   // Silence every row, not only the ones in `states`, so a partial map cannot emit toggles.
-  for (const auto& item : items_) item.checkbox->blockSignals(true);
+  for (const auto& row : items_) row.checkbox->blockSignals(true);
   for (const auto category : kCategories) {
     const auto key = WellClassifier::visibilityKey(category);
     if (states.contains(key)) item(category).checkbox->setChecked(states[key]);
   }
-  for (const auto& item : items_) item.checkbox->blockSignals(false);
+  for (const auto& row : items_) row.checkbox->blockSignals(false);
 
   updateAllCheckboxState();
 }
