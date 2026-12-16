@@ -164,7 +164,7 @@ public slots:
   void setBoundaryConditionVisible(int bcId, bool visible);
   void setBoundaryConditionVisibilityStates(const QMap<int, bool>& states); // replaces the cached map
   void setWellVisible(int wellId, bool visible) const;
-  void setWellTypeVisible(const QString& wellType, bool visible) const; // "Pumping", "Monitoring", "Both"
+  void setWellTypeVisible(const QString& wellType, bool visible) const; // "Pumping", "Monitoring", "Both", "NotAssigned"
   void updatePropertyVisualization();
 
 private:

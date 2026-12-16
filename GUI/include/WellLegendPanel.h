@@ -41,7 +41,8 @@ private:
   static constexpr WellClassifier::Category kCategories[4] = {
       WellClassifier::Category::Pumping, WellClassifier::Category::Monitoring,
       WellClassifier::Category::Both, WellClassifier::Category::NotAssigned};
-  // A new category must add a row: Both is the last enum value, so its ordinal plus one is the row count.
+  // Both must stay the last enum value, so a category inserted before it fails here without a row.
+  // This does not catch a category appended after Both or a duplicate in kCategories.
   static_assert(static_cast<int>(WellClassifier::Category::Both) + 1 == static_cast<int>(std::size(kCategories)),
                 "WellLegendPanel needs one row per WellClassifier::Category");
   // Indexed by int(WellClassifier::Category); sized from kCategories so the two cannot drift apart.
