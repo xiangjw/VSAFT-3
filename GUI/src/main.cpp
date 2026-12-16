@@ -101,7 +101,7 @@ int main(int argc, char* argv[]) {
   QApplication::setStyle(QStyleFactory::create("windowsvista"));
 
   // Set application icon
-  app.setWindowIcon(QIcon(":/icons/app_logo.png"));
+  app.setWindowIcon(QIcon(":/icons/app.ico"));
 
   // Create splash screen pixmap
   QPixmap splashPixmap(768, 480);
