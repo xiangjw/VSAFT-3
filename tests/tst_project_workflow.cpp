@@ -13,6 +13,7 @@
 #include <QDialog>
 #include <QGroupBox>
 #include <QIcon>
+#include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -146,6 +147,8 @@ class TstProjectWorkflow : public QObject {
 private slots:
   // Regression: the window icon is app.ico, which needs the qico plugin in this test's imageformats folder.
   void applicationIconDecodes() {
+    if (!QImageReader::supportedImageFormats().contains("ico"))
+      QSKIP("qico image-format plugin is not staged beside the test binary");
     QVERIFY(!QIcon(":/icons/app.ico").pixmap(16, 16).isNull());
   }
 

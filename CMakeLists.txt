@@ -209,9 +209,12 @@ if(WIN32)
         list(APPEND RUNTIME_PLUGINS $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>)
     endif()
     # The window icon is app.ico, which Qt decodes through the qico image-format plugin.
-    set(RUNTIME_IMAGE_PLUGINS)
+    # Without the Qt target these commands are omitted, so the deploy step stays valid.
+    set(RUNTIME_IMAGE_COMMANDS)
     if(TARGET Qt6::QICOPlugin)
-        list(APPEND RUNTIME_IMAGE_PLUGINS $<TARGET_FILE:Qt6::QICOPlugin>)
+        list(APPEND RUNTIME_IMAGE_COMMANDS
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/imageformats"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Qt6::QICOPlugin> "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/imageformats")
     endif()
 
     if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
@@ -239,8 +242,7 @@ if(WIN32)
     add_custom_target(runtime_deploy
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_PLUGINS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/platforms"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/imageformats"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_IMAGE_PLUGINS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/imageformats"
+        ${RUNTIME_IMAGE_COMMANDS}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
         COMMAND ${CMAKE_COMMAND}
             "-DVTK_RUNTIME_LIST=${CMAKE_BINARY_DIR}/vtk-runtime-$<CONFIG>.txt"
