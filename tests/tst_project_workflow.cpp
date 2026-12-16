@@ -12,6 +12,7 @@
 #include <QSpinBox>
 #include <QDialog>
 #include <QGroupBox>
+#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -143,6 +144,11 @@ class TstProjectWorkflow : public QObject {
   }
 
 private slots:
+  // Regression: the window icon is a .ico; without the qico plugin staged beside the exe it loads empty.
+  void applicationIconDecodes() {
+    QVERIFY(!QIcon(":/icons/app.ico").pixmap(16, 16).isNull());
+  }
+
   // Regression: the Settings panel's time-step values must reach time.dat, the file the solver reads.
   void settingsPanelTimeStepsReachSolverInput() {
     auto& project = Module::ProjectManager::instance();
