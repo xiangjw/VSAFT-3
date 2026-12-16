@@ -1696,7 +1696,7 @@ private slots:
       QVERIFY2(project.wellData().getAllWells().size() == 1, "the well was not loaded");
       QCOMPARE(view->wellDrawCount() - before, 1);
       // The single draw used the stress the replace selected: the well is drawn as pumping, not as not assigned
-      QCOMPARE(view->getWellVisualizer().getPumpingCount(), 1);
+      QCOMPARE(view->getWellVisualizer().counts().pumping, 1);
       int ones = 0;  // the legend still counts the pumping well
       for (const auto* label : window.findChildren<QLabel*>()) ones += label->text() == "(1)";
       QVERIFY(ones >= 1);

@@ -44,10 +44,7 @@ public:
   void setVisibility(bool visible);
 
   // Well counts by type in current stress
-  int getNotAssignedCount() const { return counts_.of(WellType::NotAssigned); }
-  int getPumpingCount() const { return counts_.of(WellType::Pumping); }
-  int getMonitoringCount() const { return counts_.of(WellType::Monitoring); }
-  int getBothCount() const { return counts_.of(WellType::Both); }
+  const WellClassifier::Counts& counts() const { return counts_; }
 
   // Control individual well visibility
   void setWellVisible(int wellId, bool visible);

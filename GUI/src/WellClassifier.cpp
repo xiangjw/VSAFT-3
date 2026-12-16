@@ -33,7 +33,7 @@ struct CategoryInfo {
   const char* legendLabel;  // legend row name
   int red, green, blue;
   const char* key;          // saved in projects: do not change
-  int Counts::*count;       // pointer to this category's field in Counts
+  int Counts::*countField;  // pointer to this category's field in Counts
 };
 
 constexpr CategoryInfo kInfo[] = {
@@ -62,9 +62,9 @@ QColor color(const Category category) {
 
 QString visibilityKey(const Category category) { return info(category).key; }
 
-void Counts::add(const Category category) { ++(this->*info(category).count); }
+void Counts::add(const Category category) { ++(this->*info(category).countField); }
 
-int Counts::of(const Category category) const { return this->*info(category).count; }
+int Counts::of(const Category category) const { return this->*info(category).countField; }
 
 std::vector<const Model::WellStressAssignment::WellSeries*>
 editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
