@@ -2,6 +2,8 @@
 
 #include "Stress.h"
 
+#include <iterator>
+
 namespace WellClassifier {
 
 Category classify(const Model::WellStressAssignment* assignment) {
@@ -23,64 +25,43 @@ QString hoverLabel(const Model::Stress* stress, const int wellId) {
   return stress ? label(classify(stress, wellId)) : QString("No Active Stress");
 }
 
-QString label(const Category category) {
-  switch (category) {
-    case Category::Pumping: return "Pumping";
-    case Category::Monitoring: return "Monitoring";
-    case Category::Both: return "Pumping & Monitoring";
-    case Category::NotAssigned: break;
-  }
-  return "Not Assigned";
-}
+namespace {
 
-QString legendLabel(const Category category) {
-  switch (category) {
-    case Category::Pumping: return "Pumping Wells";
-    case Category::Monitoring: return "Monitoring Wells";
-    case Category::Both: return "Pumping & Monitoring";
-    case Category::NotAssigned: break;
-  }
-  return "Not Assigned";
-}
+// One row per category, indexed by int(Category): the single place a new category must be described.
+struct CategoryInfo {
+  const char* label;        // hover text
+  const char* legendLabel;  // legend row name
+  int red, green, blue;
+  const char* key;          // saved in projects: do not change
+  int Counts::*count;
+};
+
+constexpr CategoryInfo kInfo[] = {
+    {"Not Assigned", "Not Assigned", 128, 128, 128, "NotAssigned", &Counts::notAssigned},
+    {"Pumping", "Pumping Wells", 255, 0, 0, "Pumping", &Counts::pumping},
+    {"Monitoring", "Monitoring Wells", 0, 0, 255, "Monitoring", &Counts::monitoring},
+    {"Pumping & Monitoring", "Pumping & Monitoring", 255, 128, 0, "Both", &Counts::both},
+};
+static_assert(std::size(kInfo) == static_cast<int>(Category::Both) + 1, "one kInfo row per Category");
+
+const CategoryInfo& info(const Category category) { return kInfo[static_cast<int>(category)]; }
+
+}  // namespace
+
+QString label(const Category category) { return info(category).label; }
+
+QString legendLabel(const Category category) { return info(category).legendLabel; }
 
 QColor color(const Category category) {
-  switch (category) {
-    case Category::Pumping: return {255, 0, 0};
-    case Category::Monitoring: return {0, 0, 255};
-    case Category::Both: return {255, 128, 0};
-    case Category::NotAssigned: break;
-  }
-  return {128, 128, 128};
+  const auto& i = info(category);
+  return {i.red, i.green, i.blue};
 }
 
-QString visibilityKey(const Category category) {
-  switch (category) {
-    case Category::Pumping: return "Pumping";
-    case Category::Monitoring: return "Monitoring";
-    case Category::Both: return "Both";
-    case Category::NotAssigned: break;
-  }
-  return "NotAssigned";
-}
+QString visibilityKey(const Category category) { return info(category).key; }
 
-void Counts::add(const Category category) {
-  switch (category) {
-    case Category::Pumping: ++pumping; break;
-    case Category::Monitoring: ++monitoring; break;
-    case Category::Both: ++both; break;
-    case Category::NotAssigned: ++notAssigned; break;
-  }
-}
+void Counts::add(const Category category) { ++(this->*info(category).count); }
 
-int Counts::of(const Category category) const {
-  switch (category) {
-    case Category::Pumping: return pumping;
-    case Category::Monitoring: return monitoring;
-    case Category::Both: return both;
-    case Category::NotAssigned: break;
-  }
-  return notAssigned;
-}
+int Counts::of(const Category category) const { return this->*info(category).count; }
 
 std::vector<const Model::WellStressAssignment::WellSeries*>
 editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {
