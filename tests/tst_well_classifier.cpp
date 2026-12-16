@@ -59,10 +59,10 @@ private slots:
     QCOMPARE(c.pumping, 1);
     QCOMPARE(c.monitoring, 1);
     QCOMPARE(c.both, 3);
-    QCOMPARE(c.of(Category::NotAssigned), 2);
-    QCOMPARE(c.of(Category::Pumping), 1);
-    QCOMPARE(c.of(Category::Monitoring), 1);
-    QCOMPARE(c.of(Category::Both), 3);
+    QCOMPARE(c.count(Category::NotAssigned), 2);
+    QCOMPARE(c.count(Category::Pumping), 1);
+    QCOMPARE(c.count(Category::Monitoring), 1);
+    QCOMPARE(c.count(Category::Both), 3);
     QCOMPARE(c.total(), 7);
   }
   // One stress holding a well per combination: id = bits (present, active, pumping, monitoring).

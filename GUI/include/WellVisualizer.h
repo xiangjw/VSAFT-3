@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vtkSmartPointer.h>
-#include <QColor>
 #include <QString>
 #include "WellClassifier.h"
 #include <map>

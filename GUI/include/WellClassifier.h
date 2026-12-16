@@ -46,7 +46,7 @@ struct Counts {
   int monitoring{0};
   int both{0};
   void add(Category category);
-  int of(Category category) const;
+  int count(Category category) const;
   int total() const { return notAssigned + pumping + monitoring + both; }
 };
 

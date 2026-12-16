@@ -31,16 +31,16 @@ namespace {
 struct CategoryInfo {
   const char* label;        // hover text
   const char* legendLabel;  // legend row name
-  int red, green, blue;
+  unsigned rgb;             // 0xRRGGBB
   const char* key;          // saved in projects: do not change
   int Counts::*countField;  // pointer to this category's field in Counts
 };
 
 constexpr CategoryInfo kInfo[] = {
-    {"Not Assigned", "Not Assigned", 128, 128, 128, "NotAssigned", &Counts::notAssigned},
-    {"Pumping", "Pumping Wells", 255, 0, 0, "Pumping", &Counts::pumping},
-    {"Monitoring", "Monitoring Wells", 0, 0, 255, "Monitoring", &Counts::monitoring},
-    {"Pumping & Monitoring", "Pumping & Monitoring", 255, 128, 0, "Both", &Counts::both},
+    {"Not Assigned", "Not Assigned", 0x808080, "NotAssigned", &Counts::notAssigned},
+    {"Pumping", "Pumping Wells", 0xFF0000, "Pumping", &Counts::pumping},
+    {"Monitoring", "Monitoring Wells", 0x0000FF, "Monitoring", &Counts::monitoring},
+    {"Pumping & Monitoring", "Pumping & Monitoring", 0xFF8000, "Both", &Counts::both},
 };
 // Row count only: row order and duplicates are pinned by the label, colour and key tests in tst_well_classifier.cpp.
 static_assert(std::size(kInfo) == static_cast<int>(Category::Both) + 1, "one kInfo row per Category");
@@ -56,15 +56,15 @@ QString label(const Category category) { return info(category).label; }
 QString legendLabel(const Category category) { return info(category).legendLabel; }
 
 QColor color(const Category category) {
-  const auto& i = info(category);
-  return {i.red, i.green, i.blue};
+  const unsigned rgb = info(category).rgb;
+  return {static_cast<int>((rgb >> 16) & 0xFF), static_cast<int>((rgb >> 8) & 0xFF), static_cast<int>(rgb & 0xFF)};
 }
 
 QString visibilityKey(const Category category) { return info(category).key; }
 
 void Counts::add(const Category category) { ++(this->*info(category).countField); }
 
-int Counts::of(const Category category) const { return this->*info(category).countField; }
+int Counts::count(const Category category) const { return this->*info(category).countField; }
 
 std::vector<const Model::WellStressAssignment::WellSeries*>
 editorSeries(const Model::WellStressAssignment& assignment, bool hasTransport, bool isInverse) {

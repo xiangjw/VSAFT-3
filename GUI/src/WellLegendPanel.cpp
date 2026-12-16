@@ -81,7 +81,7 @@ void WellLegendPanel::setupUI() {
 
 void WellLegendPanel::updateCounts(const WellClassifier::Counts& counts) {
   for (const auto category : kCategories)
-    item(category).countLabel->setText(QString("(%1)").arg(counts.of(category)));
+    item(category).countLabel->setText(QString("(%1)").arg(counts.count(category)));
 
   const bool hasWells = counts.total() > 0;
   if (hasWells_ != hasWells) {
