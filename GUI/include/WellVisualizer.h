@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vtkSmartPointer.h>
-#include <QColor>
 #include <QString>
 #include "WellClassifier.h"
 #include <map>
@@ -41,14 +40,7 @@ public:
                    const double gridBounds[6]);
 
   void clearWells(vtkRenderer* renderer);
-  static QColor getWellColor(WellType wellType);
   void setVisibility(bool visible);
-
-  // Well counts by type in current stress
-  int getNotAssignedCount() const { return notAssignedCount_; }
-  int getPumpingCount() const { return pumpingCount_; }
-  int getMonitoringCount() const { return monitoringCount_; }
-  int getBothCount() const { return bothCount_; }
 
   // Control individual well visibility
   void setWellVisible(int wellId, bool visible);
@@ -74,10 +66,6 @@ private:
   std::map<int, WellActor> wellActors_;
   std::unordered_map<int, bool> wellVisibility_;
   std::unordered_map<int, QString> wellNames_;
-  int notAssignedCount_{0};
-  int pumpingCount_{0};
-  int monitoringCount_{0};
-  int bothCount_{0};
 
   static WellActor createWellActor(double x, double y, double z,
                                    WellType wellType,

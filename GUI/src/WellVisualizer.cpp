@@ -17,12 +17,6 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
                                  const std::map<int, Model::WellStressAssignment>& wellAssignments,
                                  vtkRenderer* renderer,
                                  const double gridBounds[6]) {
-  // Reset counts
-  notAssignedCount_ = 0;
-  pumpingCount_ = 0;
-  monitoringCount_ = 0;
-  bothCount_ = 0;
-
   wellNames_.clear();
   for (const auto& well : wells) wellNames_[well.id()] = QString::fromStdString(well.name());
 
@@ -44,22 +38,6 @@ void WellVisualizer::updateWells(const std::vector<Model::WellDefinition>& wells
     wellActors_[well.id()] = wellActor;
     renderer->AddActor(wellActor.actor);
 
-    // Update counts
-    switch (type) {
-      case WellType::NotAssigned:
-        notAssignedCount_++;
-        break;
-      case WellType::Pumping:
-        pumpingCount_++;
-        break;
-      case WellType::Monitoring:
-        monitoringCount_++;
-        break;
-      case WellType::Both:
-        bothCount_++;
-        break;
-    }
-
     // ✅ Apply visibility state
     bool isVisible = true;
     auto visIt = wellVisibility_.find(well.id());
@@ -80,12 +58,6 @@ void WellVisualizer::clearWells(vtkRenderer* renderer) {
   }
 
   wellActors_.clear();
-
-  // Reset counts
-  notAssignedCount_ = 0;
-  pumpingCount_ = 0;
-  monitoringCount_ = 0;
-  bothCount_ = 0;
 }
 
 WellVisualizer::WellActor WellVisualizer::createWellActor(const double x, const double y, const double bottomZ,
@@ -112,7 +84,7 @@ WellVisualizer::WellActor WellVisualizer::createWellActor(const double x, const 
   wellActor.actor->SetMapper(wellActor.mapper);
 
   // Get color for well type
-  QColor color = getWellColor(wellType);
+  QColor color = WellClassifier::color(wellType);
   wellActor.actor->GetProperty()->SetColor(color.redF(), color.greenF(), color.blueF());
   wellActor.actor->GetProperty()->SetOpacity(0.8);
 
@@ -139,20 +111,6 @@ void WellVisualizer::calculateDimensions(const double gridBounds[6],
 
   // Length is 2× radius (proportional cylinder)
   length = 2.0 * radius;
-}
-
-QColor WellVisualizer::getWellColor(const WellType wellType) {
-  switch (wellType) {
-    case WellType::Pumping:
-      return {255, 0, 0}; // Red
-    case WellType::Monitoring:
-      return {0, 0, 255}; // Blue
-    case WellType::Both:
-      return {255, 128, 0}; // Orange
-    case WellType::NotAssigned:
-    default:
-      return {128, 128, 128}; // Gray
-  }
 }
 
 void WellVisualizer::setVisibility(const bool visible) {

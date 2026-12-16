@@ -104,7 +104,7 @@ add_executable(tst_well_classifier tst_well_classifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/WellClassifier.h)
 target_include_directories(tst_well_classifier PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
-target_link_libraries(tst_well_classifier PRIVATE Qt6::Core Qt6::Test Model)
+target_link_libraries(tst_well_classifier PRIVATE Qt6::Core Qt6::Gui Qt6::Test Model)
 add_test(NAME well_classifier COMMAND tst_well_classifier)
 
 add_executable(tst_well_series tst_well_series.cpp)
