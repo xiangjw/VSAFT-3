@@ -29,6 +29,10 @@ interface are added for them.
 
 - The "Not_Used" and "(Not Found)" wording is covered only through the window, which the review accepted because
   the wording is display text.
+- Mapping a Module result status to dialog text stays in the GUI by the same reasoning. `GridPanel::onApplySpacing`
+  turns each `GridAxisEditStatus` into one fixed message. The status rules are already tested in the Module, and the
+  message table has one consumer. Moving it would relocate display text without simplifying it. The same applies to
+  the output-times import messages in `ControlPanel::onImportOutputTimes`. Both were dropped in the 2026-12-17 review.
 - A future review should not re-suggest moving these edits to Module unless one of the triggers below holds.
 
 ## Revisit when
