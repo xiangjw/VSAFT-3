@@ -21,6 +21,53 @@ private slots:
     for (const auto& condition : conditions) QVERIFY(combo.findData(condition.getId()) >= 0);
     QCOMPARE(combo.itemData(0).toInt(), -1);
   }
+
+  // Saved files and the BC list use these names; the status line uses the longer labels.
+  void bcTypeNamesLabelsAndFieldsAreOneTable() {
+    using Model::BCType;
+    struct Row {
+      BCType type;
+      const char* name;
+      const char* label;
+      bool flow;
+      bool transport;
+    };
+    const Row rows[] = {
+        {BCType::Head, "Head", "Head", true, false},
+        {BCType::Flux, "Flux", "Flux", true, false},
+        {BCType::Concentration, "Conc.", "Concentration", false, true},
+        {BCType::ConcFlux, "Conc. Flux", "Concentration Flux", false, true},
+        {BCType::HeadConc, "Head/Conc.", "Head & Concentration", true, true},
+        {BCType::FluxConc, "Flux/Conc.", "Flux & Concentration", true, true},
+    };
+    for (const auto& row : rows) {
+      QCOMPARE(Model::bcTypeToString(row.type), std::string(row.name));
+      QCOMPARE(Model::stringToBCType(row.name), row.type);
+      QCOMPARE(Model::bcTypeLabel(row.type), std::string(row.label));
+      QCOMPARE(Model::bcTypeUsesFlow(row.type), row.flow);
+      QCOMPARE(Model::bcTypeUsesTransport(row.type), row.transport);
+    }
+    QCOMPARE(Model::stringToBCType("nonsense"), BCType::Head);
+    const auto bad = static_cast<BCType>(99);
+    QCOMPARE(Model::bcTypeToString(bad), std::string("Unknown"));
+    QCOMPARE(Model::bcTypeLabel(bad), std::string("Unknown"));
+    QVERIFY(!Model::bcTypeUsesFlow(bad));
+    QVERIFY(!Model::bcTypeUsesTransport(bad));
+  }
+
+  // Flow-only needs flow values, transport-only needs transport values, combined needs either.
+  void validityFollowsTheFieldsATypeUses() {
+    using Model::BCType;
+    for (const auto type : {BCType::Head, BCType::Flux, BCType::Concentration, BCType::ConcFlux, BCType::HeadConc,
+                            BCType::FluxConc}) {
+      Model::BoundaryCondition onlyFlow("bc", type), onlyTransport("bc", type);
+      // Both definitions start with a default value at time 0, so empty the one that should not count.
+      onlyFlow.getTransportBC().values.clear();
+      onlyTransport.getFlowBC().values.clear();
+      QCOMPARE(onlyFlow.isValid(), Model::bcTypeUsesFlow(type));
+      QCOMPARE(onlyTransport.isValid(), Model::bcTypeUsesTransport(type));
+    }
+  }
 };
 
 QTEST_MAIN(TstBCManagerPanel)

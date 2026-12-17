@@ -31,6 +31,18 @@ MODEL_EXPORT std::string bcTypeToString(BCType type);
 MODEL_EXPORT BCType stringToBCType(const std::string& str);
 
 /**
+ * @brief Long, user-facing name of a type for the status line, e.g. "Concentration Flux".
+ * bcTypeToString is the short name saved in files and shown in the BC list; do not use this one to save.
+ */
+MODEL_EXPORT std::string bcTypeLabel(BCType type);
+
+/** @brief Whether a BC of this type reads flow values (Head, Flux, and the combined types). */
+MODEL_EXPORT bool bcTypeUsesFlow(BCType type);
+
+/** @brief Whether a BC of this type reads transport values (Concentration types and the combined types). */
+MODEL_EXPORT bool bcTypeUsesTransport(BCType type);
+
+/**
  * @brief Single boundary condition definition with time-varying values
  */
 struct MODEL_EXPORT BCDefinition {

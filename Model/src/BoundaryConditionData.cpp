@@ -1,6 +1,7 @@
 ﻿#include "BoundaryConditionData.h"
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <QFile>
 #include <QTextStream>
 #include <QString>
@@ -9,38 +10,56 @@ namespace Model {
 
 // ========== BCType Conversion ==========
 
+namespace {
+// One row per BCType, in enum order. `name` is saved in project files: do not change it.
+struct BCTypeInfo {
+  const char* name;
+  const char* label;
+  bool usesFlow;
+  bool usesTransport;
+};
+
+constexpr BCTypeInfo kTypeInfo[] = {
+    {"Head", "Head", true, false},
+    {"Flux", "Flux", true, false},
+    {"Conc.", "Concentration", false, true},
+    {"Conc. Flux", "Concentration Flux", false, true},
+    {"Head/Conc.", "Head & Concentration", true, true},
+    {"Flux/Conc.", "Flux & Concentration", true, true},
+};
+static_assert(std::size(kTypeInfo) == static_cast<size_t>(BCType::FluxConc) + 1,
+              "one row per BCType, in enum order; a type added after FluxConc needs a row");
+
+// nullptr for a value outside the enum.
+const BCTypeInfo* info(const BCType type) {
+  const auto index = static_cast<size_t>(type);
+  return index < std::size(kTypeInfo) ? &kTypeInfo[index] : nullptr;
+}
+}  // namespace
+
 std::string bcTypeToString(const BCType type) {
-  switch (type) {
-    case BCType::Head:
-      return "Head";
-    case BCType::Flux:
-      return "Flux";
-    case BCType::Concentration:
-      return "Conc.";
-    case BCType::ConcFlux:
-      return "Conc. Flux";
-    case BCType::HeadConc:
-      return "Head/Conc.";
-    case BCType::FluxConc:
-      return "Flux/Conc.";
-    default:
-      return "Unknown";
-  }
+  const auto* row = info(type);
+  return row ? row->name : "Unknown";
+}
+
+std::string bcTypeLabel(const BCType type) {
+  const auto* row = info(type);
+  return row ? row->label : "Unknown";
+}
+
+bool bcTypeUsesFlow(const BCType type) {
+  const auto* row = info(type);
+  return row && row->usesFlow;
+}
+
+bool bcTypeUsesTransport(const BCType type) {
+  const auto* row = info(type);
+  return row && row->usesTransport;
 }
 
 BCType stringToBCType(const std::string& str) {
-  if (str == "Head")
-    return BCType::Head;
-  if (str == "Flux")
-    return BCType::Flux;
-  if (str == "Conc.")
-    return BCType::Concentration;
-  if (str == "Conc. Flux")
-    return BCType::ConcFlux;
-  if (str == "Head/Conc.")
-    return BCType::HeadConc;
-  if (str == "Flux/Conc.")
-    return BCType::FluxConc;
+  for (size_t i = 0; i < std::size(kTypeInfo); ++i)
+    if (str == kTypeInfo[i].name) return static_cast<BCType>(i);
   return BCType::Head; // Default
 }
 
@@ -125,24 +144,12 @@ bool BoundaryCondition::isValid() const {
   if (name_.empty())
     return false;
 
-  // Check that appropriate BC definitions are active based on type
-  switch (type_) {
-    case BCType::Head:
-    case BCType::Flux:
-      return flowBC_.active && !flowBC_.values.empty();
-
-    case BCType::Concentration:
-    case BCType::ConcFlux:
-      return transportBC_.active && !transportBC_.values.empty();
-
-    case BCType::HeadConc:
-    case BCType::FluxConc:
-      return (flowBC_.active && !flowBC_.values.empty()) ||
-             (transportBC_.active && !transportBC_.values.empty());
-
-    default:
-      return false;
-  }
+  // A type needs the values of the fields it uses; a combined type is valid with either.
+  const bool usesFlow = bcTypeUsesFlow(type_);
+  const bool usesTransport = bcTypeUsesTransport(type_);
+  const bool hasFlow = flowBC_.active && !flowBC_.values.empty();
+  const bool hasTransport = transportBC_.active && !transportBC_.values.empty();
+  return (usesFlow && hasFlow) || (usesTransport && hasTransport);
 }
 
 std::string BoundaryCondition::getValidationMessage() const {
