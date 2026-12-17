@@ -1,6 +1,9 @@
 #include <QtTest/QtTest>
 #include "CellProvenance.h"
+#include "GridEditLifecycle.h"
 #include <limits>
+#include <tuple>
+#include <unordered_map>
 
 using Model::HydroProperty;
 
@@ -115,6 +118,59 @@ private slots:
     const double inverse = kx(base(materials, true).baseProperties(0, id));
     QCOMPARE(inverse, 1e-3);
     QVERIFY(forward != inverse);
+  }
+
+  void captureBuildsMaterialRunsAndKeepsOnlyEditedCells() {
+    Model::MaterialData materials;
+    const int a = addMaterial(materials, 2.0, 3.0);
+    const int b = addMaterial(materials, 4.0, 5.0);
+    const auto cells = base(materials);
+    const std::unordered_map<long, int> assignments{{0, a}, {1, a}, {2, b}, {4, a}, {9, b}};
+    std::vector<Model::HydroPropertySet> props(5); // cell 3 has no material
+    for (const auto& [id, materialId] : assignments) {
+      if (id < 5) props[id] = cells.resetToMaterial(id, materialId).properties;
+    }
+    props[1].setValue(HydroProperty::Kx, 7.0);
+
+    Module::GridState state;
+    state.captureCells(cells, props, assignments, {});
+
+    QCOMPARE(state.cellCount, 5);
+    QCOMPARE(state.materialAssignments.size(), size_t{4});
+    const auto& runs = state.materialAssignments;
+    QVERIFY(std::tie(runs[0].firstCell, runs[0].lastCell, runs[0].materialId) == std::make_tuple(0L, 1L, a)); // merged
+    QVERIFY(std::tie(runs[1].firstCell, runs[1].lastCell, runs[1].materialId) == std::make_tuple(2L, 2L, b));
+    QVERIFY(std::tie(runs[2].firstCell, runs[2].lastCell, runs[2].materialId) == std::make_tuple(4L, 4L, a));
+    QCOMPARE(runs[3].firstCell, 9L); // outside the grid, kept as is
+    QCOMPARE(state.cellOverrides.size(), size_t{1});
+    QCOMPARE(state.cellOverrides[0].cellId, 1);
+    QVERIFY(state.cellOverrides[0].manual.test(static_cast<size_t>(HydroProperty::Kx)));
+    QVERIFY(!state.cellOverrides[0].manual.test(static_cast<size_t>(HydroProperty::Ky)));
+  }
+
+  void restoreRebuildsEditedCellsFromTheBase() {
+    Model::MaterialData materials;
+    const int a = addMaterial(materials, 2.0, 3.0);
+    const auto cells = base(materials);
+    Module::GridState state;
+    state.cellCount = 3;
+    Model::HydroPropertySet saved = cells.resetToMaterial(1, a).properties;
+    saved.setValue(HydroProperty::Kx, 7.0);
+    Model::CellPropertyMask manual;
+    manual.set(static_cast<size_t>(HydroProperty::Kx));
+    state.cellOverrides.push_back({1, manual, manual, saved});
+
+    const std::unordered_map<long, int> assignments{{0, a}, {1, a}};
+    std::vector<Model::HydroPropertySet> props(3);
+    Model::CellPropertyMasks masks;
+    state.restoreProperties(cells, assignments, props, masks);
+
+    QCOMPARE(kx(props[0]), 2.0); // follows the Material
+    QCOMPARE(kx(props[1]), 7.0); // override kept
+    QCOMPARE(props[1].getValue(HydroProperty::Ky), 3.0); // inherited follows the Material
+    QCOMPARE(kx(props[2]), kx(Model::HydroPropertySet{})); // no Material, untouched
+    QCOMPARE(masks.size(), size_t{1});
+    QVERIFY(masks.at(1).test(static_cast<size_t>(HydroProperty::Kx)));
   }
 };
 
