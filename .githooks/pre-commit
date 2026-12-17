@@ -1,5 +1,11 @@
 #!/bin/sh
 # Enable: git config core.hooksPath .githooks
+branch=$(git symbolic-ref --short -q HEAD)
+if [ "$branch" = main ] && [ -z "$VSAFT_ALLOW_MAIN_COMMIT" ]; then
+  printf '%s\n' 'Commit on a feature branch, not main: git switch -c <branch>. (Override: VSAFT_ALLOW_MAIN_COMMIT=1)' >&2
+  exit 1
+fi
+
 local_fixtures=$(git diff --cached --no-renames --diff-filter=ACMT --name-only -- \
   ':(top,icase)tests/VSAFT3TEST/' ':(top,icase)tests/VSAFT3TESTbak/') || exit 1
 if [ -n "$local_fixtures" ]; then
