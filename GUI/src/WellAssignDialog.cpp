@@ -460,17 +460,8 @@ void WellAssignDialog::updateChart(const QString& tabName) {
   if (!data.empty()) {
     const auto [minTime, maxTime] = TimeSeriesCsv::timeAxisRange(data);
     tab.axisX->setRange(minTime, maxTime);
-
-    auto minmax = std::minmax_element(data.begin(), data.end(),
-                                      [](const Model::TimeValue& a, const Model::TimeValue& b) {
-                                        return a.value < b.value;
-                                      });
-    double minVal = minmax.first->value;
-    double maxVal = minmax.second->value;
-    double range = maxVal - minVal;
-    if (range < 1e-10)
-      range = 1.0;
-    tab.axisY->setRange(minVal - range * 0.1, maxVal + range * 0.1);
+    const auto [minValue, maxValue] = TimeSeriesCsv::valueAxisRange(data);
+    tab.axisY->setRange(minValue, maxValue);
   }
 }
 

@@ -76,4 +76,15 @@ std::pair<double, double> timeAxisRange(const std::vector<Model::TimeValue>& poi
   return {lo->time, hi->time};
 }
 
+std::pair<double, double> valueAxisRange(const std::vector<Model::TimeValue>& points) {
+  if (points.empty()) return {0.0, 1.0};
+  const auto [lo, hi] = std::minmax_element(points.begin(), points.end(),
+                                            [](const Model::TimeValue& a, const Model::TimeValue& b) {
+                                              return a.value < b.value;
+                                            });
+  double spread = hi->value - lo->value;
+  if (spread < 1e-10) spread = 1.0;
+  return {lo->value - spread * 0.1, hi->value + spread * 0.1};
+}
+
 }  // namespace TimeSeriesCsv

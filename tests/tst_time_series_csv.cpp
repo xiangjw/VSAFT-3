@@ -110,6 +110,18 @@ private slots:
     QVERIFY(range.second - range.first >= 2.0);
     QVERIFY(range.first < 5.0 && range.second > 5.0);
   }
+
+  void valueAxisRangePadsByATenthOfTheSpread() {
+    const auto range = TimeSeriesCsv::valueAxisRange({{0.0, 2.0}, {1.0, 12.0}, {2.0, 7.0}});
+    QCOMPARE(range.first, 1.0);
+    QCOMPARE(range.second, 13.0);
+  }
+
+  void valueAxisRangeWidensAConstantSeries() {
+    const auto range = TimeSeriesCsv::valueAxisRange({{0.0, 4.0}, {1.0, 4.0}});
+    QCOMPARE(range.first, 3.9);
+    QCOMPARE(range.second, 4.1);
+  }
 };
 
 QTEST_GUILESS_MAIN(TstTimeSeriesCsv)
