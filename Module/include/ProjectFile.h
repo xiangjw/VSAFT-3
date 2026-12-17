@@ -15,7 +15,8 @@ enum class ProjectLoadError {
   OldVersion, ///< saved with a format older than kProjectVersion
   BadOffset,  ///< view-block offset points into the header
   Truncated,  ///< valid magic, but shorter than the header or than its recorded view-block offset
-  BadBody     ///< decodeProject rejected the project body
+  BadBody,    ///< decodeProject rejected the project body
+  NoStresses  ///< the body decoded, but holds no stress; a project must have one to run
 };
 
 struct WellSeriesRepair {
