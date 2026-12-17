@@ -21,8 +21,8 @@
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
-#include <vtkScalarBarActor.h>
 #include <vtkRenderWindowInteractor.h>
+#include <vtkScalarBarActor.h>
 #include "VTKView.h"
 #include "Hover.h"
 #include "BoundaryConditionData.h"

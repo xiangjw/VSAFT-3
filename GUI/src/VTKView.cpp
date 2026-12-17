@@ -667,7 +667,7 @@ void VTKView::setViewMode(const ViewMode mode, Model::HydroProperty property) {
 
   currentViewMode_ = mode;
   currentProperty_ = property;
-  // Property arrays are refreshed from GridData on each switch, then restoreColoring applies the mode and legend.
+  // Refresh property arrays from GridData on each switch; restoreColoring applies the mode and legend.
   if (mode == ViewMode::Property) ensurePropertyArrays();
   restoreColoring();
 
