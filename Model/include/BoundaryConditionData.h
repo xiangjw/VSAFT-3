@@ -36,11 +36,14 @@ MODEL_EXPORT BCType stringToBCType(const std::string& str);
  */
 MODEL_EXPORT std::string bcTypeLabel(BCType type);
 
-/** @brief Whether a BC of this type reads flow values (Head, Flux, and the combined types). */
+/** @brief Whether this type has flow (Head/Flux) fields; the combined types do too. */
 MODEL_EXPORT bool bcTypeUsesFlow(BCType type);
 
-/** @brief Whether a BC of this type reads transport values (Concentration types and the combined types). */
+/** @brief Whether this type has transport (concentration) fields; the combined types do too. */
 MODEL_EXPORT bool bcTypeUsesTransport(BCType type);
+
+/** @brief Number of BCType values; valid types are 0 .. bcTypeCount()-1. */
+MODEL_EXPORT int bcTypeCount();
 
 /**
  * @brief Single boundary condition definition with time-varying values

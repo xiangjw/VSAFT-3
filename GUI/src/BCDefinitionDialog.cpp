@@ -46,7 +46,7 @@ void BCDefinitionDialog::setupUI() {
   bool hasTransport = settings.hasTransport();
 
   // Every type in enum order, named by the Model; the types that read transport values need a transport simulation.
-  for (int i = 0; i <= static_cast<int>(Model::BCType::FluxConc); ++i) {
+  for (int i = 0; i < Model::bcTypeCount(); ++i) {
     const auto type = static_cast<Model::BCType>(i);
     if (Model::bcTypeUsesTransport(type) && !hasTransport) continue;
     typeCombo_->addItem(QString::fromStdString(Model::bcTypeToString(type)), i);

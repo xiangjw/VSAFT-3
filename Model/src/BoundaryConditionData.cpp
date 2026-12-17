@@ -31,31 +31,33 @@ static_assert(std::size(kTypeInfo) == static_cast<size_t>(BCType::FluxConc) + 1,
               "one row per BCType, in enum order; a type added after FluxConc needs a row");
 
 // nullptr for a value outside the enum.
-const BCTypeInfo* info(const BCType type) {
+const BCTypeInfo* typeInfo(const BCType type) {
   const auto index = static_cast<size_t>(type);
   return index < std::size(kTypeInfo) ? &kTypeInfo[index] : nullptr;
 }
 }  // namespace
 
 std::string bcTypeToString(const BCType type) {
-  const auto* row = info(type);
+  const auto* row = typeInfo(type);
   return row ? row->name : "Unknown";
 }
 
 std::string bcTypeLabel(const BCType type) {
-  const auto* row = info(type);
+  const auto* row = typeInfo(type);
   return row ? row->label : "Unknown";
 }
 
 bool bcTypeUsesFlow(const BCType type) {
-  const auto* row = info(type);
+  const auto* row = typeInfo(type);
   return row && row->usesFlow;
 }
 
 bool bcTypeUsesTransport(const BCType type) {
-  const auto* row = info(type);
+  const auto* row = typeInfo(type);
   return row && row->usesTransport;
 }
+
+int bcTypeCount() { return static_cast<int>(std::size(kTypeInfo)); }
 
 BCType stringToBCType(const std::string& str) {
   for (size_t i = 0; i < std::size(kTypeInfo); ++i)
@@ -145,6 +147,7 @@ bool BoundaryCondition::isValid() const {
     return false;
 
   // A type needs the values of the fields it uses; a combined type is valid with either.
+  // An out-of-range type uses no fields, so it is invalid (this replaces the old switch's default).
   const bool usesFlow = bcTypeUsesFlow(type_);
   const bool usesTransport = bcTypeUsesTransport(type_);
   const bool hasFlow = flowBC_.active && !flowBC_.values.empty();

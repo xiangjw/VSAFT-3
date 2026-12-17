@@ -67,6 +67,10 @@ private slots:
       QCOMPARE(onlyFlow.isValid(), Model::bcTypeUsesFlow(type));
       QCOMPARE(onlyTransport.isValid(), Model::bcTypeUsesTransport(type));
     }
+    // A value outside the enum uses no fields, so it is never valid.
+    QCOMPARE(Model::bcTypeCount(), 6);
+    Model::BoundaryCondition bad("bc", static_cast<BCType>(Model::bcTypeCount()));
+    QVERIFY(!bad.isValid());
   }
 };
 
