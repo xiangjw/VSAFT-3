@@ -20,9 +20,10 @@ StressData::StressData() {
 }
 
 void StressData::resetToDefault() {
+  stresses_.clear(); // so nextStressName() yields the first name
   Stress defaultStress;
   defaultStress.id = 0;
-  defaultStress.name = "Stress01";
+  defaultStress.name = nextStressName();
   defaultStress.active = true;
   stresses_.assign(1, defaultStress);
   nextStressId_ = 1;
