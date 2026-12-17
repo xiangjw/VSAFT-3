@@ -667,40 +667,9 @@ void VTKView::setViewMode(const ViewMode mode, Model::HydroProperty property) {
 
   currentViewMode_ = mode;
   currentProperty_ = property;
-
-  if (mode == ViewMode::Material) {
-    // ✅ MATERIAL VIEW: Show material coloring, hide property legend
-    setMaterialColoring();
-
-    // Hide property legend
-    if (coloring_.legend()) {
-      coloring_.legend()->SetVisibility(false);
-    }
-
-  } else {
-    // ✅ PROPERTY VIEW: Ensure property arrays exist
-    ensurePropertyArrays();
-
-    // ✅ CRITICAL: Only update from GridData if arrays are stale
-    // Check if property arrays need updating
-    auto propArray = vtkFloatArray::SafeDownCast(grid_->GetCellData()->GetArray(GridColoring::arrayName(property)));
-
-    // ✅ Only update if array doesn't exist or is empty
-    if (!propArray || propArray->GetNumberOfTuples() == 0) {
-      qDebug() << "Property arrays need initialization - updating from GridData";
-      updatePropertyArraysFromGridData();
-    } else {
-      qDebug() << "Property arrays already exist - reusing cached data";
-    }
-
-    // Apply property coloring (will use custom range if set)
-    applyPropertyColoring(property);
-
-    // Show property legend
-    if (coloring_.legend()) {
-      coloring_.legend()->SetVisibility(true);
-    }
-  }
+  // Property arrays are refreshed from GridData on each switch, then restoreColoring applies the mode and legend.
+  if (mode == ViewMode::Property) ensurePropertyArrays();
+  restoreColoring();
 
   vtkWidget_->renderWindow()->Render();
 
