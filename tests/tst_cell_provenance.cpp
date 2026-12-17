@@ -2,7 +2,6 @@
 #include "CellProvenance.h"
 #include "GridEditLifecycle.h"
 #include <limits>
-#include <tuple>
 #include <unordered_map>
 
 using Model::HydroProperty;
@@ -138,14 +137,38 @@ private slots:
     QCOMPARE(state.cellCount, 5);
     QCOMPARE(state.materialAssignments.size(), size_t{4});
     const auto& runs = state.materialAssignments;
-    QVERIFY(std::tie(runs[0].firstCell, runs[0].lastCell, runs[0].materialId) == std::make_tuple(0L, 1L, a)); // merged
-    QVERIFY(std::tie(runs[1].firstCell, runs[1].lastCell, runs[1].materialId) == std::make_tuple(2L, 2L, b));
-    QVERIFY(std::tie(runs[2].firstCell, runs[2].lastCell, runs[2].materialId) == std::make_tuple(4L, 4L, a));
+    QCOMPARE(runs[0].firstCell, 0L); // merged
+    QCOMPARE(runs[0].lastCell, 1L);
+    QCOMPARE(runs[0].materialId, a);
+    QCOMPARE(runs[1].firstCell, 2L);
+    QCOMPARE(runs[1].lastCell, 2L);
+    QCOMPARE(runs[1].materialId, b);
+    QCOMPARE(runs[2].firstCell, 4L);
+    QCOMPARE(runs[2].lastCell, 4L);
+    QCOMPARE(runs[2].materialId, a);
     QCOMPARE(runs[3].firstCell, 9L); // outside the grid, kept as is
+    QCOMPARE(runs[3].lastCell, 9L);
+    QCOMPARE(runs[3].materialId, b);
     QCOMPARE(state.cellOverrides.size(), size_t{1});
     QCOMPARE(state.cellOverrides[0].cellId, 1);
     QVERIFY(state.cellOverrides[0].manual.test(static_cast<size_t>(HydroProperty::Kx)));
     QVERIFY(!state.cellOverrides[0].manual.test(static_cast<size_t>(HydroProperty::Ky)));
+  }
+
+  void captureKeepsAnEditedCellWithNoMaterial() {
+    // A cell with no material owns every property, so any value that differs from the defaults is an override.
+    Model::MaterialData materials;
+    std::vector<Model::HydroPropertySet> props(2);
+    props[0].setValue(HydroProperty::Kx, 7.0);
+
+    Module::GridState state;
+    state.captureCells(base(materials), props, {}, {});
+
+    QCOMPARE(state.materialAssignments.size(), size_t{0});
+    QCOMPARE(state.cellOverrides.size(), size_t{1});
+    QCOMPARE(state.cellOverrides[0].cellId, 0);
+    QVERIFY(state.cellOverrides[0].manual.all());
+    QCOMPARE(kx(state.cellOverrides[0].values), 7.0);
   }
 
   void restoreRebuildsEditedCellsFromTheBase() {
