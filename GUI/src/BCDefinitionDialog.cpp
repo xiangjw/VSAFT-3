@@ -45,16 +45,11 @@ void BCDefinitionDialog::setupUI() {
   auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
 
-  // Always add flow-only types
-  typeCombo_->addItem("Head", static_cast<int>(Model::BCType::Head));
-  typeCombo_->addItem("Flux", static_cast<int>(Model::BCType::Flux));
-
-  // ✅ Only add transport types if simulation has transport
-  if (hasTransport) {
-    typeCombo_->addItem("Conc.", static_cast<int>(Model::BCType::Concentration));
-    typeCombo_->addItem("Conc. Flux", static_cast<int>(Model::BCType::ConcFlux));
-    typeCombo_->addItem("Head/Conc.", static_cast<int>(Model::BCType::HeadConc));
-    typeCombo_->addItem("Flux/Conc.", static_cast<int>(Model::BCType::FluxConc));
+  // Every type in enum order, named by the Model; the types that read transport values need a transport simulation.
+  for (int i = 0; i <= static_cast<int>(Model::BCType::FluxConc); ++i) {
+    const auto type = static_cast<Model::BCType>(i);
+    if (Model::bcTypeUsesTransport(type) && !hasTransport) continue;
+    typeCombo_->addItem(QString::fromStdString(Model::bcTypeToString(type)), i);
   }
 
   connect(typeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
