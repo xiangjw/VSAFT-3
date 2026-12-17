@@ -643,12 +643,10 @@ void WellAssignDialog::updateWellStatus(const int wellId) const {
     if (item && item->data(Qt::UserRole).toInt() == wellId) {
       QString status = "Inactive";
       if (assign.isActive()) {
-        QStringList parts;
-        if (assign.hasPumping())
-          parts << "Pumping";
-        if (assign.isMonitoring())
-          parts << "Monitoring";
-        status = parts.isEmpty() ? "Active" : parts.join(", ");
+        // The same names as the legend and hover text; "Active" when the well is active but has no role.
+        const auto category = WellClassifier::classify(&assign);
+        status = category == WellClassifier::Category::NotAssigned ? QString("Active")
+                                                                   : WellClassifier::label(category);
       }
       tblWells_->item(row, 1)->setText(status);
       break;
