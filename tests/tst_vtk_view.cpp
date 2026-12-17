@@ -23,6 +23,7 @@
 #include <vtkRendererCollection.h>
 #include <vtkRenderWindowInteractor.h>
 #include "VTKView.h"
+#include "Hover.h"
 #include "BoundaryConditionData.h"
 #include "StressData.h"
 #include "GridData.h"
@@ -84,6 +85,19 @@ void clickWorld(VTKView& view, double x, double y, double z) {
 class TstVtkView : public QObject {
   Q_OBJECT
 private slots:
+  // The status line shows the Model's long label for the BC under the mouse, and "Unknown" when there is none.
+  void hoverBCLabelComesFromTheModel() {
+    using Model::BCType;
+    for (const auto type : {BCType::Head, BCType::Flux, BCType::Concentration, BCType::ConcFlux, BCType::HeadConc,
+                            BCType::FluxConc}) {
+      const Model::BoundaryCondition bc("bc", type);
+      QCOMPARE(Hover::bcTypeLabel(&bc), QString::fromStdString(Model::bcTypeLabel(type)));
+    }
+    const Model::BoundaryCondition concFlux("bc", BCType::ConcFlux);
+    QCOMPARE(Hover::bcTypeLabel(&concFlux), QString("Concentration Flux"));
+    QCOMPARE(Hover::bcTypeLabel(nullptr), QString("Unknown"));
+  }
+
   void standaloneViewRoundTripRestoresControls() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();

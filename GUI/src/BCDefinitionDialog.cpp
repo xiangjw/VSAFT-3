@@ -45,16 +45,11 @@ void BCDefinitionDialog::setupUI() {
   auto& settings = Module::ProjectManager::instance().modelSettings();
   bool hasTransport = settings.hasTransport();
 
-  // Always add flow-only types
-  typeCombo_->addItem("Head", static_cast<int>(Model::BCType::Head));
-  typeCombo_->addItem("Flux", static_cast<int>(Model::BCType::Flux));
-
-  // ✅ Only add transport types if simulation has transport
-  if (hasTransport) {
-    typeCombo_->addItem("Conc.", static_cast<int>(Model::BCType::Concentration));
-    typeCombo_->addItem("Conc. Flux", static_cast<int>(Model::BCType::ConcFlux));
-    typeCombo_->addItem("Head/Conc.", static_cast<int>(Model::BCType::HeadConc));
-    typeCombo_->addItem("Flux/Conc.", static_cast<int>(Model::BCType::FluxConc));
+  // Every type in enum order, named by the Model; the types that read transport values need a transport simulation.
+  for (int i = 0; i < Model::bcTypeCount(); ++i) {
+    const auto type = static_cast<Model::BCType>(i);
+    if (Model::bcTypeUsesTransport(type) && !hasTransport) continue;
+    typeCombo_->addItem(QString::fromStdString(Model::bcTypeToString(type)), i);
   }
 
   connect(typeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -199,32 +194,12 @@ void BCDefinitionDialog::loadBCData() {
 void BCDefinitionDialog::updateUIForBCType() {
 
   // ✅ Show/hide groups based on BC type
-  switch (auto bcType = static_cast<Model::BCType>(typeCombo_->currentData().toInt())) {
-    case Model::BCType::Head:
-    case Model::BCType::Flux:
-      flowGroup_->setVisible(true);
-      transportGroup_->setVisible(false);
-      flowGroup_->setTitle(bcType == Model::BCType::Head ? "Head Values" : "Flux Values");
-      break;
-
-    case Model::BCType::Concentration:
-    case Model::BCType::ConcFlux:
-      flowGroup_->setVisible(false);
-      transportGroup_->setVisible(true);
-      transportGroup_->setTitle(bcType == Model::BCType::Concentration
-                                  ? "Concentration Values"
-                                  : "Concentration Flux Values");
-      break;
-
-    case Model::BCType::HeadConc:
-    case Model::BCType::FluxConc:
-      // ✅ SHOW BOTH for combined types (types 4 and 5)
-      flowGroup_->setVisible(true);
-      transportGroup_->setVisible(true);
-      flowGroup_->setTitle(bcType == Model::BCType::HeadConc ? "Head Values" : "Flux Values");
-      transportGroup_->setTitle("Concentration Values");
-      break;
-  }
+  // The Model says which groups a type uses (both for the combined types); the titles are the dialog's wording for the head/flux choice the Model reports.
+  const auto bcType = static_cast<Model::BCType>(typeCombo_->currentData().toInt());
+  flowGroup_->setVisible(Model::bcTypeUsesFlow(bcType));
+  transportGroup_->setVisible(Model::bcTypeUsesTransport(bcType));
+  flowGroup_->setTitle(Model::bcTypeFlowIsHead(bcType) ? "Head Values" : "Flux Values");
+  transportGroup_->setTitle(Model::bcTypeTransportIsFlux(bcType) ? "Concentration Flux Values" : "Concentration Values");
 
   // ✅ Adjust dialog size based on visible groups
   if (flowGroup_->isVisible() && transportGroup_->isVisible()) {

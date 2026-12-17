@@ -9,15 +9,7 @@ namespace Hover {
 
 QString bcTypeLabel(const Model::BoundaryCondition* bc) {
   if (!bc) return "Unknown";
-  switch (bc->getType()) {
-    case Model::BCType::Head: return "Head";
-    case Model::BCType::Flux: return "Flux";
-    case Model::BCType::Concentration: return "Concentration";
-    case Model::BCType::ConcFlux: return "Concentration Flux";
-    case Model::BCType::HeadConc: return "Head & Concentration";
-    case Model::BCType::FluxConc: return "Flux & Concentration";
-    default: return "Unknown";
-  }
+  return QString::fromStdString(Model::bcTypeLabel(bc->getType()));
 }
 
 std::optional<BCNodeHit> closestBCNode(const std::map<long, int>& assignments, vtkDataSet* grid, const double pos[3],

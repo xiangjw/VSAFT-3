@@ -316,8 +316,7 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
     double flow = 0.0, concentration = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
       const auto type = condition->getType();
-      if (type == BCType::Head || type == BCType::HeadConc) kode = 1;
-      if (type == BCType::Flux || type == BCType::FluxConc) kode = -1;
+      if (bcTypeUsesFlow(type)) kode = bcTypeFlowIsHead(type) ? 1 : -1;
       if (kode != 0) flow = condition->getFlowBC().getValueAtTime(0.0);
       concentration = condition->getTransportBC().getValueAtTime(0.0);
     }
