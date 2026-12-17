@@ -25,4 +25,7 @@ QString format(const std::vector<Model::TimeValue>& points);
 /** X-axis range for the points' times. A single time gets a unit margin on each side, so the chart has a width. */
 std::pair<double, double> timeAxisRange(const std::vector<Model::TimeValue>& points);
 
+/** Y-axis range for the points' values, padded by a tenth of their spread. A constant series pads by 0.1. */
+std::pair<double, double> valueAxisRange(const std::vector<Model::TimeValue>& points);
+
 }  // namespace TimeSeriesCsv
