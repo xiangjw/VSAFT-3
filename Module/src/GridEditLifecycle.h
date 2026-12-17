@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CellProvenance.h"
 #include "ProjectManager.h"
 #include "UndoCommands.h"
 #include "MaterialData.h"
@@ -42,9 +43,9 @@ struct MODULE_API GridState {
   std::optional<Model::MaterialData::RandomFieldState> randomFields;
 
   static GridState capture(const ProjectManager& manager, bool withCells = true);
-  void captureCells(const ProjectManager& manager, std::span<const Model::HydroPropertySet> properties,
+  void captureCells(const CellBase& base, std::span<const Model::HydroPropertySet> properties,
                     const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks);
-  void restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+  void restoreProperties(const CellBase& base, const std::unordered_map<long, int>& assignments,
                          std::span<Model::HydroPropertySet> properties, Model::CellPropertyMasks& masks) const;
   // leavingNodes: the live node data; on return, only its entries that have no node in this state.
   void restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, const GridState* leaving = nullptr) const;

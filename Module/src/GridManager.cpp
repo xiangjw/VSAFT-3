@@ -51,16 +51,16 @@ GridState GridState::capture(const ProjectManager& manager, const bool withCells
   state.randomFields = manager.materialData().saveRandomFields();
   if (withCells) {
     state.nodes = manager.nodeSnapshot();
-    state.captureCells(manager, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
+    const auto base = CellBase::snapshot(manager.materialData(), state.refinement, manager.modelSettings());
+    state.captureCells(base, grid.cellProperties(), manager.materialData().getAllCellAssignments(),
                        grid.cellPropertyMasks());
   }
   return state;
 }
 
-void GridState::captureCells(const ProjectManager& manager, const std::span<const Model::HydroPropertySet> properties,
+void GridState::captureCells(const CellBase& base, const std::span<const Model::HydroPropertySet> properties,
                              const std::unordered_map<long, int>& assignments, const Model::CellPropertyMasks& masks) {
   cellCount = static_cast<int>(properties.size());
-  const auto base = CellBase::snapshot(manager.materialData(), refinement, manager.modelSettings());
   for (int cellId = 0; cellId < cellCount; ++cellId) {
     const auto assigned = assignments.find(cellId);
     const int materialId = assigned == assignments.end() ? 0 : assigned->second;
@@ -100,10 +100,9 @@ static PropertyMask reconstructSavedCell(Model::HydroPropertySet& values, const 
   return saved->explicitMask;
 }
 
-void GridState::restoreProperties(const ProjectManager& manager, const std::unordered_map<long, int>& assignments,
+void GridState::restoreProperties(const CellBase& base, const std::unordered_map<long, int>& assignments,
                                   const std::span<Model::HydroPropertySet> properties,
                                   Model::CellPropertyMasks& masks) const {
-  const auto base = CellBase::snapshot(manager.materialData(), refinement, manager.modelSettings());
   auto saved = cellOverrides.begin();
   for (int cellId = 0; cellId < cellCount; ++cellId) {
     const auto assigned = assignments.find(cellId);
@@ -486,7 +485,8 @@ void GridState::restoreTo(ProjectManager& manager, NodeSnapshot& leavingNodes, c
       edit.assignments.emplace(id, materialId);
     });
     edit.properties.resize(cellCount); // default values for cells without a material
-    restoreProperties(manager, edit.assignments, edit.properties, edit.masks);
+    restoreProperties(CellBase::snapshot(manager.materialData(), refinement, manager.modelSettings()),
+                      edit.assignments, edit.properties, edit.masks);
     if (leaving && leaving->withCells) {
       AxisMap axes[3];
       makeEditMaps(grid, *leaving, *this, targetCoords, axes);
@@ -617,7 +617,8 @@ GridAxisEditResult ProjectManager::applyDisplayedAxisEdit(const char direction, 
     auto transfer = transferNodeHistory(before.nodes, after.nodes, axes);
     edit.nodes = std::move(transfer.carried);
     before.nodes = std::move(transfer.dropped);
-    after.captureCells(*this, edit.properties, edit.assignments, edit.masks);
+    after.captureCells(CellBase::snapshot(materialData(), after.refinement, modelSettings()), edit.properties,
+                       edit.assignments, edit.masks);
   }
   edit.prepareRandomFields(*this, refines);
 
