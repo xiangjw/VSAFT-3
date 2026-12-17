@@ -36,7 +36,6 @@ public:
   void assignWell(int wellId, const WellStressAssignment& assignment);
   // Assign well in this stress
   void setWellAssignment(int wellId, const WellStressAssignment& assignment);
-  void clearWellAssignments();
   // Get well assignment
   const WellStressAssignment* getWellAssignment(int wellId) const;
   WellStressAssignment* getWellAssignment(int wellId);
@@ -52,9 +51,6 @@ public:
   // Check if well is assigned
   bool hasWell(int wellId) const;
 
-  // Get all assigned wells
-  std::vector<int> getAssignedWellIds() const;
-
   // Statistics
   int assignedNodeCount() const { return static_cast<int>(nodeBCAssignments.size()); }
   // Wells that are active and pump and/or monitor: the same wells the legend counts as assigned
@@ -64,8 +60,6 @@ public:
   std::string validationMessage() const;
   // True when the name is not blank. Stored and saved names are trimmed first (see preparedForSave).
   bool hasValidName() const;
-  // The first well entry that fails validation (a negative id counts), or nullopt when all pass.
-  std::optional<int> firstInvalidWellId() const;
 };
 
 } // namespace Model
