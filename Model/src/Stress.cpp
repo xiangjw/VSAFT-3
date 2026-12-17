@@ -47,10 +47,6 @@ void Stress::removeWellAssignment(const int wellId) {
   wellAssignments.erase(wellId);
 }
 
-void Stress::clearWellAssignments() {
-  wellAssignments.clear();
-}
-
 WellStressAssignment* Stress::getWellAssignment(const int wellId) {
   auto it = wellAssignments.find(wellId);
   return it != wellAssignments.end() ? &it->second : nullptr;
@@ -63,15 +59,6 @@ const WellStressAssignment* Stress::getWellAssignment(const int wellId) const {
 
 bool Stress::hasWell(const int wellId) const {
   return wellAssignments.contains(wellId);
-}
-
-std::vector<int> Stress::getAssignedWellIds() const {
-  std::vector<int> wellIds;
-  wellIds.reserve(wellAssignments.size());
-  for (const auto& [wellId, _] : wellAssignments) {
-    wellIds.push_back(wellId);
-  }
-  return wellIds;
 }
 
 int Stress::assignedWellCount() const {
@@ -107,15 +94,6 @@ Stress Stress::preparedForSave() const {
 
 bool Stress::hasValidName() const {
   return !isBlank(name);
-}
-
-std::optional<int> Stress::firstInvalidWellId() const {
-  for (const auto& [wellId, assignment] : wellAssignments) {
-    if (wellId < 0 || !assignment.isValid()) {
-      return wellId;
-    }
-  }
-  return std::nullopt;
 }
 
 bool Stress::isValid() const {
