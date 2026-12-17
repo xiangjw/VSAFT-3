@@ -31,6 +31,14 @@ void StressData::resetToDefault() {
   emit currentStressChanged(0);
 }
 
+std::string StressData::nextStressName() const {
+  for (size_t n = stresses_.size() + 1;; ++n) {
+    const std::string name = QString("Stress%1").arg(n, 2, 10, QChar('0')).toStdString();
+    const bool used = std::any_of(stresses_.begin(), stresses_.end(), [&](const Stress& s) { return s.name == name; });
+    if (!used) return name;
+  }
+}
+
 void StressData::updateStress(const int stressId, const Stress& stress) {
   auto it = findStress(stressId);
   if (it != stresses_.end()) {

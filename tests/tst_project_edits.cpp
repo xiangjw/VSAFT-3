@@ -814,6 +814,18 @@ private slots:
         QCOMPARE(pm.addStress(stress), -1);
     }
 
+    // The Model picks the next Stress name: numbered by count, skipping a name already in use after a rename.
+    void nextStressNameSkipsNamesInUse() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QCOMPARE(pm.stressData().nextStressName(), std::string("Stress02"));
+        Model::Stress stress;
+        stress.name = "Stress02";
+        pm.addStress(stress); // two stresses now, so count + 1 is 03
+        pm.stressData().getStress(pm.stressData().getAllStresses().front().id)->name = "Stress03";
+        QCOMPARE(pm.stressData().nextStressName(), std::string("Stress04"));
+    }
+
     // A refused save says why, so the panel does not have to guess the cause.
     void updateStress_reportsWhyRefused() {
         auto& pm = Module::ProjectManager::instance();

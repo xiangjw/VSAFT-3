@@ -88,13 +88,8 @@ void StressPanel::setupUI() {
 void StressPanel::onAddStress() {
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // Generate name based on current count
-  int count = stressData.getStressCount();
-  QString newName = QString("Stress%1").arg(count + 1, 2, 10, QChar('0'));
-
-  // Create new stress
   Model::Stress newStress;
-  newStress.name = newName.toStdString();
+  newStress.name = stressData.nextStressName();
   newStress.active = true;
 
   // not undoable: clears the history. stressesChanged rebuilds the table.
