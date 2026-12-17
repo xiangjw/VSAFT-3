@@ -22,6 +22,7 @@
 #include <vtkRenderer.h>
 #include <vtkRendererCollection.h>
 #include <vtkRenderWindowInteractor.h>
+#include <vtkScalarBarActor.h>
 #include "VTKView.h"
 #include "Hover.h"
 #include "BoundaryConditionData.h"
@@ -42,6 +43,15 @@ namespace {
 vtkRenderer* rendererFor(VTKView& view) {
   auto* widget = view.findChild<QVTKOpenGLNativeWidget*>();
   return widget ? widget->renderWindow()->GetRenderers()->GetFirstRenderer() : nullptr;
+}
+
+vtkScalarBarActor* legendFor(vtkRenderer* renderer) {
+  auto* props = renderer->GetViewProps();
+  props->InitTraversal();
+  while (auto* prop = props->GetNextProp()) {
+    if (auto* legend = vtkScalarBarActor::SafeDownCast(prop)) return legend;
+  }
+  return nullptr;
 }
 
 vtkActor* boundaryActor(vtkRenderer* renderer) {
@@ -381,6 +391,29 @@ private slots:
     view.setPropertyToVisualize(Model::HydroProperty::Kx);
     QCOMPARE(view.getCurrentPropertyMin(), 2.0);
     QCOMPARE(view.getCurrentPropertyMax(), 6.0);
+  }
+
+  void viewModeSwitchShowsAndHidesPropertyLegend() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
+    project.setCellProperty(0, Model::HydroProperty::Kx, 2.0);
+    project.setCellProperty(1, Model::HydroProperty::Kx, 6.0);
+    VTKView view(nullptr);
+    view.buildGrid();
+    auto* renderer = rendererFor(view);
+
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    QVERIFY(legendFor(renderer));
+    QVERIFY(legendFor(renderer)->GetVisibility());
+
+    view.setViewMode(VTKView::ViewMode::Material);
+    QCOMPARE(view.getCurrentViewMode(), VTKView::ViewMode::Material);
+    QVERIFY(!legendFor(renderer)->GetVisibility());
+
+    view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
+    QCOMPARE(view.getCurrentViewMode(), VTKView::ViewMode::Property);
+    QVERIFY(legendFor(renderer)->GetVisibility());
   }
 
   void fullLayerRangeReusesSurfaceGeometryAndRefreshesData() {
