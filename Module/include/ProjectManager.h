@@ -100,7 +100,6 @@ public:
   // Prevent copying
   ProjectManager(const ProjectManager&) = delete;
   ProjectManager& operator=(const ProjectManager&) = delete;
-  void initializeDefaultData() const;
   bool exportSimulationFiles(const std::string& directory, std::string& errorMessage) const;
 
   // Data accessors (read-only for presentation layer)

@@ -891,18 +891,6 @@ const Model::WellStressAssignment* ProjectManager::getWellAssignment(const int s
   return stress->getWellAssignment(wellId);
 }
 
-void ProjectManager::initializeDefaultData() const {
-
-  // ✅ CREATE DEFAULT STRESS PERIOD
-  Model::Stress defaultStress;
-  defaultStress.name = "Stress01";
-  defaultStress.active = true;
-  defaultStress.id = 1;
-
-  stressData_->addStress(defaultStress);
-  stressData_->setCurrentStress(1); // Select the first stress
-}
-
 bool ProjectManager::exportSimulationFiles(const std::string& destination, std::string& errorMessage) const {
   // Build the mesh once, only when the Grid and Materials allow one; the eligibility check reuses it.
   if (!gridData_->isValid() || materialData_->materialCount() <= 0) {
