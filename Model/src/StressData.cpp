@@ -20,15 +20,24 @@ StressData::StressData() {
 }
 
 void StressData::resetToDefault() {
+  stresses_.clear(); // so nextStressName() yields the first name
   Stress defaultStress;
   defaultStress.id = 0;
-  defaultStress.name = "Stress01";
+  defaultStress.name = nextStressName();
   defaultStress.active = true;
   stresses_.assign(1, defaultStress);
   nextStressId_ = 1;
   currentStressId_ = 0;
   emit stressesChanged();
   emit currentStressChanged(0);
+}
+
+std::string StressData::nextStressName() const {
+  for (size_t n = stresses_.size() + 1;; ++n) {
+    const std::string name = QString("Stress%1").arg(n, 2, 10, QChar('0')).toStdString();
+    const bool used = std::any_of(stresses_.begin(), stresses_.end(), [&](const Stress& s) { return s.name == name; });
+    if (!used) return name;
+  }
 }
 
 void StressData::updateStress(const int stressId, const Stress& stress) {

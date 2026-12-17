@@ -235,6 +235,9 @@ void showLoadError(QWidget* parent, const Module::ProjectLoadResult& r, const QS
   case E::OldVersion:
     QMessageBox::warning(parent, "VSAFT3", "This file was saved with an older format and cannot be opened.");
     break;
+  case E::NoStresses:
+    QMessageBox::warning(parent, "VSAFT3", "This project has no stress, so it cannot be opened.");
+    break;
   default: // BadOffset, Truncated, BadBody
     QMessageBox::critical(parent, "VSAFT3",
                           r.detail.isEmpty() ? QString("Failed to load project data.")

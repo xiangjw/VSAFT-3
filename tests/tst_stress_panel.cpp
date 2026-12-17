@@ -46,6 +46,22 @@ private slots:
         panel.refreshTable();
         QCOMPARE(pm.stressData().getCurrentStressId(), id);
     }
+    // A fresh project always has one stress: the panel selects it and shows its stored name, never a second default.
+    void panelSelectsTheOnlyStressAndShowsItsName() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress only = *pm.stressData().getStress(pm.stressData().getAllStresses().front().id);
+        only.name = "Base";
+        const int id = pm.stressData().getAllStresses().front().id;
+        pm.stressData().updateStress(id, only);
+        StressPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(table->item(0, 1)->text(), QString("Base"));
+        QCOMPARE(pm.stressData().getCurrentStressId(), id);
+    }
+
     // The stress edit dialog must not close on OK with an empty name; it warns and stays open for correction.
     void emptyStressNameKeepsDialogOpen() {
         auto& pm = Module::ProjectManager::instance();

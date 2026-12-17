@@ -235,6 +235,21 @@ private slots:
         QVERIFY(!restored->specificStorage.has_value());
     }
 
+    // A project needs at least one stress to run, so a file with none is refused and the open project is kept.
+    void fileWithNoStressesIsRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.stressData().clearAll();
+        const QString path = dir_.filePath("no-stress.vsp");
+        QVERIFY(Module::saveProjectFile(path, {}).ok());
+        pm.newProject();
+        const int openId = pm.stressData().getAllStresses().front().id;
+        pm.stressData().getStress(openId)->name = "StillOpen";
+        QCOMPARE(Module::loadProjectFile(path).error, Err::NoStresses);
+        QCOMPARE(pm.stressData().getAllStresses().size(), std::size_t(1));
+        QCOMPARE(pm.stressData().getAllStresses().front().name, std::string("StillOpen"));
+    }
+
     void editDuringReplacementNotificationRemainsDirty() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

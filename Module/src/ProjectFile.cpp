@@ -112,6 +112,11 @@ ProjectLoadResult loadProjectFile(const QString& path) {
     r.viewBlock.clear();
     return r;
   }
+  if (contents->stressData->getStressCount() == 0) {
+    r.error = ProjectLoadError::NoStresses; // refused before replaceContents, so the open project is kept
+    r.viewBlock.clear();
+    return r;
+  }
   ProjectManager::instance().replaceContents(*contents);
   r.repairs = std::move(contents->repairs);
   return r;

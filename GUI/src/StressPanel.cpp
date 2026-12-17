@@ -88,13 +88,8 @@ void StressPanel::setupUI() {
 void StressPanel::onAddStress() {
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // Generate name based on current count
-  int count = stressData.getStressCount();
-  QString newName = QString("Stress%1").arg(count + 1, 2, 10, QChar('0'));
-
-  // Create new stress
   Model::Stress newStress;
-  newStress.name = newName.toStdString();
+  newStress.name = stressData.nextStressName();
   newStress.active = true;
 
   // not undoable: clears the history. stressesChanged rebuilds the table.
@@ -261,17 +256,7 @@ void StressPanel::refreshTable() {
 void StressPanel::ensureStressSelected() {
   auto& stressData = Module::ProjectManager::instance().stressData();
 
-  // There must always be at least one stress
-  if (stressData.getStressCount() == 0) {
-    qWarning() << "ERROR: No stress periods exist! Creating default stress.";
-
-    // Create emergency default stress
-    Model::Stress defaultStress;
-    defaultStress.name = "Stress01";
-    defaultStress.active = true;
-    Module::ProjectManager::instance().addStress(defaultStress);
-  }
-
+  // A project always has at least one stress: StressData starts with one and a load with none is refused.
   // Ensure one is selected
   int currentStressId = stressData.getCurrentStressId();
 

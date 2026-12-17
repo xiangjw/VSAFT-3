@@ -35,6 +35,9 @@ public:
   // Add new stress and return its ID
   int addStress(const Stress& stress);
 
+  // Next default name: "Stress" + count + 1 (two digits), skipping any name already in use
+  std::string nextStressName() const;
+
   // Update existing stress
   void updateStress(int stressId, const Stress& stress);
 
