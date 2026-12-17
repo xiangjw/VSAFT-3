@@ -194,13 +194,12 @@ void BCDefinitionDialog::loadBCData() {
 void BCDefinitionDialog::updateUIForBCType() {
 
   // ✅ Show/hide groups based on BC type
-  // The Model says which groups a type uses (both for the combined types); the titles are the dialog's wording.
+  // The Model says which groups a type uses (both for the combined types); the titles are the dialog's wording for the head/flux choice the Model reports.
   const auto bcType = static_cast<Model::BCType>(typeCombo_->currentData().toInt());
   flowGroup_->setVisible(Model::bcTypeUsesFlow(bcType));
   transportGroup_->setVisible(Model::bcTypeUsesTransport(bcType));
-  const bool headBased = bcType == Model::BCType::Head || bcType == Model::BCType::HeadConc;
-  flowGroup_->setTitle(headBased ? "Head Values" : "Flux Values");
-  transportGroup_->setTitle(bcType == Model::BCType::ConcFlux ? "Concentration Flux Values" : "Concentration Values");
+  flowGroup_->setTitle(Model::bcTypeFlowIsHead(bcType) ? "Head Values" : "Flux Values");
+  transportGroup_->setTitle(Model::bcTypeTransportIsFlux(bcType) ? "Concentration Flux Values" : "Concentration Values");
 
   // ✅ Adjust dialog size based on visible groups
   if (flowGroup_->isVisible() && transportGroup_->isVisible()) {

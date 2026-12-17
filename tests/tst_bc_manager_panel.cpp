@@ -31,14 +31,16 @@ private slots:
       const char* label;
       bool flow;
       bool transport;
+      bool flowIsHead;
+      bool transportIsFlux;
     };
     const Row rows[] = {
-        {BCType::Head, "Head", "Head", true, false},
-        {BCType::Flux, "Flux", "Flux", true, false},
-        {BCType::Concentration, "Conc.", "Concentration", false, true},
-        {BCType::ConcFlux, "Conc. Flux", "Concentration Flux", false, true},
-        {BCType::HeadConc, "Head/Conc.", "Head & Concentration", true, true},
-        {BCType::FluxConc, "Flux/Conc.", "Flux & Concentration", true, true},
+        {BCType::Head, "Head", "Head", true, false, true, false},
+        {BCType::Flux, "Flux", "Flux", true, false, false, false},
+        {BCType::Concentration, "Conc.", "Concentration", false, true, false, false},
+        {BCType::ConcFlux, "Conc. Flux", "Concentration Flux", false, true, false, true},
+        {BCType::HeadConc, "Head/Conc.", "Head & Concentration", true, true, true, false},
+        {BCType::FluxConc, "Flux/Conc.", "Flux & Concentration", true, true, false, false},
     };
     for (const auto& row : rows) {
       QCOMPARE(Model::bcTypeToString(row.type), std::string(row.name));
@@ -46,6 +48,8 @@ private slots:
       QCOMPARE(Model::bcTypeLabel(row.type), std::string(row.label));
       QCOMPARE(Model::bcTypeUsesFlow(row.type), row.flow);
       QCOMPARE(Model::bcTypeUsesTransport(row.type), row.transport);
+      QCOMPARE(Model::bcTypeFlowIsHead(row.type), row.flowIsHead);
+      QCOMPARE(Model::bcTypeTransportIsFlux(row.type), row.transportIsFlux);
     }
     QCOMPARE(Model::stringToBCType("nonsense"), BCType::Head);
     const auto bad = static_cast<BCType>(99);
@@ -53,6 +57,8 @@ private slots:
     QCOMPARE(Model::bcTypeLabel(bad), std::string("Unknown"));
     QVERIFY(!Model::bcTypeUsesFlow(bad));
     QVERIFY(!Model::bcTypeUsesTransport(bad));
+    QVERIFY(!Model::bcTypeFlowIsHead(bad));
+    QVERIFY(!Model::bcTypeTransportIsFlux(bad));
   }
 
   // Flow-only needs flow values, transport-only needs transport values, combined needs either.

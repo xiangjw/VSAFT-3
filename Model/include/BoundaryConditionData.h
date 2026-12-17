@@ -42,6 +42,12 @@ MODEL_EXPORT bool bcTypeUsesFlow(BCType type);
 /** @brief Whether this type has transport (concentration) fields; the combined types do too. */
 MODEL_EXPORT bool bcTypeUsesTransport(BCType type);
 
+/** @brief True if the flow field is a head (Head, Head/Conc.); false for flux types and types with no flow field. */
+MODEL_EXPORT bool bcTypeFlowIsHead(BCType type);
+
+/** @brief True if the transport field is a concentration flux (Conc. Flux); false for the other types. */
+MODEL_EXPORT bool bcTypeTransportIsFlux(BCType type);
+
 /** @brief Number of BCType values; valid types are 0 .. bcTypeCount()-1. */
 MODEL_EXPORT int bcTypeCount();
 

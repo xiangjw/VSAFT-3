@@ -17,15 +17,17 @@ struct BCTypeInfo {
   const char* label;
   bool usesFlow;
   bool usesTransport;
+  bool flowIsHead;        // flow field is a head, not a flux
+  bool transportIsFlux;   // transport field is a concentration flux
 };
 
 constexpr BCTypeInfo kTypeInfo[] = {
-    {"Head", "Head", true, false},
-    {"Flux", "Flux", true, false},
-    {"Conc.", "Concentration", false, true},
-    {"Conc. Flux", "Concentration Flux", false, true},
-    {"Head/Conc.", "Head & Concentration", true, true},
-    {"Flux/Conc.", "Flux & Concentration", true, true},
+    {"Head", "Head", true, false, true, false},
+    {"Flux", "Flux", true, false, false, false},
+    {"Conc.", "Concentration", false, true, false, false},
+    {"Conc. Flux", "Concentration Flux", false, true, false, true},
+    {"Head/Conc.", "Head & Concentration", true, true, true, false},
+    {"Flux/Conc.", "Flux & Concentration", true, true, false, false},
 };
 static_assert(std::size(kTypeInfo) == static_cast<size_t>(BCType::FluxConc) + 1,
               "one row per BCType, in enum order; a type added after FluxConc needs a row");
@@ -55,6 +57,16 @@ bool bcTypeUsesFlow(const BCType type) {
 bool bcTypeUsesTransport(const BCType type) {
   const auto* row = typeInfo(type);
   return row && row->usesTransport;
+}
+
+bool bcTypeFlowIsHead(const BCType type) {
+  const auto* row = typeInfo(type);
+  return row && row->usesFlow && row->flowIsHead;
+}
+
+bool bcTypeTransportIsFlux(const BCType type) {
+  const auto* row = typeInfo(type);
+  return row && row->usesTransport && row->transportIsFlux;
 }
 
 int bcTypeCount() { return static_cast<int>(std::size(kTypeInfo)); }
