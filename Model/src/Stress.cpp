@@ -114,15 +114,6 @@ bool Stress::isValid() const {
   return true;
 }
 
-std::string Stress::validationMessage() const {
-  if (isBlank(name)) return "The stress needs a name.";
-  for (const auto& [wellId, assignment] : wellAssignments) {
-    if (wellId < 0) return "Invalid well ID: " + std::to_string(wellId);
-    if (!assignment.isValid()) return "Well " + std::to_string(wellId) + ": " + assignment.validationMessage();
-  }
-  return "Valid";
-}
-
 std::string Stress::refusalOver(const Stress& previous, const std::function<std::string(int)>& wellName) const {
   if (isBlank(name)) return "The stress needs a name.";
   for (const auto& [wellId, assignment] : wellAssignments) {

@@ -99,15 +99,6 @@ bool StressData::isValid() const {
   return true;
 }
 
-std::string StressData::validationMessage() const {
-  for (const auto& stress : stresses_) {
-    if (!stress.isValid()) {
-      return "Stress '" + stress.name + "': " + stress.validationMessage();
-    }
-  }
-  return "Valid";
-}
-
 void StressData::setCurrentStress(const int stressId) {
   for (const auto& stress : stresses_) {
     if (stress.id == stressId) {

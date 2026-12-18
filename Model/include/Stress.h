@@ -58,7 +58,6 @@ public:
   int assignedWellCount() const;
   // Validation
   bool isValid() const;
-  std::string validationMessage() const;
   // Why saving this prepared stress over `previous` (the stored one) is refused, or "" when it can be saved.
   // A well entry with measurements but neither role is accepted when it equals the stored one apart from Active
   // (and pumping rates that were already all invalid), so legacy-repaired data can be kept and switched off.
