@@ -25,7 +25,7 @@ public:
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
   // Replaces the rows, leaving out those that break the series rule. Returns how many rows were left out.
-  size_t setData(const std::vector<Model::TimeValue>& data);
+  size_t replaceRows(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
   void addPoint(double time, double value);
   void removePoint(int row);
