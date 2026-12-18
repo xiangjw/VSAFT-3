@@ -65,10 +65,8 @@ bool MaterialData::removeMaterial(int materialId) {
 }
 
 
-bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition& updated, const bool gridExists,
-                                  const int nx, const int ny, const int nz,
-                                  const double dx, const double dy,
-                                  const double dz) {
+bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition& updated,
+                                  const std::optional<FieldGrid>& grid) {
   auto* materialPtr = getMaterial(materialId);
   if (!materialPtr) {
     return false;
@@ -79,7 +77,7 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
   std::vector<HydroProperty> propsNeedingRegeneration;
 
   // PROPERTY-LEVEL VALIDATION
-  if (gridExists && !updated.isHomogeneous()) {
+  if (grid && !updated.isHomogeneous()) {
     for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
       auto prop = static_cast<HydroProperty>(i);
       const RandomValue& oldRV = oldMaterial.getProperty(prop);
@@ -126,20 +124,15 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
   emit materialsChanged();
 
   // ✅ Generate ONLY the specific properties that need it
-  // NOTE: nx, ny, nz are BASE grid dimensions (ignoring refinement)
-  // dx, dy, dz are BASE grid UNIFORM spacing values (ignoring refinement)
-  if (!propsNeedingRegeneration.empty() && gridExists && nx > 0 && ny > 0 && nz > 0 && dx > 0.0 && dy > 0.0 &&
-      dz > 0.0) {
-    for (HydroProperty prop : propsNeedingRegeneration) {
-      // Pass BASE grid uniform spacing (not refined)
-      generateRandomFieldForSingleProperty(materialId, prop, nx, ny, nz, dx, dy, dz);
-    }
-  } else if (!propsNeedingRegeneration.empty()) {
-    // Grid info not provided, just clear cache
-    for (HydroProperty prop : propsNeedingRegeneration) {
-      RandomFieldKey key{materialId, prop};
-      randomFieldCache_.erase(key);
-    }
+  // The grid is the BASE grid (ignoring refinement)
+  // Drop the stale fields first, so a missing or unusable grid leaves none behind. The properties were already
+  // filtered by needsRandomField, so generation can fail only on the grid, and then it fails before the first field.
+  for (HydroProperty prop : propsNeedingRegeneration) {
+    randomFieldCache_.erase(RandomFieldKey{materialId, prop});
+  }
+  if (grid) {
+    // The result is dropped on purpose: a refused grid is not an update failure (the fields are already cleared).
+    static_cast<void>(generateFieldsOnGrid(materialId, propsNeedingRegeneration, *grid));
   }
   return true;
 }
@@ -464,7 +457,7 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
     return false;
   }
   // No cells or no spacing: there is no grid for a field to live on
-  if (nx <= 0 || ny <= 0 || nz <= 0 || !(dx > 0.0) || !(dy > 0.0) || !(dz > 0.0)) {
+  if (!FieldGrid{nx, ny, nz, dx, dy, dz}.usable()) {
     return false;
   }
 
@@ -483,21 +476,29 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
 std::optional<int> MaterialData::regenerateAllRandomFields(const FieldGrid& grid) {
   // The grid is the only input shared by every field: reject it before the first field, so a bad grid changes nothing.
   // A grid that no field needs is never checked.
-  const bool gridUsable =
-      grid.nx > 0 && grid.ny > 0 && grid.nz > 0 && grid.dx > 0.0 && grid.dy > 0.0 && grid.dz > 0.0;
   int generated = 0;
   for (const auto& material : getAllMaterials()) {
+    std::vector<HydroProperty> props;
     for (int index = 0; index < HYDRO_PROPERTY_COUNT; ++index) {
       const auto property = static_cast<HydroProperty>(index);
-      if (!needsRandomField(material, property)) continue;
-      if (!gridUsable || !generateRandomFieldForSingleProperty(material.id(), property, grid.nx, grid.ny, grid.nz, grid.dx, grid.dy,
-                                                grid.dz)) {
-        return std::nullopt;
-      }
-      ++generated;
+      if (needsRandomField(material, property)) props.push_back(property);
     }
+    if (props.empty()) continue;
+    if (!generateFieldsOnGrid(material.id(), props, grid)) return std::nullopt;
+    generated += static_cast<int>(props.size());
   }
   return generated;
+}
+
+bool MaterialData::generateFieldsOnGrid(const int materialId, const std::vector<HydroProperty>& props,
+                                        const FieldGrid& grid) {
+  if (!grid.usable()) return false;
+  for (HydroProperty prop : props) {
+    if (!generateRandomFieldForSingleProperty(materialId, prop, grid.nx, grid.ny, grid.nz, grid.dx, grid.dy, grid.dz)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 
@@ -661,15 +662,6 @@ MaterialData::FieldGrid MaterialData::fieldGridFor(const int nx, const int ny, c
     grid.dz = zSpacing[0];
   }
   return grid;
-}
-
-bool MaterialData::needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV) {
-  // Regenerate only if spatial parameters changed (not mean/variance)
-  return oldRV.seed != newRV.seed ||
-         oldRV.covarianceType != newRV.covarianceType ||
-         oldRV.correlationScaleX != newRV.correlationScaleX ||
-         oldRV.correlationScaleY != newRV.correlationScaleY ||
-         oldRV.correlationScaleZ != newRV.correlationScaleZ;
 }
 
 } // namespace Model

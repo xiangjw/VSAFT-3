@@ -835,10 +835,7 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   }
   if (ds.status() != QDataStream::Ok) return false;
   if (!hasRandomFields && c.gridData->isInitialized()) {
-    const auto field = Model::MaterialData::fieldGridFor(c.gridData->nx(), c.gridData->ny(), c.gridData->nz(),
-                                                         c.gridData->xSpacing(), c.gridData->ySpacing(),
-                                                         c.gridData->zSpacing());
-    if (!c.materialData->regenerateAllRandomFields(field)) return false;
+    if (!c.materialData->regenerateAllRandomFields(c.gridData->fieldGrid())) return false;
   }
   // Restore material-derived values before applying saved per-cell overrides.
   refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings);

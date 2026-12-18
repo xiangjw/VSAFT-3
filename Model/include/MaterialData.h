@@ -43,10 +43,17 @@ public:
 
   // Remove material (cells assigned to it become "Not Used")
   bool removeMaterial(int materialId);
-  // Update existing material (emits materialsChanged signal)
-  bool updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists = false,
-                      int nx = 0, int ny = 0, int nz = 0, double dx = 0.0,
-                      double dy = 0.0, double dz = 0.0);
+  /** The base-grid inputs of a random field: dimensions, and the first spacing of each axis as the uniform spacing. */
+  struct FieldGrid {
+    int nx, ny, nz;
+    double dx, dy, dz;  ///< 0 when an axis has no spacing; generation then refuses the grid
+    /** The one rule for a grid that can hold a field: cells and a positive spacing on every axis. */
+    bool usable() const { return nx > 0 && ny > 0 && nz > 0 && dx > 0.0 && dy > 0.0 && dz > 0.0; }
+  };
+  // Update existing material (emits materialsChanged signal). With no grid, or one that is not usable, the fields of
+  // changed random properties are dropped instead of generated; the update still succeeds.
+  bool updateMaterial(int materialId, const MaterialDefinition& updated,
+                      const std::optional<FieldGrid>& grid = std::nullopt);
   // Get material by ID
   MaterialDefinition* getMaterial(int id);
   const MaterialDefinition* getMaterial(int id) const;
@@ -121,11 +128,6 @@ public:
     const RandomValue& value = material.getProperty(property);
     return !material.isHomogeneous() && value.isRandom && value.variance > 0.0;
   }
-  /** The base-grid inputs of a random field: dimensions, and the first spacing of each axis as the uniform spacing. */
-  struct FieldGrid {
-    int nx, ny, nz;
-    double dx, dy, dz;  ///< 0 when an axis has no spacing; generation then refuses the grid
-  };
   /** The one place that picks the field inputs from a grid. Uniform spacing is assumed (base grid TODO). */
   static FieldGrid fieldGridFor(int nx, int ny, int nz, const std::vector<double>& xSpacing,
                                 const std::vector<double>& ySpacing, const std::vector<double>& zSpacing);
@@ -323,15 +325,10 @@ private:
   static std::vector<double> generateRandomFieldForProperty(HydroProperty property,
                                                             const RandomValue& randomValue,
                                                             int nx, int ny, int nz,
-                                                            double dx, double dy, double dz); // 
-  /**
-   * @brief Check if material property requires random field regeneration
-   * Compares spatial parameters (not mean/variance)
-   * @param oldRV Old RandomValue
-   * @param newRV New RandomValue
-   * @return true if regeneration needed
-   */
-  static bool needsRandomFieldRegeneration(const RandomValue& oldRV, const RandomValue& newRV);
+                                                            double dx, double dy, double dz);
+  /// Generate a field per property on the grid; false when the grid is unusable (before any field) or one
+  /// generation fails (the properties after it are skipped).
+  bool generateFieldsOnGrid(int materialId, const std::vector<HydroProperty>& props, const FieldGrid& grid);
 };
 
 } // namespace Model
