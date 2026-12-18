@@ -45,7 +45,7 @@ public:
   bool removeMaterial(int materialId);
   // Update existing material (emits materialsChanged signal)
   bool updateMaterial(int materialId, const MaterialDefinition& updated, bool gridExists = false,
-                      bool isInverseProblem = false, int nx = 0, int ny = 0, int nz = 0, double dx = 0.0,
+                      int nx = 0, int ny = 0, int nz = 0, double dx = 0.0,
                       double dy = 0.0, double dz = 0.0);
   // Get material by ID
   MaterialDefinition* getMaterial(int id);
