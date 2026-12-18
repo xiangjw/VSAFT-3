@@ -1717,7 +1717,7 @@ private slots:
       QCOMPARE(stressTable->item(0, 1)->text(), QString("Stress01"));
       bool foundSummary = false;
       for (const auto* label : stressPanel->findChildren<QLabel*>())
-        foundSummary |= label->text() == QString::fromUtf8("Stress01 · Active · 0 boundary-condition nodes assigned");
+        foundSummary |= label->text() == QString::fromUtf8("Stress01 · 0 boundary-condition nodes assigned");
       QVERIFY(foundSummary);
     }
   }

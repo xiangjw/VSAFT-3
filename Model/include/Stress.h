@@ -18,7 +18,6 @@ public:
   // Identification
   int id{0};
   std::string name{"Stress01"};
-  bool active{true};
 
   // ========== Boundary Condition Assignments ==========
   // Maps: nodeId -> BC definition ID

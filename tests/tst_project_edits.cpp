@@ -605,7 +605,7 @@ private slots:
         QCOMPARE(pm.initialConditionData().getNodeState(0).flux().value_or(0.0), 0.125);
     }
 
-    // updateStress edits name, active and wells; node BCs have their own commands, so a stale copy must not revert them.
+    // updateStress edits name and wells; node BCs have their own commands, so a stale copy must not revert them.
     void updateStress_keepsLiveNodeBCsAndStaysUndoable() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
