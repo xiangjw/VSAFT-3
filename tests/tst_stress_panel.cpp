@@ -330,13 +330,13 @@ private slots:
     void setDataEmitsTimeSeriesChanged() {
         TimeSeriesModel model(pumpingSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QCOMPARE(spy.count(), 1);
     }
 
     void cellEditRejectsNonFinite() {
         TimeSeriesModel model(pumpingSeries());
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "nan", Qt::EditRole));
         QVERIFY(!model.setData(model.index(1, 1), "inf", Qt::EditRole));
         QCOMPARE(model.getData()[0].time, 0.0);
@@ -345,7 +345,7 @@ private slots:
 
     void timeEditRejectsDuplicateTime() {
         TimeSeriesModel model(pumpingSeries());
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
         QCOMPARE(model.getData().size(), size_t(2));
         QCOMPARE(model.getData()[0].time, 0.0);
@@ -356,7 +356,7 @@ private slots:
 
     void setDataDropsRepeatedTimes() {
         TimeSeriesModel model(pumpingSeries());
-        model.setData({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
+        model.replaceRows({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
         QCOMPARE(model.getData().size(), size_t(2));
         QCOMPARE(model.getData()[1].time, 10.0);
         QCOMPARE(model.getData()[1].value, 2.0);
@@ -364,7 +364,7 @@ private slots:
 
     void refusedTimeEditEmitsReason() {
         TimeSeriesModel model(pumpingSeries());
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         QVERIFY(!model.setData(model.index(0, 0), "10", Qt::EditRole));
         QCOMPARE(spy.count(), 1);
@@ -374,7 +374,7 @@ private slots:
     // only where the series forbids it.
     void cellEditRefusedByTheSeriesRule() {
         TimeSeriesModel injection(injectionSeries());
-        injection.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        injection.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QSignalSpy spy(&injection, &TimeSeriesModel::editRejected);
         QVERIFY(!injection.setData(injection.index(0, 0), "-1", Qt::EditRole));
         QVERIFY(!injection.setData(injection.index(1, 1), "-2", Qt::EditRole));
@@ -383,7 +383,7 @@ private slots:
         QCOMPARE(injection.getData()[1].value, 2.0);
 
         TimeSeriesModel pumping(pumpingSeries());
-        pumping.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
+        pumping.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 2.0}});
         QVERIFY(pumping.setData(pumping.index(1, 1), "-2", Qt::EditRole));  // pumping rates allow negative values
         QVERIFY(!pumping.setData(pumping.index(0, 0), "-1", Qt::EditRole));
     }
@@ -392,7 +392,7 @@ private slots:
     // with itself, and a time moved onto another row's time is.
     void validCellEditsAmongSeveralRowsAreAccepted() {
         TimeSeriesModel model(injectionSeries());
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{5.0, 2.0}, Model::TimeValue{10.0, 3.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{5.0, 2.0}, Model::TimeValue{10.0, 3.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         QVERIFY(model.setData(model.index(1, 1), "7", Qt::EditRole));
         QCOMPARE(model.getData()[1].value, 7.0);
@@ -415,7 +415,7 @@ private slots:
         QCOMPARE(model.rowCount(), 1);
         QCOMPARE(model.getData().front().value, 1.0);
         QVERIFY(spy.last().front().toString().contains("already has this time"));
-        model.setData({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
+        model.replaceRows({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
         QCOMPARE(model.rowCount(), 1);
         QCOMPARE(model.getData()[0].time, 10.0);
         QCOMPARE(spy.count(), 3);
@@ -435,7 +435,7 @@ private slots:
             rowsWhenWarned = model.rowCount();
             text = why;
         });
-        model.setData({Model::TimeValue{0.0, 1.0}, Model::TimeValue{0.0, 2.0}, Model::TimeValue{5.0, -2.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{0.0, 2.0}, Model::TimeValue{5.0, -2.0}});
         QCOMPARE(resetsWhenWarned, 1);
         QCOMPARE(rowsWhenWarned, 1);
         QVERIFY2(text.startsWith("2 row"), qPrintable(text));
@@ -585,7 +585,7 @@ private slots:
 
     void clearEmitsTimeSeriesChanged() {
         TimeSeriesModel model(pumpingSeries());
-        model.setData({Model::TimeValue{0.0, 1.0}});
+        model.replaceRows({Model::TimeValue{0.0, 1.0}});
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.clear();
         QCOMPARE(spy.count(), 1);
