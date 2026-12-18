@@ -254,6 +254,113 @@ static bool decodeSettings(QDataStream& ds, ProjectContents& c) {
   return true;
 }
 
+// Wells: id, name and position.
+static void encodeWells(QDataStream& ds, const ProjectManager& pm) {
+  const auto& wells = pm.wellData().getAllWells();
+  ds << static_cast<qint32>(wells.size());
+  for (const auto& well : wells) {
+    ds << well.id();
+    ds << QString::fromStdString(well.name());
+    ds << well.x() << well.y() << well.z();
+  }
+}
+
+// Stresses with their node and well assignments. False (with whyNot set, and the stream failed) when a well
+// assignment's series breaks the rule: nothing that the load would refuse may be saved.
+static bool encodeStresses(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
+  ds << pm.stressData().getCurrentStressId();
+  const auto& stresses = pm.stressData().getAllStresses();
+  ds << static_cast<qint32>(stresses.size());
+  for (const auto& stress : stresses) {
+    ds << stress.id;
+    ds << QString::fromStdString(stress.name);
+    ds << static_cast<quint8>(stress.active ? 1 : 0);
+
+    ds << static_cast<qint32>(stress.nodeBCAssignments.size());
+    for (const auto& [nodeId, bcId] : stress.nodeBCAssignments) {
+      ds << static_cast<qint64>(nodeId) << bcId;
+    }
+
+    ds << static_cast<qint32>(stress.wellAssignments.size());
+    for (const auto& [wellId, wa] : stress.wellAssignments) {
+      // A backstop: updateStress refuses such an assignment and the load repairs one, so none should reach here.
+      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
+        if (whyNot) *whyNot = wellSeriesError(pm.wellData().getWell(wellId), wellId, stress, problem);
+        ds.setStatus(QDataStream::WriteFailed);
+        return false;
+      }
+      ds << wellId;
+      ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
+      ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
+      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, s.read(wa));
+    }
+  }
+  return true;
+}
+
+// Materials with their properties and estimation flags, then the cell assignments.
+static void encodeMaterials(QDataStream& ds, const ProjectManager& pm) {
+  const auto& materials = pm.materialData().getAllMaterials();
+  ds << static_cast<qint32>(materials.size());
+  for (const auto& mat : materials) {
+    ds << mat.id();
+    ds << QString::fromStdString(mat.name());
+    const QColor& col = mat.color();
+    ds << col.red() << col.green() << col.blue() << col.alpha();
+    ds << static_cast<quint8>(mat.isHomogeneous() ? 1 : 0);
+    ds << static_cast<int>(mat.constitutiveModel());
+
+    const auto& props = mat.properties();
+    ds << static_cast<qint32>(props.size());
+    for (const auto& [propKey, rv] : props) {
+      ds << static_cast<int>(propKey);
+      ds << static_cast<quint8>(rv.isRandom ? 1 : 0);
+      ds << rv.mean;
+      if (rv.isRandom) {
+        ds << rv.variance << rv.seed;
+        ds << static_cast<int>(rv.covarianceType);
+        ds << rv.correlationScaleX << rv.correlationScaleY << rv.correlationScaleZ;
+      }
+    }
+
+    const auto& flags = mat.getEstimationFlags();
+    ds << static_cast<qint32>(flags.size());
+    for (const auto& [propKey, flagVal] : flags) {
+      ds << static_cast<int>(propKey) << static_cast<quint8>(flagVal ? 1 : 0);
+    }
+  }
+
+  const auto& cellMatMap = pm.materialData().getAllCellAssignments();
+  ds << static_cast<qint32>(cellMatMap.size());
+  for (const auto& [cellId, matId] : cellMatMap) {
+    ds << static_cast<qint64>(cellId) << matId;
+  }
+}
+
+// Boundary conditions with their flow and transport series.
+static void encodeBCs(QDataStream& ds, const ProjectManager& pm) {
+  const auto& bcs = pm.bcData().getAllBCs();
+  ds << static_cast<qint32>(bcs.size());
+  for (const auto& bc : bcs) {
+    ds << bc.getId();
+    ds << QString::fromStdString(bc.getName());
+    ds << static_cast<int>(bc.getType());
+    unsigned char r, g, b;
+    bc.getColor(r, g, b);
+    ds << r << g << b;
+
+    const auto& flowBC = bc.getFlowBC();
+    ds << static_cast<quint8>(flowBC.active ? 1 : 0) << static_cast<qint32>(flowBC.values.size());
+    for (const auto& [t, v] : flowBC.values)
+      ds << t << v;
+
+    const auto& transBC = bc.getTransportBC();
+    ds << static_cast<quint8>(transBC.active ? 1 : 0) << static_cast<qint32>(transBC.values.size());
+    for (const auto& [t, v] : transBC.values)
+      ds << t << v;
+  }
+}
+
 void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
   if (whyNot) whyNot->clear();
   // ---- 1. Grid ----
@@ -299,104 +406,19 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
   }
 
   // ---- 2. Materials ----
-  const auto& materials = pm.materialData().getAllMaterials();
-  ds << static_cast<qint32>(materials.size());
-  for (const auto& mat : materials) {
-    ds << mat.id();
-    ds << QString::fromStdString(mat.name());
-    const QColor& col = mat.color();
-    ds << col.red() << col.green() << col.blue() << col.alpha();
-    ds << static_cast<quint8>(mat.isHomogeneous() ? 1 : 0);
-    ds << static_cast<int>(mat.constitutiveModel());
-
-    const auto& props = mat.properties();
-    ds << static_cast<qint32>(props.size());
-    for (const auto& [propKey, rv] : props) {
-      ds << static_cast<int>(propKey);
-      ds << static_cast<quint8>(rv.isRandom ? 1 : 0);
-      ds << rv.mean;
-      if (rv.isRandom) {
-        ds << rv.variance << rv.seed;
-        ds << static_cast<int>(rv.covarianceType);
-        ds << rv.correlationScaleX << rv.correlationScaleY << rv.correlationScaleZ;
-      }
-    }
-
-    const auto& flags = mat.getEstimationFlags();
-    ds << static_cast<qint32>(flags.size());
-    for (const auto& [propKey, flagVal] : flags) {
-      ds << static_cast<int>(propKey) << static_cast<quint8>(flagVal ? 1 : 0);
-    }
-  }
-
-  const auto& cellMatMap = pm.materialData().getAllCellAssignments();
-  ds << static_cast<qint32>(cellMatMap.size());
-  for (const auto& [cellId, matId] : cellMatMap) {
-    ds << static_cast<qint64>(cellId) << matId;
-  }
+  encodeMaterials(ds, pm);
 
   // ---- 3. Boundary Conditions ----
-  const auto& bcs = pm.bcData().getAllBCs();
-  ds << static_cast<qint32>(bcs.size());
-  for (const auto& bc : bcs) {
-    ds << bc.getId();
-    ds << QString::fromStdString(bc.getName());
-    ds << static_cast<int>(bc.getType());
-    unsigned char r, g, b;
-    bc.getColor(r, g, b);
-    ds << r << g << b;
-
-    const auto& flowBC = bc.getFlowBC();
-    ds << static_cast<quint8>(flowBC.active ? 1 : 0) << static_cast<qint32>(flowBC.values.size());
-    for (const auto& [t, v] : flowBC.values)
-      ds << t << v;
-
-    const auto& transBC = bc.getTransportBC();
-    ds << static_cast<quint8>(transBC.active ? 1 : 0) << static_cast<qint32>(transBC.values.size());
-    for (const auto& [t, v] : transBC.values)
-      ds << t << v;
-  }
+  encodeBCs(ds, pm);
 
   // ---- 4. Time Step Data ----
   encodeTimeSteps(ds, pm);
 
   // ---- 5. Wells ----
-  const auto& wells = pm.wellData().getAllWells();
-  ds << static_cast<qint32>(wells.size());
-  for (const auto& well : wells) {
-    ds << well.id();
-    ds << QString::fromStdString(well.name());
-    ds << well.x() << well.y() << well.z();
-  }
+  encodeWells(ds, pm);
 
   // ---- 6. Stresses ----
-  ds << pm.stressData().getCurrentStressId();
-  const auto& stresses = pm.stressData().getAllStresses();
-  ds << static_cast<qint32>(stresses.size());
-  for (const auto& stress : stresses) {
-    ds << stress.id;
-    ds << QString::fromStdString(stress.name);
-    ds << static_cast<quint8>(stress.active ? 1 : 0);
-
-    ds << static_cast<qint32>(stress.nodeBCAssignments.size());
-    for (const auto& [nodeId, bcId] : stress.nodeBCAssignments) {
-      ds << static_cast<qint64>(nodeId) << bcId;
-    }
-
-    ds << static_cast<qint32>(stress.wellAssignments.size());
-    for (const auto& [wellId, wa] : stress.wellAssignments) {
-      // A backstop: updateStress refuses such an assignment and the load repairs one, so none should reach here.
-      if (const auto problem = wa.seriesProblem(); !problem.empty()) {
-        if (whyNot) *whyNot = wellSeriesError(pm.wellData().getWell(wellId), wellId, stress, problem);
-        ds.setStatus(QDataStream::WriteFailed);
-        return;
-      }
-      ds << wellId;
-      ds << static_cast<quint8>(wa.isActive() ? 1 : 0);
-      ds << static_cast<quint8>(wa.isMonitoring() ? 1 : 0);
-      for (const auto& s : Model::WellStressAssignment::series()) writeTimeValues(ds, s.read(wa));
-    }
-  }
+  if (!encodeStresses(ds, pm, whyNot)) return;
 
   // ---- 7. Model Settings ----
   encodeSettings(ds, pm);
@@ -422,6 +444,258 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
   }
   ds.writeRawData(anchor->constData(), anchor->size());
   for (const auto& section : later) ds.writeRawData(section->constData(), section->size());
+}
+
+// Wells: the record is a fixed header plus a name. Its load is silent: the GUI refreshes the wells after it.
+static bool decodeWells(QDataStream& ds, ProjectContents& c) {
+  {
+    // In place and silent, as in newProject: the load is not an edit, and the GUI refreshes the wells after it
+    const QSignalBlocker wellBlock(c.wellData.get());
+    c.wellData->clear();
+  }
+
+  qint32 numWells;
+  ds >> numWells;
+  if (!countFits(ds, numWells, 32)) return false;
+  for (qint32 i = 0; i < numWells; ++i) {
+    qint32 id;
+    ds >> id;
+    QString name;
+    ds >> name;
+    double x, y, z;
+    ds >> x >> y >> z;
+
+    Model::WellDefinition well;
+    well.setId(id);
+    well.setName(name.toStdString());
+    well.setX(x);
+    well.setY(y);
+    well.setZ(z);
+    c.wellData->directAddWell(well);
+  }
+  return true;
+}
+
+// Stresses, with the well assignments and their series. savedNodes validates the node ids of the saved grid.
+static bool decodeStresses(QDataStream& ds, ProjectContents& c, qint64 savedNodes) {
+  c.stressData->clearAll();
+
+  // Healthy files need no index. Repairs share one label per well and the decoded name of each stress.
+  std::unordered_map<int, QString> wellNames;
+  const auto recordRepair = [&](int wellId, int stressId, const QString& stressName, QString detail) {
+    if (c.repairs.empty()) {
+      const auto& wells = c.wellData->getAllWells();
+      wellNames.reserve(wells.size());
+      for (const auto& well : wells) wellNames.try_emplace(well.id(), QString::fromStdString(well.name()));
+    }
+    const auto found = wellNames.find(wellId);
+    c.repairs.push_back({wellId, stressId, found == wellNames.end() ? QStringLiteral("Unknown") : found->second,
+                         stressName, std::move(detail)});
+  };
+
+  qint32 savedCurrentStressId;
+  ds >> savedCurrentStressId;
+  qint32 numStresses;
+  ds >> numStresses;
+  if (!countFits(ds, numStresses, 17)) return false;
+  for (qint32 i = 0; i < numStresses; ++i) {
+    qint32 id;
+    ds >> id;
+    QString name;
+    ds >> name;
+    quint8 active;
+    ds >> active;
+
+    Model::Stress stress;
+    stress.id = id;
+    stress.name = name.toStdString();
+    stress.active = active != 0;
+
+    qint32 numBCAssign;
+    ds >> numBCAssign;
+    if (!countFits(ds, numBCAssign, 12)) return false;
+    for (qint32 j = 0; j < numBCAssign; ++j) {
+      qint64 nodeId;
+      qint32 bcId;
+      ds >> nodeId >> bcId;
+      // Same id rule as the initial-condition overrides: a node of the grid as saved
+      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes) return false;
+      stress.nodeBCAssignments[static_cast<long>(nodeId)] = bcId;
+    }
+
+    qint32 numWellAssign;
+    ds >> numWellAssign;
+    // Smallest record: id, two flags, then an empty count for each series
+    const int wellAssignBytes = 6 + 4 * static_cast<int>(Model::WellStressAssignment::series().size());
+    if (!countFits(ds, numWellAssign, wellAssignBytes)) return false;
+    for (qint32 j = 0; j < numWellAssign; ++j) {
+      qint32 wellId;
+      ds >> wellId;
+      quint8 isActive, isMonitoring;
+      ds >> isActive >> isMonitoring;
+
+      Model::WellStressAssignment wa;
+      wa.setWellId(wellId);
+      wa.setActive(isActive != 0);
+      wa.setMonitoring(isMonitoring != 0);
+
+      std::vector<Model::TimeValue> values;
+      for (const auto& s : Model::WellStressAssignment::series()) {
+        if (!readTimeValues(ds, values)) return false;
+        // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
+        // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
+        if (const auto dropped = s.repair(values); dropped > 0) {
+          recordRepair(wellId, id, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
+                                         .arg(dropped).arg(QString::fromLatin1(s.name)));
+        }
+        s.write(wa, values);
+      }
+      // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
+      // drops that series and reports it instead of refusing the project.
+      if (wa.dropInjectionWithoutPumping()) {
+        recordRepair(wellId, id, name, QStringLiteral("Injection Concentration dropped: it had no pumping rates"));
+      }
+
+      stress.wellAssignments[wellId] = wa;
+    }
+
+    c.stressData->directAddStress(stress);
+  }
+
+  if (ds.status() != QDataStream::Ok)
+    return false;
+
+  // Restore current stress selection
+  c.stressData->setCurrentStress(savedCurrentStressId);
+  return true;
+}
+
+// Materials with their properties and estimation flags, then the cell assignments.
+static bool decodeMaterials(QDataStream& ds, ProjectContents& c) {
+  c.materialData->clearMaterials();
+  c.materialData->clearCellAssignments();
+
+  qint32 numMaterials;
+  ds >> numMaterials;
+  if (!countFits(ds, numMaterials, 37)) return false; // smallest record: fixed fields plus empty name
+  for (qint32 i = 0; i < numMaterials; ++i) {
+    qint32 id;
+    ds >> id;
+    QString name;
+    ds >> name;
+    qint32 r, g, b, a;
+    ds >> r >> g >> b >> a;
+    quint8 isHomo;
+    ds >> isHomo;
+    qint32 constitModel;
+    ds >> constitModel;
+
+    MaterialDefinition mat(id, name.toStdString());
+    mat.setColor(QColor(r, g, b, a));
+    mat.setHomogeneous(isHomo != 0);
+    mat.setConstitutiveModel(static_cast<Model::ConstitutiveModel>(constitModel));
+
+    qint32 numProps;
+    ds >> numProps;
+    if (!countFits(ds, numProps, 13)) return false;
+    for (qint32 j = 0; j < numProps; ++j) {
+      qint32 propKey;
+      ds >> propKey;
+      quint8 isRandom;
+      ds >> isRandom;
+      double mean;
+      ds >> mean;
+      if (isRandom) {
+        double variance;
+        quint32 seed;
+        qint32 covType;
+        double corrX, corrY, corrZ;
+        ds >> variance >> seed >> covType >> corrX >> corrY >> corrZ;
+        Model::RandomValue rv(mean, variance, seed,
+                              static_cast<Model::CovarianceType>(covType),
+                              corrX, corrY, corrZ);
+        mat.setProperty(static_cast<Model::HydroProperty>(propKey), rv);
+      } else {
+        mat.setProperty(static_cast<Model::HydroProperty>(propKey), mean);
+      }
+    }
+
+    qint32 numFlags;
+    ds >> numFlags;
+    if (!countFits(ds, numFlags, 5)) return false;
+    for (qint32 j = 0; j < numFlags; ++j) {
+      qint32 propKey;
+      quint8 flagVal;
+      ds >> propKey >> flagVal;
+      mat.setPropertyEstimation(static_cast<Model::HydroProperty>(propKey), flagVal != 0);
+    }
+
+    c.materialData->directAddMaterial(mat);
+  }
+
+  qint32 numCellAssign;
+  ds >> numCellAssign;
+  if (!countFits(ds, numCellAssign, 12)) return false;
+  for (qint32 i = 0; i < numCellAssign; ++i) {
+    qint64 cellId;
+    qint32 matId;
+    ds >> cellId >> matId;
+    if (ds.status() != QDataStream::Ok) return false;
+    c.materialData->assignMaterialToCell(static_cast<long>(cellId), matId);
+  }
+  return true;
+}
+
+// Boundary conditions with their flow and transport series.
+static bool decodeBCs(QDataStream& ds, ProjectContents& c) {
+  c.bcData->clearBCs();
+
+  qint32 numBCs;
+  ds >> numBCs;
+  if (!countFits(ds, numBCs, 25)) return false;
+  for (qint32 i = 0; i < numBCs; ++i) {
+    qint32 id;
+    ds >> id;
+    QString name;
+    ds >> name;
+    qint32 type;
+    ds >> type;
+    unsigned char cr, cg, cb;
+    ds >> cr >> cg >> cb;
+
+    BoundaryCondition bc(name.toStdString(), static_cast<Model::BCType>(type));
+    bc.setId(id);
+    bc.setColor(cr, cg, cb);
+
+    quint8 flowActive;
+    qint32 flowCount;
+    ds >> flowActive >> flowCount;
+    bc.getFlowBC().active = flowActive != 0;
+    bc.getFlowBC().values.clear();
+    if (!countFits(ds, flowCount, 16)) return false;
+    for (qint32 j = 0; j < flowCount; ++j) {
+      double t, v;
+      ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
+      bc.getFlowBC().values[t] = v;
+    }
+
+    quint8 transActive;
+    qint32 transCount;
+    ds >> transActive >> transCount;
+    bc.getTransportBC().active = transActive != 0;
+    bc.getTransportBC().values.clear();
+    if (!countFits(ds, transCount, 16)) return false;
+    for (qint32 j = 0; j < transCount; ++j) {
+      double t, v;
+      ds >> t >> v;
+      if (ds.status() != QDataStream::Ok) return false;
+      bc.getTransportBC().values[t] = v;
+    }
+
+    c.bcData->directAddBC(bc);
+  }
+  return true;
 }
 
 static bool decodeBody(QDataStream& ds, ProjectContents& c) {
@@ -519,245 +793,19 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   }
 
   // ---- 2. Materials ----
-  c.materialData->clearMaterials();
-  c.materialData->clearCellAssignments();
-
-  qint32 numMaterials;
-  ds >> numMaterials;
-  if (!countFits(ds, numMaterials, 37)) return false; // smallest record: fixed fields plus empty name
-  for (qint32 i = 0; i < numMaterials; ++i) {
-    qint32 id;
-    ds >> id;
-    QString name;
-    ds >> name;
-    qint32 r, g, b, a;
-    ds >> r >> g >> b >> a;
-    quint8 isHomo;
-    ds >> isHomo;
-    qint32 constitModel;
-    ds >> constitModel;
-
-    MaterialDefinition mat(id, name.toStdString());
-    mat.setColor(QColor(r, g, b, a));
-    mat.setHomogeneous(isHomo != 0);
-    mat.setConstitutiveModel(static_cast<Model::ConstitutiveModel>(constitModel));
-
-    qint32 numProps;
-    ds >> numProps;
-    if (!countFits(ds, numProps, 13)) return false;
-    for (qint32 j = 0; j < numProps; ++j) {
-      qint32 propKey;
-      ds >> propKey;
-      quint8 isRandom;
-      ds >> isRandom;
-      double mean;
-      ds >> mean;
-      if (isRandom) {
-        double variance;
-        quint32 seed;
-        qint32 covType;
-        double corrX, corrY, corrZ;
-        ds >> variance >> seed >> covType >> corrX >> corrY >> corrZ;
-        Model::RandomValue rv(mean, variance, seed,
-                              static_cast<Model::CovarianceType>(covType),
-                              corrX, corrY, corrZ);
-        mat.setProperty(static_cast<Model::HydroProperty>(propKey), rv);
-      } else {
-        mat.setProperty(static_cast<Model::HydroProperty>(propKey), mean);
-      }
-    }
-
-    qint32 numFlags;
-    ds >> numFlags;
-    if (!countFits(ds, numFlags, 5)) return false;
-    for (qint32 j = 0; j < numFlags; ++j) {
-      qint32 propKey;
-      quint8 flagVal;
-      ds >> propKey >> flagVal;
-      mat.setPropertyEstimation(static_cast<Model::HydroProperty>(propKey), flagVal != 0);
-    }
-
-    c.materialData->directAddMaterial(mat);
-  }
-
-  qint32 numCellAssign;
-  ds >> numCellAssign;
-  if (!countFits(ds, numCellAssign, 12)) return false;
-  for (qint32 i = 0; i < numCellAssign; ++i) {
-    qint64 cellId;
-    qint32 matId;
-    ds >> cellId >> matId;
-    if (ds.status() != QDataStream::Ok) return false;
-    c.materialData->assignMaterialToCell(static_cast<long>(cellId), matId);
-  }
+  if (!decodeMaterials(ds, c)) return false;
 
   // ---- 3. Boundary Conditions ----
-  c.bcData->clearBCs();
-
-  qint32 numBCs;
-  ds >> numBCs;
-  if (!countFits(ds, numBCs, 25)) return false;
-  for (qint32 i = 0; i < numBCs; ++i) {
-    qint32 id;
-    ds >> id;
-    QString name;
-    ds >> name;
-    qint32 type;
-    ds >> type;
-    unsigned char cr, cg, cb;
-    ds >> cr >> cg >> cb;
-
-    BoundaryCondition bc(name.toStdString(), static_cast<Model::BCType>(type));
-    bc.setId(id);
-    bc.setColor(cr, cg, cb);
-
-    quint8 flowActive;
-    qint32 flowCount;
-    ds >> flowActive >> flowCount;
-    bc.getFlowBC().active = flowActive != 0;
-    bc.getFlowBC().values.clear();
-    if (!countFits(ds, flowCount, 16)) return false;
-    for (qint32 j = 0; j < flowCount; ++j) {
-      double t, v;
-      ds >> t >> v;
-      if (ds.status() != QDataStream::Ok) return false;
-      bc.getFlowBC().values[t] = v;
-    }
-
-    quint8 transActive;
-    qint32 transCount;
-    ds >> transActive >> transCount;
-    bc.getTransportBC().active = transActive != 0;
-    bc.getTransportBC().values.clear();
-    if (!countFits(ds, transCount, 16)) return false;
-    for (qint32 j = 0; j < transCount; ++j) {
-      double t, v;
-      ds >> t >> v;
-      if (ds.status() != QDataStream::Ok) return false;
-      bc.getTransportBC().values[t] = v;
-    }
-
-    c.bcData->directAddBC(bc);
-  }
+  if (!decodeBCs(ds, c)) return false;
 
   // ---- 4. Time Step Data ----
   if (!decodeTimeSteps(ds, c)) return false;
 
   // ---- 5. Wells ----
-  {
-    // In place and silent, as in newProject: the load is not an edit, and the GUI refreshes the wells after it
-    const QSignalBlocker wellBlock(c.wellData.get());
-    c.wellData->clear();
-  }
-
-  qint32 numWells;
-  ds >> numWells;
-  if (!countFits(ds, numWells, 32)) return false;
-  for (qint32 i = 0; i < numWells; ++i) {
-    qint32 id;
-    ds >> id;
-    QString name;
-    ds >> name;
-    double x, y, z;
-    ds >> x >> y >> z;
-
-    Model::WellDefinition well;
-    well.setId(id);
-    well.setName(name.toStdString());
-    well.setX(x);
-    well.setY(y);
-    well.setZ(z);
-    c.wellData->directAddWell(well);
-  }
+  if (!decodeWells(ds, c)) return false;
 
   // ---- 6. Stresses ----
-  c.stressData->clearAll();
-
-  // Healthy files need no index. Repairs share one label per well and the decoded name of each stress.
-  std::unordered_map<int, QString> wellNames;
-  const auto recordRepair = [&](int wellId, int stressId, const QString& stressName, QString detail) {
-    if (c.repairs.empty()) {
-      const auto& wells = c.wellData->getAllWells();
-      wellNames.reserve(wells.size());
-      for (const auto& well : wells) wellNames.try_emplace(well.id(), QString::fromStdString(well.name()));
-    }
-    const auto found = wellNames.find(wellId);
-    c.repairs.push_back({wellId, stressId, found == wellNames.end() ? QStringLiteral("Unknown") : found->second,
-                         stressName, std::move(detail)});
-  };
-
-  qint32 savedCurrentStressId;
-  ds >> savedCurrentStressId;
-  qint32 numStresses;
-  ds >> numStresses;
-  if (!countFits(ds, numStresses, 17)) return false;
-  for (qint32 i = 0; i < numStresses; ++i) {
-    qint32 id;
-    ds >> id;
-    QString name;
-    ds >> name;
-    quint8 active;
-    ds >> active;
-
-    Model::Stress stress;
-    stress.id = id;
-    stress.name = name.toStdString();
-    stress.active = active != 0;
-
-    qint32 numBCAssign;
-    ds >> numBCAssign;
-    if (!countFits(ds, numBCAssign, 12)) return false;
-    for (qint32 j = 0; j < numBCAssign; ++j) {
-      qint64 nodeId;
-      qint32 bcId;
-      ds >> nodeId >> bcId;
-      // Same id rule as the initial-condition overrides: a node of the grid as saved
-      if (ds.status() != QDataStream::Ok || nodeId < 0 || nodeId >= savedNodes) return false;
-      stress.nodeBCAssignments[static_cast<long>(nodeId)] = bcId;
-    }
-
-    qint32 numWellAssign;
-    ds >> numWellAssign;
-    if (!countFits(ds, numWellAssign, 30)) return false;
-    for (qint32 j = 0; j < numWellAssign; ++j) {
-      qint32 wellId;
-      ds >> wellId;
-      quint8 isActive, isMonitoring;
-      ds >> isActive >> isMonitoring;
-
-      Model::WellStressAssignment wa;
-      wa.setWellId(wellId);
-      wa.setActive(isActive != 0);
-      wa.setMonitoring(isMonitoring != 0);
-
-      std::vector<Model::TimeValue> values;
-      for (const auto& s : Model::WellStressAssignment::series()) {
-        if (!readTimeValues(ds, values)) return false;
-        // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
-        // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
-        if (const auto dropped = s.repair(values); dropped > 0) {
-          recordRepair(wellId, id, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
-                                         .arg(dropped).arg(QString::fromLatin1(s.name)));
-        }
-        s.write(wa, values);
-      }
-      // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
-      // drops that series and reports it instead of refusing the project.
-      if (wa.dropInjectionWithoutPumping()) {
-        recordRepair(wellId, id, name, QStringLiteral("Injection Concentration dropped: it had no pumping rates"));
-      }
-
-      stress.wellAssignments[wellId] = wa;
-    }
-
-    c.stressData->directAddStress(stress);
-  }
-
-  if (ds.status() != QDataStream::Ok)
-    return false;
-
-  // Restore current stress selection
-  c.stressData->setCurrentStress(savedCurrentStressId);
+  if (!decodeStresses(ds, c, savedNodes)) return false;
 
   // ---- 7. Model Settings ----
   // Always present (kProjectVersion 2 writes them): a body that ends here was cut, e.g. by a damaged
