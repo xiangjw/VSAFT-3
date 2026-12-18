@@ -226,7 +226,6 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
 
   bool gridExists = gridData_->isInitialized();
-  bool isInverseProblem = modelSettings_.isInverse();
 
   // Check every cell has a property slot before touching the material: a write failing after the
   // definition changed would leave the update half applied.
@@ -255,7 +254,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
                                                        gridData_->zSpacing());
 
   // MaterialData handles all the update logic internally with uniform spacing
-  bool success = materialData_->updateMaterial(materialId, material, gridExists, isInverseProblem, field.nx,
+  bool success = materialData_->updateMaterial(materialId, material, gridExists, field.nx,
                                                field.ny, field.nz, field.dx, field.dy, field.dz);
 
   if (success && gridExists) {
