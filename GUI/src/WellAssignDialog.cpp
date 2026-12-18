@@ -104,7 +104,7 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
   return true;
 }
 
-void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
+size_t TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   beginResetModel();
   timeSeries_ = data;
   // Rows that break the series rule or repeat a time are left out (the first in file order stays: the solver needs
@@ -115,6 +115,7 @@ void TimeSeriesModel::setData(const std::vector<Model::TimeValue>& data) {
   // After the reset: the dialog shows this in a modal box, and the views repaint meanwhile.
   if (dropped > 0)
     emit editRejected(QString("%1 row(s) broke the series rule or repeated a time and were left out.").arg(dropped));
+  return dropped;
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
@@ -434,9 +435,8 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
 
   const auto& tab = tabs_.at(tabName);
   const auto stored = tab.wellSeries->read((*assignments_)[currentWellId_]);
-  tab.model->setData(stored);
   // The model leaves out rows that break the rule; the editor shows the cause, and OK asks before saving the rest.
-  if (tab.model->getData().size() < stored.size()) wellsRepairedOnLoad_.insert(currentWellId_);
+  if (tab.model->setData(stored) > 0) wellsRepairedOnLoad_.insert(currentWellId_);
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
