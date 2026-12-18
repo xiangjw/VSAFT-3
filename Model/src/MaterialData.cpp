@@ -132,7 +132,8 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
     randomFieldCache_.erase(RandomFieldKey{materialId, prop});
   }
   if (grid) {
-    generateFieldsOnGrid(materialId, propsNeedingRegeneration, *grid);
+    // The result is dropped on purpose: a refused grid is not an update failure (the fields are already cleared).
+    static_cast<void>(generateFieldsOnGrid(materialId, propsNeedingRegeneration, *grid));
   }
   return true;
 }
@@ -457,7 +458,7 @@ bool MaterialData::generateRandomFieldForSingleProperty(const int materialId, co
     return false;
   }
   // No cells or no spacing: there is no grid for a field to live on
-  if (nx <= 0 || ny <= 0 || nz <= 0 || !(dx > 0.0) || !(dy > 0.0) || !(dz > 0.0)) {
+  if (!FieldGrid{nx, ny, nz, dx, dy, dz}.usable()) {
     return false;
   }
 

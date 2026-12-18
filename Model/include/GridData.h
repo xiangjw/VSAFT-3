@@ -221,6 +221,10 @@ public:
   const std::vector<double>& xSpacing() const { return xSpacing_; }
   const std::vector<double>& ySpacing() const { return ySpacing_; }
   const std::vector<double>& zSpacing() const { return zSpacing_; }
+  /** The base grid (ignoring refinement) as the random fields see it. */
+  MaterialData::FieldGrid fieldGrid() const {
+    return MaterialData::fieldGridFor(nx_, ny_, nz_, xSpacing_, ySpacing_, zSpacing_);
+  }
 
   // Short-name aliases
   std::vector<double> getDX() const { return xSpacing_; }
