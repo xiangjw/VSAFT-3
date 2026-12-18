@@ -525,7 +525,9 @@ static bool decodeStresses(QDataStream& ds, ProjectContents& c, qint64 savedNode
 
     qint32 numWellAssign;
     ds >> numWellAssign;
-    if (!countFits(ds, numWellAssign, 30)) return false;
+    // Smallest record: id, two flags, then an empty count for each series
+    const int wellAssignBytes = 6 + 4 * static_cast<int>(Model::WellStressAssignment::series().size());
+    if (!countFits(ds, numWellAssign, wellAssignBytes)) return false;
     for (qint32 j = 0; j < numWellAssign; ++j) {
       qint32 wellId;
       ds >> wellId;
