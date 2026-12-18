@@ -24,7 +24,8 @@ public:
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
-  void setData(const std::vector<Model::TimeValue>& data);
+  // Replaces the rows, leaving out those that break the series rule. Returns how many rows were left out.
+  size_t setData(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
   void addPoint(double time, double value);
   void removePoint(int row);
