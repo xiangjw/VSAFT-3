@@ -24,7 +24,6 @@ void StressData::resetToDefault() {
   Stress defaultStress;
   defaultStress.id = 0;
   defaultStress.name = nextStressName();
-  defaultStress.active = true;
   stresses_.assign(1, defaultStress);
   nextStressId_ = 1;
   currentStressId_ = 0;

@@ -711,9 +711,8 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
     return false;
   }
 
-  // Node BCs have their own undoable commands; this edits name, active and wells only.
-  if (current->name == candidate.name && current->active == candidate.active &&
-      current->wellAssignments == candidate.wellAssignments) {
+  // Node BCs have their own undoable commands; this edits name and wells only.
+  if (current->name == candidate.name && current->wellAssignments == candidate.wellAssignments) {
     return true;
   }
   undoStack_->push(new EditStressCommand(*stressData_, stressId, *current, candidate));

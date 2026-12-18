@@ -274,7 +274,7 @@ static bool encodeStresses(QDataStream& ds, const ProjectManager& pm, std::strin
   for (const auto& stress : stresses) {
     ds << stress.id;
     ds << QString::fromStdString(stress.name);
-    ds << static_cast<quint8>(stress.active ? 1 : 0);
+    ds << quint8(1); // Format slot kept for older readers, which treat 1 as an active stress
 
     ds << static_cast<qint32>(stress.nodeBCAssignments.size());
     for (const auto& [nodeId, bcId] : stress.nodeBCAssignments) {
@@ -508,13 +508,12 @@ static bool decodeStresses(QDataStream& ds, ProjectContents& c, qint64 savedNode
     ds >> id;
     QString name;
     ds >> name;
-    quint8 active;
-    ds >> active;
+    quint8 unusedActive; // Read for format compatibility and ignored: nothing acts on a stress being inactive
+    ds >> unusedActive;
 
     Model::Stress stress;
     stress.id = id;
     stress.name = name.toStdString();
-    stress.active = active != 0;
 
     qint32 numBCAssign;
     ds >> numBCAssign;

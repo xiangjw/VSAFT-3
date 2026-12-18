@@ -260,7 +260,7 @@ public:
 
   int addStress(const Model::Stress& stress);
   int duplicateStress(int stressId);
-  // Undoable edit of name, active and well assignments; nodeBCAssignments in `stress` are ignored.
+  // Undoable edit of name and well assignments; nodeBCAssignments in `stress` are ignored.
   // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
   // when the stress is unknown or invalid after that.
   // On refusal, *whyNot (if given) gets a message for the user.

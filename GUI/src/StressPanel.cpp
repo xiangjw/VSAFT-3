@@ -90,7 +90,6 @@ void StressPanel::onAddStress() {
 
   Model::Stress newStress;
   newStress.name = stressData.nextStressName();
-  newStress.active = true;
 
   // not undoable: clears the history. stressesChanged rebuilds the table.
   int newId = Module::ProjectManager::instance().addStress(newStress);
@@ -291,8 +290,7 @@ void StressPanel::updateInfoPanel(const int stressId) const {
     return;
   }
 
-  stressSummary_->setText(tr("%1 · %2 · %3 boundary-condition nodes assigned")
-                              .arg(QString::fromStdString(stress->name),
-                                   stress->active ? tr("Active") : tr("Inactive"))
+  stressSummary_->setText(tr("%1 · %2 boundary-condition nodes assigned")
+                              .arg(QString::fromStdString(stress->name))
                               .arg(stress->nodeBCAssignments.size()));
 }
