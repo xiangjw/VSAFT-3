@@ -361,9 +361,8 @@ static void encodeBCs(QDataStream& ds, const ProjectManager& pm) {
   }
 }
 
-void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
-  if (whyNot) whyNot->clear();
-  // ---- 1. Grid ----
+// Grid: size, origin, spacing and refinement, then the cell material slot kept for older readers.
+static void encodeGrid(QDataStream& ds, const ProjectManager& pm) {
   quint8 hasGrid = pm.gridData().isInitialized() ? 1 : 0;
   ds << hasGrid;
   if (hasGrid) {
@@ -404,6 +403,12 @@ void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNo
     for (int i = 0; i < pm.gridData().totalCells(); ++i)
       ds << static_cast<qint32>(pm.materialData().getCellMaterialId(i));
   }
+}
+
+void encodeProject(QDataStream& ds, const ProjectManager& pm, std::string* whyNot) {
+  if (whyNot) whyNot->clear();
+  // ---- 1. Grid ----
+  encodeGrid(ds, pm);
 
   // ---- 2. Materials ----
   encodeMaterials(ds, pm);
@@ -698,12 +703,12 @@ static bool decodeBCs(QDataStream& ds, ProjectContents& c) {
   return true;
 }
 
-static bool decodeBody(QDataStream& ds, ProjectContents& c) {
-  // ---- 1. Grid ----
+// Grid: size, origin, spacing and refinement, built in place. savedNodes is the node count of the grid as saved
+// (refined numbering), for validating initial-condition ids; it stays 0 when the project has no grid.
+static bool decodeGrid(QDataStream& ds, ProjectContents& c, qint64& savedNodes) {
   quint8 hasGrid = 0;
   ds >> hasGrid;
   if (ds.status() != QDataStream::Ok) return false;
-  qint64 savedNodes = 0; // nodes of the grid as saved (refined numbering), for validating initial-condition ids
 
   if (hasGrid) {
     qint32 nx, ny, nz;
@@ -791,6 +796,13 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
   } else {
     c.gridData->clear();
   }
+  return true;
+}
+
+static bool decodeBody(QDataStream& ds, ProjectContents& c) {
+  // ---- 1. Grid ----
+  qint64 savedNodes = 0; // nodes of the grid as saved (refined numbering), for validating initial-condition ids
+  if (!decodeGrid(ds, c, savedNodes)) return false;
 
   // ---- 2. Materials ----
   if (!decodeMaterials(ds, c)) return false;
