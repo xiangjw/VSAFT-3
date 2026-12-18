@@ -126,14 +126,13 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
 
   // ✅ Generate ONLY the specific properties that need it
   // The grid is the BASE grid (ignoring refinement)
-  if (!propsNeedingRegeneration.empty() && grid && grid->usable()) {
-    generateFields(materialId, propsNeedingRegeneration, *grid);
-  } else if (!propsNeedingRegeneration.empty()) {
-    // No usable grid: just clear the stale fields
-    for (HydroProperty prop : propsNeedingRegeneration) {
-      RandomFieldKey key{materialId, prop};
-      randomFieldCache_.erase(key);
-    }
+  // Drop the stale fields first, so a missing or unusable grid leaves none behind. The properties were already
+  // filtered by needsRandomField, so generation can fail only on the grid, and then it fails before the first field.
+  for (HydroProperty prop : propsNeedingRegeneration) {
+    randomFieldCache_.erase(RandomFieldKey{materialId, prop});
+  }
+  if (grid) {
+    generateFieldsOnGrid(materialId, propsNeedingRegeneration, *grid);
   }
   return true;
 }
@@ -485,13 +484,14 @@ std::optional<int> MaterialData::regenerateAllRandomFields(const FieldGrid& grid
       if (needsRandomField(material, property)) props.push_back(property);
     }
     if (props.empty()) continue;
-    if (!generateFields(material.id(), props, grid)) return std::nullopt;
+    if (!generateFieldsOnGrid(material.id(), props, grid)) return std::nullopt;
     generated += static_cast<int>(props.size());
   }
   return generated;
 }
 
-bool MaterialData::generateFields(const int materialId, const std::vector<HydroProperty>& props, const FieldGrid& grid) {
+bool MaterialData::generateFieldsOnGrid(const int materialId, const std::vector<HydroProperty>& props,
+                                        const FieldGrid& grid) {
   if (!grid.usable()) return false;
   for (HydroProperty prop : props) {
     if (!generateRandomFieldForSingleProperty(materialId, prop, grid.nx, grid.ny, grid.nz, grid.dx, grid.dy, grid.dz)) {

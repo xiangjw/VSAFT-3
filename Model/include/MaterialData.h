@@ -325,9 +325,10 @@ private:
   static std::vector<double> generateRandomFieldForProperty(HydroProperty property,
                                                             const RandomValue& randomValue,
                                                             int nx, int ny, int nz,
-                                                            double dx, double dy, double dz); //
-  /// Generate a field per property on the grid; false when the grid is unusable or one generation fails.
-  bool generateFields(int materialId, const std::vector<HydroProperty>& props, const FieldGrid& grid);
+                                                            double dx, double dy, double dz);
+  /// Generate a field per property on the grid; false when the grid is unusable (before any field) or one
+  /// generation fails (the properties after it are skipped).
+  bool generateFieldsOnGrid(int materialId, const std::vector<HydroProperty>& props, const FieldGrid& grid);
 };
 
 } // namespace Model
