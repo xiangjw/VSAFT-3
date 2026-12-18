@@ -359,7 +359,6 @@ private:
   void (*gridEditCommitProbe_)() = nullptr;
   friend class ::TstProjectEdits;
   friend struct GridState;
-  friend class GridEditCommand;
   friend class ProjectUndoStack;
 
   Model::ModelSettings modelSettings_;
