@@ -702,33 +702,12 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
 
   // The stress dialog copies an empty entry (no pumping, no monitoring) for every well not yet in the stress.
   const Model::Stress candidate = stress.preparedForSave();
-  if (!candidate.hasValidName()) {
-    if (whyNot) *whyNot = candidate.validationMessage();
-    return false;
-  }
-  for (const auto& [wellId, assignment] : candidate.wellAssignments) {
-    if (wellId >= 0 && assignment.isValid()) continue;
-    // Preserve retained measurements with neither role, including when the editor repairs the last pumping row.
-    // Active may change, but the retained series may not be replaced with new measurements without a role.
-    const auto previous = current->wellAssignments.find(wellId);
-    if (wellId >= 0 && !assignment.hasFunction() && assignment.seriesProblem().empty() &&
-        previous != current->wellAssignments.end()) {
-      auto expected = previous->second;
-      expected.setActive(assignment.isActive());
-      if (expected.hasPumping() && !expected.isMonitoring()) {
-        const auto& pumping = Model::WellStressAssignment::series().front();
-        const auto& rates = expected.pumpingRates();
-        if (std::ranges::none_of(rates, [&pumping](const auto& point) { return pumping.pointProblem(point).empty(); })) {
-          expected.setPumpingRates({});
-        }
-      }
-      if (expected == assignment) continue;
-    }
-    if (whyNot) {
-      const auto* well = wellData_->getWell(wellId);
-      *whyNot = wellId < 0 ? "Invalid well ID: " + std::to_string(wellId)
-                          : "Well '" + (well ? well->name() : std::to_string(wellId)) + "': " + assignment.validationMessage();
-    }
+  const auto refusal = candidate.refusalOver(*current, [this](const int wellId) {
+    const auto* well = wellData_->getWell(wellId);
+    return well ? well->name() : std::to_string(wellId);
+  });
+  if (!refusal.empty()) {
+    if (whyNot) *whyNot = refusal;
     return false;
   }
 
