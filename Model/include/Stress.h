@@ -2,6 +2,7 @@
 
 #include "ModelExport.h"
 #include "WellStressAssignment.h"
+#include <functional>
 #include <string>
 #include <map>
 #include <optional>
@@ -58,6 +59,11 @@ public:
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+  // Why saving this prepared stress over `previous` (the stored one) is refused, or "" when it can be saved.
+  // A well entry with measurements but neither role is accepted when it equals the stored one apart from Active
+  // (and pumping rates that were already all invalid), so legacy-repaired data can be kept and switched off.
+  // `wellName` gives the name used in the message for a well id.
+  std::string refusalOver(const Stress& previous, const std::function<std::string(int)>& wellName) const;
   // True when the name is not blank. Stored and saved names are trimmed first (see preparedForSave).
   bool hasValidName() const;
 };

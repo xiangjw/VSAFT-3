@@ -115,21 +115,38 @@ bool Stress::isValid() const {
 }
 
 std::string Stress::validationMessage() const {
-  if (isBlank(name)) {
-    return "The stress needs a name.";
-  }
-
-  // Validate well assignments
+  if (isBlank(name)) return "The stress needs a name.";
   for (const auto& [wellId, assignment] : wellAssignments) {
-    if (wellId < 0) {
-      return "Invalid well ID: " + std::to_string(wellId);
-    }
-    if (!assignment.isValid()) {
-      return "Well " + std::to_string(wellId) + ": " + assignment.validationMessage();
-    }
+    if (wellId < 0) return "Invalid well ID: " + std::to_string(wellId);
+    if (!assignment.isValid()) return "Well " + std::to_string(wellId) + ": " + assignment.validationMessage();
   }
-
   return "Valid";
+}
+
+std::string Stress::refusalOver(const Stress& previous, const std::function<std::string(int)>& wellName) const {
+  if (isBlank(name)) return "The stress needs a name.";
+  for (const auto& [wellId, assignment] : wellAssignments) {
+    if (wellId >= 0 && assignment.isValid()) continue;
+    // Preserve retained measurements with neither role, including when the editor repairs the last pumping row.
+    // Active may change, but the retained series may not be replaced with new measurements without a role.
+    const auto stored = previous.wellAssignments.find(wellId);
+    if (wellId >= 0 && !assignment.hasFunction() && assignment.seriesProblem().empty() &&
+        stored != previous.wellAssignments.end()) {
+      auto expected = stored->second;
+      expected.setActive(assignment.isActive());
+      if (expected.hasPumping() && !expected.isMonitoring()) {
+        const auto& pumping = WellStressAssignment::series().front();
+        const auto& rates = expected.pumpingRates();
+        if (std::ranges::none_of(rates, [&pumping](const auto& point) { return pumping.pointProblem(point).empty(); })) {
+          expected.setPumpingRates({});
+        }
+      }
+      if (expected == assignment) continue;
+    }
+    return wellId < 0 ? "Invalid well ID: " + std::to_string(wellId)
+                      : "Well '" + wellName(wellId) + "': " + assignment.validationMessage();
+  }
+  return "";
 }
 
 } // namespace Model
