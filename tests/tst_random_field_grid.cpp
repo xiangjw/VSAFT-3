@@ -94,6 +94,25 @@ private slots:
     QCOMPARE(after.size(), before.size());
     QCOMPARE(after.front().values, before.front().values);
   }
+
+  // An update to a grid that exists but has no spacing still succeeds and drops the stale field for the changed property.
+  void updateWithAGridWithoutSpacingSucceedsAndClearsTheStaleField() {
+    MaterialData data;
+    Model::MaterialDefinition material(0, "field");
+    const int id = data.addMaterial(material);
+    material.setHomogeneous(false);
+    material.setProperty(Model::HydroProperty::Kx,
+                         Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                            Model::HydroProperty::Kx));
+    QVERIFY(data.updateMaterial(id, material, MaterialData::FieldGrid{4, 1, 1, 1.0, 1.0, 1.0}));
+    QCOMPARE(data.cachedRandomFields().size(), size_t(1));
+
+    material.setProperty(Model::HydroProperty::Kx,
+                         Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                            Model::HydroProperty::Kx));
+    QVERIFY(data.updateMaterial(id, material, MaterialData::FieldGrid{4, 1, 1, 1.0, 1.0, 0.0}));
+    QVERIFY(data.cachedRandomFields().empty());
+  }
 };
 
 QTEST_APPLESS_MAIN(TstRandomFieldGrid)
