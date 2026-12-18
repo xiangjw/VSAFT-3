@@ -42,7 +42,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 
 ## Stresses
 
-- **Stress** (`Stress`, `StressData`): one loading scenario applied to the same geometry. It changes only the boundary conditions (node to BC assignment) and the well usage (well to `WellStressAssignment`, e.g. which well pumps and which wells monitor), so the same project can yield different monitoring data per stress. Can be active or inactive. Time values inside a stress are measured from the start of that stress.
+- **Stress** (`Stress`, `StressData`): one loading scenario applied to the same geometry. It changes only the boundary conditions (node to BC assignment) and the well usage (well to `WellStressAssignment`, e.g. which well pumps and which wells monitor), so the same project can yield different monitoring data per stress. Time values inside a stress are measured from the start of that stress.
 - **Fixed across stresses**: grid, cells, materials and their properties, well locations (name, x, y, z), and initial conditions. A stress can never change these. Put a change to any of them in the project, not in a stress.
 
 ## Software
