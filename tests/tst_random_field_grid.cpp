@@ -113,6 +113,28 @@ private slots:
     QVERIFY(data.updateMaterial(id, material, MaterialData::FieldGrid{4, 1, 1, 1.0, 1.0, 0.0}));
     QVERIFY(data.cachedRandomFields().empty());
   }
+
+  // Without a grid there is nothing to regenerate on, so an update leaves the existing fields as they are.
+  void updateWithoutAGridLeavesTheExistingFieldAlone() {
+    MaterialData data;
+    Model::MaterialDefinition material(0, "field");
+    const int id = data.addMaterial(material);
+    material.setHomogeneous(false);
+    material.setProperty(Model::HydroProperty::Kx,
+                         Model::RandomValue(1e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                            Model::HydroProperty::Kx));
+    QVERIFY(data.updateMaterial(id, material, MaterialData::FieldGrid{4, 1, 1, 1.0, 1.0, 1.0}));
+    const auto before = data.cachedRandomFields();
+    QCOMPARE(before.size(), size_t(1));
+
+    material.setProperty(Model::HydroProperty::Kx,
+                         Model::RandomValue(2e-3, 0.5, 12345, Model::CovarianceType::Exponential, 1.0, 1.0, 1.0,
+                                            Model::HydroProperty::Kx));
+    QVERIFY(data.updateMaterial(id, material));
+    const auto after = data.cachedRandomFields();
+    QCOMPARE(after.size(), before.size());
+    QCOMPARE(after.front().values, before.front().values);
+  }
 };
 
 QTEST_APPLESS_MAIN(TstRandomFieldGrid)

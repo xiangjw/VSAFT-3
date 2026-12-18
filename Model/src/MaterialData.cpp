@@ -67,7 +67,6 @@ bool MaterialData::removeMaterial(int materialId) {
 
 bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition& updated,
                                   const std::optional<FieldGrid>& grid) {
-  const bool gridExists = grid.has_value();
   auto* materialPtr = getMaterial(materialId);
   if (!materialPtr) {
     return false;
@@ -78,7 +77,7 @@ bool MaterialData::updateMaterial(const int materialId, const MaterialDefinition
   std::vector<HydroProperty> propsNeedingRegeneration;
 
   // PROPERTY-LEVEL VALIDATION
-  if (gridExists && !updated.isHomogeneous()) {
+  if (grid && !updated.isHomogeneous()) {
     for (int i = 0; i < HYDRO_PROPERTY_COUNT; ++i) {
       auto prop = static_cast<HydroProperty>(i);
       const RandomValue& oldRV = oldMaterial.getProperty(prop);
