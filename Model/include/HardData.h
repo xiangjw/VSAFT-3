@@ -91,7 +91,7 @@ public:
   void swapData(HardData& other) noexcept { dataPoints_.swap(other.dataPoints_); }
   void clear();
 
-  // ========== Statistics ==========
+  // ========== Size ==========
 
   int count() const { return static_cast<int>(dataPoints_.size()); }
   bool isEmpty() const { return dataPoints_.empty(); }

@@ -407,6 +407,52 @@ private slots:
         QTest::newRow("inf in Kx") << "X,Y,Z,Kx\n1,2,3,inf\n";
         QTest::newRow("negative Kx") << "X,Y,Z,Kx\n1,2,3,-0.5\n";
         QTest::newRow("negative last column") << "X,Y,Z,Kx,DistributionCoef\n1,2,3,0.5,-1\n";
+        QTest::newRow("repeated column") << "X,Y,Z,Porosity,Porosity\n1,2,3,0.2,0.3\n";
+        QTest::newRow("repeated column, other case") << "X,Y,Z,Porosity,porosity\n1,2,3,0.2,0.3\n";
+    }
+
+    void hardDataCsvAcceptsBomAndLowercaseHeaders_data() {
+        QTest::addColumn<QByteArray>("content"); // bytes, so the BOM is really written
+        QTest::newRow("utf-8 bom") << QByteArray("\xEF\xBB\xBF" "X,Y,Z,Porosity\n1,2,3,0.2\n");
+        QTest::newRow("lowercase") << QByteArray("x,y,z,porosity\n1,2,3,0.2\n");
+        QTest::newRow("legacy header, lowercase and spaced")
+            << QByteArray("x, y, z, hydraulicconductivity, porosity, specificstorage, transmissivity, hydraulichead\n1,2,3,0.2,,,,\n");
+        QTest::newRow("legacy header with bom")
+            << QByteArray("\xEF\xBB\xBF" "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead\n1,2,3,0.2,,,,\n");
+    }
+
+    void hardDataCsvAcceptsBomAndLowercaseHeaders() {
+        QFETCH(QByteArray, content);
+        const auto path = dir_.filePath("variant-header.csv").toStdString();
+        {
+            std::ofstream file(path, std::ios::binary);
+            file.write(content.constData(), content.size());
+        }
+        Model::HardData data;
+        std::string error;
+        QVERIFY2(data.importFromCSV(path, error), error.c_str());
+        QCOMPARE(data.count(), 1);
+        QCOMPARE(data.getDataPoint(0)->porosity.value_or(-1), 0.2);
+    }
+
+    void failedHardDataImportLeavesProjectCleanAndDataIntact() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint existing;
+        existing.x = 9.0;
+        pm.hardData().addDataPoint(existing);
+        pm.markClean();
+        const auto path = dir_.filePath("bad-pm-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z,Porosity\n1,2,six,0.2\n";
+        }
+        std::string error;
+        QVERIFY(!pm.importHardDataFromCSV(path, error));
+        QVERIFY(!error.empty());
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 9.0);
     }
 
     void badHardDataCsvChangesNothing() {

@@ -1,9 +1,8 @@
 #include "HardData.h"
+#include <cctype>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
-#include <algorithm>
-#include <numeric>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -50,6 +49,24 @@ std::vector<std::string> splitCsvLine(const std::string& line) {
   std::istringstream stream(line);
   for (std::string field; std::getline(stream, field, ',');) fields.push_back(trimmed(field));
   return fields;
+}
+
+std::string lowered(std::string text) {
+  for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return text;
+}
+
+std::string joinedCsv(const std::vector<std::string>& fields) {
+  std::string joined;
+  for (const auto& field : fields) joined += (joined.empty() ? "" : ",") + field;
+  return joined;
+}
+
+// Header names match the HydroProperty keys, ignoring case.
+std::optional<HydroProperty> propertyNamed(const std::string& name) {
+  for (const auto property : allHydroProperties())
+    if (lowered(hydroPropertyToString(property)) == lowered(name)) return property;
+  return std::nullopt;
 }
 
 bool parseNumber(const std::string& text, double& value) {
@@ -170,23 +187,31 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     return false;
   }
 
+  if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3); // UTF-8 BOM, e.g. from Excel
+
   // One entry per column after X,Y,Z; nullopt means the column is ignored.
   std::vector<std::optional<HydroProperty>> columns;
   const auto header = splitCsvLine(line);
-  if (trimmed(line) == kLegacyHeader) {
+  if (lowered(joinedCsv(header)) == lowered(kLegacyHeader)) {
     columns = {HydroProperty::Porosity, HydroProperty::Ss, std::nullopt, std::nullopt, std::nullopt};
   } else {
-    if (header.size() < 3 || header[0] != "X" || header[1] != "Y" || header[2] != "Z") {
+    if (header.size() < 3 || lowered(header[0]) != "x" || lowered(header[1]) != "y" || lowered(header[2]) != "z") {
       errorMessage = "The first three columns must be X, Y, Z.";
       return false;
     }
+    std::vector<bool> seen(HYDRO_PROPERTY_COUNT, false);
     for (size_t i = 3; i < header.size(); ++i) {
-      try {
-        columns.push_back(stringToHydroProperty(header[i]));
-      } catch (const std::exception&) {
+      const auto property = propertyNamed(header[i]);
+      if (!property) {
         errorMessage = "Unknown column '" + header[i] + "'.";
         return false;
       }
+      if (seen[static_cast<size_t>(*property)]) {
+        errorMessage = "Column '" + header[i] + "' appears more than once.";
+        return false;
+      }
+      seen[static_cast<size_t>(*property)] = true;
+      columns.push_back(*property);
     }
   }
 
