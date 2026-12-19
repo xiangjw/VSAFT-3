@@ -23,6 +23,14 @@ private slots:
     QCOMPARE(result.skippedLines, 0);
   }
 
+  void bomAndWhitespaceAreHandled() {
+    const auto result = TimeSeriesCsv::parse(QString::fromUtf8("\xEF\xBB\xBF 0 , \xC2\xA0 1 \n"), kRate);
+    QCOMPARE(result.points.size(), size_t(1));
+    QCOMPARE(result.points[0].time, 0.0);
+    QCOMPARE(result.points[0].value, 1.0);
+    QCOMPARE(result.skippedLines, 0);
+  }
+
   void blankAndCrLfLinesAreNotSkipped() {
     const auto result = TimeSeriesCsv::parse("Time,Value\r\n\r\n0,1\r\n\r\n", kRate);
     QCOMPARE(result.points.size(), size_t(1));
