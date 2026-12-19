@@ -98,7 +98,8 @@ public:
 
   // ========== Import/Export ==========
 
-  // Import from CSV (x, y, z, K, n, Ss, T, h)
+  // Import from CSV: X,Y,Z then any HydroProperty columns by name (the old fixed header is still read).
+  // All-or-nothing: on any bad row the data is untouched and errorMessage says which line.
   bool importFromCSV(const std::string& filename, std::string& errorMessage);
 
   // Export to CSV

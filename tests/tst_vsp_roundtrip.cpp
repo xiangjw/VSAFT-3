@@ -5,6 +5,7 @@
 #include <QFileDevice>
 #include <QTemporaryDir>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include "ProjectFile.h"
 #include "ProjectCodec.h"
@@ -353,6 +354,75 @@ private slots:
         QCOMPARE(pm.hardData().getDataPoint(0)->porosity.value_or(-1), 0.25);
         QCOMPARE(pm.hardData().getDataPoint(0)->specificStorage.value_or(-1), 0.005);
         QVERIFY(pm.isDirty());
+    }
+
+    void hardDataCsvKeepsAllTwentyProperties() {
+        Model::HardData source;
+        Model::HardDataPoint point;
+        point.x = 1.5; point.y = 2.5; point.z = 3.5;
+        const auto& props = Model::allHydroProperties();
+        for (size_t index = 0; index < props.size(); ++index) point.value(props[index]) = (index + 1) / 100.0;
+        source.addDataPoint(point);
+        Model::HardDataPoint sparse; // unmeasured properties stay unmeasured
+        sparse.value(Model::HydroProperty::Kx) = 0.5;
+        source.addDataPoint(sparse);
+        const auto path = dir_.filePath("all-props.csv").toStdString();
+        std::string error;
+        QVERIFY(source.exportToCSV(path, error));
+
+        Model::HardData loaded;
+        QVERIFY2(loaded.importFromCSV(path, error), error.c_str());
+        QCOMPARE(loaded.count(), 2);
+        for (size_t index = 0; index < props.size(); ++index)
+            QCOMPARE(loaded.getDataPoint(0)->value(props[index]).value_or(-1), (index + 1) / 100.0);
+        QCOMPARE(loaded.getDataPoint(1)->value(Model::HydroProperty::Kx).value_or(-1), 0.5);
+        QVERIFY(!loaded.getDataPoint(1)->value(Model::HydroProperty::Porosity).has_value());
+    }
+
+    void hardDataCsvStillReadsFilesWithTheOldHeader() {
+        const auto path = dir_.filePath("old-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead\n"
+                 << "3,4,5,0.25,0.005,,\n";
+        }
+        Model::HardData loaded;
+        std::string error;
+        QVERIFY2(loaded.importFromCSV(path, error), error.c_str());
+        QCOMPARE(loaded.count(), 1);
+        QCOMPARE(loaded.getDataPoint(0)->porosity.value_or(-1), 0.25);
+        QCOMPARE(loaded.getDataPoint(0)->specificStorage.value_or(-1), 0.005);
+        QVERIFY(!loaded.getDataPoint(0)->value(Model::HydroProperty::Kx).has_value());
+    }
+
+    void badHardDataCsvChangesNothing_data() {
+        QTest::addColumn<QString>("content");
+        QTest::newRow("bad number") << "X,Y,Z,Porosity\n1,2,3,0.2\n4,5,six,0.3\n";
+        QTest::newRow("header only") << "X,Y,Z,Porosity\n";
+        QTest::newRow("empty file") << "";
+        QTest::newRow("unknown column") << "X,Y,Z,Banana\n1,2,3,0.2\n";
+        QTest::newRow("missing coordinates") << "Porosity,Ss\n0.2,0.1\n";
+        QTest::newRow("invalid point") << "X,Y,Z,Porosity\n1,2,3,2.5\n";
+    }
+
+    void badHardDataCsvChangesNothing() {
+        QFETCH(QString, content);
+        Model::HardData data;
+        Model::HardDataPoint existing;
+        existing.x = 9.0;
+        data.addDataPoint(existing);
+        const auto path = dir_.filePath("bad-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << content.toStdString();
+        }
+        std::string error;
+        bool imported = true;
+        QVERIFY_THROWS_NO_EXCEPTION(imported = data.importFromCSV(path, error));
+        QVERIFY(!imported);
+        QVERIFY(!error.empty());
+        QCOMPARE(data.count(), 1);
+        QCOMPARE(data.getDataPoint(0)->x, 9.0);
     }
 
     void clearedRandomFieldsStayClearedAfterReload() {

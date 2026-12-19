@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <numeric>
 #include <fstream>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 
 namespace Model {
@@ -31,6 +33,33 @@ size_t fieldIndex(HydroProperty property) {
   const int index = static_cast<int>(property);
   if (index < 0 || index >= HYDRO_PROPERTY_COUNT) throw std::runtime_error("Unknown hydraulic property");
   return static_cast<size_t>(index);
+}
+
+// The header exportToCSV wrote before it named every property; its columns 4 and 5 held porosity and Ss.
+constexpr const char* kLegacyHeader =
+    "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead";
+
+std::string trimmed(const std::string& text) {
+  const auto first = text.find_first_not_of(" \t\r");
+  if (first == std::string::npos) return {};
+  return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
+}
+
+std::vector<std::string> splitCsvLine(const std::string& line) {
+  std::vector<std::string> fields;
+  std::istringstream stream(line);
+  for (std::string field; std::getline(stream, field, ',');) fields.push_back(trimmed(field));
+  return fields;
+}
+
+bool parseNumber(const std::string& text, double& value) {
+  try {
+    size_t used = 0;
+    value = std::stod(text, &used);
+    return used == text.size();
+  } catch (const std::exception&) {
+    return false;
+  }
 }
 }  // namespace
 
@@ -155,46 +184,67 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
-  blockSignals(true);
-  dataPoints_.clear();
   std::string line;
+  if (!std::getline(file, line) || trimmed(line).empty()) {
+    errorMessage = "The file is empty.";
+    return false;
+  }
 
-  // Skip header if present
-  std::getline(file, line);
-
-  while (std::getline(file, line)) {
-    std::istringstream iss(line);
-    HardDataPoint point;
-
-    std::string token;
-
-    // Read: x, y, z, K, n, Ss, T, h
-    if (!std::getline(iss, token, ','))
-      continue;
-    point.x = std::stod(token);
-
-    if (!std::getline(iss, token, ','))
-      continue;
-    point.y = std::stod(token);
-
-    if (!std::getline(iss, token, ','))
-      continue;
-    point.z = std::stod(token);
-
-    // Optional properties
-
-    if (std::getline(iss, token, ',') && !token.empty()) {
-      point.value(HydroProperty::Porosity) = std::stod(token);
+  // One entry per column after X,Y,Z; nullopt means the column is ignored.
+  std::vector<std::optional<HydroProperty>> columns;
+  const auto header = splitCsvLine(line);
+  if (trimmed(line) == kLegacyHeader) {
+    columns = {HydroProperty::Porosity, HydroProperty::Ss, std::nullopt, std::nullopt, std::nullopt};
+  } else {
+    if (header.size() < 3 || header[0] != "X" || header[1] != "Y" || header[2] != "Z") {
+      errorMessage = "The first three columns must be X, Y, Z.";
+      return false;
     }
-    if (std::getline(iss, token, ',') && !token.empty()) {
-      point.value(HydroProperty::Ss) = std::stod(token);
-    }
-
-    if (point.isValid()) {
-      addDataPoint(point);
+    for (size_t i = 3; i < header.size(); ++i) {
+      try {
+        columns.push_back(stringToHydroProperty(header[i]));
+      } catch (const std::exception&) {
+        errorMessage = "Unknown column '" + header[i] + "'.";
+        return false;
+      }
     }
   }
-  blockSignals(false);
+
+  std::vector<HardDataPoint> parsed; // a bad file changes nothing
+  for (int lineNumber = 2; std::getline(file, line); ++lineNumber) {
+    if (trimmed(line).empty()) continue;
+    const auto fields = splitCsvLine(line);
+    const std::string where = "Line " + std::to_string(lineNumber) + ": ";
+    if (fields.size() < 3 || fields.size() > 3 + columns.size()) {
+      errorMessage = where + "expected X, Y, Z and up to " + std::to_string(columns.size()) + " values.";
+      return false;
+    }
+    HardDataPoint point;
+    if (!parseNumber(fields[0], point.x) || !parseNumber(fields[1], point.y) || !parseNumber(fields[2], point.z)) {
+      errorMessage = where + "X, Y and Z must be numbers.";
+      return false;
+    }
+    for (size_t i = 3; i < fields.size(); ++i) {
+      if (fields[i].empty() || !columns[i - 3]) continue; // not measured
+      double measured = 0.0;
+      if (!parseNumber(fields[i], measured)) {
+        errorMessage = where + "'" + fields[i] + "' is not a number.";
+        return false;
+      }
+      point.value(*columns[i - 3]) = measured;
+    }
+    if (!point.isValid()) {
+      errorMessage = where + point.validationMessage() + ".";
+      return false;
+    }
+    parsed.push_back(point);
+  }
+  if (parsed.empty()) {
+    errorMessage = "The file has no data rows.";
+    return false;
+  }
+
+  dataPoints_ = std::move(parsed);
   emit hardDataChanged();
   return true;
 }
@@ -206,23 +256,17 @@ bool HardData::exportToCSV(const std::string& filename, std::string& errorMessag
     return false;
   }
 
-  // Header
-  file << "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead\n";
+  file << std::setprecision(std::numeric_limits<double>::max_digits10);
+  file << "X,Y,Z";
+  for (const auto property : allHydroProperties()) file << "," << hydroPropertyToString(property);
+  file << "\n";
 
-  // Data
   for (const auto& point : dataPoints_) {
-    file << point.x << ","
-        << point.y << ","
-        << point.z << ",";
-
-    if (const auto porosity = point.value(HydroProperty::Porosity))
-      file << *porosity;
-    file << ",";
-
-    if (const auto ss = point.value(HydroProperty::Ss))
-      file << *ss;
-    file << ",";
-
+    file << point.x << "," << point.y << "," << point.z;
+    for (const auto property : allHydroProperties()) {
+      file << ",";
+      if (const auto& measured = point.value(property)) file << *measured;
+    }
     file << "\n";
   }
 
