@@ -22,6 +22,7 @@
 #include "ProjectManager.h"
 #include "TimeSeriesCsv.h"
 #include "Stress.h"
+#include "WellAssignmentSession.h"
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
@@ -504,9 +505,7 @@ void WellAssignDialog::onRemovePoint() {
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  const auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  if (const auto problem = assign->problemAfterSetting(*tab.wellSeries, after); !problem.empty()) {
+  if (const auto problem = session_->problemAfterSetting(currentWellId_, *tab.wellSeries, after); !problem.empty()) {
     QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
     return;
   }

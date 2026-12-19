@@ -35,8 +35,7 @@ std::vector<Model::TimeValue> WellAssignmentSession::openSeries(const int wellId
   closeSeries();
   const auto* well = assignment(wellId);
   if (!series || !well) return {};
-  openWell_ = wellId;
-  openSeries_ = series;
+  open_ = OpenSeries{wellId, series};
   return series->read(*well);
 }
 
@@ -45,13 +44,18 @@ void WellAssignmentSession::markRepaired(const int wellId) {
 }
 
 void WellAssignmentSession::saveOpenSeries(const std::vector<Model::TimeValue>& rows) {
-  if (!openSeries_) return;
-  if (auto* well = assignment(openWell_)) openSeries_->write(*well, rows);
+  if (!open_) return;
+  if (auto* well = assignment(open_->wellId)) open_->series->write(*well, rows);
 }
 
 void WellAssignmentSession::closeSeries() {
-  openWell_ = -1;
-  openSeries_ = nullptr;
+  open_.reset();
+}
+
+std::string WellAssignmentSession::problemAfterSetting(const int wellId, const WellSeries& series,
+                                                       const std::vector<Model::TimeValue>& rows) const {
+  const auto* well = assignment(wellId);
+  return well ? well->problemAfterSetting(series, rows) : std::string();
 }
 
 std::optional<Model::Stress> WellAssignmentSession::editedStress(const std::string& name) const {

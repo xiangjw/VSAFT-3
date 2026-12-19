@@ -3,8 +3,11 @@
 #include <QtCharts>
 #include <map>
 #include <memory>
-#include "WellAssignmentSession.h"
 #include "WellStressAssignment.h"
+
+namespace Module {
+class WellAssignmentSession;
+} // namespace Module
 
 /**
  * @brief Model for time series data editing

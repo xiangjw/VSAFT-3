@@ -126,6 +126,14 @@ private slots:
     QVERIFY(stored->wellAssignments.at(f.newWell).isMonitoring());
   }
 
+  void problemAfterSettingJudgesTheWellsWorkingCopy() {
+    const auto f = makeProject();
+    const auto session = open(f);
+    QVERIFY(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 0), TV(1, -1)}).empty());
+    QVERIFY(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}).find("ascending") != std::string::npos);
+    QVERIFY(session.problemAfterSetting(999, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}).empty());
+  }
+
   void editedStressIsAbsentWhenTheStressWasRemoved() {
     const auto f = makeProject();
     auto session = open(f);

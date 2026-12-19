@@ -46,6 +46,10 @@ public:
   /** Writes `rows` into the open series of the working copy. Does nothing when none is open. */
   void saveOpenSeries(const std::vector<Model::TimeValue>& rows);
 
+  /** The reason `rows` would break the Well's rules once `series` of `wellId` holds them (other series included), or
+   *  empty when they would not. An unknown well has no problem. */
+  std::string problemAfterSetting(int wellId, const WellSeries& series, const std::vector<Model::TimeValue>& rows) const;
+
   /** Forgets the open series (its tab was removed). Rows are not saved. */
   void closeSeries();
 
@@ -64,8 +68,11 @@ private:
   int stressId_;
   std::map<int, Model::WellStressAssignment> assignments_;
   std::set<int> repaired_;
-  int openWell_{-1};
-  const WellSeries* openSeries_{nullptr};
+  struct OpenSeries {
+    int wellId;
+    const WellSeries* series;
+  };
+  std::optional<OpenSeries> open_;
 };
 
 } // namespace Module
