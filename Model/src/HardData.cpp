@@ -116,20 +116,6 @@ std::string HardDataPoint::validationMessage() const {
   return "Valid";
 }
 
-bool HardDataPoint::hasMeasurements() const {
-  return porosity.has_value() ||
-         specificStorage.has_value();
-}
-
-int HardDataPoint::measurementCount() const {
-  int count = 0;
-  if (porosity.has_value())
-    ++count;
-  if (specificStorage.has_value())
-    ++count;
-  return count;
-}
-
 // ========== HardData ==========
 
 HardData::HardData() {
