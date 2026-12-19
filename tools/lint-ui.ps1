@@ -22,4 +22,16 @@ foreach ($r in $rules) {
 foreach ($l in (git -C $PSScriptRoot ls-files --eol)) {
   if ($l -match '^i/(crlf|mixed)\s') { "$($l.Split("`t")[1]): CR line endings in the index"; $bad++ }
 }
+# A scripted edit can drop or add a UTF-8 BOM, which rewrites the first line of a committed file. Compare each
+# modified file's BOM with its HEAD version. New files have no HEAD version and are skipped.
+$root = Join-Path $PSScriptRoot '..'
+function Test-Utf8Bom([byte[]]$bytes) { $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF }
+$headCopy = [IO.Path]::GetTempFileName()
+foreach ($rel in (git -C $root diff --name-only --diff-filter=M HEAD)) {
+  cmd /c "git -C `"$root`" show `"HEAD:$rel`" > `"$headCopy`""
+  $wasBom = Test-Utf8Bom ([IO.File]::ReadAllBytes($headCopy))
+  $isBom = Test-Utf8Bom ([IO.File]::ReadAllBytes((Join-Path $root $rel)))
+  if ($wasBom -ne $isBom) { "${rel}: UTF-8 BOM $(if ($wasBom) { 'removed' } else { 'added' }) since HEAD"; $bad++ }
+}
+Remove-Item -LiteralPath $headCopy -ErrorAction SilentlyContinue
 if ($bad) { exit 1 } else { 'lint-ui: ok' }
