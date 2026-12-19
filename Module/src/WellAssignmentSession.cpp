@@ -31,21 +31,21 @@ const Model::WellStressAssignment* WellAssignmentSession::assignment(const int w
   return it == assignments_.end() ? nullptr : &it->second;
 }
 
-std::vector<Model::TimeValue> WellAssignmentSession::openSeries(const int wellId, const WellSeries* series) {
-  closeSeries();
+WellAssignmentSession::OpenSeriesResult WellAssignmentSession::openSeries(
+    const int wellId, const WellSeries* series, const std::vector<Model::TimeValue>& outgoingRows) {
+  if (open_) {
+    if (auto* well = assignment(open_->wellId)) open_->series->write(*well, outgoingRows);
+  }
+  open_.reset();
+
   const auto* well = assignment(wellId);
   if (!series || !well) return {};
+
   open_ = OpenSeries{wellId, series};
-  return series->read(*well);
-}
-
-void WellAssignmentSession::markRepaired(const int wellId) {
-  repaired_.insert(wellId);
-}
-
-void WellAssignmentSession::saveOpenSeries(const std::vector<Model::TimeValue>& rows) {
-  if (!open_) return;
-  if (auto* well = assignment(open_->wellId)) open_->series->write(*well, rows);
+  OpenSeriesResult result{series->read(*well)};
+  result.dropped = series->repair(result.rows);
+  if (result.dropped > 0) repaired_.insert(wellId);
+  return result;
 }
 
 void WellAssignmentSession::closeSeries() {

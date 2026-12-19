@@ -105,18 +105,13 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
   return true;
 }
 
-size_t TimeSeriesModel::replaceRows(const std::vector<Model::TimeValue>& data) {
+void TimeSeriesModel::replaceRows(const std::vector<Model::TimeValue>& data) {
+  // Bulk rows are validated before this seam: loadTabData receives repaired rows from WellAssignmentSession::openSeries,
+  // while onImportData receives filtered, sorted, and de-duplicated points from TimeSeriesCsv::parse.
   beginResetModel();
   timeSeries_ = data;
-  // Rows that break the series rule or repeat a time are left out (the first in file order stays: the solver needs
-  // one value per time), sorted by time.
-  const size_t dropped = series_.repair(timeSeries_);
   endResetModel();
   emit timeSeriesChanged(); // listeners such as the chart redraw from the new points
-  // After the reset: the dialog shows this in a modal box, and the views repaint meanwhile.
-  if (dropped > 0)
-    emit editRejected(QString("%1 row(s) broke the series rule or repeated a time and were left out.").arg(dropped));
-  return dropped;
 }
 
 std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
@@ -429,34 +424,23 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
     return;
   }
 
-  // Save previous tab data
-  if (!currentTabName_.isEmpty()) {
-    saveTabData();
-  }
+  std::vector<Model::TimeValue> outgoingRows;
+  if (tabs_.contains(currentTabName_))
+    outgoingRows = tabs_.at(currentTabName_).model->getData();
 
-  // Load new tab data
   currentTabName_ = editorTabs_->tabText(index);
-  loadTabData(currentTabName_);
+  loadTabData(currentTabName_, outgoingRows);
   // loadTabData returns early with no well selected, so redraw here as well.
   updateChart(currentTabName_);
 }
 
-void WellAssignDialog::loadTabData(const QString& tabName) {
+void WellAssignDialog::loadTabData(const QString& tabName, const std::vector<Model::TimeValue>& outgoingRows) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
   const auto& tab = tabs_.at(tabName);
-  // The model leaves out the rows that break the series rule and shows the cause; the session records the well
-  // when any were left out, so OK asks before saving the rest.
-  const size_t leftOut = tab.model->replaceRows(session_->openSeries(currentWellId_, tab.wellSeries));
-  if (leftOut > 0) session_->markRepaired(currentWellId_);
-}
-void WellAssignDialog::saveTabData() {
-  if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
-    return;
-
-  const auto& tab = tabs_.at(currentTabName_);
-  session_->saveOpenSeries(tab.model->getData());
+  const auto result = session_->openSeries(currentWellId_, tab.wellSeries, outgoingRows);
+  tab.model->replaceRows(result.rows);
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
   if (!tabs_.contains(tabName))
@@ -580,9 +564,11 @@ void WellAssignDialog::onTimeSeriesChanged() {
 }
 
 void WellAssignDialog::saveCurrentWell() {
-  if (!currentTabName_.isEmpty()) {
-    saveTabData();
-  }
+  if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
+    return;
+
+  const auto& tab = tabs_.at(currentTabName_);
+  session_->openSeries(currentWellId_, tab.wellSeries, tab.model->getData());
 }
 
 void WellAssignDialog::loadStress() const {
