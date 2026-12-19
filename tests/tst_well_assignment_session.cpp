@@ -55,59 +55,63 @@ private slots:
     QVERIFY(session.assignment(999) == nullptr);
   }
 
-  void saveOpenSeriesWritesRowsIntoTheWorkingCopyOnly() {
+  void openingASeriesSavesOutgoingRowsIntoTheWorkingCopyOnly() {
     const auto f = makeProject();
     auto session = open(f);
-    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()).size(), size_t(2));
-    session.saveOpenSeries({TV(0, 0), TV(1, -1), TV(2, -5)});
+    session.openSeries(f.pumpWell, &pumpingSeries(), {});
+    const auto result = session.openSeries(f.pumpWell, &headSeries(), {TV(0, 0), TV(1, -1), TV(2, -5)});
+    QCOMPARE(result.rows.size(), size_t(0));
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(3));
     // Not committed: the stored stress is unchanged.
     const auto& stored = Module::ProjectManager::instance().stressData().getStress(f.stressId)->wellAssignments;
     QCOMPARE(stored.at(f.pumpWell).pumpingRates().size(), size_t(2));
   }
 
-  void saveOpenSeriesWithNothingOpenChangesNothing() {
+  void openingWithNothingOpenChangesNothing() {
     const auto f = makeProject();
     auto session = open(f);
-    session.saveOpenSeries({TV(0, 7)});
+    session.openSeries(-1, nullptr, {TV(0, 7)});
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(2));
-    session.openSeries(f.pumpWell, &pumpingSeries());
+    session.openSeries(f.pumpWell, &pumpingSeries(), {});
     session.closeSeries();
-    session.saveOpenSeries({TV(0, 7)});
+    session.openSeries(-1, nullptr, {TV(0, 7)});
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(2));
   }
 
-  void openingASeriesSavesIntoTheNewTargetNotTheOldOne() {
+  void openingASecondSeriesSavesIntoTheNewTargetNotTheOldOne() {
     const auto f = makeProject();
     auto session = open(f);
-    session.openSeries(f.pumpWell, &pumpingSeries());
-    session.openSeries(f.pumpWell, &headSeries());
-    session.saveOpenSeries({TV(0, 3)});
+    session.openSeries(f.pumpWell, &pumpingSeries(), {});
+    session.openSeries(f.pumpWell, &headSeries(), {TV(0, 0), TV(1, -1)});
+    session.openSeries(-1, nullptr, {TV(0, 3)});
     QCOMPARE(session.assignment(f.pumpWell)->measuredHeads().size(), size_t(1));
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(2));
   }
 
-  void openSeriesReturnsStoredRowsUnrepaired() {
+  void openingASeriesRepairsRowsAndRecordsTheWell() {
     const auto f = makeProject();
     auto session = open(f);
-    // A repeated time cannot be edited into place; it can come from an older file. The session does not repair it:
-    // the editor does, and reports back through markRepaired.
     session.assignment(f.pumpWell)->setPumpingRates({TV(0, 0), TV(0, 5), TV(1, -1)});
-    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()).size(), size_t(3));
-    QVERIFY(session.repairedWells().empty());
-  }
-
-  void markRepairedRecordsTheWell() {
-    const auto f = makeProject();
-    auto session = open(f);
-    session.markRepaired(f.pumpWell);
+    const auto result = session.openSeries(f.pumpWell, &pumpingSeries(), {});
+    QCOMPARE(result.rows.size(), size_t(2));
+    QCOMPARE(result.dropped, size_t(1));
     QVERIFY(session.repairedWells().contains(f.pumpWell));
   }
 
-  void aCleanSeriesIsNotReported() {
+  void openingACleanSeriesDoesNotRecordTheWell() {
     const auto f = makeProject();
     auto session = open(f);
-    session.openSeries(f.pumpWell, &pumpingSeries());
+    const auto result = session.openSeries(f.pumpWell, &pumpingSeries(), {});
+    QCOMPARE(result.dropped, size_t(0));
+    QVERIFY(session.repairedWells().empty());
+  }
+
+  void openingAnUnknownOrNullSeriesIsSafe() {
+    const auto f = makeProject();
+    auto session = open(f);
+    session.openSeries(f.pumpWell, &pumpingSeries(), {});
+    const auto result = session.openSeries(999, nullptr, {TV(0, 0), TV(1, -1)});
+    QVERIFY(result.rows.empty());
     QVERIFY(session.repairedWells().empty());
   }
 

@@ -27,8 +27,8 @@ public:
   Qt::ItemFlags flags(const QModelIndex& index) const override;
   bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
 
-  // Replaces the rows, leaving out those that break the series rule. Returns how many rows were left out.
-  size_t replaceRows(const std::vector<Model::TimeValue>& data);
+  // Replaces the rows supplied by the Well assignment session.
+  void replaceRows(const std::vector<Model::TimeValue>& data);
   std::vector<Model::TimeValue> getData() const;
   void addPoint(double time, double value);
   void removePoint(int row);
@@ -83,8 +83,7 @@ private:
   void addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries);
   void clearEditorTabs();
 
-  void loadTabData(const QString& tabName);
-  void saveTabData();
+  void loadTabData(const QString& tabName, const std::vector<Model::TimeValue>& outgoingRows = {});
   void updateChart(const QString& tabName);
 
   // Tab structure

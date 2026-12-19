@@ -353,12 +353,12 @@ private slots:
         QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
     }
 
-    void setDataDropsRepeatedTimes() {
+    void replaceRowsDisplaysTheRowsSuppliedByTheSession() {
         TimeSeriesModel model(pumpingSeries());
         model.replaceRows({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
-        QCOMPARE(model.getData().size(), size_t(2));
-        QCOMPARE(model.getData()[1].time, 10.0);
-        QCOMPARE(model.getData()[1].value, 2.0);
+        QCOMPARE(model.getData().size(), size_t(3));
+        QCOMPARE(model.getData()[1].time, 0.0);
+        QCOMPARE(model.getData()[2].value, 5.0);
     }
 
     void refusedTimeEditEmitsReason() {
@@ -402,8 +402,8 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    // Added points and bulk loads keep the series rule too, not only cell edits; each refusal says why.
-    void addAndBulkLoadKeepTheSeriesRule() {
+    // Added points keep the series rule; bulk rows have already been repaired by the session.
+    void addPointKeepsTheSeriesRuleAndBulkRowsAreDisplayed() {
         TimeSeriesModel model(injectionSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
         model.addPoint(0.0, -1.0);
@@ -415,29 +415,17 @@ private slots:
         QCOMPARE(model.getData().front().value, 1.0);
         QVERIFY(spy.last().front().toString().contains("already has this time"));
         model.replaceRows({Model::TimeValue{-1.0, 1.0}, Model::TimeValue{5.0, -2.0}, Model::TimeValue{10.0, 3.0}});
-        QCOMPARE(model.rowCount(), 1);
-        QCOMPARE(model.getData()[0].time, 10.0);
-        QCOMPARE(spy.count(), 3);
+        QCOMPARE(model.rowCount(), 3);
+        QCOMPARE(spy.count(), 2);
     }
 
-    // The drop message is raised once the model is whole again: the dialog shows it in a modal box, and a view
-    // that repaints during that box must not meet a half-reset model. Duplicate times count as dropped rows too.
-    void bulkLoadWarnsAfterTheResetAndCountsDuplicates() {
+    void bulkReplacementOnlyResetsTheModel() {
         TimeSeriesModel model(injectionSeries());
         int resets = 0;
-        int resetsWhenWarned = -1;
-        int rowsWhenWarned = -1;
-        QString text;
         connect(&model, &QAbstractItemModel::modelReset, [&] { ++resets; });
-        connect(&model, &TimeSeriesModel::editRejected, [&](const QString& why) {
-            resetsWhenWarned = resets;
-            rowsWhenWarned = model.rowCount();
-            text = why;
-        });
         model.replaceRows({Model::TimeValue{0.0, 1.0}, Model::TimeValue{0.0, 2.0}, Model::TimeValue{5.0, -2.0}});
-        QCOMPARE(resetsWhenWarned, 1);
-        QCOMPARE(rowsWhenWarned, 1);
-        QVERIFY2(text.startsWith("2 row"), qPrintable(text));
+        QCOMPARE(resets, 1);
+        QCOMPARE(model.rowCount(), 3);
     }
 
     // Shared setup: a stress with wells named "A", "B", ...; each gets the assignment `make(i)` returns.
