@@ -31,16 +31,17 @@ const Model::WellStressAssignment* WellAssignmentSession::assignment(const int w
   return it == assignments_.end() ? nullptr : &it->second;
 }
 
-size_t WellAssignmentSession::openSeries(const int wellId, const WellSeries* series) {
+std::vector<Model::TimeValue> WellAssignmentSession::openSeries(const int wellId, const WellSeries* series) {
   closeSeries();
   const auto* well = assignment(wellId);
-  if (!series || !well) return 0;
+  if (!series || !well) return {};
   openWell_ = wellId;
   openSeries_ = series;
-  auto rows = series->read(*well);
-  const size_t leftOut = series->repair(rows);
-  if (leftOut > 0) repaired_.insert(wellId);
-  return leftOut;
+  return series->read(*well);
+}
+
+void WellAssignmentSession::markRepaired(const int wellId) {
+  repaired_.insert(wellId);
 }
 
 void WellAssignmentSession::saveOpenSeries(const std::vector<Model::TimeValue>& rows) {
@@ -53,8 +54,10 @@ void WellAssignmentSession::closeSeries() {
   openSeries_ = nullptr;
 }
 
-Model::Stress WellAssignmentSession::editedStress(const std::string& name) const {
-  Model::Stress edited = *stresses_.getStress(stressId_);
+std::optional<Model::Stress> WellAssignmentSession::editedStress(const std::string& name) const {
+  const auto* stored = stresses_.getStress(stressId_);
+  if (!stored) return std::nullopt;
+  Model::Stress edited = *stored;
   edited.name = name;
   edited.wellAssignments = assignments_;
   return edited;

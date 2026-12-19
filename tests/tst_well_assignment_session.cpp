@@ -36,7 +36,8 @@ class TstWellAssignmentSession : public QObject {
     pumping.setPumpingRates({TV(0, 0), TV(1, -1)});
     Model::Stress edited = *pm.stressData().getStress(f.stressId);
     edited.assignWell(f.pumpWell, pumping);
-    pm.updateStress(f.stressId, edited);
+    std::string whyNot;
+    QVERIFY2(pm.updateStress(f.stressId, edited, &whyNot), whyNot.c_str());
     return f;
   }
   static Module::WellAssignmentSession open(const Fixture& f) {
@@ -57,7 +58,7 @@ private slots:
   void saveOpenSeriesWritesRowsIntoTheWorkingCopyOnly() {
     const auto f = makeProject();
     auto session = open(f);
-    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()), size_t(0));
+    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()).size(), size_t(2));
     session.saveOpenSeries({TV(0, 0), TV(1, -1), TV(2, -5)});
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(3));
     // Not committed: the stored stress is unchanged.
@@ -86,12 +87,20 @@ private slots:
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(2));
   }
 
-  void rowsThatBreakTheRuleAreLeftOutAndTheWellIsReported() {
+  void openSeriesReturnsStoredRowsUnrepaired() {
     const auto f = makeProject();
     auto session = open(f);
-    // A repeated time and a negative time cannot be edited into place; they can come from an older file.
+    // A repeated time cannot be edited into place; it can come from an older file. The session does not repair it:
+    // the editor does, and reports back through markRepaired.
     session.assignment(f.pumpWell)->setPumpingRates({TV(0, 0), TV(0, 5), TV(1, -1)});
-    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()), size_t(1));
+    QCOMPARE(session.openSeries(f.pumpWell, &pumpingSeries()).size(), size_t(3));
+    QVERIFY(session.repairedWells().empty());
+  }
+
+  void markRepairedRecordsTheWell() {
+    const auto f = makeProject();
+    auto session = open(f);
+    session.markRepaired(f.pumpWell);
     QVERIFY(session.repairedWells().contains(f.pumpWell));
   }
 
@@ -109,17 +118,20 @@ private slots:
     session.assignment(f.newWell)->setMonitoring(true);
     auto& pm = Module::ProjectManager::instance();
     std::string whyNot;
-    QVERIFY2(pm.updateStress(f.stressId, session.editedStress("Edited"), &whyNot), whyNot.c_str());
+    const auto edited = session.editedStress("Edited");
+    QVERIFY(edited.has_value());
+    QVERIFY2(pm.updateStress(f.stressId, *edited, &whyNot), whyNot.c_str());
     const auto* stored = pm.stressData().getStress(f.stressId);
     QCOMPARE(stored->name, std::string("Edited"));
     QVERIFY(stored->wellAssignments.at(f.newWell).isMonitoring());
   }
 
-  void stressRemovedAfterOpeningIsReported() {
+  void editedStressIsAbsentWhenTheStressWasRemoved() {
     const auto f = makeProject();
     auto session = open(f);
     Module::ProjectManager::instance().newProject();
     QVERIFY(!session.stressExists());
+    QVERIFY(!session.editedStress("Edited").has_value());
   }
 };
 

@@ -284,10 +284,15 @@ void WellAssignDialog::setupUI() {
       if (answer != QMessageBox::Yes) return;
     }
     // Save here, while the dialog is still open, so a refused edit can be fixed instead of lost.
-    const Model::Stress edited = session_->editedStress(txtName_->text().toStdString());
+    const auto edited = session_->editedStress(txtName_->text().toStdString());
+    if (!edited) {
+      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
+      reject();
+      return;
+    }
     std::string whyNot;
-    if (!Module::ProjectManager::instance().updateStress(stressId_, edited, &whyNot)) {
-      if (!edited.preparedForSave().hasValidName()) {
+    if (!Module::ProjectManager::instance().updateStress(stressId_, *edited, &whyNot)) {
+      if (!edited->preparedForSave().hasValidName()) {
         txtName_->setFocus();
       }
       QMessageBox::warning(this, "Invalid Input", QString::fromStdString(whyNot));
@@ -351,7 +356,9 @@ void WellAssignDialog::updateEditorTabs() {
   bool hasTransport = settings.hasTransport();
   bool isInverse = settings.isInverse();
 
-  for (const auto* wellSeries : WellClassifier::editorSeries(*session_->assignment(currentWellId_), hasTransport, isInverse))
+  const auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
+  for (const auto* wellSeries : WellClassifier::editorSeries(*assign, hasTransport, isInverse))
     addEditorTab(*wellSeries);
 
   // Load data for the first tab
@@ -436,10 +443,10 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
     return;
 
   const auto& tab = tabs_.at(tabName);
-  // The session records the well when rows are left out, so OK asks before saving the rest; the model leaves them
-  // out and shows the cause.
-  session_->openSeries(currentWellId_, tab.wellSeries);
-  tab.model->replaceRows(tab.wellSeries->read(*session_->assignment(currentWellId_)));
+  // The model leaves out the rows that break the series rule and shows the cause; the session records the well
+  // when any were left out, so OK asks before saving the rest.
+  const size_t leftOut = tab.model->replaceRows(session_->openSeries(currentWellId_, tab.wellSeries));
+  if (leftOut > 0) session_->markRepaired(currentWellId_);
 }
 void WellAssignDialog::saveTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
@@ -497,7 +504,9 @@ void WellAssignDialog::onRemovePoint() {
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  if (const auto problem = session_->assignment(currentWellId_)->problemAfterSetting(*tab.wellSeries, after); !problem.empty()) {
+  const auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
+  if (const auto problem = assign->problemAfterSetting(*tab.wellSeries, after); !problem.empty()) {
     QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
     return;
   }
@@ -652,8 +661,9 @@ void WellAssignDialog::onActiveToggled(const bool checked) {
     return;
 
   saveCurrentWell();
-  auto& assign = *session_->assignment(currentWellId_);
-  assign.setActive(checked);
+  auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
+  assign->setActive(checked);
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
 }
@@ -663,13 +673,14 @@ void WellAssignDialog::onPumpingToggled(const bool checked) {
     return;
 
   saveCurrentWell();
-  auto& assign = *session_->assignment(currentWellId_);
+  auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
   if (checked) {
     // Enable pumping - initialize with default zero rate if empty
-    assign.enablePumping();
+    assign->enablePumping();
   } else {
     // Disable pumping - clear all data
-    assign.clearPumping();
+    assign->clearPumping();
   }
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
@@ -680,8 +691,9 @@ void WellAssignDialog::onMonitoringToggled(const bool checked) {
     return;
 
   saveCurrentWell();
-  auto& assign = *session_->assignment(currentWellId_);
-  assign.setMonitoring(checked);
+  auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
+  assign->setMonitoring(checked);
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
 }
