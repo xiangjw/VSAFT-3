@@ -84,7 +84,7 @@ private:
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);
-  void saveTabData(const QString& tabName);
+  void saveTabData();
   void updateChart(const QString& tabName);
 
   // Tab structure

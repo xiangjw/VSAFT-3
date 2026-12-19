@@ -269,11 +269,14 @@ void WellAssignDialog::setupUI() {
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   Theme::setRole(buttonBox->button(QDialogButtonBox::Ok), "primary");
   connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+    const auto rejectRemovedStress = [this] {
+      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
+      reject();
+    };
     // The stress was removed while the dialog was open (for example by undo). Nothing can be saved into it,
     // so say so and close without the "saved" path, rather than validating a default stress.
     if (!session_->stressExists()) {
-      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
-      reject();
+      rejectRemovedStress();
       return;
     }
     saveCurrentWell();
@@ -287,8 +290,7 @@ void WellAssignDialog::setupUI() {
     // Save here, while the dialog is still open, so a refused edit can be fixed instead of lost.
     const auto edited = session_->editedStress(txtName_->text().toStdString());
     if (!edited) {
-      QMessageBox::warning(this, "Invalid Input", "This stress was removed while the dialog was open, so the edits were not saved.");
-      reject();
+      rejectRemovedStress();
       return;
     }
     std::string whyNot;
@@ -429,7 +431,7 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
 
   // Save previous tab data
   if (!currentTabName_.isEmpty()) {
-    saveTabData(currentTabName_);
+    saveTabData();
   }
 
   // Load new tab data
@@ -449,11 +451,11 @@ void WellAssignDialog::loadTabData(const QString& tabName) {
   const size_t leftOut = tab.model->replaceRows(session_->openSeries(currentWellId_, tab.wellSeries));
   if (leftOut > 0) session_->markRepaired(currentWellId_);
 }
-void WellAssignDialog::saveTabData(const QString& tabName) {
-  if (!tabs_.contains(tabName) || currentWellId_ < 0)
+void WellAssignDialog::saveTabData() {
+  if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
     return;
 
-  const auto& tab = tabs_.at(tabName);
+  const auto& tab = tabs_.at(currentTabName_);
   session_->saveOpenSeries(tab.model->getData());
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
@@ -579,7 +581,7 @@ void WellAssignDialog::onTimeSeriesChanged() {
 
 void WellAssignDialog::saveCurrentWell() {
   if (!currentTabName_.isEmpty()) {
-    saveTabData(currentTabName_);
+    saveTabData();
   }
 }
 
