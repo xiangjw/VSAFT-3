@@ -187,6 +187,11 @@ void GridData::setCellProperties(const int cellIndex, const HydroPropertySet& pr
   cellProperties_[cellIndex] = properties;
 }
 
+void GridData::setCell(const int cellIndex, const HydroPropertySet& properties, const CellPropertyMask mask) {
+  setCellProperties(cellIndex, properties); // throws on a bad index before the mask is touched
+  setCellPropertyMask(cellIndex, mask);
+}
+
 // ========== Coordinate Conversion ==========
 
 int GridData::getIndex(const int i, const int j, const int k) const {

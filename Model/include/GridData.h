@@ -142,6 +142,8 @@ public:
   double getCellProperty(int cellIndex, HydroProperty property) const;
   HydroPropertySet getCellProperties(int cellIndex) const;
   void setCellProperties(int cellIndex, const HydroPropertySet& properties);
+  // Writes a cell's values and its explicit-override mask together; the mask is only written once the values are.
+  void setCell(int cellIndex, const HydroPropertySet& properties, CellPropertyMask mask);
   CellPropertyMask cellPropertyMask(long cellIndex) const {
     const auto found = cellPropertyMasks_.find(cellIndex);
     return found == cellPropertyMasks_.end() ? CellPropertyMask{} : found->second;

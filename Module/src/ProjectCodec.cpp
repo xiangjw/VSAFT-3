@@ -137,8 +137,7 @@ void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& mat
   for (int cellId = 0; cellId < slotCount; ++cellId) {
     if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
       const auto cell = base.resetToMaterial(cellId, materialId);
-      grid.setCellProperties(cellId, cell.properties);
-      grid.setCellPropertyMask(cellId, cell.mask);
+      grid.setCell(cellId, cell.properties, cell.mask);
     }
   }
 }

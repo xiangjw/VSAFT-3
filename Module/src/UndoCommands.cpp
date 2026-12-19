@@ -34,10 +34,10 @@ void AssignMaterialCommand::undo() {
   const auto base = CellBase::live(manager_->gridData(), materials, manager_->modelSettings());
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
     materials.assignMaterialToCell(cellId, oldMatId);
-    manager_->gridData().setCellProperties(
+    manager_->gridData().setCell(
         static_cast<int>(cellId),
-        base.inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), cellId, oldMatId));
-    manager_->gridData().setCellPropertyMask(cellId, oldExplicit_.at(cellId));
+        base.inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), cellId, oldMatId),
+        oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
 }
@@ -65,8 +65,7 @@ void AssignMaterialCommand::redo() {
   materials.assignMaterialToCells(cellIds_, newMaterialId_);
   for (const long cellId : cellIds_) {
     const auto cell = base.resetToMaterial(cellId, newMaterialId_);
-    manager_->gridData().setCellProperties(static_cast<int>(cellId), cell.properties);
-    manager_->gridData().setCellPropertyMask(cellId, cell.mask);
+    manager_->gridData().setCell(static_cast<int>(cellId), cell.properties, cell.mask);
   }
   emit manager_->materialAssignmentsChanged();
 }
