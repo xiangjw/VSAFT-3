@@ -82,6 +82,34 @@ private slots:
   void importWells_headerOnlyFileChangesNothing() {
     verifyImportChangesNothing("Name,X,Y,Z\n");
   }
+  void importWells_shortRowChangesNothing() {
+    verifyImportChangesNothing("Name,X,Y,Z\nA,1,2,3\nB,4,5\n");
+  }
+  void importWells_trailingJunkInNumberChangesNothing() {
+    verifyImportChangesNothing("Name,X,Y,Z\nA,1.5abc,2,3\n");
+  }
+  void importWells_fileWithoutHeaderKeepsItsFirstRow() {
+    auto& pm = Module::ProjectManager::instance();
+    projectWithAssignedWell(pm);
+    QTemporaryDir dir;
+    const auto path = writeCsv(dir, "A,1,2,3\nB,4,5,6\n");
+    QVERIFY(!path.isEmpty());
+    std::string error;
+    QVERIFY2(pm.importWellsFromCSV(path.toStdString(), error), error.c_str());
+    QCOMPARE(pm.wellData().wellCount(), 2);
+    QCOMPARE(pm.wellData().getAllWells().front().name(), std::string("A"));
+  }
+  void importWells_headerWithBomIsRecognised() {
+    auto& pm = Module::ProjectManager::instance();
+    projectWithAssignedWell(pm);
+    QTemporaryDir dir;
+    const auto path = writeCsv(dir, "\xEF\xBB\xBFName,X,Y,Z\nA,1,2,3\n");
+    QVERIFY(!path.isEmpty());
+    std::string error;
+    QVERIFY2(pm.importWellsFromCSV(path.toStdString(), error), error.c_str());
+    QCOMPARE(pm.wellData().wellCount(), 1);
+    QCOMPARE(pm.wellData().getAllWells().front().name(), std::string("A"));
+  }
   void importWells_goodFileReplacesWellsAndClearsAssignmentsAndHistory() {
     auto& pm = Module::ProjectManager::instance();
     const int stressId = projectWithAssignedWell(pm);
