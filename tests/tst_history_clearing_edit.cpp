@@ -89,6 +89,7 @@ private slots:
     const auto path = writeCsv(dir, "Name,X,Y,Z\nA,1,2,3\nB,4,5,6\n");
     QVERIFY(!path.isEmpty());
     QSignalSpy wells(&pm.wellData(), &Model::WellData::wellsChanged);
+    QSignalSpy stresses(&pm.stressData(), &Model::StressData::stressesChanged); // stress table counts
     std::string error;
     QVERIFY(pm.importWellsFromCSV(path.toStdString(), error));
     QCOMPARE(pm.wellData().wellCount(), 2);
@@ -97,6 +98,7 @@ private slots:
     QCOMPARE(pm.undoStack()->count(), 0);
     QVERIFY(pm.isDirty());
     QCOMPARE(wells.count(), 1);
+    QCOMPARE(stresses.count(), 1);
   }
   void addStress_fromCleanProjectBecomesDirty() {
     auto& pm = Module::ProjectManager::instance();

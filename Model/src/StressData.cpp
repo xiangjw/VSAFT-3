@@ -199,6 +199,7 @@ void StressData::clearAllWellAssignments() {
   for (auto& stress : stresses_) {
     stress.wellAssignments.clear();
   }
+  emit stressesChanged(); // the stress table shows per-stress well counts
 }
 
 namespace {
