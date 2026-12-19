@@ -1,7 +1,7 @@
 #include "TimeSeriesCsv.h"
 
+#include "CsvText.h"
 #include <QLocale>
-#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -26,12 +26,19 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
   for (const QString& raw : normalized.split('\n')) {
     const QString line = raw.trimmed();
     if (line.isEmpty()) continue;
-    const QStringList parts = line.split(',');
+
+    std::string textLine = line.toStdString();
+    Model::Csv::stripBom(textLine);
+    const auto parts = Model::Csv::splitLine(textLine);
     bool okTime = false;
     bool okValue = false;
-    const double time = parts.size() >= 2 ? parts[0].trimmed().toDouble(&okTime) : 0.0;
-    const double value = parts.size() >= 2 ? parts[1].trimmed().toDouble(&okValue) : 0.0;
-    // Qt reads "nan" and "inf" as numbers; they would break the sort and reach the solver input.
+    double time = 0.0;
+    double value = 0.0;
+    if (parts.size() >= 2) {
+      okTime = Model::Csv::parseNumber(parts[0], time);
+      okValue = Model::Csv::parseNumber(parts[1], value);
+    }
+    // Non-finite values would break the sort and reach the solver input.
     if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
       const Model::TimeValue point{time, value};
       if (!series.pointProblem(point).empty()) {
@@ -40,9 +47,9 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
         result.points.push_back(point);
       }
     } else {
-      // Only a first line whose first field is not a number is a header.
-      bool firstFieldIsNumber = false;
-      parts[0].trimmed().toDouble(&firstFieldIsNumber);
+      // Only a first line whose first field does not parse as a number is a header.
+      double firstField = 0.0;
+      const bool firstFieldIsNumber = !parts.empty() && Model::Csv::parseNumber(parts[0], firstField);
       if (!firstLine || firstFieldIsNumber) ++result.skippedLines;
     }
     firstLine = false;
