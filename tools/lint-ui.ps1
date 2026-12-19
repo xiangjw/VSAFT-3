@@ -22,4 +22,27 @@ foreach ($r in $rules) {
 foreach ($l in (git -C $PSScriptRoot ls-files --eol)) {
   if ($l -match '^i/(crlf|mixed)\s') { "$($l.Split("`t")[1]): CR line endings in the index"; $bad++ }
 }
+# A scripted edit can drop or add a UTF-8 BOM, which rewrites the first line of a committed file. Compare each
+# modified file's staged and working-tree copies with its HEAD version: the pre-commit hook commits the staged
+# copy, check.bat usually runs before staging. New files have no HEAD version and are skipped.
+$root = Join-Path $PSScriptRoot '..'
+function Test-Utf8Bom([byte[]]$bytes) { $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF }
+$blobFile = [IO.Path]::GetTempFileName()
+# cmd redirects the blob's raw bytes; a PowerShell 5.1 pipe would re-encode them
+function Get-BlobBom([string]$spec) {
+  cmd /c "git -C `"$root`" show `"$spec`" > `"$blobFile`""
+  if ($LASTEXITCODE) { throw "lint-ui: git show $spec failed" }
+  Test-Utf8Bom ([IO.File]::ReadAllBytes($blobFile))
+}
+try {
+  $changed = @(git -C $root -c core.quotePath=false diff --name-only --no-renames --diff-filter=M --cached HEAD) +
+             @(git -C $root -c core.quotePath=false diff --name-only --no-renames --diff-filter=M HEAD)
+  foreach ($rel in ($changed | Sort-Object -Unique)) {
+    $wasBom = Get-BlobBom "HEAD:$rel"
+    $copies = @{ staged = Get-BlobBom ":$rel"; 'working tree' = Test-Utf8Bom ([IO.File]::ReadAllBytes((Join-Path $root $rel))) }
+    foreach ($copy in $copies.Keys) {
+      if ($copies[$copy] -ne $wasBom) { "${rel}: UTF-8 BOM $(if ($wasBom) { 'removed' } else { 'added' }) in the $copy copy"; $bad++ }
+    }
+  }
+} finally { Remove-Item -LiteralPath $blobFile -ErrorAction SilentlyContinue }
 if ($bad) { exit 1 } else { 'lint-ui: ok' }
