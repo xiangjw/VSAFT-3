@@ -23,6 +23,8 @@ public:
     wells_.swap(other.wells_);
     std::swap(nextId_, other.nextId_);
   }
+  // Takes the wells and ids of `other` (which gets the old ones) and emits wellsChanged once.
+  void takeWellsFrom(WellData& other);
   WellData();
   ~WellData() override = default;
 
@@ -47,6 +49,7 @@ public:
   void directAddWell(const WellDefinition& well);
 
   // Import/Export
+  // Fills an empty WellData; a failed import leaves it partly filled, so import into a temporary.
   bool importFromCSV(const std::string& filename, std::string& errorMessage);
   bool exportToCSV(const std::string& filename, std::string& errorMessage) const;
 signals:

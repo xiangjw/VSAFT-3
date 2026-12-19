@@ -98,6 +98,7 @@ public:
   // NEW: Check if stress can be removed
   bool canRemoveStress(int stressId) const;
   void removeWellFromAllStresses(int wellId);
+  void clearAllWellAssignments();
   void removeBCFromAllStresses(int bcId);
 
   // For deserialization: add stress with its existing ID preserved
