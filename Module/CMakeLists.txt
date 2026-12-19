@@ -13,6 +13,7 @@ set(MODULE_SOURCES
     src/UndoCommands.cpp
     src/ProjectFile.cpp
     src/SimulationEligibility.cpp
+    src/WellAssignmentSession.cpp
 )
 
 # Module library headers
@@ -24,6 +25,7 @@ set(MODULE_HEADERS
     include/OutputTimesFile.h
     include/ProjectFile.h
     include/SimulationEligibility.h
+    include/WellAssignmentSession.h
 )
 
 # Create shared library

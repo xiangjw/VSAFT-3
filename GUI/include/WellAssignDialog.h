@@ -3,8 +3,11 @@
 #include <QtCharts>
 #include <map>
 #include <memory>
-#include <set>
 #include "WellStressAssignment.h"
+
+namespace Module {
+class WellAssignmentSession;
+} // namespace Module
 
 /**
  * @brief Model for time series data editing
@@ -81,7 +84,7 @@ private:
   void clearEditorTabs();
 
   void loadTabData(const QString& tabName);
-  void saveTabData(const QString& tabName);
+  void saveTabData();
   void updateChart(const QString& tabName);
 
   // Tab structure
@@ -99,8 +102,7 @@ private:
 
   int stressId_;
   int currentWellId_{-1};
-  std::unique_ptr<std::map<int, Model::WellStressAssignment>> assignments_;
-  std::set<int> wellsRepairedOnLoad_; // wells whose series lost rows when loaded into the editor; OK asks first
+  std::unique_ptr<Module::WellAssignmentSession> session_; // the working copy; OK commits it
 
   // UI Components - Stress Info
   QLineEdit* txtName_;
