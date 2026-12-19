@@ -818,7 +818,7 @@ bool ProjectManager::importWellsFromCSV(const std::string& filename, std::string
   // New ids start from 1, so the old well assignments would point at other wells (or none).
   commitHistoryClearingEdit([&] {
     stressData_->clearAllWellAssignments();
-    wellData_->replaceAll(imported);
+    wellData_->takeWellsFrom(imported);
   });
   return true;
 }

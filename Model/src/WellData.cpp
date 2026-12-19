@@ -1,4 +1,4 @@
-﻿#include "WellData.h"
+#include "WellData.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -33,7 +33,7 @@ void WellData::directAddWell(const WellDefinition& well) {
   nextId_ = std::max(nextId_, well.id() + 1);
 }
 
-void WellData::replaceAll(WellData& other) {
+void WellData::takeWellsFrom(WellData& other) {
   swapData(other);
   emit wellsChanged();
 }
@@ -113,7 +113,6 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
-  WellData parsed; // replaces this only when the whole file is good
   std::string line;
   int lineNum = 0;
 
@@ -148,7 +147,7 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
       well.setZ(std::stod(zStr));
 
       if (well.isValid()) {
-        parsed.addWell(well);
+        addWell(well);
       } else {
         errorMessage = "Invalid well data at line " + std::to_string(lineNum) +
                        ": " + well.validationMessage();
@@ -159,7 +158,10 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
       return false;
     }
   }
-  replaceAll(parsed);
+  if (wells_.empty()) {
+    errorMessage = "No wells found in file: " + filename;
+    return false;
+  }
   return true;
 }
 
