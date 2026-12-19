@@ -5,6 +5,7 @@
 #include <QFileDevice>
 #include <QTemporaryDir>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include "ProjectFile.h"
 #include "ProjectCodec.h"
@@ -353,6 +354,125 @@ private slots:
         QCOMPARE(pm.hardData().getDataPoint(0)->porosity.value_or(-1), 0.25);
         QCOMPARE(pm.hardData().getDataPoint(0)->specificStorage.value_or(-1), 0.005);
         QVERIFY(pm.isDirty());
+    }
+
+    void hardDataCsvKeepsAllTwentyProperties() {
+        Model::HardData source;
+        Model::HardDataPoint point;
+        point.x = 1.5; point.y = 2.5; point.z = 3.5;
+        const auto& props = Model::allHydroProperties();
+        for (size_t index = 0; index < props.size(); ++index) point.value(props[index]) = (index + 1) / 100.0;
+        source.addDataPoint(point);
+        Model::HardDataPoint sparse; // unmeasured properties stay unmeasured
+        sparse.value(Model::HydroProperty::Kx) = 0.5;
+        source.addDataPoint(sparse);
+        const auto path = dir_.filePath("all-props.csv").toStdString();
+        std::string error;
+        QVERIFY(source.exportToCSV(path, error));
+
+        Model::HardData loaded;
+        QVERIFY2(loaded.importFromCSV(path, error), error.c_str());
+        QCOMPARE(loaded.count(), 2);
+        for (size_t index = 0; index < props.size(); ++index)
+            QCOMPARE(loaded.getDataPoint(0)->value(props[index]).value_or(-1), (index + 1) / 100.0);
+        QCOMPARE(loaded.getDataPoint(1)->value(Model::HydroProperty::Kx).value_or(-1), 0.5);
+        QVERIFY(!loaded.getDataPoint(1)->value(Model::HydroProperty::Porosity).has_value());
+    }
+
+    void hardDataCsvStillReadsFilesWithTheOldHeader() {
+        const auto path = dir_.filePath("old-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead\n"
+                 << "3,4,5,0.25,0.005,,\n";
+        }
+        Model::HardData loaded;
+        std::string error;
+        QVERIFY2(loaded.importFromCSV(path, error), error.c_str());
+        QCOMPARE(loaded.count(), 1);
+        QCOMPARE(loaded.getDataPoint(0)->porosity.value_or(-1), 0.25);
+        QCOMPARE(loaded.getDataPoint(0)->specificStorage.value_or(-1), 0.005);
+        QVERIFY(!loaded.getDataPoint(0)->value(Model::HydroProperty::Kx).has_value());
+    }
+
+    void badHardDataCsvChangesNothing_data() {
+        QTest::addColumn<QString>("content");
+        QTest::newRow("bad number") << "X,Y,Z,Porosity\n1,2,3,0.2\n4,5,six,0.3\n";
+        QTest::newRow("header only") << "X,Y,Z,Porosity\n";
+        QTest::newRow("empty file") << "";
+        QTest::newRow("unknown column") << "X,Y,Z,Banana\n1,2,3,0.2\n";
+        QTest::newRow("missing coordinates") << "Porosity,Ss\n0.2,0.1\n";
+        QTest::newRow("invalid point") << "X,Y,Z,Porosity\n1,2,3,2.5\n";
+        QTest::newRow("nan in Kx") << "X,Y,Z,Kx\n1,2,3,nan\n";
+        QTest::newRow("inf in Kx") << "X,Y,Z,Kx\n1,2,3,inf\n";
+        QTest::newRow("negative Kx") << "X,Y,Z,Kx\n1,2,3,-0.5\n";
+        QTest::newRow("negative last column") << "X,Y,Z,Kx,DistributionCoef\n1,2,3,0.5,-1\n";
+        QTest::newRow("repeated column") << "X,Y,Z,Porosity,Porosity\n1,2,3,0.2,0.3\n";
+        QTest::newRow("repeated column, other case") << "X,Y,Z,Porosity,porosity\n1,2,3,0.2,0.3\n";
+    }
+
+    void hardDataCsvAcceptsBomAndLowercaseHeaders_data() {
+        QTest::addColumn<QByteArray>("content"); // bytes, so the BOM is really written
+        QTest::newRow("utf-8 bom") << QByteArray("\xEF\xBB\xBF" "X,Y,Z,Porosity\n1,2,3,0.2\n");
+        QTest::newRow("lowercase") << QByteArray("x,y,z,porosity\n1,2,3,0.2\n");
+        QTest::newRow("legacy header, lowercase and spaced")
+            << QByteArray("x, y, z, hydraulicconductivity, porosity, specificstorage, transmissivity, hydraulichead\n1,2,3,0.2,,,,\n");
+        QTest::newRow("legacy header with bom")
+            << QByteArray("\xEF\xBB\xBF" "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead\n1,2,3,0.2,,,,\n");
+    }
+
+    void hardDataCsvAcceptsBomAndLowercaseHeaders() {
+        QFETCH(QByteArray, content);
+        const auto path = dir_.filePath("variant-header.csv").toStdString();
+        {
+            std::ofstream file(path, std::ios::binary);
+            file.write(content.constData(), content.size());
+        }
+        Model::HardData data;
+        std::string error;
+        QVERIFY2(data.importFromCSV(path, error), error.c_str());
+        QCOMPARE(data.count(), 1);
+        QCOMPARE(data.getDataPoint(0)->porosity.value_or(-1), 0.2);
+    }
+
+    void failedHardDataImportLeavesProjectCleanAndDataIntact() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint existing;
+        existing.x = 9.0;
+        pm.hardData().addDataPoint(existing);
+        pm.markClean();
+        const auto path = dir_.filePath("bad-pm-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z,Porosity\n1,2,six,0.2\n";
+        }
+        std::string error;
+        QVERIFY(!pm.importHardDataFromCSV(path, error));
+        QVERIFY(!error.empty());
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 9.0);
+    }
+
+    void badHardDataCsvChangesNothing() {
+        QFETCH(QString, content);
+        Model::HardData data;
+        Model::HardDataPoint existing;
+        existing.x = 9.0;
+        data.addDataPoint(existing);
+        const auto path = dir_.filePath("bad-hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << content.toStdString();
+        }
+        std::string error;
+        bool imported = true;
+        QVERIFY_THROWS_NO_EXCEPTION(imported = data.importFromCSV(path, error));
+        QVERIFY(!imported);
+        QVERIFY(!error.empty());
+        QCOMPARE(data.count(), 1);
+        QCOMPARE(data.getDataPoint(0)->x, 9.0);
     }
 
     void clearedRandomFieldsStayClearedAfterReload() {
