@@ -91,40 +91,10 @@ public:
   void swapData(HardData& other) noexcept { dataPoints_.swap(other.dataPoints_); }
   void clear();
 
-  // ========== Spatial Queries ==========
-
-  // Find data points near a location (within radius)
-  std::vector<int> findNearby(double x, double y, double z, double radius) const;
-
-  // Find closest data point to a location
-  int findClosest(double x, double y, double z) const;
-
-  // Calculate distance between point and location
-  static double distance(const HardDataPoint& point, double x, double y, double z);
-
-  // ========== Filtering ==========
-
-  // Get data points with specific property measured
-
-  std::vector<int> getPointsWithPorosity() const;
-  std::vector<int> getPointsWithSpecificStorage() const;
-
   // ========== Statistics ==========
 
   int count() const { return static_cast<int>(dataPoints_.size()); }
   bool isEmpty() const { return dataPoints_.empty(); }
-
-  // Get statistics for a property
-  struct Statistics {
-    double min;
-    double max;
-    double mean;
-    double stdDev;
-    int count;
-  };
-
-  std::optional<Statistics> getStatistics(
-      std::optional<double> HardDataPoint::* property) const;
 
   // ========== Import/Export ==========
 
