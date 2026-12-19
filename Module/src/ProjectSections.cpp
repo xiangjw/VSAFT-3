@@ -282,10 +282,9 @@ bool decodeCellProperties(QDataStream& ds, ProjectContents& c) {
     if (property >= 0) value.property = static_cast<Model::HydroProperty>(property);
     auto properties = c.gridData->getCellProperties(cell);
     properties.properties[index] = value;
-    c.gridData->setCellProperties(cell, properties);
     auto mask = c.gridData->cellPropertyMask(cell);
     mask.set(index);
-    c.gridData->setCellPropertyMask(cell, mask);
+    c.gridData->setCell(cell, properties, mask);
   }
   return true;
 }

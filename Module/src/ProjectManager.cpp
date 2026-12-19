@@ -892,10 +892,11 @@ double ProjectManager::getCellProperty(const long cellId, const Model::HydroProp
 }
 
 void ProjectManager::setCellProperty(const long cellId, const Model::HydroProperty property, const double value) {
-  gridData_->setCellProperty(static_cast<int>(cellId), property, value);
+  auto properties = gridData_->getCellProperties(static_cast<int>(cellId));
+  properties.setValue(property, value);
   auto mask = gridData_->cellPropertyMask(cellId);
   mask.set(static_cast<size_t>(property));
-  gridData_->setCellPropertyMask(cellId, mask);
+  gridData_->setCell(static_cast<int>(cellId), properties, mask);
   markDirty();
   emit gridData_->cellPropertiesChanged();
 }
@@ -907,8 +908,7 @@ Model::HydroPropertySet ProjectManager::getCellProperties(const long cellId) con
 void ProjectManager::setCellProperties(const long cellId, const Model::HydroPropertySet& properties) {
   const auto previous = gridData_->getCellProperties(static_cast<int>(cellId));
   const auto mask = editedProperties(previous, properties, gridData_->cellPropertyMask(cellId));
-  gridData_->setCellProperties(static_cast<int>(cellId), properties);
-  gridData_->setCellPropertyMask(cellId, mask);
+  gridData_->setCell(static_cast<int>(cellId), properties, mask);
   markDirty();
   emit gridData_->cellPropertiesChanged();
 }

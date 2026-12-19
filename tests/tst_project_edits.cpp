@@ -486,15 +486,9 @@ private slots:
         QVERIFY(pm.materialData().setCachedRandomFields({
             {id, Model::HydroProperty::Kx, {0.0, std::log(2.0), std::log(3.0), std::log(4.0),
                                              std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
-        auto& grid = pm.gridData();
-        grid.updateMaterialProperties({0, 7}, id, pm.materialData(), false);
+        QVERIFY(pm.assignMaterialToCells({0, 7}, id));
         QCOMPARE(kx(pm, 0), 1.0);
         QCOMPARE(kx(pm, 7), 8.0);
-        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.updateMaterialProperties({-1}, id, pm.materialData(), false));
-        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.updateMaterialProperties({8}, id, pm.materialData(), false));
-        Model::GridData empty;
-        empty.updateMaterialProperties({}, id, pm.materialData(), false);
-        QVERIFY_THROWS_EXCEPTION(std::out_of_range, empty.updateMaterialProperties({0}, id, pm.materialData(), false));
 
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
@@ -504,8 +498,19 @@ private slots:
                                              std::log(5.0), std::log(6.0), std::log(7.0), std::log(8.0)}}}));
         const std::vector<long> cells{0, 1, 2, 4, 11, 47, 48, 59};
         const std::vector<double> samples{1, 1, 2, 3, 4, 4, 5, 8};
-        grid.updateMaterialProperties(cells, id, pm.materialData(), false);
+        QVERIFY(pm.assignMaterialToCells(cells, id));
         for (size_t i = 0; i < cells.size(); ++i) QCOMPARE(kx(pm, cells[i]), samples[i]);
+    }
+
+    void setCellWithBadIndexLeavesOverrideMaskUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        auto& grid = pm.gridData();
+        Model::CellPropertyMask mask;
+        mask.set(static_cast<size_t>(Model::HydroProperty::Kx));
+        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.setCell(2, Model::HydroPropertySet(), mask));
+        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.setCell(-1, Model::HydroPropertySet(), mask));
+        QVERIFY(grid.cellPropertyMasks().empty());
     }
 
     void manualCellEditsNotifyPropertyViews() {
