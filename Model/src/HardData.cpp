@@ -1,4 +1,5 @@
 #include "HardData.h"
+#include "CsvText.h"
 #include <cctype>
 #include <cmath>
 #include <iterator>
@@ -9,6 +10,10 @@
 #include <sstream>
 
 namespace Model {
+
+using Csv::parseNumber;
+using Csv::splitLine;
+using Csv::trimmed;
 
 // ========== HardDataPoint ==========
 
@@ -38,19 +43,6 @@ size_t fieldIndex(HydroProperty property) {
 constexpr const char* kLegacyHeader =
     "X,Y,Z,HydraulicConductivity,Porosity,SpecificStorage,Transmissivity,HydraulicHead";
 
-std::string trimmed(const std::string& text) {
-  const auto first = text.find_first_not_of(" \t\r");
-  if (first == std::string::npos) return {};
-  return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
-}
-
-std::vector<std::string> splitCsvLine(const std::string& line) {
-  std::vector<std::string> fields;
-  std::istringstream stream(line);
-  for (std::string field; std::getline(stream, field, ',');) fields.push_back(trimmed(field));
-  return fields;
-}
-
 std::string lowered(std::string text) {
   for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return text;
@@ -69,15 +61,6 @@ std::optional<HydroProperty> propertyNamed(const std::string& name) {
   return std::nullopt;
 }
 
-bool parseNumber(const std::string& text, double& value) {
-  try {
-    size_t used = 0;
-    value = std::stod(text, &used);
-    return used == text.size();
-  } catch (const std::exception&) {
-    return false;
-  }
-}
 }  // namespace
 
 std::optional<double>& HardDataPoint::value(HydroProperty property) {
@@ -173,11 +156,11 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
     return false;
   }
 
-  if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3); // UTF-8 BOM, e.g. from Excel
+  Csv::stripBom(line);
 
   // One entry per column after X,Y,Z; nullopt means the column is ignored.
   std::vector<std::optional<HydroProperty>> columns;
-  const auto header = splitCsvLine(line);
+  const auto header = splitLine(line);
   if (lowered(joinedCsv(header)) == lowered(kLegacyHeader)) {
     columns = {HydroProperty::Porosity, HydroProperty::Ss, std::nullopt, std::nullopt, std::nullopt};
   } else {
@@ -204,7 +187,7 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
   std::vector<HardDataPoint> parsed; // a bad file changes nothing
   for (int lineNumber = 2; std::getline(file, line); ++lineNumber) {
     if (trimmed(line).empty()) continue;
-    const auto fields = splitCsvLine(line);
+    const auto fields = splitLine(line);
     const std::string where = "Line " + std::to_string(lineNumber) + ": ";
     if (fields.size() < 3 || fields.size() > 3 + columns.size()) {
       errorMessage = where + "expected X, Y, Z and up to " + std::to_string(columns.size()) + " values.";
