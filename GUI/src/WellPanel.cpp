@@ -254,6 +254,13 @@ void WellPanel::onImportWells() {
   if (filename.isEmpty())
     return;
 
+  if (Module::ProjectManager::instance().wellData().wellCount() > 0 &&
+      QMessageBox::question(this, "Import Wells",
+                            "Importing replaces all wells and clears their stress assignments "
+                            "and the undo history.\n\nContinue?",
+                            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+    return;
+
   std::string errorMsg;
   if (Module::ProjectManager::instance().importWellsFromCSV(filename.toStdString(), errorMsg)) {
     refreshTable();

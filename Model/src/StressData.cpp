@@ -195,6 +195,12 @@ void StressData::removeWellFromAllStresses(const int wellId) {
   }
 }
 
+void StressData::clearAllWellAssignments() {
+  for (auto& stress : stresses_) {
+    stress.wellAssignments.clear();
+  }
+}
+
 namespace {
 
 // The solver's node for a well: the nearest node of the refined grid, X changing fastest, 1-based.

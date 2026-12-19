@@ -811,11 +811,16 @@ bool ProjectManager::removeWell(const int wellId) {
 }
 
 bool ProjectManager::importWellsFromCSV(const std::string& filename, std::string& errorMessage) {
-  bool success = wellData_->importFromCSV(filename, errorMessage);
-  if (success) {
-    markDirty();
+  Model::WellData imported; // a bad file changes nothing
+  if (!imported.importFromCSV(filename, errorMessage)) {
+    return false;
   }
-  return success;
+  // New ids start from 1, so the old well assignments would point at other wells (or none).
+  commitHistoryClearingEdit([&] {
+    stressData_->clearAllWellAssignments();
+    wellData_->replaceAll(imported);
+  });
+  return true;
 }
 
 bool ProjectManager::exportWellsToCSV(const std::string& filename, std::string& errorMessage) const {

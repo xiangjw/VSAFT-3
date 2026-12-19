@@ -33,6 +33,11 @@ void WellData::directAddWell(const WellDefinition& well) {
   nextId_ = std::max(nextId_, well.id() + 1);
 }
 
+void WellData::replaceAll(WellData& other) {
+  swapData(other);
+  emit wellsChanged();
+}
+
 void WellData::removeWell(int wellId) {
   size_t oldSize = wells_.size();
 
@@ -108,8 +113,7 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
-  blockSignals(true);
-  wells_.clear();
+  WellData parsed; // replaces this only when the whole file is good
   std::string line;
   int lineNum = 0;
 
@@ -144,7 +148,7 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
       well.setZ(std::stod(zStr));
 
       if (well.isValid()) {
-        addWell(well);
+        parsed.addWell(well);
       } else {
         errorMessage = "Invalid well data at line " + std::to_string(lineNum) +
                        ": " + well.validationMessage();
@@ -155,8 +159,7 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
       return false;
     }
   }
-  blockSignals(false);
-  emit wellsChanged();
+  replaceAll(parsed);
   return true;
 }
 
