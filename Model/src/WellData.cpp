@@ -1,4 +1,5 @@
 ﻿#include "WellData.h"
+#include "CsvText.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -113,55 +114,49 @@ bool WellData::importFromCSV(const std::string& filename, std::string& errorMess
     errorMessage = "Could not open file: " + filename;
     return false;
   }
+
+  // Format: Name,X,Y,Z. A first line with no number in X, Y or Z is a header.
+  std::vector<WellDefinition> parsed; // a bad file adds nothing
   std::string line;
-  int lineNum = 0;
-
-  // Skip header line if present
-  std::getline(file, line);
-  ++lineNum;
-
-  while (std::getline(file, line)) {
-    ++lineNum;
-
-    if (line.empty() || line[0] == '#')
+  for (int lineNum = 1; std::getline(file, line); ++lineNum) {
+    if (lineNum == 1) Csv::stripBom(line);
+    if (Csv::trimmed(line).empty() || line[0] == '#')
       continue;
 
-    std::istringstream iss(line);
-    std::string name, xStr, yStr, zStr;
-
-    // Format: Name,X,Y,Z
-    if (!std::getline(iss, name, ','))
-      continue;
-    if (!std::getline(iss, xStr, ','))
-      continue;
-    if (!std::getline(iss, yStr, ','))
-      continue;
-    if (!std::getline(iss, zStr, ','))
-      continue;
-
-    try {
-      WellDefinition well;
-      well.setName(name);
-      well.setX(std::stod(xStr));
-      well.setY(std::stod(yStr));
-      well.setZ(std::stod(zStr));
-
-      if (well.isValid()) {
-        addWell(well);
-      } else {
-        errorMessage = "Invalid well data at line " + std::to_string(lineNum) +
-                       ": " + well.validationMessage();
-        return false;
-      }
-    } catch (const std::exception& e) {
-      errorMessage = "Parse error at line " + std::to_string(lineNum) + ": " + e.what();
+    const auto fields = Csv::splitLine(line);
+    const std::string where = "Line " + std::to_string(lineNum) + ": ";
+    if (fields.size() != 4) {
+      errorMessage = where + "expected Name, X, Y, Z.";
       return false;
     }
+    double x = 0.0, y = 0.0, z = 0.0;
+    const bool okX = Csv::parseNumber(fields[1], x);
+    const bool okY = Csv::parseNumber(fields[2], y);
+    const bool okZ = Csv::parseNumber(fields[3], z);
+    if (parsed.empty() && !okX && !okY && !okZ)
+      continue; // header
+    if (!okX || !okY || !okZ) {
+      errorMessage = where + "X, Y and Z must be numbers.";
+      return false;
+    }
+
+    WellDefinition well;
+    well.setName(fields[0]);
+    well.setX(x);
+    well.setY(y);
+    well.setZ(z);
+    if (!well.isValid()) {
+      errorMessage = where + well.validationMessage();
+      return false;
+    }
+    parsed.push_back(well);
   }
-  if (wells_.empty()) {
+  if (parsed.empty()) {
     errorMessage = "No wells found in file: " + filename;
     return false;
   }
+  for (const auto& well : parsed)
+    addWell(well);
   return true;
 }
 
