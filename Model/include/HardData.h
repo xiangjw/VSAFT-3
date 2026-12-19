@@ -54,8 +54,6 @@ struct MODEL_EXPORT HardDataPoint {
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
-  bool hasMeasurements() const;
-  int measurementCount() const;
 };
 
 /**
