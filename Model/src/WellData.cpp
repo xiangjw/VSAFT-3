@@ -1,4 +1,4 @@
-#include "WellData.h"
+﻿#include "WellData.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
