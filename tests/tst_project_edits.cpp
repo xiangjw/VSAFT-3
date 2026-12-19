@@ -502,6 +502,17 @@ private slots:
         for (size_t i = 0; i < cells.size(); ++i) QCOMPARE(kx(pm, cells[i]), samples[i]);
     }
 
+    void setCellWithBadIndexLeavesOverrideMaskUntouched() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        auto& grid = pm.gridData();
+        Model::CellPropertyMask mask;
+        mask.set(static_cast<size_t>(Model::HydroProperty::Kx));
+        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.setCell(2, Model::HydroPropertySet(), mask));
+        QVERIFY_THROWS_EXCEPTION(std::out_of_range, grid.setCell(-1, Model::HydroPropertySet(), mask));
+        QVERIFY(grid.cellPropertyMasks().empty());
+    }
+
     void manualCellEditsNotifyPropertyViews() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
