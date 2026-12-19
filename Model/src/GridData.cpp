@@ -659,45 +659,8 @@ int GridData::findIndexInDirection(const double coord, const double origin, cons
   return static_cast<int>(spacing.size());
 }
 
-// ========== CellView Implementation ==========
-
-double CellView::property(const HydroProperty prop) const {
-  return grid_->getCellProperty(cellId_, prop);
-}
-
-void CellView::setProperty(const HydroProperty prop, const double value) const {
-  grid_->setCellProperty(cellId_, prop, value);
-}
-
-HydroPropertySet CellView::properties() const {
-  return grid_->getCellProperties(cellId_);
-}
-
-void CellView::setProperties(const HydroPropertySet& props) const {
-  grid_->setCellProperties(cellId_, props);
-}
-
-void CellView::getIJK(int& i, int& j, int& k) const {
-  grid_->getIJK(cellId_, i, j, k);
-}
-
 BaseCellMap GridData::baseCellMap() const {
   return BaseCellMap(xRefinement_, yRefinement_, zRefinement_);
-}
-
-void GridData::updateMaterialProperties(const std::vector<long>& cellIds, const int materialId,
-                                        const MaterialData& materialData, const bool isInverseProblem) {
-  const BaseCellMap baseCellId = baseCellMap();
-  for (long cellId : cellIds) {
-    if (cellId >= cellPropertyCount() || !baseCellId.contains(cellId))
-      throw std::out_of_range("Cell index out of range");
-    HydroPropertySet props = materialData.getCellProperties(static_cast<int>(baseCellId(cellId)), materialId,
-                                                           isInverseProblem);
-    setCellProperties(static_cast<int>(cellId), props);
-  }
-
-  // ✅ Emit signal from GridData - it owns the VTK data
-  emit cellPropertiesChanged();
 }
 
 } // namespace Model
