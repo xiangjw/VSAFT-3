@@ -24,7 +24,7 @@ private slots:
   }
 
   void bomAndWhitespaceAreHandled() {
-    const auto result = TimeSeriesCsv::parse(QString::fromUtf8("\xEF\xBB\xBFTime,Value\n 0 , 1 \n"), kRate);
+    const auto result = TimeSeriesCsv::parse(QString::fromUtf8("\xEF\xBB\xBF 0 , \xC2\xA0 1 \n"), kRate);
     QCOMPARE(result.points.size(), size_t(1));
     QCOMPARE(result.points[0].time, 0.0);
     QCOMPARE(result.points[0].value, 1.0);

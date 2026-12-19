@@ -28,15 +28,18 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
     if (line.isEmpty()) continue;
 
     std::string textLine = line.toStdString();
-    Model::Csv::stripBom(textLine);
+    if (firstLine) Model::Csv::stripBom(textLine);
     const auto parts = Model::Csv::splitLine(textLine);
+    const auto trimmedField = [&parts](const auto index) {
+      return QString::fromUtf8(parts[index].c_str()).trimmed().toStdString();
+    };
     bool okTime = false;
     bool okValue = false;
     double time = 0.0;
     double value = 0.0;
     if (parts.size() >= 2) {
-      okTime = Model::Csv::parseNumber(parts[0], time);
-      okValue = Model::Csv::parseNumber(parts[1], value);
+      okTime = Model::Csv::parseNumber(trimmedField(0), time);
+      okValue = Model::Csv::parseNumber(trimmedField(1), value);
     }
     // Non-finite values would break the sort and reach the solver input.
     if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
@@ -49,7 +52,7 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
     } else {
       // Only a first line whose first field does not parse as a number is a header.
       double firstField = 0.0;
-      const bool firstFieldIsNumber = !parts.empty() && Model::Csv::parseNumber(parts[0], firstField);
+      const bool firstFieldIsNumber = !parts.empty() && Model::Csv::parseNumber(trimmedField(0), firstField);
       if (!firstLine || firstFieldIsNumber) ++result.skippedLines;
     }
     firstLine = false;
