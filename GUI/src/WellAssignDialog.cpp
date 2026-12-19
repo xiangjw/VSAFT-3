@@ -565,7 +565,8 @@ void WellAssignDialog::saveCurrentWell() {
   if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
     return;
 
-  session_->openSeries(-1, nullptr, tabs_.at(currentTabName_).model->getData());
+  const auto& tab = tabs_.at(currentTabName_);
+  session_->openSeries(currentWellId_, tab.wellSeries, tab.model->getData());
 }
 
 void WellAssignDialog::loadStress() const {

@@ -150,6 +150,47 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), undoBefore + 1);
     }
 
+    void retryAfterRefusedSaveKeepsVisibleWellSeriesEdits() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int id = pm.addStress(Model::Stress());
+        QVERIFY(id >= 0);
+        Model::WellDefinition well;
+        well.setName("Pump");
+        const int wellId = pm.addWell(well);
+        QVERIFY(wellId >= 0);
+        Model::WellStressAssignment assignment;
+        assignment.setWellId(wellId);
+        assignment.setActive(true);
+        assignment.setPumpingRates({{0.0, 1.0}});
+        pm.stressData().getStress(id)->assignWell(wellId, assignment);
+
+        const QString original = QString::fromStdString(pm.stressData().getStress(id)->name);
+        WellAssignDialog dialog(id);
+        dialog.show();
+        QLineEdit* name = nullptr;
+        for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+            if (edit->text() == original) name = edit;
+        }
+        QVERIFY(name);
+        name->clear();
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+
+        QTimer::singleShot(0, [] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->accept();
+        });
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QVERIFY(model->setData(model->index(0, 1), 7.0));
+        name->setText("Renamed");
+        dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QCOMPARE(pm.stressData().getStress(id)->wellAssignments.at(wellId).pumpingRates().front().value, 7.0);
+    }
+
     void dialogRefusesWhenStressWasRemoved() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -353,6 +394,8 @@ private slots:
         QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
     }
 
+    // The accepted Well assignment session design repairs bulk rows before they reach this model; the model only
+    // displays the rows supplied by the session.
     void replaceRowsDisplaysTheRowsSuppliedByTheSession() {
         TimeSeriesModel model(pumpingSeries());
         model.replaceRows({Model::TimeValue{10.0, 2.0}, Model::TimeValue{0.0, 1.0}, Model::TimeValue{10.0, 5.0}});
@@ -402,7 +445,8 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    // Added points keep the series rule; bulk rows have already been repaired by the session.
+    // The accepted Well assignment session design owns bulk repair; this model still enforces rules for direct point
+    // edits while displaying rows supplied by the session.
     void addPointKeepsTheSeriesRuleAndBulkRowsAreDisplayed() {
         TimeSeriesModel model(injectionSeries());
         QSignalSpy spy(&model, &TimeSeriesModel::editRejected);
