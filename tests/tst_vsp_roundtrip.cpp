@@ -403,6 +403,10 @@ private slots:
         QTest::newRow("unknown column") << "X,Y,Z,Banana\n1,2,3,0.2\n";
         QTest::newRow("missing coordinates") << "Porosity,Ss\n0.2,0.1\n";
         QTest::newRow("invalid point") << "X,Y,Z,Porosity\n1,2,3,2.5\n";
+        QTest::newRow("nan in Kx") << "X,Y,Z,Kx\n1,2,3,nan\n";
+        QTest::newRow("inf in Kx") << "X,Y,Z,Kx\n1,2,3,inf\n";
+        QTest::newRow("negative Kx") << "X,Y,Z,Kx\n1,2,3,-0.5\n";
+        QTest::newRow("negative last column") << "X,Y,Z,Kx,DistributionCoef\n1,2,3,0.5,-1\n";
     }
 
     void badHardDataCsvChangesNothing() {

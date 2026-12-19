@@ -72,49 +72,29 @@ const std::optional<double>& HardDataPoint::value(HydroProperty property) const 
 }
 
 bool HardDataPoint::isValid() const {
-  // Check coordinates
-  if (std::isnan(x) || std::isinf(x))
-    return false;
-  if (std::isnan(y) || std::isinf(y))
-    return false;
-  if (std::isnan(z) || std::isinf(z))
-    return false;
-
-  // Check properties if present
-  auto checkOptional = [](const std::optional<double>& val) {
-    if (val.has_value()) {
-      if (std::isnan(*val) || std::isinf(*val))
-        return false;
-      if (*val < 0.0)
-        return false; // Physical properties must be positive
-    }
-    return true;
-  };
-
-  if (!checkOptional(porosity))
-    return false;
-  if (!checkOptional(specificStorage))
-    return false;
-
-  // Porosity must be between 0 and 1
-  if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
-    return false;
-
-  return true;
+  return validationMessage() == "Valid";
 }
 
 std::string HardDataPoint::validationMessage() const {
-  if (std::isnan(x) || std::isinf(x))
+  if (!std::isfinite(x))
     return "Invalid X coordinate";
-  if (std::isnan(y) || std::isinf(y))
+  if (!std::isfinite(y))
     return "Invalid Y coordinate";
-  if (std::isnan(z) || std::isinf(z))
+  if (!std::isfinite(z))
     return "Invalid Z coordinate";
 
-  if (porosity.has_value() && (*porosity < 0.0 || *porosity > 1.0))
+  // Every measured property must be a finite, non-negative number.
+  for (const auto property : allHydroProperties()) {
+    const auto& measured = value(property);
+    if (!measured) continue;
+    if (!std::isfinite(*measured))
+      return hydroPropertyToString(property) + " must be a finite number";
+    if (*measured < 0.0)
+      return hydroPropertyToString(property) + " cannot be negative";
+  }
+
+  if (porosity.has_value() && *porosity > 1.0)
     return "Porosity must be between 0 and 1";
-  if (specificStorage.has_value() && *specificStorage < 0.0)
-    return "Specific storage cannot be negative";
 
   return "Valid";
 }
