@@ -88,6 +88,8 @@ private slots:
     QCOMPARE(session.assignment(f.pumpWell)->pumpingRates().size(), size_t(2));
   }
 
+  // Spec: WellAssignmentSession::openSeries (Module/include/WellAssignmentSession.h) repairs loaded rows and reports
+  // the dropped count through its result.
   void openingASeriesRepairsRowsAndRecordsTheWell() {
     const auto f = makeProject();
     auto session = open(f);

@@ -106,6 +106,8 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 }
 
 void TimeSeriesModel::replaceRows(const std::vector<Model::TimeValue>& data) {
+  // Bulk rows are validated before this seam: loadTabData receives repaired rows from WellAssignmentSession::openSeries,
+  // while onImportData receives filtered, sorted, and de-duplicated points from TimeSeriesCsv::parse.
   beginResetModel();
   timeSeries_ = data;
   endResetModel();
