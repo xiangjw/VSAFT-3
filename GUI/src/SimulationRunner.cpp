@@ -82,7 +82,7 @@ void SimulationRunner::onProgress(const QString& message) const {
 void SimulationRunner::onFinished(const SolverExecution::Result& result) {
   if (!running_) return;
   running_ = false;
-  success_ = result.outcome == SolverExecution::Outcome::Completed && !abortRequested_;
+  success_ = result.outcome == SolverExecution::Outcome::Completed;
 
   if (workerThread_) {
     workerThread_->quit();

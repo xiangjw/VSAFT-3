@@ -132,6 +132,27 @@ private slots:
     QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
   }
 
+  void abortAfterExecutionCompletesKeepsSuccess() {
+    SimulationRunner* dialogPointer = nullptr;
+    auto solver = std::make_unique<FakeSolver>();
+    solver->script = [&](const SolverExecution::Callbacks&, FakeSolver&) {
+      QMetaObject::invokeMethod(
+          dialogPointer,
+          [dialogPointer] {
+            button(*dialogPointer, QDialogButtonBox::Abort)->click();
+          },
+          Qt::QueuedConnection);
+      return true;
+    };
+
+    SimulationRunner dialog(".", std::move(solver));
+    dialogPointer = &dialog;
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(dialog.wasSuccessful());
+  }
+
   void showsSolverErrorAndReportsFailure() {
     auto solver = std::make_unique<FakeSolver>();
     solver->script = [](const SolverExecution::Callbacks& cb, FakeSolver&) {
@@ -157,7 +178,8 @@ private slots:
     auto solver = std::make_unique<FakeSolver>();
     solver->script = [&](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onProgress("ready");
-      return release.tryAcquire(1, 2500);
+      release.tryAcquire(1, 2500);
+      return false;
     };
     SimulationRunner dialog(".", std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
