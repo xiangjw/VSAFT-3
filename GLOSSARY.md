@@ -6,6 +6,7 @@ Domain language for VSAFT3 (variably saturated flow and transport, 3D). Terms in
 
 - **Project**: everything the user saves in one `.vsp` file: grid, materials, boundary conditions, initial conditions, wells, stresses, hard data, settings, plus the 3D view state. Managed by `ProjectManager` (Module).
 - **Simulation**: one run of the solver (SLE3D) on a project's exported input files. Its kind is the **simulation type**.
+- **Solver execution**: the lifecycle of running SLE3D for one Simulation, including progress, cancellation, and the final outcome. A completed execution has valid solver completion; a failed execution does not; a cancelled execution ended after a cancellation request.
 - **Simulation type** (`ModelSettings::SimulationType`): steady-state flow; transient flow; steady flow with transient transport; transient flow with transient transport. "Transport" means solute transport.
 - **Model type** (`ModelSettings::ModelType`): **Forward** predicts states from known properties. **Inverse** estimates properties from measurements (hard data and monitoring wells).
 - **Time stepping** (`TimeStepData`): initial and maximum time step, multiplier, reduction factor, total simulation time, output times. Only meaningful for transient runs.

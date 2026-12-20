@@ -18,10 +18,7 @@
 #include <QLinearGradient>
 #include <QIcon>
 #include "MainWindow.h"
-#include "SolverRunner.h"
-#include <QThread>
-#include <QDir>
-#include <QFile>
+#include "SolverExecution.h"
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -64,27 +61,10 @@ static void checkForUpdate(QWidget& window, QNetworkAccessManager& network) {
 int main(int argc, char* argv[]) {
   if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--simulation-worker") == 0) {
     QCoreApplication app(argc, argv);
-    Sle3dDllRunner solver(app.arguments().at(2));
-    auto report = [](const QString& text) {
-      std::fprintf(stdout, "%s\n", text.toUtf8().constData());
-      std::fflush(stdout);
-    };
-    bool success = false;
-    auto worker = std::unique_ptr<QThread>(QThread::create([&] {
-      success = solver.run(QDir::currentPath(), {report, report});
-    }));
-    worker->setStackSize(64 * 1024 * 1024);
-    worker->start();
-    worker->wait();
-    if (success && app.arguments().size() == 4) {
-      // A Fortran STOP may exit with zero before execution reaches this point.
-      QFile confirmation(app.arguments().at(3));
-      if (!confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        report(confirmation.errorString());
-        return 1;
-      }
-    }
-    return success ? 0 : 1;
+    return runSolverWorker(app.arguments().at(2),
+                           app.arguments().size() == 4
+                               ? app.arguments().at(3)
+                               : QString());
   }
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");

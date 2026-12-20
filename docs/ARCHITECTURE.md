@@ -21,7 +21,7 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 | `GUI/` | `VSaft3` (exe) | Qt main window, panels, dialogs, 3D view (VTK), theme handling. Runs the solver on a worker thread. See "GUI structure" below. |
 | `SLE3D/` | `SLE3D` (shared lib, Fortran) | Groundwater solver. Reads the exported input files. |
 | `SLE3DRun/` | `RUNSLE3D` (exe) | Console driver: `RUNSLE3D.exe <dir>` runs the solver on an input folder. |
-| `tests/` | `tst_vsp_roundtrip`, `tst_project_edits`, `tst_well_classifier`, `tst_simulation_runner`, `tst_grid_layers`, `tst_selection_controller` | Ctest. `.vsp` save/load through `ProjectFile` (round trip on `tests/data/*.vsp`, corrupt-file errors); project edits, undo and dirty state on `ProjectManager`; well categories; solver run logic against a fake runner; layer propagation; selection logic. |
+| `tests/` | `tst_vsp_roundtrip`, `tst_project_edits`, `tst_well_classifier`, `tst_simulation_runner`, `tst_grid_layers`, `tst_selection_controller` | Ctest. `.vsp` save/load through `ProjectFile` (round trip on `tests/data/*.vsp`, corrupt-file errors); project edits, undo and dirty state on `ProjectManager`; well categories; solver execution through injected and production adapters; layer propagation; selection logic. |
 
 ## Dependencies
 
@@ -47,9 +47,9 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
   `WellClassifier` (plain C++, unit tested) is the one place a well's stress
   assignment becomes a category; the view, legend counts and hover text use it.
   `SelectionAssign` applies a material or BC to the current selection.
-- `SolverRunner` (`Sle3dDllRunner` is the real one) hides `QLibrary`, `chdir`
-  and the progress callback; `SimulationRunner` is the dialog that runs it on
-  a worker thread.
+- `SolverExecution` hides the in-process DLL and isolated child-process
+  adapters, including solver loading, cancellation and progress callbacks;
+  `SimulationRunner` is the dialog that runs it on a worker thread.
 - Themes are `GUI/styles/{default,dark,blue}.qss`, applied by `ThemeLoader`.
   Widgets pick up styles through `Theme::setRole`.
 

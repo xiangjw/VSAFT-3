@@ -14,15 +14,18 @@
 #include <QTextBrowser>
 #include "SimulationRunner.h"
 
-class FakeSolver : public SolverRunner {
+class FakeSolver : public SolverExecution {
 public:
   std::function<bool(const Callbacks&, FakeSolver&)> script;
   QString workingDir;
   QAtomicInt cancelled{0};
 
-  bool run(const QString& dir, const Callbacks& callbacks) override {
+  Result run(const QString& dir, const Callbacks& callbacks) override {
     workingDir = dir;
-    return script(callbacks, *this);
+    return {script(callbacks, *this)
+                ? SolverExecution::Outcome::Completed
+                : SolverExecution::Outcome::Failed,
+            {}};
   }
   void cancel() override { cancelled.storeRelaxed(1); }
 };
@@ -83,10 +86,33 @@ private slots:
     QCOMPARE(completed.at(0).at(0).toBool(), false);
   }
 
+  void inProcessAdapterReportsDllLoadFailure() {
+    QTemporaryDir workingDir;
+    QVERIFY(workingDir.isValid());
+
+    Sle3dDllExecution solver(workingDir.filePath("missing.dll"));
+    QStringList errors;
+    const auto result = solver.run(
+        workingDir.path(),
+        {[](const QString&) {},
+         [&](const QString& message) { errors.append(message); }});
+
+    QVERIFY(result.outcome == SolverExecution::Outcome::Failed);
+    QVERIFY(!errors.isEmpty());
+    QVERIFY(errors.first().contains("Failed to load DLL"));
+  }
+
+  void workerEntrypointReportsDllFailure() {
+    QTemporaryDir workingDir;
+    QVERIFY(workingDir.isValid());
+
+    QCOMPARE(runSolverWorker(workingDir.filePath("missing.dll"), QString()), 1);
+  }
+
   void showsProgressAndReportsSuccess() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
-    fake->script = [](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    fake->script = [](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onProgress("3 -D model");
       cb.onProgress("Start checking input files.");
       return true;
@@ -106,9 +132,30 @@ private slots:
     QVERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
   }
 
+  void abortAfterExecutionCompletesKeepsSuccess() {
+    SimulationRunner* dialogPointer = nullptr;
+    auto solver = std::make_unique<FakeSolver>();
+    solver->script = [&](const SolverExecution::Callbacks&, FakeSolver&) {
+      QMetaObject::invokeMethod(
+          dialogPointer,
+          [dialogPointer] {
+            button(*dialogPointer, QDialogButtonBox::Abort)->click();
+          },
+          Qt::QueuedConnection);
+      return true;
+    };
+
+    SimulationRunner dialog(".", std::move(solver));
+    dialogPointer = &dialog;
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(dialog.wasSuccessful());
+  }
+
   void showsSolverErrorAndReportsFailure() {
     auto solver = std::make_unique<FakeSolver>();
-    solver->script = [](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    solver->script = [](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onError("Failed to load DLL: not a valid Win32 application");
       return false;
     };
@@ -129,9 +176,10 @@ private slots:
   void abortKeepsDialogResponsiveUntilSolverReturns() {
     QSemaphore release;
     auto solver = std::make_unique<FakeSolver>();
-    solver->script = [&](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    solver->script = [&](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onProgress("ready");
-      return release.tryAcquire(1, 2500);
+      release.tryAcquire(1, 2500);
+      return false;
     };
     SimulationRunner dialog(".", std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
@@ -208,7 +256,7 @@ private slots:
   void abortCancelsRunningSolver() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
-    fake->script = [](const SolverRunner::Callbacks& cb, FakeSolver& self) {
+    fake->script = [](const SolverExecution::Callbacks& cb, FakeSolver& self) {
       cb.onProgress("iteration 1");
       QDeadlineTimer deadline(10000);
       while (self.cancelled.loadRelaxed() == 0 && !deadline.hasExpired()) {

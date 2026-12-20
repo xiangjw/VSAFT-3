@@ -55,7 +55,7 @@ set(GUI_SOURCES
     src/MainWindowMenus.cpp
     src/MainWindowFile.cpp
     src/SelectionAssign.cpp
-    src/SolverRunner.cpp
+    src/SolverExecution.cpp
     src/PropertyLegendWidget.cpp 
     src/PropertyLegendDialog.cpp
 )
@@ -108,7 +108,7 @@ set(GUI_HEADERS
     include/ViewSettingsFile.h
     include/ViewStateIO.h
     include/SelectionAssign.h
-    include/SolverRunner.h
+    include/SolverExecution.h
     include/PropertyLegendWidget.h 
     include/PropertyLegendDialog.h
 )
