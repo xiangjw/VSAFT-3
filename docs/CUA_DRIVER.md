@@ -21,6 +21,8 @@ $session = $run.Session
 
 The helper fails with a diagnostic if the daemon is unavailable, the process exits, or no non-minimized on-screen window appears before the timeout. Continue with `tools/cua-snap.ps1` after assigning `$ProcessId` and `$windowId`.
 
+If the helper is unavailable, use this manual launch and discovery fallback:
+
 ```powershell
 $scratch = Join-Path $env:TEMP ('vsaft-smoke-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
