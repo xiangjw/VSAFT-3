@@ -39,7 +39,12 @@ try {
       throw "Cua Driver could not list windows for process $($vsaft.Id)."
     }
 
-    $windows = @($response | ConvertFrom-Json)
+    $payload = $response | ConvertFrom-Json
+    $windows = if ($payload.PSObject.Properties.Name -contains 'windows') {
+      @($payload.windows)
+    } else {
+      @($payload)
+    }
     $candidates = @($windows | Where-Object {
       $_.pid -eq $vsaft.Id -and $_.is_on_screen -and -not $_.minimized
     })
