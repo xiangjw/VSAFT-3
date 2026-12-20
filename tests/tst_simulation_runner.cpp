@@ -86,6 +86,29 @@ private slots:
     QCOMPARE(completed.at(0).at(0).toBool(), false);
   }
 
+  void inProcessAdapterReportsDllLoadFailure() {
+    QTemporaryDir workingDir;
+    QVERIFY(workingDir.isValid());
+
+    Sle3dDllExecution solver(workingDir.filePath("missing.dll"));
+    QStringList errors;
+    const auto result = solver.run(
+        workingDir.path(),
+        {[](const QString&) {},
+         [&](const QString& message) { errors.append(message); }});
+
+    QVERIFY(result.outcome == SolverExecution::Outcome::Failed);
+    QVERIFY(!errors.isEmpty());
+    QVERIFY(errors.first().contains("Failed to load DLL"));
+  }
+
+  void workerEntrypointReportsDllFailure() {
+    QTemporaryDir workingDir;
+    QVERIFY(workingDir.isValid());
+
+    QCOMPARE(runSolverWorker(workingDir.filePath("missing.dll"), QString()), 1);
+  }
+
   void showsProgressAndReportsSuccess() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
