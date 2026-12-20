@@ -39,8 +39,8 @@ signals:
   void editRejected(const QString& reason); // a cell edit was refused; reason is shown to the user
 
 private:
-  // Tells the user why a row was refused; true when `problem` (a WellSeries reason) is not empty.
-  bool rejectIfProblem(const std::string& problem);
+  // Tells the user why a row was refused; true when `problem` is not None.
+  bool rejectIfProblem(Model::WellStressAssignment::WellSeries::Problem problem);
 
   std::vector<Model::TimeValue> timeSeries_;
   const Model::WellStressAssignment::WellSeries& series_;
@@ -83,7 +83,7 @@ private:
   void addEditorTab(const Model::WellStressAssignment::WellSeries& wellSeries);
   void clearEditorTabs();
 
-  void loadTabData(const QString& tabName, const std::vector<Model::TimeValue>& outgoingRows = {});
+  void loadTabData(const QString& tabName);
   void updateChart(const QString& tabName);
 
   // Tab structure
@@ -98,6 +98,7 @@ private:
     QValueAxis* axisY;
     QChartView* chartView;
   };
+  void saveTab(const EditorTab& tab);
 
   int stressId_;
   int currentWellId_{-1};

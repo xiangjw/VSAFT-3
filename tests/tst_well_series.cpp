@@ -147,7 +147,9 @@ private slots:
   // The per-point rule the dialog and CSV import ask: finite time >= 0, finite value, non-negative where required.
   void pointProblemFollowsTheTable() {
     for (const auto& s : WellStressAssignment::series()) {
-      const auto kept = [&s](TimeValue p) { return s.pointProblem(p).empty(); };
+      const auto kept = [&s](TimeValue p) {
+        return s.pointProblem(p) == WellStressAssignment::WellSeries::Problem::None;
+      };
       QVERIFY2(kept({0.0, 1.0}), s.name);
       QVERIFY2(!kept({-1.0, 1.0}), s.name);
       QVERIFY2(!kept({qQNaN(), 1.0}), s.name);
@@ -160,11 +162,12 @@ private slots:
   void rowProblemRefusesATimeAnotherRowHas() {
     const auto& s = WellStressAssignment::series()[0];
     const std::vector<TimeValue> rows{{1.0, 1.0}, {2.0, 2.0}};
-    QVERIFY(s.rowProblem(rows, {3.0, 1.0}).empty());                    // new time: kept
-    QCOMPARE(s.rowProblem(rows, {2.0, 9.0}), std::string("Another row already has this time"));  // taken time
-    QVERIFY(s.rowProblem(rows, {2.0, 9.0}, 1).empty());                 // row 1 edited in place: its own time is fine
-    QVERIFY(!s.rowProblem(rows, {1.0, 2.0}, 1).empty());                // row 1 moved onto row 0's time: refused
-    QVERIFY(!s.rowProblem(rows, {-1.0, 1.0}).empty());                  // the point rule still applies
+    using Problem = WellStressAssignment::WellSeries::Problem;
+    QCOMPARE(s.rowProblem(rows, {3.0, 1.0}), Problem::None);                  // new time: kept
+    QCOMPARE(s.rowProblem(rows, {2.0, 9.0}), Problem::DuplicateTime);          // taken time
+    QCOMPARE(s.rowProblem(rows, {2.0, 9.0}, 1), Problem::None);                // row 1 edited in place: its own time is fine
+    QCOMPARE(s.rowProblem(rows, {1.0, 2.0}, 1), Problem::DuplicateTime);        // row 1 moved onto row 0's time: refused
+    QCOMPARE(s.rowProblem(rows, {-1.0, 1.0}), Problem::InvalidTime);            // the point rule still applies
   }
 
   // The dialog asks this before an edit: only a problem the edit would create counts, not one already there.
@@ -218,12 +221,15 @@ private slots:
   void repairKeepsWhatItCanAndCountsTheRest() {
     const auto& injection = WellStressAssignment::series()[1];
     std::vector<TimeValue> v{{5.0, 1.0}, {-1.0, 1.0}, {0.0, -2.0}, {2.0, 3.0}, {2.0, 4.0}, {1.0, 1.0}};
-    QCOMPARE(injection.repair(v), size_t(3));
-    QCOMPARE(v.size(), size_t(3));
-    QCOMPARE(v[0].time, 1.0);
-    QCOMPARE(v[1].value, 3.0);  // first of the repeated time stays
-    QCOMPARE(v[2].time, 5.0);
-    QVERIFY(injection.problem(v).empty());
+    const auto result = injection.repair(v);
+    QCOMPARE(result.invalidRows, size_t(2));
+    QCOMPARE(result.duplicateTimes, size_t(1));
+    QCOMPARE(result.dropped(), size_t(3));
+    QCOMPARE(result.rows.size(), size_t(3));
+    QCOMPARE(result.rows[0].time, 1.0);
+    QCOMPARE(result.rows[1].value, 3.0);  // first of the repeated time stays
+    QCOMPARE(result.rows[2].time, 5.0);
+    QVERIFY(injection.problem(result.rows).empty());
   }
 
   void assignmentRulesBeyondSeriesStay() {

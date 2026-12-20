@@ -31,25 +31,18 @@ const Model::WellStressAssignment* WellAssignmentSession::assignment(const int w
   return it == assignments_.end() ? nullptr : &it->second;
 }
 
-WellAssignmentSession::OpenSeriesResult WellAssignmentSession::openSeries(
-    const int wellId, const WellSeries* series, const std::vector<Model::TimeValue>& outgoingRows) {
-  if (open_) {
-    if (auto* well = assignment(open_->wellId)) open_->series->write(*well, outgoingRows);
-  }
-  open_.reset();
-
+WellAssignmentSession::LoadSeriesResult WellAssignmentSession::loadSeries(const int wellId, const WellSeries& series) {
   const auto* well = assignment(wellId);
-  if (!series || !well) return {};
+  if (!well) return {};
 
-  open_ = OpenSeries{wellId, series};
-  OpenSeriesResult result{series->read(*well)};
-  result.dropped = series->repair(result.rows);
-  if (result.dropped > 0) repaired_.insert(wellId);
+  const auto result = series.repair(series.read(*well));
+  if (result.dropped() > 0) repaired_.insert(wellId);
   return result;
 }
 
-void WellAssignmentSession::closeSeries() {
-  open_.reset();
+void WellAssignmentSession::saveSeries(const int wellId, const WellSeries& series,
+                                       const std::vector<Model::TimeValue>& rows) {
+  if (auto* well = assignment(wellId)) series.write(*well, rows);
 }
 
 std::string WellAssignmentSession::problemAfterSetting(const int wellId, const WellSeries& series,

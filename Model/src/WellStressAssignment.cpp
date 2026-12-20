@@ -36,19 +36,40 @@ const WellStressAssignment::SeriesTable& WellStressAssignment::series() {
   return table;
 }
 
-std::string WellStressAssignment::WellSeries::pointProblem(const TimeValue& tv) const {
-  if (!std::isfinite(tv.time) || tv.time < 0.0) return "Invalid time";
-  if (!std::isfinite(tv.value)) return "Invalid value";
-  if (!allowNegative && tv.value < 0.0) return "Negative value not allowed";
+namespace {
+
+const char* problemText(const WellStressAssignment::WellSeries::Problem problem) {
+  using Problem = WellStressAssignment::WellSeries::Problem;
+  switch (problem) {
+  case Problem::InvalidTime:
+    return "Invalid time";
+  case Problem::InvalidValue:
+    return "Invalid value";
+  case Problem::NegativeValue:
+    return "Negative value not allowed";
+  case Problem::DuplicateTime:
+    return "Another row already has this time";
+  case Problem::None:
+    return "";
+  }
   return "";
 }
 
-std::string WellStressAssignment::WellSeries::rowProblem(const std::vector<TimeValue>& rows, const TimeValue& point,
-                                                         const size_t replacing) const {
-  if (auto bad = pointProblem(point); !bad.empty()) return bad;
+} // namespace
+
+WellStressAssignment::WellSeries::Problem WellStressAssignment::WellSeries::pointProblem(const TimeValue& tv) const {
+  if (!std::isfinite(tv.time) || tv.time < 0.0) return Problem::InvalidTime;
+  if (!std::isfinite(tv.value)) return Problem::InvalidValue;
+  if (!allowNegative && tv.value < 0.0) return Problem::NegativeValue;
+  return Problem::None;
+}
+
+WellStressAssignment::WellSeries::Problem WellStressAssignment::WellSeries::rowProblem(
+    const std::vector<TimeValue>& rows, const TimeValue& point, const size_t replacing) const {
+  if (const auto bad = pointProblem(point); bad != Problem::None) return bad;
   for (size_t i = 0; i < rows.size(); ++i)
-    if (i != replacing && rows[i].time == point.time) return "Another row already has this time";
-  return {};
+    if (i != replacing && rows[i].time == point.time) return Problem::DuplicateTime;
+  return Problem::None;
 }
 
 std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValue>& values) const {
@@ -58,20 +79,32 @@ std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValu
   };
   for (size_t i = 0; i < values.size(); ++i) {
     const auto& tv = values[i];
-    if (auto bad = pointProblem(tv); !bad.empty()) return at(bad.c_str(), i);
+    if (const auto bad = pointProblem(tv); bad != WellSeries::Problem::None)
+      return at(problemText(bad), i);
     if (i > 0 && tv.time <= values[i - 1].time) return std::string(name) + " times must be in ascending order";
   }
   return {};
 }
 
-size_t WellStressAssignment::WellSeries::repair(std::vector<TimeValue>& values) const {
-  const auto before = values.size();
-  std::erase_if(values, [this](const TimeValue& tv) { return !pointProblem(tv).empty(); });
-  std::stable_sort(values.begin(), values.end());
-  values.erase(std::unique(values.begin(), values.end(),
-                           [](const TimeValue& a, const TimeValue& b) { return a.time == b.time; }),
-               values.end());
-  return before - values.size();
+WellStressAssignment::WellSeries::RepairResult WellStressAssignment::WellSeries::repair(
+    const std::vector<TimeValue>& values) const {
+  RepairResult result;
+  result.rows.reserve(values.size());
+  for (const auto& point : values) {
+    if (pointProblem(point) == Problem::None) {
+      result.rows.push_back(point);
+    } else {
+      ++result.invalidRows;
+    }
+  }
+
+  std::stable_sort(result.rows.begin(), result.rows.end());
+  const auto firstDuplicate = std::unique(
+      result.rows.begin(), result.rows.end(),
+      [](const TimeValue& first, const TimeValue& second) { return first.time == second.time; });
+  result.duplicateTimes = static_cast<size_t>(std::distance(firstDuplicate, result.rows.end()));
+  result.rows.erase(firstDuplicate, result.rows.end());
+  return result;
 }
 
 std::optional<double> timeAfterLast(const std::vector<TimeValue>& values) {

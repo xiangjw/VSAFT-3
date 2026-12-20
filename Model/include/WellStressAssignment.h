@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <vector>
 #include <string>
@@ -241,17 +242,24 @@ public:
     void (WellStressAssignment::*set)(const std::vector<TimeValue>&);
     const std::vector<TimeValue>& read(const WellStressAssignment& a) const { return (a.*get)(); }
     void write(WellStressAssignment& a, const std::vector<TimeValue>& values) const { (a.*set)(values); }
-    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed): empty when kept, else a short reason.
-    std::string pointProblem(const TimeValue& point) const;
+    enum class Problem { None, InvalidTime, InvalidValue, NegativeValue, DuplicateTime };
+    // The rule for one point (finite time >= 0, finite value, >= 0 unless allowed).
+    Problem pointProblem(const TimeValue& point) const;
     // The rule for `point` as a row among `rows`: pointProblem, plus one row per time. `replacing` is the index of
-    // the row being edited (ignored for the clash check), or kNewRow for a new row. Empty when kept, else a reason.
+    // the row being edited (ignored for the clash check), or kNewRow for a new row.
     static constexpr size_t kNewRow = static_cast<size_t>(-1);
-    std::string rowProblem(const std::vector<TimeValue>& rows, const TimeValue& point, size_t replacing = kNewRow) const;
+    Problem rowProblem(const std::vector<TimeValue>& rows, const TimeValue& point, size_t replacing = kNewRow) const;
     // Empty when `values` keeps the rule: finite times >= 0, strictly ascending; finite values, >= 0 unless allowed.
     std::string problem(const std::vector<TimeValue>& values) const;
-    // Makes `values` keep the rule: leaves out points that break it and repeats of a time (the first stays), sorts
-    // by time. Returns how many rows were left out; `problem(values)` is empty afterwards.
-    size_t repair(std::vector<TimeValue>& values) const;
+    struct RepairResult {
+      std::vector<TimeValue> rows;
+      size_t invalidRows{0};
+      size_t duplicateTimes{0};
+      size_t dropped() const { return invalidRows + duplicateTimes; }
+    };
+    // Applies the bulk rule: leaves out invalid points and repeated times (the first stays), then sorts by time.
+    // Interactive adapters use rowProblem for immediate rejection; bulk adapters use this result to report outcomes.
+    RepairResult repair(const std::vector<TimeValue>& values) const;
   };
   using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
   static const SeriesTable& series();

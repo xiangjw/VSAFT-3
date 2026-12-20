@@ -5,17 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 
 namespace TimeSeriesCsv {
-
-namespace {
-
-bool sameTime(const Model::TimeValue& a, const Model::TimeValue& b) {
-  return a.time == b.time;
-}
-
-}  // namespace
 
 ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSeries& series) {
   ParseResult result;
@@ -43,12 +34,7 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
     }
     // Non-finite values would break the sort and reach the solver input.
     if (okTime && okValue && std::isfinite(time) && std::isfinite(value)) {
-      const Model::TimeValue point{time, value};
-      if (!series.pointProblem(point).empty()) {
-        ++result.rejectedRows;
-      } else {
-        result.points.push_back(point);
-      }
+      result.points.push_back({time, value});
     } else {
       // Only a first line whose first field does not parse as a number is a header.
       double firstField = 0.0;
@@ -58,12 +44,10 @@ ParseResult parse(const QString& text, const Model::WellStressAssignment::WellSe
     firstLine = false;
   }
 
-  // A time may appear once: keep the first row for each time (stable sort keeps file order) and count the rest.
-  std::stable_sort(result.points.begin(), result.points.end(),
-                   [](const Model::TimeValue& a, const Model::TimeValue& b) { return a.time < b.time; });
-  auto last = std::unique(result.points.begin(), result.points.end(), sameTime);
-  result.duplicateTimes = static_cast<int>(std::distance(last, result.points.end()));
-  result.points.erase(last, result.points.end());
+  const auto repaired = series.repair(result.points);
+  result.points = repaired.rows;
+  result.rejectedRows = static_cast<int>(repaired.invalidRows);
+  result.duplicateTimes = static_cast<int>(repaired.duplicateTimes);
   return result;
 }
 

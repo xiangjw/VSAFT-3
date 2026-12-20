@@ -394,7 +394,7 @@ private slots:
         QVERIFY(model.setData(model.index(0, 0), "0", Qt::EditRole));
     }
 
-    // Spec: WellAssignmentSession::openSeries (Module/include/WellAssignmentSession.h) returns repaired rows; this model
+    // Spec: WellAssignmentSession::loadSeries (Module/include/WellAssignmentSession.h) returns repaired rows; this model
     // only displays the rows supplied by the session.
     void replaceRowsDisplaysTheRowsSuppliedByTheSession() {
         TimeSeriesModel model(pumpingSeries());
@@ -445,7 +445,7 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    // Spec: WellAssignmentSession::openSeries (Module/include/WellAssignmentSession.h) owns bulk repair; this model
+    // Spec: WellAssignmentSession::loadSeries (Module/include/WellAssignmentSession.h) owns bulk repair; this model
     // still enforces rules for direct point edits while displaying rows supplied by the session.
     void addPointKeepsTheSeriesRuleAndBulkRowsAreDisplayed() {
         TimeSeriesModel model(injectionSeries());
