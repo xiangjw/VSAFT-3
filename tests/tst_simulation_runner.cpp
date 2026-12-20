@@ -14,15 +14,18 @@
 #include <QTextBrowser>
 #include "SimulationRunner.h"
 
-class FakeSolver : public SolverRunner {
+class FakeSolver : public SolverExecution {
 public:
   std::function<bool(const Callbacks&, FakeSolver&)> script;
   QString workingDir;
   QAtomicInt cancelled{0};
 
-  bool run(const QString& dir, const Callbacks& callbacks) override {
+  Result run(const QString& dir, const Callbacks& callbacks) override {
     workingDir = dir;
-    return script(callbacks, *this);
+    return {script(callbacks, *this)
+                ? SolverExecution::Outcome::Completed
+                : SolverExecution::Outcome::Failed,
+            {}};
   }
   void cancel() override { cancelled.storeRelaxed(1); }
 };
@@ -86,7 +89,7 @@ private slots:
   void showsProgressAndReportsSuccess() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
-    fake->script = [](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    fake->script = [](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onProgress("3 -D model");
       cb.onProgress("Start checking input files.");
       return true;
@@ -108,7 +111,7 @@ private slots:
 
   void showsSolverErrorAndReportsFailure() {
     auto solver = std::make_unique<FakeSolver>();
-    solver->script = [](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    solver->script = [](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onError("Failed to load DLL: not a valid Win32 application");
       return false;
     };
@@ -129,7 +132,7 @@ private slots:
   void abortKeepsDialogResponsiveUntilSolverReturns() {
     QSemaphore release;
     auto solver = std::make_unique<FakeSolver>();
-    solver->script = [&](const SolverRunner::Callbacks& cb, FakeSolver&) {
+    solver->script = [&](const SolverExecution::Callbacks& cb, FakeSolver&) {
       cb.onProgress("ready");
       return release.tryAcquire(1, 2500);
     };
@@ -208,7 +211,7 @@ private slots:
   void abortCancelsRunningSolver() {
     auto solver = std::make_unique<FakeSolver>();
     FakeSolver* fake = solver.get();
-    fake->script = [](const SolverRunner::Callbacks& cb, FakeSolver& self) {
+    fake->script = [](const SolverExecution::Callbacks& cb, FakeSolver& self) {
       cb.onProgress("iteration 1");
       QDeadlineTimer deadline(10000);
       while (self.cancelled.loadRelaxed() == 0 && !deadline.hasExpired()) {

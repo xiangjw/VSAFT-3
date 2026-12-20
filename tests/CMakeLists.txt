@@ -70,7 +70,7 @@ add_test(NAME selection_edit COMMAND tst_selection_edit)
 # The dialog sources are compiled in directly: they live in the VSaft3 executable.
 add_executable(tst_simulation_runner tst_simulation_runner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SimulationRunner.cpp
-    ${PROJECT_SOURCE_DIR}/GUI/src/SolverRunner.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/SolverExecution.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/SimulationRunner.h)
 target_include_directories(tst_simulation_runner PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_simulation_runner PRIVATE Qt6::Widgets Qt6::Test)
