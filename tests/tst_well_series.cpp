@@ -172,34 +172,38 @@ private slots:
 
   // The dialog asks this before an edit: only a problem the edit would create counts, not one already there.
   void problemAfterSettingReportsOnlyNewProblems() {
+    using Problem = WellStressAssignment::EditProblem;
     const auto& pumping = WellStressAssignment::series()[0];
     const auto& injection = WellStressAssignment::series()[1];
     WellStressAssignment a;
     a.setMonitoring(true);
     pumping.write(a, {{0.0, 1.0}});
     injection.write(a, {{0.0, 1.0}});
-    QVERIFY(a.problemAfterSetting(injection, {{0.0, 2.0}}).empty());  // still valid
-    QVERIFY(!a.problemAfterSetting(pumping, {}).empty());             // removing the pumping orphans injection
-    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}, {5.0, 1.0}}).empty());
+    QCOMPARE(a.problemAfterSetting(injection, {{0.0, 2.0}}), Problem::None);  // still valid
+    QCOMPARE(a.problemAfterSetting(pumping, {}), Problem::InjectionNeedsPumping);  // removing the pumping orphans injection
+    QCOMPARE(a.problemAfterSetting(pumping, {{0.0, 1.0}, {5.0, 1.0}}), Problem::None);
 
     pumping.write(a, {{0.0, 1.0}, {0.0, 1.0}});  // already broken (duplicate time)
     QVERIFY(!a.seriesProblem().empty());
-    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}}).empty());
-    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 2.0}, {0.0, 3.0}}).empty());
-    QVERIFY(a.problemAfterSetting(pumping, {{-1.0, 1.0}}).find("Invalid time") != std::string::npos);
-    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}, {0.0, 3.0}}).find("ascending") != std::string::npos);
-    QVERIFY(a.problemAfterSetting(injection, {}).empty());
+    QCOMPARE(a.problemAfterSetting(pumping, {{0.0, 1.0}}), Problem::None);
+    QCOMPARE(a.problemAfterSetting(pumping, {{0.0, 2.0}, {0.0, 3.0}}), Problem::None);
+    QCOMPARE(a.problemAfterSetting(pumping, {{-1.0, 1.0}}), Problem::InvalidTime);
+    QCOMPARE(a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}, {0.0, 3.0}}), Problem::OutOfOrder);
+    QCOMPARE(a.problemAfterSetting(injection, {}), Problem::None);
   }
 
   void editCannotSpreadExistingViolationsAcrossMoreRows() {
     const auto& pumping = WellStressAssignment::series()[0];
     WellStressAssignment assignment;
     pumping.write(assignment, {{-1.0, qQNaN()}});
-    QVERIFY(!assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, qQNaN()}}).empty());
-    QVERIFY(assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, 2.0}}).empty());
+    QVERIFY(assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, qQNaN()}}) !=
+            WellStressAssignment::EditProblem::None);
+    QCOMPARE(assignment.problemAfterSetting(pumping, {{-1.0, 1.0}, {1.0, 2.0}}),
+             WellStressAssignment::EditProblem::None);
 
     pumping.write(assignment, {{1.0, 1.0}, {1.0, qQNaN()}});
-    QVERIFY(assignment.problemAfterSetting(pumping, {{1.0, qQNaN()}, {1.0, 1.0}}).empty());
+    QCOMPARE(assignment.problemAfterSetting(pumping, {{1.0, qQNaN()}, {1.0, 1.0}}),
+             WellStressAssignment::EditProblem::None);
   }
 
   // A problem in one series must not hide a new problem in another: removing the pumping still orphans injection.
@@ -212,11 +216,14 @@ private slots:
     pumping.write(a, {{0.0, 1.0}});
     injection.write(a, {{0.0, 1.0}});
     head.write(a, {{0.0, 1.0}, {0.0, 1.0}});  // broken, unrelated to the edit
-    QVERIFY(!a.problemAfterSetting(pumping, {}).empty());
-    QVERIFY(!a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}}).empty());  // the edited series breaks
-    QVERIFY(a.problemAfterSetting(head, {{0.0, 1.0}}).empty());                  // fixing the other one is fine
+    QVERIFY(a.problemAfterSetting(pumping, {}) != WellStressAssignment::EditProblem::None);
+    QVERIFY(a.problemAfterSetting(pumping, {{0.0, 1.0}, {0.0, 2.0}}) !=
+            WellStressAssignment::EditProblem::None);  // the edited series breaks
+    QCOMPARE(a.problemAfterSetting(head, {{0.0, 1.0}}), WellStressAssignment::EditProblem::None);
   }
 
+  // Spec: Model/include/WellStressAssignment.h WellSeries::RepairResult leaves invalid points and repeated times
+  // out, counts each category, and returns the remaining rows sorted by time.
   // Rows a series cannot keep (bad point, repeated time) are left out and counted; the rest is sorted.
   void repairKeepsWhatItCanAndCountsTheRest() {
     const auto& injection = WellStressAssignment::series()[1];

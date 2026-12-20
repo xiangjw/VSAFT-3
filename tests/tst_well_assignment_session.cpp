@@ -110,7 +110,9 @@ private slots:
     QVERIFY(session.repairedWells().empty());
   }
 
-  void openingAnUnknownOrNullSeriesIsSafe() {
+  // The former nullable-series path is covered by the explicit save-before-clear and invalid-tab handling in
+  // WellAssignDialog; loading an unknown well remains a no-op at this session seam.
+  void loadingAnUnknownSeriesIsSafe() {
     const auto f = makeProject();
     auto session = open(f);
     session.loadSeries(f.pumpWell, pumpingSeries());
@@ -135,11 +137,13 @@ private slots:
   }
 
   void problemAfterSettingJudgesTheWellsWorkingCopy() {
+    using Problem = Model::WellStressAssignment::EditProblem;
     const auto f = makeProject();
     const auto session = open(f);
-    QVERIFY(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 0), TV(1, -1)}).empty());
-    QVERIFY(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}).find("ascending") != std::string::npos);
-    QVERIFY(session.problemAfterSetting(999, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}).empty());
+    QCOMPARE(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 0), TV(1, -1)}), Problem::None);
+    QCOMPARE(session.problemAfterSetting(f.pumpWell, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}),
+             Problem::OutOfOrder);
+    QCOMPARE(session.problemAfterSetting(999, pumpingSeries(), {TV(0, 1), TV(0, 2), TV(0, 3)}), Problem::None);
   }
 
   void editedStressIsAbsentWhenTheStressWasRemoved() {

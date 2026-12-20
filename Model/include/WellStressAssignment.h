@@ -261,15 +261,24 @@ public:
     // Interactive adapters use rowProblem for immediate rejection; bulk adapters use this result to report outcomes.
     RepairResult repair(const std::vector<TimeValue>& values) const;
   };
+  enum class EditProblem {
+    None,
+    InvalidTime,
+    InvalidValue,
+    NegativeValue,
+    OutOfOrder,
+    IncreasedInvalidRows,
+    InjectionNeedsPumping
+  };
   using SeriesTable = std::array<WellSeries, 9>;  // every Well series, in editor order
   static const SeriesTable& series();
 
   // The first Well series problem (or injection without pumping), empty when none. A loaded project must pass this.
   std::string seriesProblem() const;
 
-  // The problem that writing `values` to `series` would create, empty when it creates none. A problem the well
-  // already has is not reported, so an edit that does not worsen the well is never blocked.
-  std::string problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const;
+  // The problem that writing `values` to `series` would create. A problem the well already has is not reported,
+  // so an edit that does not worsen the well is never blocked.
+  EditProblem problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const;
 
   // Earlier builds could save injection concentration without pumping rates. Removes that series and returns true
   // when it did so; the load uses this to keep the well and say what was dropped.

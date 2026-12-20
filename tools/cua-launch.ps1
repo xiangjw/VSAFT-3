@@ -48,9 +48,12 @@ try {
     $candidates = @($windows | Where-Object {
       $_.pid -eq $vsaft.Id -and $_.is_on_screen -and -not $_.minimized
     })
-    if ($candidates.Count -gt 0) {
-      $ranked = @($candidates | Where-Object { $null -ne $_.z_index } | Sort-Object z_index -Descending)
-      $window = if ($ranked.Count -gt 0) { $ranked[0] } else { $candidates[0] }
+    $mainWindows = @($candidates | Where-Object {
+      ($_.PSObject.Properties.Name -contains 'title') -and ([string]$_.title -like 'VSAFT3*')
+    })
+    if ($mainWindows.Count -gt 0) {
+      $ranked = @($mainWindows | Where-Object { $null -ne $_.z_index } | Sort-Object z_index -Descending)
+      $window = if ($ranked.Count -gt 0) { $ranked[0] } else { $mainWindows[0] }
       [pscustomobject]@{
         ProcessId = $vsaft.Id
         WindowId = [long]$window.window_id

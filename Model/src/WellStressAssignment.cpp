@@ -137,7 +137,8 @@ std::string WellStressAssignment::seriesProblem() const {
   return {};
 }
 
-std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, const std::vector<TimeValue>& values) const {
+WellStressAssignment::EditProblem WellStressAssignment::problemAfterSetting(
+    const WellSeries& series, const std::vector<TimeValue>& values) const {
   // Setters normalize time order. Sort finite times here without passing NaNs to a setter's comparator.
   auto sorted = values;
   std::sort(sorted.begin(), sorted.end(), [](const TimeValue& a, const TimeValue& b) {
@@ -169,16 +170,15 @@ std::string WellStressAssignment::problemAfterSetting(const WellSeries& series, 
     };
     const auto before = violations(series.read(*this));
     const auto after = violations(sorted);
-    constexpr std::array messages{"Invalid time", "Invalid value", "Negative value not allowed",
-                                  "times must be in ascending order", "the edit would increase the number of invalid rows"};
-    for (size_t i = 0; i < after.size(); ++i) {
-      if (after[i] > before[i]) return std::string(series.name) + ": " + messages[i];
-    }
+    constexpr std::array problems{EditProblem::InvalidTime, EditProblem::InvalidValue, EditProblem::NegativeValue,
+                                  EditProblem::OutOfOrder, EditProblem::IncreasedInvalidRows};
+    for (size_t i = 0; i < after.size(); ++i)
+      if (after[i] > before[i]) return problems[i];
   }
   const bool pumping = series.get == &WellStressAssignment::pumpingRates ? !values.empty() : hasPumping();
   const bool injection = series.get == &WellStressAssignment::injectionConcentrations ? !values.empty() : hasInjectionConcentration();
-  if (!injectionWithoutPumping() && injection && !pumping) return kInjectionNeedsPumping;
-  return {};
+  if (!injectionWithoutPumping() && injection && !pumping) return EditProblem::InjectionNeedsPumping;
+  return EditProblem::None;
 }
 
 std::string WellStressAssignment::validationMessage() const {

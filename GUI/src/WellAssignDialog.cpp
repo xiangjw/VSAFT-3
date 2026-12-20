@@ -45,6 +45,27 @@ QString problemText(const Model::WellStressAssignment::WellSeries::Problem probl
   return {};
 }
 
+QString editProblemText(const Model::WellStressAssignment::EditProblem problem, const char* seriesName) {
+  using Problem = Model::WellStressAssignment::EditProblem;
+  switch (problem) {
+  case Problem::InvalidTime:
+    return QString("%1: Invalid time").arg(QString::fromUtf8(seriesName));
+  case Problem::InvalidValue:
+    return QString("%1: Invalid value").arg(QString::fromUtf8(seriesName));
+  case Problem::NegativeValue:
+    return QString("%1: Negative value not allowed").arg(QString::fromUtf8(seriesName));
+  case Problem::OutOfOrder:
+    return QString("%1: times must be in ascending order").arg(QString::fromUtf8(seriesName));
+  case Problem::IncreasedInvalidRows:
+    return QString("%1: the edit would increase the number of invalid rows").arg(QString::fromUtf8(seriesName));
+  case Problem::InjectionNeedsPumping:
+    return "Cannot have injection concentration without pumping rates";
+  case Problem::None:
+    return {};
+  }
+  return {};
+}
+
 } // namespace
 
 // ========== TimeSeriesModel Implementation ==========
@@ -516,8 +537,9 @@ void WellAssignDialog::onRemovePoint() {
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  if (const auto problem = session_->problemAfterSetting(currentWellId_, *tab.wellSeries, after); !problem.empty()) {
-    QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
+  if (const auto problem = session_->problemAfterSetting(currentWellId_, *tab.wellSeries, after);
+      problem != Model::WellStressAssignment::EditProblem::None) {
+    QMessageBox::warning(this, "Remove Point Refused", editProblemText(problem, tab.wellSeries->name));
     return;
   }
   tab.model->removePoint(row);

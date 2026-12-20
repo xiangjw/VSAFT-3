@@ -45,10 +45,10 @@ void WellAssignmentSession::saveSeries(const int wellId, const WellSeries& serie
   if (auto* well = assignment(wellId)) series.write(*well, rows);
 }
 
-std::string WellAssignmentSession::problemAfterSetting(const int wellId, const WellSeries& series,
-                                                       const std::vector<Model::TimeValue>& rows) const {
+Model::WellStressAssignment::EditProblem WellAssignmentSession::problemAfterSetting(
+    const int wellId, const WellSeries& series, const std::vector<Model::TimeValue>& rows) const {
   const auto* well = assignment(wellId);
-  return well ? well->problemAfterSetting(series, rows) : std::string();
+  return well ? well->problemAfterSetting(series, rows) : Model::WellStressAssignment::EditProblem::None;
 }
 
 std::optional<Model::Stress> WellAssignmentSession::editedStress(const std::string& name) const {
