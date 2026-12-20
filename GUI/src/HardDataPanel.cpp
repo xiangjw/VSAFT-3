@@ -315,8 +315,6 @@ void HardDataPanel::showEditDialog(const int index) {
       return;
     }
 
-    refreshTable();
-    emit signalHardDataChanged();
   }
 }
 
@@ -333,8 +331,7 @@ void HardDataPanel::onRemovePoint() {
 
   if (reply == QMessageBox::Yes) {
     const bool removed = Module::ProjectManager::instance().removeHardDataPoint(index);
-    refreshTable(); // the table follows the model, which refused a stale index
-    if (removed) emit signalHardDataChanged();
+    if (!removed) refreshTable(); // no model signal when a stale index is refused
   }
 }
 
@@ -349,8 +346,6 @@ void HardDataPanel::onImportCSV() {
 
   std::string errorMsg;
   if (Module::ProjectManager::instance().importHardDataFromCSV(filename.toStdString(), errorMsg)) {
-    refreshTable();
-    emit signalHardDataChanged();
     QMessageBox::information(this, "Import Successful",
                              QString("Imported %1 data points").arg(tblHardData_->rowCount()));
   } else {

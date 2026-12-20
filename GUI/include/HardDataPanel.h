@@ -21,9 +21,6 @@ public:
   void refreshTable() const;
   void updateVisibility(); // ✅ Public method to update based on simulation settings
 
-signals:
-  void signalHardDataChanged();
-
 private slots:
   void onAddPoint();
   void onEditPoint();
