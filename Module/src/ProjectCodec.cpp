@@ -547,11 +547,12 @@ static bool decodeStresses(QDataStream& ds, ProjectContents& c, qint64 savedNode
         if (!readTimeValues(ds, values)) return false;
         // Earlier builds saved any rows, so the load keeps the project: rows that break the rule or repeat a time
         // are left out (before the setter sorts, so a NaN time cannot reach the sort) and the user is told.
-        if (const auto dropped = s.repair(values); dropped > 0) {
+        const auto repaired = s.repair(values);
+        if (repaired.dropped() > 0) {
           recordRepair(wellId, id, name, QStringLiteral("%1 row(s) of %2 were dropped: invalid or repeated time, or invalid value")
-                                         .arg(dropped).arg(QString::fromLatin1(s.name)));
+                                         .arg(repaired.dropped()).arg(QString::fromLatin1(s.name)));
         }
-        s.write(wa, values);
+        s.write(wa, repaired.rows);
       }
       // Across series, injection needs pumping: earlier builds could save injection data without it, so the load
       // drops that series and reports it instead of refusing the project.

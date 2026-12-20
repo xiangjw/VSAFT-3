@@ -9,6 +9,20 @@ Use the Windows CLI from a signed-in desktop session. Run the PowerShell example
 3. Create a scratch directory for project copies and screenshots. Record the original VSAFT settings under `HKCU\Software\Dr. Yeh\VSAFT3` before launch if they exist. Opening a project updates recent files and closing the app saves the last project, window geometry, and theme.
 4. Launch VSAFT from its Release runtime directory with a visible window. Background delivery controls how input is sent; it does not mean launching the application hidden. Use the PID of the process you launched to find its main window.
 
+For the common launch and discovery step, use the helper below. It checks that the Cua Driver daemon is running, launches `VSaft3.exe`, polls `list_windows` with the launched PID, and prints the selected visible window as JSON. It avoids stale windows and waits through the splash screen:
+
+```powershell
+$run = .\tools\cua-launch.ps1 | ConvertFrom-Json
+$run
+$ProcessId = [int]$run.ProcessId
+$windowId = [long]$run.WindowId
+$session = $run.Session
+```
+
+The helper fails with a diagnostic if the daemon is unavailable, the process exits, or no non-minimized on-screen window appears before the timeout. Continue with `tools/cua-snap.ps1` after assigning `$ProcessId` and `$windowId`.
+
+If the helper is unavailable, use this manual launch and discovery fallback:
+
 ```powershell
 $scratch = Join-Path $env:TEMP ('vsaft-smoke-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null

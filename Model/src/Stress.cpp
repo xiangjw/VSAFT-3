@@ -128,7 +128,9 @@ std::string Stress::refusalOver(const Stress& previous, const std::function<std:
       if (expected.hasPumping() && !expected.isMonitoring()) {
         const auto& pumping = WellStressAssignment::series().front();
         const auto& rates = expected.pumpingRates();
-        if (std::ranges::none_of(rates, [&pumping](const auto& point) { return pumping.pointProblem(point).empty(); })) {
+        if (std::ranges::none_of(rates, [&pumping](const auto& point) {
+              return pumping.pointProblem(point) == WellStressAssignment::WellSeries::Problem::None;
+            })) {
           expected.setPumpingRates({});
         }
       }

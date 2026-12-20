@@ -26,6 +26,48 @@
 #include "WellClassifier.h"
 #include "WellStressAssignment.h"
 
+namespace {
+
+QString problemText(const Model::WellStressAssignment::WellSeries::Problem problem) {
+  using Problem = Model::WellStressAssignment::WellSeries::Problem;
+  switch (problem) {
+  case Problem::InvalidTime:
+    return "Enter a finite, non-negative time.";
+  case Problem::InvalidValue:
+    return "Enter a finite number.";
+  case Problem::NegativeValue:
+    return "Enter a non-negative value for this series.";
+  case Problem::DuplicateTime:
+    return "Another row already has this time.";
+  case Problem::None:
+    return {};
+  }
+  return {};
+}
+
+QString editProblemText(const Model::WellStressAssignment::EditProblem problem, const char* seriesName) {
+  using Problem = Model::WellStressAssignment::EditProblem;
+  switch (problem) {
+  case Problem::InvalidTime:
+    return QString("%1: Invalid time").arg(QString::fromUtf8(seriesName));
+  case Problem::InvalidValue:
+    return QString("%1: Invalid value").arg(QString::fromUtf8(seriesName));
+  case Problem::NegativeValue:
+    return QString("%1: Negative value not allowed").arg(QString::fromUtf8(seriesName));
+  case Problem::OutOfOrder:
+    return QString("%1: times must be in ascending order").arg(QString::fromUtf8(seriesName));
+  case Problem::IncreasedInvalidRows:
+    return QString("%1: the edit would increase the number of invalid rows").arg(QString::fromUtf8(seriesName));
+  case Problem::InjectionNeedsPumping:
+    return "Cannot have injection concentration without pumping rates";
+  case Problem::None:
+    return {};
+  }
+  return {};
+}
+
+} // namespace
+
 // ========== TimeSeriesModel Implementation ==========
 
 TimeSeriesModel::TimeSeriesModel(const Model::WellStressAssignment::WellSeries& series, QObject* parent)
@@ -106,8 +148,7 @@ bool TimeSeriesModel::setData(const QModelIndex& index, const QVariant& value, c
 }
 
 void TimeSeriesModel::replaceRows(const std::vector<Model::TimeValue>& data) {
-  // Bulk rows are validated before this seam: loadTabData receives repaired rows from WellAssignmentSession::openSeries,
-  // while onImportData receives filtered, sorted, and de-duplicated points from TimeSeriesCsv::parse.
+  // Bulk rows are validated before this seam by the shared Well series policy.
   beginResetModel();
   timeSeries_ = data;
   endResetModel();
@@ -118,10 +159,11 @@ std::vector<Model::TimeValue> TimeSeriesModel::getData() const {
   return timeSeries_;
 }
 
-bool TimeSeriesModel::rejectIfProblem(const std::string& problem) {
-  if (problem.empty())
+bool TimeSeriesModel::rejectIfProblem(
+    const Model::WellStressAssignment::WellSeries::Problem problem) {
+  if (problem == Model::WellStressAssignment::WellSeries::Problem::None)
     return false;
-  emit editRejected(QString::fromStdString(problem) + ".");
+  emit editRejected(problemText(problem));
   return true;
 }
 
@@ -409,9 +451,12 @@ void WellAssignDialog::addEditorTab(const Model::WellStressAssignment::WellSerie
   editorTabs_->addTab(tab.widget, name);
 }
 void WellAssignDialog::clearEditorTabs() {
+  // All callers save the current tab before reaching this method:
+  // onWellSelectionChanged, onActiveToggled, onPumpingToggled, and onMonitoringToggled.
+  // The old closeSeries reset only cleared an implicit session pointer, so clearing these pages now has the same
+  // result without a hidden series state.
   const QSignalBlocker blocker(editorTabs_);
   currentTabName_.clear();
-  session_->closeSeries();
   editorTabs_->clear(); // Removing tabs does not delete their pages.
   for (const auto& entry : tabs_) delete entry.second.widget;
   tabs_.clear();
@@ -419,27 +464,27 @@ void WellAssignDialog::clearEditorTabs() {
 
 void WellAssignDialog::onCurrentTabChanged(const int index) {
   if (index < 0 || index >= editorTabs_->count()) {
+    saveCurrentWell();
     currentTabName_.clear();
-    session_->closeSeries();
     return;
   }
 
-  std::vector<Model::TimeValue> outgoingRows;
-  if (tabs_.contains(currentTabName_))
-    outgoingRows = tabs_.at(currentTabName_).model->getData();
+  if (tabs_.contains(currentTabName_)) {
+    saveTab(tabs_.at(currentTabName_));
+  }
 
   currentTabName_ = editorTabs_->tabText(index);
-  loadTabData(currentTabName_, outgoingRows);
+  loadTabData(currentTabName_);
   // loadTabData returns early with no well selected, so redraw here as well.
   updateChart(currentTabName_);
 }
 
-void WellAssignDialog::loadTabData(const QString& tabName, const std::vector<Model::TimeValue>& outgoingRows) {
+void WellAssignDialog::loadTabData(const QString& tabName) {
   if (!tabs_.contains(tabName) || currentWellId_ < 0)
     return;
 
   const auto& tab = tabs_.at(tabName);
-  const auto result = session_->openSeries(currentWellId_, tab.wellSeries, outgoingRows);
+  const auto result = session_->loadSeries(currentWellId_, *tab.wellSeries);
   tab.model->replaceRows(result.rows);
 }
 void WellAssignDialog::updateChart(const QString& tabName) {
@@ -491,8 +536,9 @@ void WellAssignDialog::onRemovePoint() {
   const int row = selected.first().row();
   auto after = tab.model->getData();
   after.erase(after.begin() + row);
-  if (const auto problem = session_->problemAfterSetting(currentWellId_, *tab.wellSeries, after); !problem.empty()) {
-    QMessageBox::warning(this, "Remove Point Refused", QString::fromStdString(problem));
+  if (const auto problem = session_->problemAfterSetting(currentWellId_, *tab.wellSeries, after);
+      problem != Model::WellStressAssignment::EditProblem::None) {
+    QMessageBox::warning(this, "Remove Point Refused", editProblemText(problem, tab.wellSeries->name));
     return;
   }
   tab.model->removePoint(row);
@@ -568,7 +614,13 @@ void WellAssignDialog::saveCurrentWell() {
     return;
 
   const auto& tab = tabs_.at(currentTabName_);
-  session_->openSeries(currentWellId_, tab.wellSeries, tab.model->getData());
+  saveTab(tab);
+}
+
+void WellAssignDialog::saveTab(const EditorTab& tab) {
+  if (currentWellId_ < 0)
+    return;
+  session_->saveSeries(currentWellId_, *tab.wellSeries, tab.model->getData());
 }
 
 void WellAssignDialog::loadStress() const {

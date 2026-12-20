@@ -20,8 +20,9 @@ namespace Module {
  * One open Well assignment edit of a stress: a working copy of its Well assignments that the dialog edits and
  * only ProjectManager::updateStress commits (GLOSSARY: Well assignment). No widgets, so the rules run without a dialog.
  *
- * The one open Well series (the tab on screen) lives in the dialog's table; openSeries saves the outgoing table and
- * returns repaired rows for the next tab. The working copy is committed only by ProjectManager::updateStress.
+ * The one visible Well series lives in the dialog's table. The dialog explicitly saves that table before loading the
+ * next series; loading returns repaired rows for display. The working copy is committed only by
+ * ProjectManager::updateStress.
  */
 class MODULE_API WellAssignmentSession {
 public:
@@ -37,22 +38,20 @@ public:
   Model::WellStressAssignment* assignment(int wellId);
   const Model::WellStressAssignment* assignment(int wellId) const;
 
-  struct OpenSeriesResult {
-    std::vector<Model::TimeValue> rows;
-    std::size_t dropped{0};
-  };
+  using LoadSeriesResult = WellSeries::RepairResult;
 
-  /** Saves `outgoingRows` into the currently open series, then opens and repairs `series` of `wellId`.
-   * Null `series` or an unknown well closes the current series and returns no rows. */
-  OpenSeriesResult openSeries(int wellId, const WellSeries* series,
-                              const std::vector<Model::TimeValue>& outgoingRows);
+  /** Loads and repairs `series` of `wellId` for display. An unknown well returns no rows.
+   * The former nullable-series call only reset implicit tab state; callers now save explicitly before
+   * `clearEditorTabs`, invalid-tab handling, or loading another tab, so those paths have no hidden state to reset. */
+  LoadSeriesResult loadSeries(int wellId, const WellSeries& series);
+
+  /** Saves explicit `rows` into `series` of `wellId`. An unknown well is ignored. */
+  void saveSeries(int wellId, const WellSeries& series, const std::vector<Model::TimeValue>& rows);
 
   /** The reason `rows` would break the Well's rules once `series` of `wellId` holds them (other series included), or
    *  empty when they would not. An unknown well has no problem. */
-  std::string problemAfterSetting(int wellId, const WellSeries& series, const std::vector<Model::TimeValue>& rows) const;
-
-  /** Forgets the open series (its tab was removed). Rows are not saved. */
-  void closeSeries();
+  Model::WellStressAssignment::EditProblem problemAfterSetting(
+      int wellId, const WellSeries& series, const std::vector<Model::TimeValue>& rows) const;
 
   /** Wells whose series lost rows when opened; committing them drops those rows for good, so the user is asked. */
   const std::set<int>& repairedWells() const { return repaired_; }
@@ -66,11 +65,6 @@ private:
   int stressId_;
   std::map<int, Model::WellStressAssignment> assignments_;
   std::set<int> repaired_;
-  struct OpenSeries {
-    int wellId;
-    const WellSeries* series;
-  };
-  std::optional<OpenSeries> open_;
 };
 
 } // namespace Module
