@@ -8,7 +8,7 @@ Focused run, failing QtTest assertion, large legacy grid cases, or Windows envir
 
 ## GUI smoke tests
 
-Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewport tests. Follow the [smoke checklist](docs/SMOKE_TEST.md) and log the result. Foreground input requires the user's explicit approval.
+Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewport tests. Follow the [smoke checklist](docs/SMOKE_TEST.md), add one result-log row for every GUI, Module or Model change, and include the exact commit, driver/delivery mode, observed checks, and unverified paths. Foreground input requires the user's explicit approval.
 
 For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
