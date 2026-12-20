@@ -464,8 +464,7 @@ void WellAssignDialog::clearEditorTabs() {
 
 void WellAssignDialog::onCurrentTabChanged(const int index) {
   if (index < 0 || index >= editorTabs_->count()) {
-    // clearEditorTabs blocks this signal after its callers save the current tab, so an invalid index cannot leave
-    // unsaved rows in the session. There is no implicit open series to reset here anymore.
+    saveCurrentWell();
     currentTabName_.clear();
     return;
   }

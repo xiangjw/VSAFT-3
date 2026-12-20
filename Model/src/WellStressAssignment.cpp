@@ -55,6 +55,42 @@ const char* problemText(const WellStressAssignment::WellSeries::Problem problem)
   return "";
 }
 
+struct SeriesRuleAnalysis {
+  std::vector<TimeValue> repairedRows;
+  size_t invalidRows{0};
+  size_t invalidTimes{0};
+  size_t invalidValues{0};
+  size_t negativeValues{0};
+  size_t outOfOrder{0};
+  size_t duplicateTimes{0};
+};
+
+SeriesRuleAnalysis analyzeSeriesRows(const WellStressAssignment::WellSeries& series,
+                                     const std::vector<TimeValue>& values) {
+  SeriesRuleAnalysis result;
+  result.repairedRows.reserve(values.size());
+  for (size_t i = 0; i < values.size(); ++i) {
+    const auto& point = values[i];
+    const bool invalidTime = !std::isfinite(point.time) || point.time < 0.0;
+    const bool invalidValue = !std::isfinite(point.value);
+    const bool negativeValue = !series.allowNegative && !invalidValue && point.value < 0.0;
+    result.invalidTimes += invalidTime;
+    result.invalidValues += invalidValue;
+    result.negativeValues += negativeValue;
+    result.invalidRows += invalidTime || invalidValue || negativeValue;
+    if (i > 0 && std::isfinite(point.time) && point.time <= values[i - 1].time) ++result.outOfOrder;
+    if (!invalidTime && !invalidValue && !negativeValue) result.repairedRows.push_back(point);
+  }
+
+  std::stable_sort(result.repairedRows.begin(), result.repairedRows.end());
+  const auto firstDuplicate = std::unique(
+      result.repairedRows.begin(), result.repairedRows.end(),
+      [](const TimeValue& first, const TimeValue& second) { return first.time == second.time; });
+  result.duplicateTimes = static_cast<size_t>(std::distance(firstDuplicate, result.repairedRows.end()));
+  result.repairedRows.erase(firstDuplicate, result.repairedRows.end());
+  return result;
+}
+
 } // namespace
 
 WellStressAssignment::WellSeries::Problem WellStressAssignment::WellSeries::pointProblem(const TimeValue& tv) const {
@@ -88,22 +124,11 @@ std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValu
 
 WellStressAssignment::WellSeries::RepairResult WellStressAssignment::WellSeries::repair(
     const std::vector<TimeValue>& values) const {
+  const auto analysis = analyzeSeriesRows(*this, values);
   RepairResult result;
-  result.rows.reserve(values.size());
-  for (const auto& point : values) {
-    if (pointProblem(point) == Problem::None) {
-      result.rows.push_back(point);
-    } else {
-      ++result.invalidRows;
-    }
-  }
-
-  std::stable_sort(result.rows.begin(), result.rows.end());
-  const auto firstDuplicate = std::unique(
-      result.rows.begin(), result.rows.end(),
-      [](const TimeValue& first, const TimeValue& second) { return first.time == second.time; });
-  result.duplicateTimes = static_cast<size_t>(std::distance(firstDuplicate, result.rows.end()));
-  result.rows.erase(firstDuplicate, result.rows.end());
+  result.rows = analysis.repairedRows;
+  result.invalidRows = analysis.invalidRows;
+  result.duplicateTimes = analysis.duplicateTimes;
   return result;
 }
 
@@ -145,35 +170,16 @@ WellStressAssignment::EditProblem WellStressAssignment::problemAfterSetting(
     return std::isfinite(a.time) && (!std::isfinite(b.time) || a.time < b.time);
   });
   if (const auto bad = series.problem(sorted); !bad.empty()) {
-    // Track invalid rows as well as each violation. A row can fail more than one rule.
-    const auto violations = [&series](const std::vector<TimeValue>& points) {
-      std::array<size_t, 5> counts{};
-      double lastValidTime = -1.0; // valid times are nonnegative
-      for (size_t i = 0; i < points.size(); ++i) {
-        const auto& p = points[i];
-        const bool invalidTime = !std::isfinite(p.time) || p.time < 0.0;
-        const bool invalidValue = !std::isfinite(p.value);
-        const bool negativeValue = !series.allowNegative && !invalidValue && p.value < 0.0;
-        const bool outOfOrder = i > 0 && std::isfinite(p.time) && p.time <= points[i - 1].time;
-        counts[0] += invalidTime;
-        counts[1] += invalidValue;
-        counts[2] += negativeValue;
-        counts[3] += outOfOrder;
-        // Count rows repair would drop: repeated times among otherwise valid points.
-        if (invalidTime || invalidValue || negativeValue || p.time == lastValidTime) {
-          ++counts[4];
-        } else {
-          lastValidTime = p.time;
-        }
-      }
-      return counts;
-    };
-    const auto before = violations(series.read(*this));
-    const auto after = violations(sorted);
+    const auto before = analyzeSeriesRows(series, series.read(*this));
+    const auto after = analyzeSeriesRows(series, sorted);
     constexpr std::array problems{EditProblem::InvalidTime, EditProblem::InvalidValue, EditProblem::NegativeValue,
                                   EditProblem::OutOfOrder, EditProblem::IncreasedInvalidRows};
-    for (size_t i = 0; i < after.size(); ++i)
-      if (after[i] > before[i]) return problems[i];
+    const std::array beforeCounts{before.invalidTimes, before.invalidValues, before.negativeValues, before.outOfOrder,
+                                  before.invalidRows + before.duplicateTimes};
+    const std::array afterCounts{after.invalidTimes, after.invalidValues, after.negativeValues, after.outOfOrder,
+                                 after.invalidRows + after.duplicateTimes};
+    for (size_t i = 0; i < afterCounts.size(); ++i)
+      if (afterCounts[i] > beforeCounts[i]) return problems[i];
   }
   const bool pumping = series.get == &WellStressAssignment::pumpingRates ? !values.empty() : hasPumping();
   const bool injection = series.get == &WellStressAssignment::injectionConcentrations ? !values.empty() : hasInjectionConcentration();

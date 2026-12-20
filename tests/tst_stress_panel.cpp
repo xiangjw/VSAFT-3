@@ -600,6 +600,26 @@ private slots:
         QCOMPARE(pm.stressData().getStress(stressId)->wellAssignments.at(wellIds[0]).pumpingRates()[0].value, 3.0);
     }
 
+    void invalidTabIndexKeepsTheVisibleSeriesEdit() {
+        const int stressId = stressWithWells(1, [](int) {
+            Model::WellStressAssignment a;
+            a.setPumpingRates({{0.0, 1.0}});
+            return a;
+        });
+        WellAssignDialog dialog(stressId);
+        dialog.findChild<QTableWidget*>()->selectRow(0);
+        auto* model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QVERIFY(model->setData(model->index(0, 1), 3.0));
+
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onCurrentTabChanged", Qt::DirectConnection, Q_ARG(int, -1)));
+        QVERIFY(QMetaObject::invokeMethod(&dialog, "onCurrentTabChanged", Qt::DirectConnection, Q_ARG(int, 0)));
+
+        model = currentSeriesModel(dialog);
+        QVERIFY(model);
+        QCOMPARE(model->index(0, 1).data().toDouble(), 3.0);
+    }
+
     // The well table's status names a well's role with the same label as the legend and hover text.
     void wellStatusUsesTheClassifierLabel() {
         const int stressId = stressWithWells(1, [](int) {
