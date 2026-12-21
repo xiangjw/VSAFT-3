@@ -469,9 +469,7 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
     return;
   }
 
-  if (tabs_.contains(currentTabName_)) {
-    saveTab(tabs_.at(currentTabName_));
-  }
+  saveCurrentWell();
 
   currentTabName_ = editorTabs_->tabText(index);
   loadTabData(currentTabName_);
@@ -609,6 +607,7 @@ void WellAssignDialog::onTimeSeriesChanged() {
   updateChart(currentTabName_);
 }
 
+// No-op when no tab or no well is open, so callers that switch tabs or wells need no guard of their own.
 void WellAssignDialog::saveCurrentWell() {
   if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
     return;
@@ -682,57 +681,47 @@ void WellAssignDialog::updateWellStatus(const int wellId) const {
 }
 
 void WellAssignDialog::onWellSelectionChanged() {
-  saveCurrentWell();
   auto selected = tblWells_->selectedItems();
   if (selected.isEmpty()) {
-    currentWellId_ = -1;
-    updateWellView(-1);
+    selectWell(-1);
     return;
   }
 
   auto* item = tblWells_->item(selected.first()->row(), 0);
-  currentWellId_ = item->data(Qt::UserRole).toInt();
+  selectWell(item->data(Qt::UserRole).toInt());
+}
+
+void WellAssignDialog::selectWell(const int wellId) {
+  // Save the open series under the old well first; saveTab reads currentWellId_.
+  saveCurrentWell();
+  currentWellId_ = wellId;
+  updateWellView(wellId);
+}
+
+void WellAssignDialog::applyToCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change) {
+  if (currentWellId_ < 0)
+    return;
+
+  saveCurrentWell();
+  auto* assign = session_->assignment(currentWellId_);
+  if (!assign) return;
+  change(*assign);
   updateWellView(currentWellId_);
+  updateWellStatus(currentWellId_);
 }
 
 void WellAssignDialog::onActiveToggled(const bool checked) {
-  if (currentWellId_ < 0)
-    return;
-
-  saveCurrentWell();
-  auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  assign->setActive(checked);
-  updateWellView(currentWellId_);
-  updateWellStatus(currentWellId_);
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setActive(checked); });
 }
 
 void WellAssignDialog::onPumpingToggled(const bool checked) {
-  if (currentWellId_ < 0)
-    return;
-
-  saveCurrentWell();
-  auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  if (checked) {
-    // Enable pumping - initialize with default zero rate if empty
-    assign->enablePumping();
-  } else {
-    // Disable pumping - clear all data
-    assign->clearPumping();
-  }
-  updateWellView(currentWellId_);
-  updateWellStatus(currentWellId_);
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) {
+    // Enabling initializes a default zero rate if empty; disabling clears all pumping data.
+    if (checked) assign.enablePumping();
+    else assign.clearPumping();
+  });
 }
 
 void WellAssignDialog::onMonitoringToggled(const bool checked) {
-  if (currentWellId_ < 0)
-    return;
-
-  saveCurrentWell();
-  auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  assign->setMonitoring(checked);
-  updateWellView(currentWellId_);
-  updateWellStatus(currentWellId_);
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setMonitoring(checked); });
 }

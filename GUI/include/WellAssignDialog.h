@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <QtCharts>
+#include <functional>
 #include <map>
 #include <memory>
 #include "WellStressAssignment.h"
@@ -77,6 +78,11 @@ private:
   void updateWellView(int wellId);
   void updateWellStatus(int wellId) const;
   void saveCurrentWell();
+  // Saves the open series, then makes `wellId` the current well and rebuilds its view (-1 clears it).
+  void selectWell(int wellId);
+  // Saves the open series, applies `change` to the current well, then rebuilds the view. Every well edit goes through
+  // here so the save-before-rebuild order cannot be skipped.
+  void applyToCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change);
 
   // Editor management
   void updateEditorTabs();

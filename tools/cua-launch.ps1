@@ -49,7 +49,7 @@ try {
       $_.pid -eq $vsaft.Id -and $_.is_on_screen -and -not $_.minimized
     })
     $mainWindows = @($candidates | Where-Object {
-      ($_.PSObject.Properties.Name -contains 'title') -and ([string]$_.title -like 'VSAFT3*')
+      ($_.PSObject.Properties.Name -contains 'title') -and ([string]$_.title -like 'VSAFT3 - *')
     })
     if ($mainWindows.Count -gt 0) {
       $ranked = @($mainWindows | Where-Object { $null -ne $_.z_index } | Sort-Object z_index -Descending)
