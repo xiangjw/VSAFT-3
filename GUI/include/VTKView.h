@@ -251,7 +251,7 @@ private:
   bool refreshVisibleGrid();
   GridLayers::Dims layerDims() const; // grid size from the project
   // True when the view has loaded the project's current grid. A replaced grid signals before the view rebuilds.
-  bool showsProjectGrid() const;
+  bool hasLoadedProjectGrid() const;
   void syncMaterialIdsFromProject() const; // MaterialId array from the project's cell assignments
   void updateNodeSelectionOverlay(); // ADD: Method to visualize selected nodes
 
