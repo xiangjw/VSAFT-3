@@ -56,9 +56,13 @@ const char* problemText(const WellStressAssignment::WellSeries::Problem problem)
 }
 
 struct SeriesRuleAnalysis {
+  enum class ViolationKind { Point, OutOfOrder };
+
   struct FirstViolation {
     size_t index;
-    std::optional<WellStressAssignment::WellSeries::Problem> pointProblem;
+    ViolationKind kind;
+    WellStressAssignment::WellSeries::Problem pointProblem{
+        WellStressAssignment::WellSeries::Problem::None};
   };
 
   std::vector<TimeValue> repairedRows;
@@ -71,9 +75,9 @@ struct SeriesRuleAnalysis {
   std::optional<FirstViolation> firstViolation;
 };
 
-// This pass backs validation through seriesProblem(), bulk repair through TimeSeriesCsv,
-// WellAssignmentSession, and ProjectCodec, and interactive edit checks through
-// WellAssignmentSession and WellAssignDialog.
+// This pass owns cross-operation counts and repair ordering. Point validity remains on WellSeries::pointProblem().
+// It backs validation through seriesProblem(), bulk repair through TimeSeriesCsv, WellAssignmentSession, and
+// ProjectCodec, and interactive edit checks through WellAssignmentSession and WellAssignDialog.
 SeriesRuleAnalysis analyzeSeriesRows(const WellStressAssignment::WellSeries& series,
                                      const std::vector<TimeValue>& values) {
   SeriesRuleAnalysis result;
@@ -90,12 +94,15 @@ SeriesRuleAnalysis analyzeSeriesRows(const WellStressAssignment::WellSeries& ser
     result.invalidRows += invalidTime || invalidValue || negativeValue;
     if (pointProblem != WellStressAssignment::WellSeries::Problem::None &&
         !result.firstViolation.has_value()) {
-      result.firstViolation = SeriesRuleAnalysis::FirstViolation{i, pointProblem};
+      result.firstViolation = SeriesRuleAnalysis::FirstViolation{i, SeriesRuleAnalysis::ViolationKind::Point,
+                                                                  pointProblem};
     }
     const bool outOfOrder = i > 0 && std::isfinite(point.time) && point.time <= values[i - 1].time;
     if (outOfOrder) {
       ++result.outOfOrder;
-      if (!result.firstViolation.has_value()) result.firstViolation = SeriesRuleAnalysis::FirstViolation{i, std::nullopt};
+      if (!result.firstViolation.has_value())
+        result.firstViolation =
+            SeriesRuleAnalysis::FirstViolation{i, SeriesRuleAnalysis::ViolationKind::OutOfOrder};
     }
     if (!invalidTime && !invalidValue && !negativeValue) result.repairedRows.push_back(point);
   }
@@ -133,8 +140,8 @@ std::string WellStressAssignment::WellSeries::problem(const std::vector<TimeValu
   const auto at = [this](const char* what, size_t i) {
     return std::string(what) + " in " + name + " series at index " + std::to_string(i);
   };
-  if (analysis.firstViolation->pointProblem.has_value())
-    return at(problemText(*analysis.firstViolation->pointProblem), analysis.firstViolation->index);
+  if (analysis.firstViolation->kind == SeriesRuleAnalysis::ViolationKind::Point)
+    return at(problemText(analysis.firstViolation->pointProblem), analysis.firstViolation->index);
   return std::string(name) + " times must be in ascending order";
 }
 
