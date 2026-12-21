@@ -106,7 +106,7 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   materialVisibilityTimer_.setSingleShot(true);
   materialVisibilityTimer_.setInterval(50);
   connect(&materialVisibilityTimer_, &QTimer::timeout, this, [this] {
-    if (!grid_ || grid_.GetPointer() != Module::ProjectManager::instance().gridData().grid()) return;
+    if (!showsProjectGrid()) return;
     if (reconcileMaterialVisibility()) rebuildActorsWithVisibilityFilter();
   });
 }
@@ -464,7 +464,7 @@ void VTKView::onMaterialsModified() {
 
 void VTKView::onMaterialAssignmentsModified() {
   // Grid replacement signals can arrive before the view has loaded the new mesh.
-  if (!grid_ || grid_.GetPointer() != Module::ProjectManager::instance().gridData().grid()) {
+  if (!showsProjectGrid()) {
     return;
   }
   ensureMaterialArrays();
@@ -700,7 +700,7 @@ void VTKView::setMaterialVisibilityStates(const QMap<int, bool>& states) {
   materialVisibility_.clear();
   for (auto it = states.constBegin(); it != states.constEnd(); ++it) materialVisibility_[it.key()] = it.value();
   // A grid being replaced signals before the view is rebuilt; buildGrid then applies the map itself.
-  if (grid_ && grid_.GetPointer() == Module::ProjectManager::instance().gridData().grid()) ensureMaterialArrays();
+  if (showsProjectGrid()) ensureMaterialArrays();
 }
 
 void VTKView::setMaterialVisible(const int materialId, const bool visible) {
@@ -757,6 +757,10 @@ GridLayers::Dims VTKView::layerDims() const {
   // Ids follow the built grid, which is the refined one
   const auto& g = Module::ProjectManager::instance().gridData();
   return {g.refinedNx(), g.refinedNy(), g.refinedNz()};
+}
+
+bool VTKView::showsProjectGrid() const {
+  return grid_ && grid_.GetPointer() == Module::ProjectManager::instance().gridData().grid();
 }
 
 void VTKView::syncMaterialIdsFromProject() const {
