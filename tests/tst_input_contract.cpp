@@ -1,6 +1,8 @@
 // The Input contract: Input files exported for every Simulation type must pass the
 // solver's own check_input, reached through SLE3D's check_input_files.
 #include <QtTest/QtTest>
+#include <QDir>
+#include <QFile>
 #include <QProcess>
 #include <QRegularExpression>
 #include <cmath>
@@ -595,6 +597,28 @@ private slots:
       QCOMPARE(int(pm.timeStepData().outputMode()), outputMode);
       QCOMPARE(pm.timeStepData().outputTimes().size(), size_t(2));
     }
+  }
+
+  void chenSoluteTransportCaseCompletes() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QDir source(QStringLiteral(VSAFT_SOLUTE_TRANSPORT_CASE_DIR));
+    QVERIFY2(source.exists(), qPrintable(source.absolutePath()));
+    const auto files = source.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+    QVERIFY(!files.isEmpty());
+    for (const QFileInfo& file : files)
+      QVERIFY2(QFile::copy(file.absoluteFilePath(), dir.filePath(file.fileName())),
+               qPrintable(file.fileName()));
+
+    QProcess solver;
+    solver.setProgram(QCoreApplication::applicationDirPath() + QStringLiteral("/RUNSLE3D.exe"));
+    solver.setArguments({dir.path()});
+    solver.setProcessChannelMode(QProcess::MergedChannels);
+    solver.start();
+    QVERIFY2(solver.waitForFinished(120000), qPrintable(solver.errorString()));
+    const auto output = solver.readAll();
+    QVERIFY2(solver.exitStatus() == QProcess::NormalExit && solver.exitCode() == 0, output.constData());
   }
 };
 
