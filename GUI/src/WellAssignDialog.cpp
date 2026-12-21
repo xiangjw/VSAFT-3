@@ -695,44 +695,30 @@ void WellAssignDialog::onWellSelectionChanged() {
   updateWellView(currentWellId_);
 }
 
-void WellAssignDialog::onActiveToggled(const bool checked) {
+void WellAssignDialog::editCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change) {
   if (currentWellId_ < 0)
     return;
 
   saveCurrentWell();
   auto* assign = session_->assignment(currentWellId_);
   if (!assign) return;
-  assign->setActive(checked);
+  change(*assign);
   updateWellView(currentWellId_);
   updateWellStatus(currentWellId_);
+}
+
+void WellAssignDialog::onActiveToggled(const bool checked) {
+  editCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setActive(checked); });
 }
 
 void WellAssignDialog::onPumpingToggled(const bool checked) {
-  if (currentWellId_ < 0)
-    return;
-
-  saveCurrentWell();
-  auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  if (checked) {
-    // Enable pumping - initialize with default zero rate if empty
-    assign->enablePumping();
-  } else {
-    // Disable pumping - clear all data
-    assign->clearPumping();
-  }
-  updateWellView(currentWellId_);
-  updateWellStatus(currentWellId_);
+  editCurrentWell([checked](Model::WellStressAssignment& assign) {
+    // Enabling initializes a default zero rate if empty; disabling clears all pumping data.
+    if (checked) assign.enablePumping();
+    else assign.clearPumping();
+  });
 }
 
 void WellAssignDialog::onMonitoringToggled(const bool checked) {
-  if (currentWellId_ < 0)
-    return;
-
-  saveCurrentWell();
-  auto* assign = session_->assignment(currentWellId_);
-  if (!assign) return;
-  assign->setMonitoring(checked);
-  updateWellView(currentWellId_);
-  updateWellStatus(currentWellId_);
+  editCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setMonitoring(checked); });
 }
