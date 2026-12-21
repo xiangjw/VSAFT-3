@@ -23,9 +23,7 @@ MaterialsPanel::MaterialsPanel(QWidget* parent, ProjectRefreshNotifier* refreshN
   // ❌ REMOVED: materials_(materials)
   setupUI();
   updateMaterialsList();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &MaterialsPanel::refreshFromProject);
-  }
+  connectProjectRefresh(refreshNotifier, this, &MaterialsPanel::refreshFromProject);
 }
 
 void MaterialsPanel::refreshFromProject() {

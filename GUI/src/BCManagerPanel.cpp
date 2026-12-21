@@ -17,9 +17,7 @@ BCManagerPanel::BCManagerPanel(QWidget* parent, ProjectRefreshNotifier* refreshN
   : QWidget(parent) {
   setupUI();
   refreshBCList();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &BCManagerPanel::refreshFromProject);
-  }
+  connectProjectRefresh(refreshNotifier, this, &BCManagerPanel::refreshFromProject);
 }
 
 void BCManagerPanel::refreshFromProject() {

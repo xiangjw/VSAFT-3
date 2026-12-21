@@ -22,11 +22,7 @@ StressPanel::StressPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifie
   auto& pm = Module::ProjectManager::instance();
   const auto refreshSummary = [this, &pm] { updateInfoPanel(pm.stressData().getCurrentStressId()); };
   connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, refreshSummary);
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &StressPanel::refreshTable);
-  } else {
-    connect(&pm, &Module::ProjectManager::projectReplaced, this, &StressPanel::refreshTable);
-  }
+  connectProjectRefresh(refreshNotifier, this, &StressPanel::refreshTable);
 }
 
 void StressPanel::setupUI() {

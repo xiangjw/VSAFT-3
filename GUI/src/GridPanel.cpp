@@ -22,9 +22,7 @@
 GridPanel::GridPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   updateGridInfo();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &GridPanel::updateGridInfo);
-  }
+  connectProjectRefresh(refreshNotifier, this, &GridPanel::updateGridInfo);
 }
 
 void GridPanel::setupUI() {

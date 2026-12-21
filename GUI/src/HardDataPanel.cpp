@@ -27,9 +27,7 @@
 HardDataPanel::HardDataPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   refreshTable();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &HardDataPanel::refreshFromProject);
-  }
+  connectProjectRefresh(refreshNotifier, this, &HardDataPanel::refreshFromProject);
 }
 
 void HardDataPanel::refreshFromProject() {

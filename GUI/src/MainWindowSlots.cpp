@@ -57,7 +57,7 @@ void MainWindow::onProjectReplaced() {
     vtkView_->updateGrid(); // the mesh first, including when the project has no grid; it also draws BC nodes and wells
   }
   showCurrentStress(); // legend counts and status; updateGrid drew the viewport
-  projectRefreshNotifier_.notify();
+  projectRefreshNotifier_.notifyProjectReplaced();
   updateMaterialComboBox();
   updateMaterialLegend();
   updateBCLegend();

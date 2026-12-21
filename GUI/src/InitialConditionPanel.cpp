@@ -19,9 +19,7 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent, ProjectRefreshNoti
 
   setupUI();
   loadInitialConditions();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &InitialConditionPanel::onGridChanged);
-  }
+  connectProjectRefresh(refreshNotifier, this, &InitialConditionPanel::onGridChanged);
   auto& data = Module::ProjectManager::instance().initialConditionData();
   connect(&data, &Model::InitialConditionData::initialConditionsChanged, this, [this, &data] {
     isLoading_ = true;

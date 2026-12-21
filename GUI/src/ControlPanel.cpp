@@ -50,9 +50,7 @@ ControlPanel::ControlPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotif
     : QWidget(parent), refreshNotifier_(refreshNotifier) {
   setupUI();
   refreshInverseControl();
-  if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &ControlPanel::refreshInverseControl);
-  }
+  connectProjectRefresh(refreshNotifier, this, &ControlPanel::refreshInverseControl);
 }
 
 void ControlPanel::runSimulation() {

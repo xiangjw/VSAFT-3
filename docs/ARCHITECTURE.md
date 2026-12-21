@@ -55,10 +55,11 @@ SLE3DRun (RUNSLE3D.exe) ──► SLE3D.dll   (console driver)
 
 On Project replacement, `MainWindow` selects a current Stress when needed,
 updates the viewport Grid, then notifies the panel-owned refresh adapters through
-one GUI refresh notifier. Each panel subscribes to that notifier and owns its
-project data refresh. A standalone `StressPanel` without the notifier listens to
-`projectReplaced` directly and refreshes its table and summary, so its lifecycle
-does not depend on `MainWindow`.
+one GUI refresh notifier. Each panel subscribes through the shared
+`connectProjectRefresh` helper and owns its project data refresh. Panels created
+without the notifier fall back to `ProjectManager::projectReplaced`, so their
+lifecycle does not depend on `MainWindow` while the main window still controls
+the order-sensitive viewport step.
 
 ## Data flow
 
