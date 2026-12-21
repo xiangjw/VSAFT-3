@@ -706,6 +706,92 @@ private slots:
     QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
   }
 
+  // The toolbar's view-mode actions and the property combo must agree on which mode is showing.
+  static QAction* viewModeAction(MainWindow& window, const QString& text) {
+    for (auto* action : window.findChildren<QAction*>()) {
+      if (action->text() == text) return action;
+    }
+    return nullptr;
+  }
+
+  void leavingMaterialViewStartsOnFirstRealProperty() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* combo = [&window]() -> QComboBox* {
+      for (auto* c : window.findChildren<QComboBox*>())
+        if (c->accessibleName() == "View property") return c;
+      return nullptr;
+    }();
+    QVERIFY(combo);
+    auto* materialView = viewModeAction(window, "Material View");
+    auto* propertyView = viewModeAction(window, "Property View");
+    QVERIFY(materialView && propertyView);
+    QVERIFY(materialView->isChecked());
+    QCOMPARE(combo->currentIndex(), 0);  // Material is the first item
+
+    propertyView->trigger();
+
+    QVERIFY(propertyView->isChecked());
+    QCOMPARE(combo->currentIndex(), 1);  // the first real property, not Material
+    QVERIFY(combo->currentData().toInt() >= 0);
+  }
+
+  void pickingPropertyInMaterialViewSwitchesToPropertyView() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* combo = [&window]() -> QComboBox* {
+      for (auto* c : window.findChildren<QComboBox*>())
+        if (c->accessibleName() == "View property") return c;
+      return nullptr;
+    }();
+    QVERIFY(combo);
+    auto* materialView = viewModeAction(window, "Material View");
+    auto* propertyView = viewModeAction(window, "Property View");
+    QVERIFY(materialView && propertyView);
+    QVERIFY(materialView->isChecked());
+
+    combo->setCurrentIndex(combo->findData(static_cast<int>(Model::HydroProperty::Kx)));
+
+    QVERIFY(propertyView->isChecked());
+    QVERIFY(!materialView->isChecked());
+  }
+
+  // Hiding a transport property must leave a real property selected and the view still consistent.
+  void hiddenTransportPropertyFallsBackToRealProperty() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* combo = [&window]() -> QComboBox* {
+      for (auto* c : window.findChildren<QComboBox*>())
+        if (c->accessibleName() == "View property") return c;
+      return nullptr;
+    }();
+    QVERIFY(combo);
+    const auto longitudinal = static_cast<int>(Model::HydroProperty::Longitudinal);
+    auto settings = project.modelSettings();
+    settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+    auto* propertyView = viewModeAction(window, "Property View");
+    QVERIFY(propertyView);
+    combo->setCurrentIndex(combo->findData(longitudinal));
+    QVERIFY(propertyView->isChecked());
+
+    settings.setSimulationType(Model::ModelSettings::SimulationType::SteadyStateFlow);
+    project.updateModelSettings(settings);
+    emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
+
+    QCOMPARE(combo->findData(longitudinal), -1);
+    QCOMPARE(combo->currentIndex(), 1);  // the first real property, not Material and not a hidden one
+    QVERIFY(combo->currentData().toInt() != longitudinal);
+    QVERIFY(propertyView->isChecked());
+  }
+
   // A Material edit refills the assign combo in the materialsChanged lambda. It must show the same swatches
   // and "No material" label as the startup fill, not the plain name list.
   void materialEditKeepsAssignComboFill() {
