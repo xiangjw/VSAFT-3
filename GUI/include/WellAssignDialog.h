@@ -82,7 +82,7 @@ private:
   void selectWell(int wellId);
   // Saves the open series, applies `change` to the current well, then rebuilds the view. Every well edit goes through
   // here so the save-before-rebuild order cannot be skipped.
-  void editCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change);
+  void applyToCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change);
 
   // Editor management
   void updateEditorTabs();

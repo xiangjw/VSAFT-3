@@ -607,6 +607,7 @@ void WellAssignDialog::onTimeSeriesChanged() {
   updateChart(currentTabName_);
 }
 
+// No-op when no tab or no well is open, so callers that switch tabs or wells need no guard of their own.
 void WellAssignDialog::saveCurrentWell() {
   if (!tabs_.contains(currentTabName_) || currentWellId_ < 0)
     return;
@@ -697,7 +698,7 @@ void WellAssignDialog::selectWell(const int wellId) {
   updateWellView(wellId);
 }
 
-void WellAssignDialog::editCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change) {
+void WellAssignDialog::applyToCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change) {
   if (currentWellId_ < 0)
     return;
 
@@ -710,11 +711,11 @@ void WellAssignDialog::editCurrentWell(const std::function<void(Model::WellStres
 }
 
 void WellAssignDialog::onActiveToggled(const bool checked) {
-  editCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setActive(checked); });
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setActive(checked); });
 }
 
 void WellAssignDialog::onPumpingToggled(const bool checked) {
-  editCurrentWell([checked](Model::WellStressAssignment& assign) {
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) {
     // Enabling initializes a default zero rate if empty; disabling clears all pumping data.
     if (checked) assign.enablePumping();
     else assign.clearPumping();
@@ -722,5 +723,5 @@ void WellAssignDialog::onPumpingToggled(const bool checked) {
 }
 
 void WellAssignDialog::onMonitoringToggled(const bool checked) {
-  editCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setMonitoring(checked); });
+  applyToCurrentWell([checked](Model::WellStressAssignment& assign) { assign.setMonitoring(checked); });
 }
