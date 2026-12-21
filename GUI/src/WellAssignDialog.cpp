@@ -469,9 +469,7 @@ void WellAssignDialog::onCurrentTabChanged(const int index) {
     return;
   }
 
-  if (tabs_.contains(currentTabName_)) {
-    saveTab(tabs_.at(currentTabName_));
-  }
+  saveCurrentWell();
 
   currentTabName_ = editorTabs_->tabText(index);
   loadTabData(currentTabName_);
@@ -682,17 +680,21 @@ void WellAssignDialog::updateWellStatus(const int wellId) const {
 }
 
 void WellAssignDialog::onWellSelectionChanged() {
-  saveCurrentWell();
   auto selected = tblWells_->selectedItems();
   if (selected.isEmpty()) {
-    currentWellId_ = -1;
-    updateWellView(-1);
+    selectWell(-1);
     return;
   }
 
   auto* item = tblWells_->item(selected.first()->row(), 0);
-  currentWellId_ = item->data(Qt::UserRole).toInt();
-  updateWellView(currentWellId_);
+  selectWell(item->data(Qt::UserRole).toInt());
+}
+
+void WellAssignDialog::selectWell(const int wellId) {
+  // Save the open series under the old well first; saveTab reads currentWellId_.
+  saveCurrentWell();
+  currentWellId_ = wellId;
+  updateWellView(wellId);
 }
 
 void WellAssignDialog::editCurrentWell(const std::function<void(Model::WellStressAssignment&)>& change) {
