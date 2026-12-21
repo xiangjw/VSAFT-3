@@ -4,6 +4,7 @@
 #include <memory>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "ModelSettings.h"
 #include "HydroProperties.h"
 #include "HardData.h"
@@ -23,9 +24,17 @@
 #include <QLabel>
 #include <QScrollArea>
 
-HardDataPanel::HardDataPanel(QWidget* parent) : QWidget(parent) {
+HardDataPanel::HardDataPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   refreshTable();
+  if (refreshNotifier) {
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &HardDataPanel::refreshFromProject);
+  }
+}
+
+void HardDataPanel::refreshFromProject() {
+  refreshTable();
+  updateVisibility();
 }
 
 void HardDataPanel::setupUI() {

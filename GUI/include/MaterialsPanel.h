@@ -10,6 +10,7 @@ class QTableWidget;
 class QTableWidgetItem;
 class QPushButton;
 class QLabel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Enhanced Materials panel with properties display
@@ -23,11 +24,12 @@ class MaterialsPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit MaterialsPanel(QWidget* parent = nullptr); //  CHANGED: Removed materials parameter
+  explicit MaterialsPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr); //  CHANGED: Removed materials parameter
   ~MaterialsPanel() override = default;
 
   void updateMaterialUsage(const std::unordered_map<long, int>& cellMaterialMap) const;
   void updateMaterialsList() const; // Public so MainWindow can call it
+  void refreshFromProject();
 
   // Fill the quick-assign combo with the materials (Not_Used first), keeping the selection or defaulting to Material1
   static void populateAssignCombo(QComboBox* combo);

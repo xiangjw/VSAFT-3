@@ -228,6 +228,8 @@ target_include_directories(tst_legend_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/in
 target_link_libraries(tst_legend_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
 add_executable(tst_materials_panel tst_materials_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/MaterialsPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/MaterialPropertiesDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
@@ -244,6 +246,8 @@ target_include_directories(tst_initial_condition_table PRIVATE ${PROJECT_SOURCE_
 target_link_libraries(tst_initial_condition_table PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
 add_executable(tst_grid_panel tst_grid_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/GridPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/GridDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
@@ -253,6 +257,8 @@ target_include_directories(tst_grid_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/incl
 target_link_libraries(tst_grid_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
 add_executable(tst_bc_manager_panel tst_bc_manager_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/BCManagerPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/BCDefinitionDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
@@ -268,6 +274,8 @@ target_include_directories(tst_project_status_bar PRIVATE ${PROJECT_SOURCE_DIR}/
 target_link_libraries(tst_project_status_bar PRIVATE Qt6::Widgets Qt6::Test)
 
 add_executable(tst_stress_panel tst_stress_panel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/TimeSeriesCsv.cpp

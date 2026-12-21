@@ -5,6 +5,7 @@
 class QTableWidget;
 class QPushButton;
 class QLabel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Panel for managing stress scenarios
@@ -14,9 +15,10 @@ class StressPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit StressPanel(QWidget* parent = nullptr);
+  explicit StressPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   // Rebuilds the table and summary from StressData (after File -> New or a load replaced its content).
   void refreshTable();
+  void refreshFromProject();
 
 private slots:
   void onAddStress();

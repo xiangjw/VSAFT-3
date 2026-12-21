@@ -2,19 +2,31 @@
 #include <QGroupBox>
 #include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "ThemeLoader.h"
 #include "Types.h"
 #include "BoundaryConditionData.h"
+#include "Stress.h"
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
 #include <QLabel>
 
-BCManagerPanel::BCManagerPanel(QWidget* parent)
+BCManagerPanel::BCManagerPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier)
   : QWidget(parent) {
   setupUI();
   refreshBCList();
+  if (refreshNotifier) {
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &BCManagerPanel::refreshFromProject);
+  }
+}
+
+void BCManagerPanel::refreshFromProject() {
+  refreshBCList();
+  if (const Model::Stress* current = Module::ProjectManager::instance().stressData().getCurrentStress()) {
+    updateBCUsage(current->nodeBCAssignments);
+  }
 }
 
 void BCManagerPanel::setupUI() {

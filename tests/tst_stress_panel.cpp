@@ -45,6 +45,24 @@ private slots:
         panel.refreshTable();
         QCOMPARE(pm.stressData().getCurrentStressId(), id);
     }
+
+    void projectReplacementRefreshesStandaloneTable() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::Stress second;
+        second.name = "Second";
+        QVERIFY(pm.addStress(second) >= 0);
+
+        StressPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 2);
+
+        pm.newProject();
+
+        QCOMPARE(table->rowCount(), 1);
+    }
+
     // A fresh project always has one stress: the panel selects it and shows its stored name, never a second default.
     void panelSelectsTheOnlyStressAndShowsItsName() {
         auto& pm = Module::ProjectManager::instance();

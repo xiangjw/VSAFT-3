@@ -6,6 +6,7 @@
 
 class QTableWidget;
 class QPushButton;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Hard data management panel
@@ -15,11 +16,12 @@ class HardDataPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit HardDataPanel(QWidget* parent = nullptr);
+  explicit HardDataPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   ~HardDataPanel() override = default;
 
   void refreshTable() const;
   void updateVisibility(); // ✅ Public method to update based on simulation settings
+  void refreshFromProject();
 
 private slots:
   void onAddPoint();

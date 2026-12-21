@@ -57,43 +57,12 @@ void MainWindow::onProjectReplaced() {
     vtkView_->updateGrid(); // the mesh first, including when the project has no grid; it also draws BC nodes and wells
   }
   showCurrentStress(); // legend counts and status; updateGrid drew the viewport
-  refreshProjectPanels();
-  if (bcPanel_) {
-    if (const Model::Stress* currentStress = stressData.getCurrentStress()) {
-      bcPanel_->updateBCUsage(currentStress->nodeBCAssignments);
-    }
-  }
-  if (settingsPanel_) {
-    settingsPanel_->loadSettings();
-  }
-  refreshSettingsConsumers();
-  if (initialConditionPanel_) {
-    initialConditionPanel_->onGridChanged(); // node count and uniform values of the replaced project
-  }
-}
-
-void MainWindow::refreshProjectPanels() {
-  auto& pm = Module::ProjectManager::instance();
-  if (gridPanel_) {
-    gridPanel_->updateGridInfo();
-  }
+  projectRefreshNotifier_.notify();
   updateMaterialComboBox();
   updateMaterialLegend();
   updateBCLegend();
   updateBCComboBox();
-  if (materialsPanel_) {
-    materialsPanel_->updateMaterialsList();
-    materialsPanel_->updateMaterialUsage(pm.materialData().getAllCellAssignments());
-  }
-  if (bcPanel_) {
-    bcPanel_->refreshBCList();
-  }
-  if (controlPanel_) {
-    controlPanel_->refreshWells(); // wells and stresses
-  }
-  if (hardDataPanel_) {
-    hardDataPanel_->refreshTable();
-  }
+  rebuildPropertyCombo();
 }
 
 void MainWindow::onOpenProject() {

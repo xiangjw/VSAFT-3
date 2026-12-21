@@ -7,6 +7,7 @@ class QPushButton;
 class QTableWidget;
 class QGroupBox;
 class QLabel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Panel for grid creation and editing
@@ -16,11 +17,12 @@ class GridPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit GridPanel(QWidget* parent = nullptr);
+  explicit GridPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   ~GridPanel() override = default;
 
   // Update display when grid changes
   void updateGridInfo();
+  void refreshFromProject();
 
   // Ask for a new grid (File > New); emits signalCreateGrid if the user accepts a uniform grid
   void promptNewGrid();

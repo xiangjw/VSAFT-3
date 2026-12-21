@@ -1,5 +1,6 @@
 ﻿#include "ControlPanel.h"
 #include "EligibilityPrompt.h"
+#include "ProjectRefreshNotifier.h"
 #include "ThemeLoader.h"
 #include "WellPanel.h"
 #include "StressPanel.h"
@@ -45,8 +46,16 @@ QString solverPreference(const QString& saved) {
 }
 }
 
-ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
+ControlPanel::ControlPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier)
+    : QWidget(parent), refreshNotifier_(refreshNotifier) {
   setupUI();
+  refreshInverseControl();
+  if (refreshNotifier) {
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &ControlPanel::refreshFromProject);
+  }
+}
+
+void ControlPanel::refreshFromProject() {
   refreshInverseControl();
 }
 
@@ -111,11 +120,11 @@ void ControlPanel::setupUI() {
   mainLayout->setContentsMargins(0, 0, 0, 0);
 
   // ========== Wells Panel (always visible) ==========
-  wellPanel_ = new WellPanel(this);
+  wellPanel_ = new WellPanel(this, refreshNotifier_);
   mainLayout->addWidget(wellPanel_);
 
   // ========== Stresses Panel (always visible) ==========
-  stressPanel_ = new StressPanel(this);
+  stressPanel_ = new StressPanel(this, refreshNotifier_);
   mainLayout->addWidget(stressPanel_);
 
 
@@ -328,9 +337,9 @@ void ControlPanel::saveInverseControl() {
 
 void ControlPanel::refreshWells() const {
   if (wellPanel_) {
-    wellPanel_->refreshTable();
+    wellPanel_->refreshFromProject();
   }
   if (stressPanel_) {
-    stressPanel_->refreshTable(); // stress table and summary follow the same replaced project data
+    stressPanel_->refreshFromProject();
   }
 }
