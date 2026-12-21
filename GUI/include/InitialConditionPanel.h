@@ -21,7 +21,6 @@ public:
 
   void loadInitialConditions();
   void refreshNodeCount(); // node count and Edit button only: pending inputs stay (grid edits, undo/redo)
-  void refreshFromProject();
 
 public slots:
   void onGridChanged(); //  NEW: Public slot to refresh when grid changes

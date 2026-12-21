@@ -29,7 +29,6 @@ public:
 
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
-  void refreshFromProject();
   void refreshInverseControl(); // also refreshes Output Control: both follow the model and simulation type
 
   /// Ask for a simulation directory, export the input files there and run the solver dialog.

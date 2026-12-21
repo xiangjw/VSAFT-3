@@ -22,7 +22,6 @@ public:
 
   // Update display when grid changes
   void updateGridInfo();
-  void refreshFromProject();
 
   // Ask for a new grid (File > New); emits signalCreateGrid if the user accepts a uniform grid
   void promptNewGrid();

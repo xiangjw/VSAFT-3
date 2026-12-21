@@ -18,7 +18,6 @@ public:
   explicit StressPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   // Rebuilds the table and summary from StressData (after File -> New or a load replaced its content).
   void refreshTable();
-  void refreshFromProject();
 
 private slots:
   void onAddStress();

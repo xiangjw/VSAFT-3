@@ -51,12 +51,8 @@ ControlPanel::ControlPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotif
   setupUI();
   refreshInverseControl();
   if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &ControlPanel::refreshFromProject);
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &ControlPanel::refreshInverseControl);
   }
-}
-
-void ControlPanel::refreshFromProject() {
-  refreshInverseControl();
 }
 
 void ControlPanel::runSimulation() {
@@ -337,9 +333,9 @@ void ControlPanel::saveInverseControl() {
 
 void ControlPanel::refreshWells() const {
   if (wellPanel_) {
-    wellPanel_->refreshFromProject();
+    wellPanel_->refreshTable();
   }
   if (stressPanel_) {
-    stressPanel_->refreshFromProject();
+    stressPanel_->refreshTable();
   }
 }

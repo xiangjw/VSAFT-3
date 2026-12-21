@@ -21,12 +21,8 @@ WellPanel::WellPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) :
   setupUI();
   refreshTable();
   if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &WellPanel::refreshFromProject);
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &WellPanel::refreshTable);
   }
-}
-
-void WellPanel::refreshFromProject() const {
-  refreshTable();
 }
 
 void WellPanel::setupUI() {

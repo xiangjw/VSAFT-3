@@ -20,7 +20,7 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent, ProjectRefreshNoti
   setupUI();
   loadInitialConditions();
   if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &InitialConditionPanel::refreshFromProject);
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &InitialConditionPanel::onGridChanged);
   }
   auto& data = Module::ProjectManager::instance().initialConditionData();
   connect(&data, &Model::InitialConditionData::initialConditionsChanged, this, [this, &data] {
@@ -29,10 +29,6 @@ InitialConditionPanel::InitialConditionPanel(QWidget* parent, ProjectRefreshNoti
     spnConstantConc_->setValue(data.uniformConcentration());
     isLoading_ = false;
   });
-}
-
-void InitialConditionPanel::refreshFromProject() {
-  onGridChanged();
 }
 
 void InitialConditionPanel::setupUI() {

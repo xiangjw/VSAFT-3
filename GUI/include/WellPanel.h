@@ -24,7 +24,6 @@ public:
   ~WellPanel() override = default;
 
   void refreshTable() const; // moved to public so ControlPanel can call it on load
-  void refreshFromProject() const;
 
 private slots:
   void onAddWell();

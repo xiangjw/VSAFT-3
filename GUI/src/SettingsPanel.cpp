@@ -21,12 +21,8 @@ SettingsPanel::SettingsPanel(QWidget* parent, ProjectRefreshNotifier* refreshNot
   setupUI();
   loadSettings();
   if (refreshNotifier) {
-    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &SettingsPanel::refreshFromProject);
+    connect(refreshNotifier, &ProjectRefreshNotifier::ready, this, &SettingsPanel::loadSettings);
   }
-}
-
-void SettingsPanel::refreshFromProject() {
-  loadSettings();
 }
 
 void SettingsPanel::setupUI() {

@@ -34,7 +34,6 @@ public:
   explicit SettingsPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
 
   void loadSettings();
-  void refreshFromProject();
 
 signals:
   void signalSettingsChanged();
