@@ -8,14 +8,9 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QDoubleSpinBox>
-#include <QTableWidget>
 #include <QTabWidget>
-#include <QRadioButton>
-#include <QFileDialog>
 #include <QMessageBox>
-#include <QHeaderView>
 #include <QDialogButtonBox>
-#include <QInputDialog>
 
 GridDialog::GridDialog(QWidget* parent) : QDialog(parent) {
   setupUI();
@@ -27,14 +22,11 @@ GridDialog::GridDialog(QWidget* parent) : QDialog(parent) {
 void GridDialog::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
 
-  // Tab widget for different grid types
   tabWidget_ = new QTabWidget(this);
   createUniformTab();
-  createVariableTab();
-  createFromFileTab();
   mainLayout->addWidget(tabWidget_);
 
-  // Origin section (shared)
+  // Origin section
   auto* originGroup = new QGroupBox("Grid Origin", this);
   auto* originLayout = new QHBoxLayout(originGroup);
 
@@ -160,203 +152,14 @@ void GridDialog::createUniformTab() {
   tabWidget_->addTab(uniformWidget, "Uniform Grid");
 }
 
-void GridDialog::createVariableTab() {
-  auto* varWidget = new QWidget(this);
-  auto* layout = new QVBoxLayout(varWidget);
-
-  auto* infoLabel = new QLabel(
-      "Create a grid with variable cell spacing. Generate spacing patterns or enter manually.", this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
-
-  // Number of cells
-  auto* countLayout = new QHBoxLayout();
-  countLayout->addWidget(new QLabel("NX:", this));
-  spinVarNX_ = new QSpinBox(this);
-  GridInputLimits::configureCount(spinVarNX_, GridInputLimits::Axis::X);
-  spinVarNX_->setValue(10);
-  countLayout->addWidget(spinVarNX_);
-
-  countLayout->addWidget(new QLabel("NY:", this));
-  spinVarNY_ = new QSpinBox(this);
-  GridInputLimits::configureCount(spinVarNY_, GridInputLimits::Axis::Y);
-  spinVarNY_->setValue(10);
-  countLayout->addWidget(spinVarNY_);
-
-  countLayout->addWidget(new QLabel("NZ:", this));
-  spinVarNZ_ = new QSpinBox(this);
-  GridInputLimits::configureCount(spinVarNZ_, GridInputLimits::Axis::Z);
-  spinVarNZ_->setValue(5);
-  countLayout->addWidget(spinVarNZ_);
-  countLayout->addStretch();
-
-  layout->addLayout(countLayout);
-
-  // Spacing tables in tabs
-  auto* spacingTabs = new QTabWidget(this);
-
-  // X spacing
-  auto* xWidget = new QWidget(this);
-  auto* xLayout = new QVBoxLayout(xWidget);
-  tableXSpacing_ = new QTableWidget(0, 2, this);
-  tableXSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
-  tableXSpacing_->horizontalHeader()->setStretchLastSection(true);
-  xLayout->addWidget(tableXSpacing_);
-  btnGenerateX_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateX_, &QPushButton::clicked, this, [this] { generateVariableSpacing('X'); });
-  xLayout->addWidget(btnGenerateX_);
-  spacingTabs->addTab(xWidget, "X Spacing");
-
-  // Y spacing
-  auto* yWidget = new QWidget(this);
-  auto* yLayout = new QVBoxLayout(yWidget);
-  tableYSpacing_ = new QTableWidget(0, 2, this);
-  tableYSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
-  tableYSpacing_->horizontalHeader()->setStretchLastSection(true);
-  yLayout->addWidget(tableYSpacing_);
-  btnGenerateY_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateY_, &QPushButton::clicked, this, [this] { generateVariableSpacing('Y'); });
-  yLayout->addWidget(btnGenerateY_);
-  spacingTabs->addTab(yWidget, "Y Spacing");
-
-  // Z spacing
-  auto* zWidget = new QWidget(this);
-  auto* zLayout = new QVBoxLayout(zWidget);
-  tableZSpacing_ = new QTableWidget(0, 2, this);
-  tableZSpacing_->setHorizontalHeaderLabels({"Layer", "Size"});
-  tableZSpacing_->horizontalHeader()->setStretchLastSection(true);
-  zLayout->addWidget(tableZSpacing_);
-  btnGenerateZ_ = new QPushButton("Generate Pattern...", this);
-  connect(btnGenerateZ_, &QPushButton::clicked, this, [this] { generateVariableSpacing('Z'); });
-  zLayout->addWidget(btnGenerateZ_);
-  spacingTabs->addTab(zWidget, "Z Spacing");
-
-  layout->addWidget(spacingTabs);
-
-  tabWidget_->addTab(varWidget, "Variable Grid");
-}
-
-void GridDialog::createFromFileTab() {
-  auto* fileWidget = new QWidget(this);
-  auto* layout = new QVBoxLayout(fileWidget);
-
-  auto* infoLabel = new QLabel(
-      "Load grid configuration from a file (CSV or text format).", this);
-  infoLabel->setWordWrap(true);
-  layout->addWidget(infoLabel);
-
-  auto* fileLayout = new QHBoxLayout();
-  fileLayout->addWidget(new QLabel("File:", this));
-  editFilePath_ = new QLineEdit(this);
-  editFilePath_->setPlaceholderText("Select a grid file...");
-  fileLayout->addWidget(editFilePath_);
-
-  btnBrowseFile_ = new QPushButton("Browse...", this);
-  connect(btnBrowseFile_, &QPushButton::clicked, this, [this] {
-    QString fileName = QFileDialog::getOpenFileName(this, "Select Grid File",
-                                                    QString(), "Text Files (*.txt *.csv);;All Files (*.*)");
-    if (!fileName.isEmpty()) {
-      editFilePath_->setText(fileName);
-      // TODO: Parse file and update lblFileInfo_
-    }
-  });
-  fileLayout->addWidget(btnBrowseFile_);
-  layout->addLayout(fileLayout);
-
-  lblFileInfo_ = new QLabel("No file selected", this);
-  Theme::setRole(lblFileInfo_, "fileInfo");
-  layout->addWidget(lblFileInfo_);
-
-  layout->addStretch();
-  tabWidget_->addTab(fileWidget, "From File");
-}
-
-void GridDialog::generateVariableSpacing(const char direction) {
-  QTableWidget* table = nullptr;
-  int count = 0;
-
-  if (direction == 'X') {
-    table = tableXSpacing_;
-    count = spinVarNX_->value();
-  } else if (direction == 'Y') {
-    table = tableYSpacing_;
-    count = spinVarNY_->value();
-  } else {
-    table = tableZSpacing_;
-    count = spinVarNZ_->value();
-  }
-
-  QStringList items = {"Uniform", "Graded (Fine to Coarse)", "Graded (Coarse to Fine)", "Custom"};
-  bool ok;
-  QString item = QInputDialog::getItem(this, "Generate Spacing Pattern",
-                                       QString("Select spacing pattern for %1 direction:").arg(direction), items, 0,
-                                       false, &ok);
-
-  if (!ok)
-    return;
-
-  table->setRowCount(count);
-
-  if (item == "Uniform") {
-    double size = QInputDialog::getDouble(this, "Uniform Spacing",
-                                          "Enter uniform cell size:", 1.0, 0.001, 1e6, 3, &ok);
-    if (!ok)
-      return;
-
-    for (int i = 0; i < count; ++i) {
-      table->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-      table->setItem(i, 1, new QTableWidgetItem(QString::number(size, 'f', 3)));
-    }
-  } else if (item.startsWith("Graded")) {
-    double minSize = QInputDialog::getDouble(this, "Graded Spacing",
-                                             "Enter minimum cell size:", 0.5, 0.001, 1e6, 3, &ok);
-    if (!ok)
-      return;
-
-    double maxSize = QInputDialog::getDouble(this, "Graded Spacing",
-                                             "Enter maximum cell size:", 2.0, 0.001, 1e6, 3, &ok);
-    if (!ok)
-      return;
-
-    bool fineToCoarse = item.contains("Fine to Coarse");
-
-    for (int i = 0; i < count; ++i) {
-      double fraction = static_cast<double>(i) / (count - 1);
-      double size = fineToCoarse ? minSize + (maxSize - minSize) * fraction : maxSize - (maxSize - minSize) * fraction;
-
-      table->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-      table->setItem(i, 1, new QTableWidgetItem(QString::number(size, 'f', 3)));
-    }
-  }
-}
-
 void GridDialog::onValidateAndAccept() {
-  if (validateInput()) {
-    gridType_ = static_cast<GridType>(tabWidget_->currentIndex());
+  if (validateInput())
     accept();
-  }
 }
 
 bool GridDialog::validateInput() {
-  int currentTab = tabWidget_->currentIndex();
-
-  if (currentTab == 0) {
-    // Uniform
-    if (spinNX_->value() * spinNY_->value() * spinNZ_->value() > Module::ProjectManager::maxGridCells()) {
-      QMessageBox::warning(this, "Too Many Cells", QString::fromStdString(Module::ProjectManager::gridLimitMessage()));
-      return false;
-    }
-    return true;
-  }
-  if (currentTab == 1) {
-    // Variable
-    // TODO: Validate variable spacing tables
-    return true;
-  }
-  // From file
-  if (editFilePath_->text().isEmpty()) {
-    QMessageBox::warning(this, "No File Selected",
-                         "Please select a grid file.");
+  if (spinNX_->value() * spinNY_->value() * spinNZ_->value() > Module::ProjectManager::maxGridCells()) {
+    QMessageBox::warning(this, "Too Many Cells", QString::fromStdString(Module::ProjectManager::gridLimitMessage()));
     return false;
   }
   return true;
@@ -371,19 +174,3 @@ double GridDialog::getDZ() const { return spinDZ_->value(); }
 double GridDialog::getOriginX() const { return spinOriginX_->value(); }
 double GridDialog::getOriginY() const { return spinOriginY_->value(); }
 double GridDialog::getOriginZ() const { return spinOriginZ_->value(); }
-
-void GridDialog::onGenerateVariable() {
-  // This is now handled by generateVariableSpacing()
-  // which is called from the individual button handlers
-}
-
-void GridDialog::onImportSpacing() {
-  QString fileName = QFileDialog::getOpenFileName(this, "Import Spacing",
-                                                  QString(), "Text Files (*.txt *.csv);;All Files (*.*)");
-
-  if (!fileName.isEmpty()) {
-    // TODO: Parse file and populate spacing tables
-    QMessageBox::information(this, "Import Spacing",
-                             "Spacing import functionality coming soon!");
-  }
-}

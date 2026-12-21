@@ -56,17 +56,15 @@ private slots:
     QVERIFY(tabs);
     const auto panelCounts = panel.findChildren<QSpinBox*>();
     const auto uniformCounts = tabs->widget(0)->findChildren<QSpinBox*>();
-    const auto variableCounts = tabs->widget(1)->findChildren<QSpinBox*>();
     const auto panelSizes = panel.findChildren<QDoubleSpinBox*>();
     const auto dialogSizes = tabs->widget(0)->findChildren<QDoubleSpinBox*>();
     QCOMPARE(panelCounts.size(), 3);
     QCOMPARE(uniformCounts.size(), 3);
-    QCOMPARE(variableCounts.size(), 3);
     QCOMPARE(panelSizes.size(), 3);
     QCOMPARE(dialogSizes.size(), 3);
 
     for (int axis = 0; axis < 3; ++axis) {
-      for (auto* count : {panelCounts[axis], uniformCounts[axis], variableCounts[axis]}) {
+      for (auto* count : {panelCounts[axis], uniformCounts[axis]}) {
         QCOMPARE(count->minimum(), 1);
         QCOMPARE(count->maximum(), axis == 2 ? 200 : 500);
         count->setValue(0);
@@ -90,6 +88,15 @@ private slots:
         QCOMPARE(size->value(), 1000000.0);
       }
     }
+  }
+
+  // Only uniform grids can be created from the dialog; other tabs must not offer a choice that does nothing.
+  void gridDialogOffersOnlyUniformGrid() {
+    GridDialog dialog;
+    auto* tabs = dialog.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->tabText(0), QString("Uniform Grid"));
   }
 
   void createsGridWithMinimumSpacing() {
