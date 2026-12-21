@@ -52,12 +52,10 @@ private slots:
   void gridCreationControlsHaveConsistentLimits() {
     GridPanel panel;
     GridDialog dialog;
-    auto* tabs = dialog.findChild<QTabWidget*>();
-    QVERIFY(tabs);
     const auto panelCounts = panel.findChildren<QSpinBox*>();
-    const auto uniformCounts = tabs->widget(0)->findChildren<QSpinBox*>();
+    const auto uniformCounts = dialog.findChildren<QSpinBox*>();
     const auto panelSizes = panel.findChildren<QDoubleSpinBox*>();
-    const auto dialogSizes = tabs->widget(0)->findChildren<QDoubleSpinBox*>();
+    const auto dialogSizes = dialog.findChildren<QDoubleSpinBox*>();
     QCOMPARE(panelCounts.size(), 3);
     QCOMPARE(uniformCounts.size(), 3);
     QCOMPARE(panelSizes.size(), 3);
@@ -90,13 +88,14 @@ private slots:
     }
   }
 
-  // Only uniform grids can be created from the dialog; other tabs must not offer a choice that does nothing.
-  void gridDialogOffersOnlyUniformGrid() {
+  // The dialog creates only uniform grids, so it shows no tabs and no origin controls that nothing reads.
+  void gridDialogHasNoTabsOrOriginControls() {
     GridDialog dialog;
-    auto* tabs = dialog.findChild<QTabWidget*>();
-    QVERIFY(tabs);
-    QCOMPARE(tabs->count(), 1);
-    QCOMPARE(tabs->tabText(0), QString("Uniform Grid"));
+    QVERIFY(!dialog.findChild<QTabWidget*>());
+    for (auto* box : dialog.findChildren<QGroupBox*>()) {
+      QVERIFY(box->title() != "Grid Origin");
+    }
+    QCOMPARE(dialog.findChildren<QDoubleSpinBox*>().size(), 3);
   }
 
   void createsGridWithMinimumSpacing() {

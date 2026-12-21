@@ -3,12 +3,10 @@
 #include <QDialog>
 
 // Forward declarations
-class QTabWidget;
+class QVBoxLayout;
 class QSpinBox;
 class QDoubleSpinBox;
 class QPushButton;
-class QRadioButton;
-class QGroupBox;
 class QLabel;
 
 /**
@@ -30,20 +28,13 @@ public:
   double getDY() const;
   double getDZ() const;
 
-  // Origin
-  double getOriginX() const;
-  double getOriginY() const;
-  double getOriginZ() const;
-
 private slots:
   void onValidateAndAccept();
 
 private:
   void setupUI();
-  void createUniformTab();
+  void createUniformControls(QVBoxLayout* layout);
   bool validateInput();
-
-  QTabWidget* tabWidget_{nullptr};
 
   // Uniform grid controls
   QSpinBox* spinNX_{nullptr};
@@ -52,11 +43,6 @@ private:
   QDoubleSpinBox* spinDX_{nullptr};
   QDoubleSpinBox* spinDY_{nullptr};
   QDoubleSpinBox* spinDZ_{nullptr};
-
-  // Origin controls
-  QDoubleSpinBox* spinOriginX_{nullptr};
-  QDoubleSpinBox* spinOriginY_{nullptr};
-  QDoubleSpinBox* spinOriginZ_{nullptr};
 
   // Common controls
   QPushButton* btnOK_{nullptr};
