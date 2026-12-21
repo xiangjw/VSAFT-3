@@ -9,6 +9,7 @@ Focused run, failing QtTest assertion, large legacy grid cases, or Windows envir
 ## GUI smoke tests
 
 Use [Cua Driver](docs/CUA_DRIVER.md) for VSAFT window, dialog, menu, and viewport tests. Follow the [smoke checklist](docs/SMOKE_TEST.md), add one result-log row for every GUI, Module or Model change, and include the exact commit, driver/delivery mode, observed checks, and unverified paths. Foreground input requires the user's explicit approval.
+Cua Driver is the primary GUI testing method for repeatable verification, regression checks, and release evidence. Skydive is supplementary: use it for exploratory testing, usability review, demonstrations, and discovering workflows or visual issues. Any issue found with Skydive should be reproduced and verified with Cua Driver or a deterministic automated test before it is considered fixed.
 
 For work spanning multiple issues, follow `docs/ISSUE_WORKFLOW.md`.
 
