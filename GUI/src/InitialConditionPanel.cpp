@@ -2,6 +2,7 @@
 #include "ThemeLoader.h"
 #include "InitialConditionTableDialog.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -13,11 +14,12 @@
 #include <QTextStream>
 #include <QRegularExpression>
 
-InitialConditionPanel::InitialConditionPanel(QWidget* parent) : QWidget(parent) {
+InitialConditionPanel::InitialConditionPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
 
   setupUI();
   loadInitialConditions();
+  connectProjectRefresh(refreshNotifier, this, &InitialConditionPanel::onGridChanged);
   auto& data = Module::ProjectManager::instance().initialConditionData();
   connect(&data, &Model::InitialConditionData::initialConditionsChanged, this, [this, &data] {
     isLoading_ = true;

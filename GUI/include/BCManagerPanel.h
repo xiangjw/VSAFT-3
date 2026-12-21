@@ -7,6 +7,7 @@
 
 class QVBoxLayout;
 class QHBoxLayout;
+class ProjectRefreshNotifier;
 
 namespace Model {
 class BoundaryCondition;
@@ -26,12 +27,13 @@ class BCManagerPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit BCManagerPanel(QWidget* parent = nullptr);
+  explicit BCManagerPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   ~BCManagerPanel() override = default;
 
   // Refresh display from ProjectManager data
   void refreshBCList() const;
   void updateBCUsage(const std::map<long, int>& nodeBCMap) const;
+  void refreshFromProject();
 
   // Fill the quick-assign BC combo ("(Remove BC)" first), keeping the selection when it is still valid
   static void populateAssignCombo(QComboBox* combo);

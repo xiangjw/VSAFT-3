@@ -2,6 +2,7 @@
 #include <QGroupBox>
 #include "MaterialPropertiesDialog.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "ThemeLoader.h"
 #include "Types.h"
 #include <QGridLayout>
@@ -18,10 +19,17 @@
 #include <QComboBox>
 #include <QIcon>
 
-MaterialsPanel::MaterialsPanel(QWidget* parent) : QWidget(parent) {
+MaterialsPanel::MaterialsPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   // ❌ REMOVED: materials_(materials)
   setupUI();
   updateMaterialsList();
+  connectProjectRefresh(refreshNotifier, this, &MaterialsPanel::refreshFromProject);
+}
+
+void MaterialsPanel::refreshFromProject() {
+  auto& project = Module::ProjectManager::instance();
+  updateMaterialsList();
+  updateMaterialUsage(project.materialData().getAllCellAssignments());
 }
 
 void MaterialsPanel::setupUI() {

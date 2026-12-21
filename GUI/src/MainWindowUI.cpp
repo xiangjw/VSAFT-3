@@ -78,7 +78,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   generalContentLayout->setSpacing(Theme::sidebarSectionSpacing);
 
   // Grid panel - make more compact
-  gridPanel_ = new GridPanel(generalContent);
+  gridPanel_ = new GridPanel(generalContent, &projectRefreshNotifier_);
   gridPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   generalContentLayout->addWidget(gridPanel_);
 
@@ -90,7 +90,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   });
 
   // Settings panel
-  settingsPanel_ = new SettingsPanel(generalContent);
+  settingsPanel_ = new SettingsPanel(generalContent, &projectRefreshNotifier_);
   settingsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   generalContentLayout->addWidget(settingsPanel_);
   generalContentLayout->addStretch();
@@ -115,19 +115,19 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingContentLayout->setSpacing(Theme::sidebarSectionSpacing);
   settingContentLayout->setContentsMargins(sidebarMargins);
 
-  materialsPanel_ = new MaterialsPanel(settingContentWidget);
+  materialsPanel_ = new MaterialsPanel(settingContentWidget, &projectRefreshNotifier_);
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
 
-  bcPanel_ = new BCManagerPanel(settingContentWidget);
+  bcPanel_ = new BCManagerPanel(settingContentWidget, &projectRefreshNotifier_);
   bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(bcPanel_);
 
-  initialConditionPanel_ = new InitialConditionPanel(settingContentWidget);
+  initialConditionPanel_ = new InitialConditionPanel(settingContentWidget, &projectRefreshNotifier_);
   initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(initialConditionPanel_);
 
-  hardDataPanel_ = new HardDataPanel(settingContentWidget);
+  hardDataPanel_ = new HardDataPanel(settingContentWidget, &projectRefreshNotifier_);
   hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(hardDataPanel_);
 
@@ -155,7 +155,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   controlContentLayout->setContentsMargins(sidebarMargins);
   controlContentLayout->setSpacing(Theme::sidebarSectionSpacing);
 
-  controlPanel_ = new ControlPanel(controlContent);
+  controlPanel_ = new ControlPanel(controlContent, &projectRefreshNotifier_);
   controlPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   controlContentLayout->addWidget(controlPanel_);
   controlContentLayout->addStretch();

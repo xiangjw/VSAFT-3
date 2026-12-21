@@ -10,6 +10,7 @@ class QDoubleSpinBox;
 class QLineEdit;
 class QCheckBox;
 class QLabel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Well management panel
@@ -19,7 +20,7 @@ class WellPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit WellPanel(QWidget* parent = nullptr);
+  explicit WellPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
   ~WellPanel() override = default;
 
   void refreshTable() const; // moved to public so ControlPanel can call it on load

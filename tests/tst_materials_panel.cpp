@@ -8,6 +8,7 @@
 #include "MaterialPropertiesDialog.h"
 #include "MaterialsPanel.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 
 // Delete/Edit must follow the table's real selection through a rebuild (undo of a deletion, New).
 class TstMaterialsPanel : public QObject {
@@ -109,6 +110,38 @@ private slots:
         QVERIFY(!del->isEnabled());
         QVERIFY(!button(panel, "Edit")->isEnabled());
         QMetaObject::invokeMethod(&panel, "onRemoveMaterial"); // no row: must return quietly
+    }
+
+    void standalonePanelRefreshesAfterProjectReplacement() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.materialData().addMaterial(Model::MaterialDefinition(0, "Sand"));
+
+        MaterialsPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 2);
+
+        pm.newProject();
+
+        QCOMPARE(table->rowCount(), 1);
+    }
+
+    void injectedNotifierRefreshesPanel() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        ProjectRefreshNotifier notifier;
+        MaterialsPanel panel(nullptr, &notifier);
+        auto* table = panel.findChild<QTableWidget*>();
+        QVERIFY(table);
+        QCOMPARE(table->rowCount(), 1);
+
+        pm.materialData().addMaterial(Model::MaterialDefinition(0, "Sand"));
+        QCOMPARE(table->rowCount(), 1);
+
+        notifier.notifyProjectReplaced();
+
+        QCOMPARE(table->rowCount(), 2);
     }
 
     // The porosity spin box allows 0 and 1, which the Material rejects: OK must name the problem.

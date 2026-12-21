@@ -7,6 +7,7 @@
 #include "ThemeLoader.h"
 #include "GridDialog.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -18,9 +19,10 @@
 #include <QMessageBox>
 #include <QInputDialog>
 
-GridPanel::GridPanel(QWidget* parent) : QWidget(parent) {
+GridPanel::GridPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   updateGridInfo();
+  connectProjectRefresh(refreshNotifier, this, &GridPanel::updateGridInfo);
 }
 
 void GridPanel::setupUI() {

@@ -2,6 +2,7 @@
 #include <QGroupBox>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "Stress.h"
 #include "StressData.h"
 #include "WellAssignDialog.h"
@@ -14,14 +15,14 @@
 #include <QCheckBox>
 #include <QLabel>
 
-StressPanel::StressPanel(QWidget* parent) : QWidget(parent) {
+StressPanel::StressPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   refreshTable();
   ensureStressSelected();
   auto& pm = Module::ProjectManager::instance();
   const auto refreshSummary = [this, &pm] { updateInfoPanel(pm.stressData().getCurrentStressId()); };
   connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, this, refreshSummary);
-  connect(&pm, &Module::ProjectManager::projectReplaced, this, refreshSummary);
+  connectProjectRefresh(refreshNotifier, this, &StressPanel::refreshTable);
 }
 
 void StressPanel::setupUI() {

@@ -14,6 +14,7 @@ class QCheckBox;
 class QSpinBox;
 class QDoubleSpinBox;
 namespace Model { class ModelSettings; }
+class ProjectRefreshNotifier;
 
 /// One Settings widget wired to one ModelSettings value.
 struct SettingsField {
@@ -30,7 +31,7 @@ class SettingsPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit SettingsPanel(QWidget* parent = nullptr);
+  explicit SettingsPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
 
   void loadSettings();
 

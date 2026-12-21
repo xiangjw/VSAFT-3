@@ -4,6 +4,7 @@
 #include <QString>
 #include "Types.h"
 #include "PropertyLegendDialog.h"
+#include "ProjectRefreshNotifier.h"
 #include "TecplotLauncher.h"
 
 namespace Model {
@@ -100,9 +101,8 @@ private:
   void updateRecentFileActions() const;
   static QString strippedName(const QString& fullFileName);
   bool checkDirty();
-  void refreshProjectPanels();
   void refreshWells() const; // legend well counts and the 3D wells, after any stress or well change
-  void onProjectReplaced(); // load, new Project and grid replacement: the one refresh of every panel and the viewport
+  void onProjectReplaced(); // load, new Project and grid replacement: coordinate the viewport and panel refresh
   void updateMenuState() const;
   void updateSaveState() const;
   void updateBCLegend() const;
@@ -122,6 +122,7 @@ private:
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
   QScrollArea* rightScrollArea_{nullptr};
+  ProjectRefreshNotifier projectRefreshNotifier_{this};
 
   // Quick assignment combos
   QComboBox* materialCombo_{nullptr};

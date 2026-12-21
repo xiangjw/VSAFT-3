@@ -7,6 +7,7 @@ class QGroupBox;
 class QDoubleSpinBox;
 class QPushButton;
 class QLabel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Initial condition panel for Setting tab
@@ -16,7 +17,7 @@ class InitialConditionPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit InitialConditionPanel(QWidget* parent = nullptr);
+  explicit InitialConditionPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
 
   void loadInitialConditions();
   void refreshNodeCount(); // node count and Edit button only: pending inputs stay (grid edits, undo/redo)

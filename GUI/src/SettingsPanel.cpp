@@ -1,6 +1,7 @@
 #include "SettingsPanel.h"
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "ModelSettings.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -16,9 +17,10 @@
 #include <functional>
 #include <QScopedValueRollback>
 
-SettingsPanel::SettingsPanel(QWidget* parent) : QWidget(parent) {
+SettingsPanel::SettingsPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   loadSettings();
+  connectProjectRefresh(refreshNotifier, this, &SettingsPanel::loadSettings);
 }
 
 void SettingsPanel::setupUI() {

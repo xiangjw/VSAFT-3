@@ -14,6 +14,7 @@ class QListWidget;
 class QDialogButtonBox;
 class WellPanel;
 class StressPanel;
+class ProjectRefreshNotifier;
 
 /**
  * @brief Control panel for Control tab
@@ -24,7 +25,7 @@ class ControlPanel : public QWidget {
   Q_OBJECT
 
 public:
-  explicit ControlPanel(QWidget* parent = nullptr);
+  explicit ControlPanel(QWidget* parent = nullptr, ProjectRefreshNotifier* refreshNotifier = nullptr);
 
   /// Called after a project is loaded to repopulate the wells table.
   void refreshWells() const;
@@ -57,6 +58,7 @@ private:
   // Wells and Stresses panels (always visible)
   WellPanel* wellPanel_{nullptr};
   StressPanel* stressPanel_{nullptr};
+  ProjectRefreshNotifier* refreshNotifier_{nullptr};
 
   // ========== Output Control ==========
   QGroupBox* outputGroup_{nullptr};

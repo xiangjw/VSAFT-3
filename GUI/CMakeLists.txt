@@ -6,6 +6,7 @@ set(GUI_SOURCES
     src/main.cpp
     src/MainWindow.cpp
     src/MainWindowUI.cpp
+    src/ProjectRefreshNotifier.cpp
     src/ProjectStatusBar.cpp
     src/MainWindowSlots.cpp
     src/VTKView.cpp
@@ -63,6 +64,7 @@ set(GUI_SOURCES
 # GUI headers
 set(GUI_HEADERS
     include/MainWindow.h
+    include/ProjectRefreshNotifier.h
     include/ProjectStatusBar.h
     include/VTKView.h
     include/GridLayers.h

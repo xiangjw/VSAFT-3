@@ -2,6 +2,7 @@
 #include <QGroupBox>
 #include "ThemeLoader.h"
 #include "ProjectManager.h"
+#include "ProjectRefreshNotifier.h"
 #include "WellDefinition.h"
 #include <QHBoxLayout>
 #include <QTableWidget>
@@ -16,9 +17,10 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 
-WellPanel::WellPanel(QWidget* parent) : QWidget(parent) {
+WellPanel::WellPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   refreshTable();
+  connectProjectRefresh(refreshNotifier, this, &WellPanel::refreshTable);
 }
 
 void WellPanel::setupUI() {
