@@ -195,7 +195,7 @@ void GridPanel::onCreateUniformGrid() {
 
 void GridPanel::promptNewGrid() {
   GridDialog dialog(this);
-  if (dialog.exec() == QDialog::Accepted && dialog.getGridType() == GridDialog::Uniform) {
+  if (dialog.exec() == QDialog::Accepted) {
     emit signalCreateGrid(dialog.getNX(), dialog.getNY(), dialog.getNZ(), dialog.getDX(), dialog.getDY(),
                           dialog.getDZ());
   }

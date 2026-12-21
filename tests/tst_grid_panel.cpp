@@ -52,21 +52,17 @@ private slots:
   void gridCreationControlsHaveConsistentLimits() {
     GridPanel panel;
     GridDialog dialog;
-    auto* tabs = dialog.findChild<QTabWidget*>();
-    QVERIFY(tabs);
     const auto panelCounts = panel.findChildren<QSpinBox*>();
-    const auto uniformCounts = tabs->widget(0)->findChildren<QSpinBox*>();
-    const auto variableCounts = tabs->widget(1)->findChildren<QSpinBox*>();
+    const auto uniformCounts = dialog.findChildren<QSpinBox*>();
     const auto panelSizes = panel.findChildren<QDoubleSpinBox*>();
-    const auto dialogSizes = tabs->widget(0)->findChildren<QDoubleSpinBox*>();
+    const auto dialogSizes = dialog.findChildren<QDoubleSpinBox*>();
     QCOMPARE(panelCounts.size(), 3);
     QCOMPARE(uniformCounts.size(), 3);
-    QCOMPARE(variableCounts.size(), 3);
     QCOMPARE(panelSizes.size(), 3);
     QCOMPARE(dialogSizes.size(), 3);
 
     for (int axis = 0; axis < 3; ++axis) {
-      for (auto* count : {panelCounts[axis], uniformCounts[axis], variableCounts[axis]}) {
+      for (auto* count : {panelCounts[axis], uniformCounts[axis]}) {
         QCOMPARE(count->minimum(), 1);
         QCOMPARE(count->maximum(), axis == 2 ? 200 : 500);
         count->setValue(0);
@@ -90,6 +86,16 @@ private slots:
         QCOMPARE(size->value(), 1000000.0);
       }
     }
+  }
+
+  // The dialog creates only uniform grids, so it shows no tabs and no origin controls that nothing reads.
+  void gridDialogHasNoTabsOrOriginControls() {
+    GridDialog dialog;
+    QVERIFY(!dialog.findChild<QTabWidget*>());
+    for (auto* box : dialog.findChildren<QGroupBox*>()) {
+      QVERIFY(box->title() != "Grid Origin");
+    }
+    QCOMPARE(dialog.findChildren<QDoubleSpinBox*>().size(), 3);
   }
 
   void createsGridWithMinimumSpacing() {
