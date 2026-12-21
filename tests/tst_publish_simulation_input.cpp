@@ -42,6 +42,27 @@ private slots:
     QVERIFY(QString::fromStdString(error).contains("b.dat"));
     QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a")); // untouched: checked up front
   }
+  // Publishing is atomic per file, not per set: a failure after the first commit leaves old and new mixed.
+  // The error must say so, and the files not yet reached must stay untouched.
+  void failureAfterFirstCommitLeavesMixedFilesAndSaysSo() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+    QVERIFY(QFile::setPermissions(dest.filePath("b.dat"), QFileDevice::ReadOwner)); // cannot be replaced
+    std::string error;
+    const bool published = Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error);
+    QFile::setPermissions(dest.filePath("b.dat"), QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    QVERIFY2(!published, "replacing a read-only target should fail");
+    const auto message = QString::fromStdString(error);
+    QVERIFY2(message.contains("b.dat"), error.c_str());
+    QVERIFY2(message.contains("earlier files may already have been replaced"), error.c_str());
+    QCOMPARE(read(dest.filePath("a.dat")), QByteArray("new a.dat")); // committed before the failure
+    QCOMPARE(read(dest.filePath("b.dat")), QByteArray("old b.dat"));
+    QCOMPARE(read(dest.filePath("c.dat")), QByteArray("old c.dat")); // never reached
+  }
 };
 
 QTEST_GUILESS_MAIN(TstPublishSimulationInput)
