@@ -34,6 +34,7 @@ Before recommending a change, trace the current callers and tests, and check rel
 ## Git
 
 Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/mattpocock-skills:code-review` with `main` as the fixed point. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
+After a PR is ready, follow [docs/CI.md#require-the-windows-check](docs/CI.md#require-the-windows-check) for the required `windows` check, `--match-head-commit` merge, and branch cleanup.
 
 ## UI Verification
 
