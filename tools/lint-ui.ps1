@@ -45,4 +45,11 @@ try {
     }
   }
 } finally { Remove-Item -LiteralPath $blobFile -ErrorAction SilentlyContinue }
+# A smoke-log row added by this change must name a commit, not "Uncommitted". Older rows predate the rule and are skipped.
+foreach ($l in (git -C $root diff HEAD -U0 --no-color -- docs/SMOKE_TEST.md)) {
+  if ($l -notmatch '^\+\| 20\d\d-\d\d-\d\d \| ([^|]*)\|') { continue }
+  if ($Matches[1] -match '(?i)uncommitted' -or $Matches[1] -notmatch '\b[0-9a-f]{7,40}\b') {
+    "docs/SMOKE_TEST.md: new result-log row without an exact commit: $($l.Substring(0, [Math]::Min(70, $l.Length)))"; $bad++
+  }
+}
 if ($bad) { exit 1 } else { 'lint-ui: ok' }

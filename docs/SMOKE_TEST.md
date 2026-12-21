@@ -85,6 +85,8 @@ Record one row in the result log.
 
 ## Result log
 
+Commit first, then log the row with its exact commit hash (the row lands in a follow-up commit). `tools/lint-ui.ps1` rejects a new row that has no hash or says "Uncommitted".
+
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
 | 2026-12-21 | `61f4343` on `refactor/grid-dialog-uniform-only` (the single-tab widget and the unused Grid Origin controls removed; `check.bat` ran on this source tree before it was committed, and the commit adds only this log row) | Partial | `.\check.bat` exit 0: build, 40/40 CTest including `tst_grid_panel` (new `gridDialogHasNoTabsOrOriginControls` failed before the change), lint-ui ok. Not run: on-screen check of the dialog in `VSaft3.exe`, and no Cua Driver or foreground GUI pass, so the layout and OK-creates-uniform-grid path are unverified on screen. |
