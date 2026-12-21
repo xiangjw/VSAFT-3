@@ -323,7 +323,7 @@ add_test(NAME tecplot_launcher COMMAND tst_tecplot_launcher)
 add_executable(tst_input_contract tst_input_contract.cpp)
 target_compile_definitions(tst_input_contract PRIVATE
     VSAFT_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-    VSAFT_SOLUTE_TRANSPORT_CASE_DIR="${PROJECT_SOURCE_DIR}/Examples/3D-HERTO-N1")
+    VSAFT_SOLUTE_TRANSPORT_CASE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/3D-HERTO-N1")
 target_link_libraries(tst_input_contract PRIVATE Qt6::Core Qt6::Test Module SLE3D)
 add_test(NAME input_contract COMMAND tst_input_contract)
 
