@@ -986,6 +986,7 @@ C-----array dimension for hydrography
       ! DNAPL
       if(allocated(SatDnapl)) deallocate (SatDnapl)
       allocate(SatDnapl(nelem))
+      SatDnapl = 0.d0
       
 	! Yu-Li 2016.01.11 Separate material and computational grid start.
       if(allocated(SATK_MatGrid)) deallocate (SATK_MatGrid)
