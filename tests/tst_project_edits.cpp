@@ -12,6 +12,7 @@
 #include <QTextStream>
 #include "ProjectManager.h"
 #include "ProjectCodec.h"
+#include "../Module/src/CellProvenance.h"
 #include "ProjectFile.h"
 #include "WellData.h"
 #include "UndoCommands.h"
@@ -3824,7 +3825,8 @@ private slots:
         QCOMPARE(kx(pm, 1), sample);
         QCOMPARE(kx(pm, 0), sample);
 
-        Module::refreshCellProperties(pm.gridData(), pm.materialData(), Model::ModelSettings{}); // forward model
+        Module::resetCellsToMaterial(pm.gridData(), pm.materialData(), Model::ModelSettings{},
+                                     std::views::iota(0L, pm.gridData().cellPropertyCount())); // forward model
         QCOMPARE(kx(pm, 1), kx(pm, 0));
         const auto refreshed = pm.gridData().cellProperties();
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));

@@ -42,9 +42,7 @@ MODULE_API void encodeProject(QDataStream& ds, const ProjectManager& project, st
 // Null when the stream is bad, truncated or inconsistent. The device must be random-access.
 MODULE_API std::unique_ptr<ProjectContents> decodeProject(QDataStream& ds);
 
-// Shared with ProjectManager: the mesh and the material-derived cell values.
+// Shared with GridManager: rebuilds the mesh from the grid settings.
 bool rebuildGridMesh(Model::GridData& grid);
-MODULE_API void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials,
-                                       const Model::ModelSettings& settings);
 
 } // namespace Module

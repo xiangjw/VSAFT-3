@@ -15,6 +15,7 @@
 #include "ModelSettings.h"
 #include <algorithm>
 #include <bit>
+#include <ranges>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -132,5 +133,32 @@ private:
   Model::BaseCellMap baseCell_;
   bool inverse_;
 };
+
+// Writes the Material value to each cell in `cells` that has a Material, through CellBase, so the reset and
+// inherit rules above stay in one place. Unassigned cells keep their stored value.
+// Reset: clears the overrides (assignment, project load, the forward-model refresh).
+inline void resetCellsToMaterial(Model::GridData& grid, const Model::MaterialData& materials,
+                                 const Model::ModelSettings& settings, const std::ranges::input_range auto& cells) {
+  const auto base = CellBase::live(grid, materials, settings);
+  for (const long cellId : cells) {
+    const int materialId = materials.getCellMaterialId(cellId);
+    if (materialId == 0) continue;
+    const auto cell = base.resetToMaterial(cellId, materialId);
+    grid.setCell(static_cast<int>(cellId), cell.properties, cell.mask);
+  }
+}
+
+// Inherit: takes the Material value and keeps explicit overrides (Material edits, model type change).
+inline void inheritCellsFromMaterial(Model::GridData& grid, const Model::MaterialData& materials,
+                                     const Model::ModelSettings& settings, const std::ranges::input_range auto& cells) {
+  const auto base = CellBase::live(grid, materials, settings);
+  for (const long cellId : cells) {
+    const int materialId = materials.getCellMaterialId(cellId);
+    if (materialId == 0) continue;
+    grid.setCellProperties(
+        static_cast<int>(cellId),
+        base.inheritMaterial({}, grid.cellProperties()[cellId], grid.cellPropertyMask(cellId), cellId, materialId));
+  }
+}
 
 } // namespace Module
