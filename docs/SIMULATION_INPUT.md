@@ -8,6 +8,10 @@ Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. The `materia
 - **Inverse run**: one row per element (`nmat == nelem`), always the material mean. The solver estimates the parameters from measured water levels starting at the mean, so realized random-field values are intentionally not written. Do not file this as a bug.
 - Materials not used by any mesh cell do not trigger per-element rows.
 
+## boundary.dat and bc.dat
+
+Writer: `StressData::exportBoundaryFiles`. `boundary.dat` row: `node kode kodec 0 0 0`; `bc.dat` row: `node flow concentration concentrationFlux 0`. `kode` is 1 head, -1 flux, 0 none. `kodec` is 1 for a specified concentration and 0 otherwise. The solver (`solver/src code/input.f`: `boundary.dat` row read at 931, `bc.dat` values at 987-988) reads the concentration only where `kodec == 1` and the concentration flux only where `kodec == 0`, so a transport BC is ignored unless its row sets them. Test: `exportedTransportBoundaryFlags` in `tests/tst_project_edits.cpp`.
+
 ## Other files
 
 `grid-material.dat` is opened by the solver only for inverse runs (`solver/src code/nuli.for:1184`, guarded by `mponly.ne.1` at line 1179). Element node order is the solver order `{0,1,5,4,3,2,6,7}` (`exportElementFile`).
