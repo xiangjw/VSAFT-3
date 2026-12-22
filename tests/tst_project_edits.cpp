@@ -1098,6 +1098,37 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // Bug fix: a BC write-back of the stored value must not dirty the project or emit bcsChanged, as updateWell does.
+    void writingBackStoredBCLeavesProjectCleanAndSilent() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(bc > 0);
+        pm.markClean();
+        QSignalSpy spy(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+        const auto stored = *pm.bcData().getBC(bc);
+        QVERIFY(pm.updateBC(bc, stored));
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(spy.count(), 0);
+    }
+
+    // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
+    void writingBackStoredHardDataPointLeavesProjectCleanAndSilent() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 1.0;
+        point.y = 2.0;
+        point.z = 3.0;
+        const int id = pm.addHardDataPoint(point);
+        QVERIFY(id >= 0);
+        pm.markClean();
+        QSignalSpy spy(&pm.hardData(), &Model::HardData::hardDataChanged);
+        QVERIFY(pm.updateHardDataPoint(id, point));
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(spy.count(), 0);
+    }
+
     // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
     void loadProject_toleratesLegacySettingsAndTimeSteps() {
         auto& pm = Module::ProjectManager::instance();
