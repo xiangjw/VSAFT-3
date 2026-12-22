@@ -292,9 +292,10 @@ size_t StressData::exportBoundaryNodeCount(const SimulationMesh& mesh) const {
 }
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
-// kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, the concentration, then the concentration flux.
-// boundary.dat's second flag (kodec) is 1 for a specified concentration, else 0 (concentration flux, or no transport BC).
-// Mirrors solver/src code/input.f:987-988 (concp read where kodec==1, solflx where kodec==0) and the row layout at :931.
+// boundary.dat row: node kode kodec 0 0 0. bc.dat row: node head flux concentration concentrationFlux.
+// kode: 1 specified head, 0 specified flux or none (-1 would be a unit-gradient drainage face, 3D_matrix.f:2939).
+// kodec: 1 specified concentration, else 0 (concentration flux, or no transport BC).
+// Mirrors solver/src code/input.f:965-988 (q read where kode is 0, concp where kodec is 1, solflx where kodec is 0).
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
                                      const BoundaryConditionData& bcData, std::string& errorMessage,
                                      const SimulationMesh& mesh) const {
@@ -321,11 +322,16 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
 
   for (const auto& [node, bcId] : records) {
     int kode = 0, kodec = 0;
-    double flow = 0.0, concentration = 0.0, concentrationFlux = 0.0;
+    double head = 0.0, flux = 0.0, concentration = 0.0, concentrationFlux = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
       const auto type = condition->getType();
-      if (bcTypeUsesFlow(type)) kode = bcTypeFlowIsHead(type) ? 1 : -1;
-      if (kode != 0) flow = condition->getFlowBC().getValueAtTime(0.0);
+      if (bcTypeUsesFlow(type)) {
+        const double value = condition->getFlowBC().getValueAtTime(0.0);
+        if (bcTypeFlowIsHead(type)) {
+          kode = 1;
+          head = value;
+        } else flux = value;
+      }
       if (bcTypeUsesTransport(type)) {
         const double value = condition->getTransportBC().getValueAtTime(0.0);
         // The solver takes the concentration only where kodec is 1, and the flux only where it is 0.
@@ -337,7 +343,7 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
       }
     }
     boundaryOut << node << ' ' << kode << ' ' << kodec << " 0 0 0\n";
-    bcOut << node << ' ' << flow << ' ' << concentration << ' ' << concentrationFlux << " 0\n";
+    bcOut << node << ' ' << head << ' ' << flux << ' ' << concentration << ' ' << concentrationFlux << '\n';
   }
   const bool boundaryOk = finishSimulationFile(boundaryOut, boundary, errorMessage);
   std::string bcError;
