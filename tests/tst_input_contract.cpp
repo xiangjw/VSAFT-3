@@ -554,8 +554,14 @@ private slots:
       concentration.getTransportBC().setConstantValue(2.0);
       Model::BoundaryCondition concentrationFlux("ConcFlux", Model::BCType::ConcFlux);
       concentrationFlux.getTransportBC().setConstantValue(1.0);
-      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentration), {0}), Module::BCEditResult::Changed);
-      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentrationFlux), {1}), Module::BCEditResult::Changed);
+      // Two nodes without a BC, so the example's own BCs stay as they are.
+      const auto& assigned = pm.stressData().getCurrentStress()->nodeBCAssignments;
+      std::vector<long> free;
+      for (long node = 0; free.size() < 2 && node < pm.gridData().totalRefinedNodes(); ++node)
+        if (!assigned.count(node)) free.push_back(node);
+      QCOMPARE(free.size(), size_t(2));
+      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentration), {free[0]}), Module::BCEditResult::Changed);
+      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentrationFlux), {free[1]}), Module::BCEditResult::Changed);
     }
     {
       const double dt = pm.timeStepData().initialTimeStep();
@@ -576,6 +582,20 @@ private slots:
     QVERIFY(dir.isValid());
     std::string error;
     QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
+    if (settings.hasTransport()) { // both transport BCs reached the files, not dropped as nodes outside the mesh
+      const auto fields = [&dir](const char* name) { // each row without its node number
+        QFile file(dir.filePath(name));
+        QList<QByteArray> rows;
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+          for (const auto& line : file.readAll().split('\n').mid(1))
+            rows << line.simplified().split(' ').mid(1).join(' ');
+        return rows;
+      };
+      QCOMPARE(fields("boundary.dat").count("1 1 0 0 0"), 1); // Head/Conc.: kode 1, kodec 1
+      const auto values = fields("bc.dat");
+      QVERIFY(values.contains("10 2 0 0")); // Head/Conc.: head 10, concentration 2
+      QVERIFY(values.contains("0 0 1 0"));  // Conc. Flux: concentration flux 1
+    }
     if (!inverse && settings.usesTimeFile() && outputMode == int(Model::TimeStepData::OutputMode::FinalTime)) {
       QFile time(dir.filePath("time.dat"));
       QVERIFY(time.open(QIODevice::ReadOnly | QIODevice::Text));

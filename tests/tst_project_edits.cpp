@@ -66,12 +66,6 @@ private:
         return pm.createNewGrid(nx, ny, nz, 1.0, 1.0, 1.0);
     }
 
-    // Exports through the production path. A new grid assigns every cell, so Simulation node numbers equal grid ids + 1.
-    static bool exportAllCells(Module::ProjectManager& pm, const QTemporaryDir& dir) {
-        std::string error;
-        return pm.exportSimulationFiles(dir.path().toStdString(), error);
-    }
-
     static int materialIdOf(Module::ProjectManager& pm, long cell) {
         const auto& all = pm.materialData().getAllCellAssignments();
         const auto it = all.find(cell);
@@ -1220,7 +1214,8 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createVariableGrid({100000003.9, 0.2}, {1.0}, {1.0}));
         QTemporaryDir dir;
-        QVERIFY(exportAllCells(pm, dir));
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         QFile file(dir.path() + "/node.dat");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QTextStream stream(&file);
@@ -1240,7 +1235,8 @@ private slots:
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        QVERIFY(exportAllCells(pm, dir));
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         QFile grid(dir.path() + "/grid.dat"), boundary(dir.path() + "/boundary.dat");
         QVERIFY(grid.open(QIODevice::ReadOnly));
         QVERIFY(boundary.open(QIODevice::ReadOnly));
@@ -1270,9 +1266,11 @@ private slots:
         QCOMPARE(pm.assignBCToNodes(hcId, {24}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(cfId, {25}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(hId, {26}), Module::BCEditResult::Changed);
+        // A new grid assigns every cell, so Simulation node numbers are grid ids + 1.
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        QVERIFY(exportAllCells(pm, dir));
+        std::string error;
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         const QDir d(dir.path());
         auto rows = [&](const char* name) {
             QStringList out;
