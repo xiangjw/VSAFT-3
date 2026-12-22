@@ -1258,14 +1258,20 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 2));
         Model::BoundaryCondition headConc("hc", Model::BCType::HeadConc), concFlux("cf", Model::BCType::ConcFlux),
-            head("h", Model::BCType::Head);
+            head("h", Model::BCType::Head), flux("f", Model::BCType::Flux);
         headConc.getFlowBC().setConstantValue(100.0);
+        flux.getFlowBC().setConstantValue(5.0);
         headConc.getTransportBC().setConstantValue(7.0);
         concFlux.getTransportBC().setConstantValue(3.0);
         const int hcId = pm.bcData().addBC(headConc), cfId = pm.bcData().addBC(concFlux), hId = pm.bcData().addBC(head);
         QCOMPARE(pm.assignBCToNodes(hcId, {24}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(cfId, {25}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(hId, {26}), Module::BCEditResult::Changed);
+        QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(flux), {23}), Module::BCEditResult::Changed);
+        Model::BoundaryCondition fluxConc("fc", Model::BCType::FluxConc);
+        fluxConc.getFlowBC().setConstantValue(4.0);
+        fluxConc.getTransportBC().setConstantValue(9.0);
+        QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(fluxConc), {22}), Module::BCEditResult::Changed);
         // A new grid assigns every cell, so Simulation node numbers are grid ids + 1.
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -1278,8 +1284,10 @@ private slots:
             out.sort();
             return out;
         };
-        QCOMPARE(rows("boundary.dat"), (QStringList{"25 1 1 0 0 0", "26 0 0 0 0 0", "27 1 0 0 0 0"}));
-        QCOMPARE(rows("bc.dat"), (QStringList{"25 100 7 0 0", "26 0 0 3 0", "27 100 0 0 0"}));
+        // bc.dat columns: head, flux, concentration, concentration flux (input.f:965-988).
+        // A specified flux is kode 0; kode -1 is a unit-gradient drainage face (3D_matrix.f:2939).
+        QCOMPARE(rows("boundary.dat"), (QStringList{"23 0 1 0 0 0", "24 0 0 0 0 0", "25 1 1 0 0 0", "26 0 0 0 0 0", "27 1 0 0 0 0"}));
+        QCOMPARE(rows("bc.dat"), (QStringList{"23 0 4 9 0", "24 0 5 0 0", "25 100 0 7 0", "26 0 0 0 3", "27 100 0 0 0"}));
     }
 
     // Builds a 3x3x3-node model (pumping well at node 14, observation well at node 1) and exports it.

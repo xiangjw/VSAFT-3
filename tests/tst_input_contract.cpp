@@ -593,8 +593,8 @@ private slots:
       };
       QCOMPARE(fields("boundary.dat").count("1 1 0 0 0"), 1); // Head/Conc.: kode 1, kodec 1
       const auto values = fields("bc.dat");
-      QVERIFY(values.contains("10 2 0 0")); // Head/Conc.: head 10, concentration 2
-      QVERIFY(values.contains("0 0 1 0"));  // Conc. Flux: concentration flux 1
+      QVERIFY(values.contains("10 0 2 0")); // Head/Conc.: head 10, concentration 2
+      QVERIFY(values.contains("0 0 0 1"));  // Conc. Flux: concentration flux 1
     }
     if (!inverse && settings.usesTimeFile() && outputMode == int(Model::TimeStepData::OutputMode::FinalTime)) {
       QFile time(dir.filePath("time.dat"));
