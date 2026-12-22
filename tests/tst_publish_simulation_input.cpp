@@ -4,6 +4,9 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include "../Module/src/SimulationInput.h"
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 class TstPublishSimulationInput : public QObject {
   Q_OBJECT
@@ -98,6 +101,52 @@ private slots:
     const auto message = QString::fromStdString(error);
     QVERIFY2(message.contains("b.dat") && message.contains("unchanged"), error.c_str());
     for (const char* name : {"a.dat", "b.dat", "c.dat"}) QCOMPARE(read(dest.filePath(name)), QByteArray("old ") + name);
+  }
+  // The restore of one earlier file fails too: the message names only the file left mixed.
+  void partialRestoreNamesOnlyTheFileLeftMixed() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+    int calls = 0;
+    // Calls 1-2 publish a and b, call 3 fails on c, call 4 restores a, call 5 fails to restore b.
+    const Module::CommitFile commit = [&calls](const QString& source, const QString& target) {
+      if (++calls == 3 || calls == 5) return false;
+      return QFile::exists(target) ? QFile::remove(target) && QFile::copy(source, target) : QFile::copy(source, target);
+    };
+    std::string error;
+    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error, commit));
+    const auto message = QString::fromStdString(error);
+    QVERIFY2(message.contains("mixed") && message.contains("b.dat"), error.c_str());
+    QVERIFY2(!message.contains("a.dat"), error.c_str());
+    QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a.dat")); // restored
+    QCOMPARE(read(dest.filePath("b.dat")), QByteArray("new b.dat")); // its restore failed, so it stays new
+    QCOMPARE(read(dest.filePath("c.dat")), QByteArray("old c.dat"));
+  }
+  // The backup copy of an overwritten file fails before anything is replaced (Windows lock, as in tst_project_edits).
+  void backupFailureLeavesEveryFileUnchanged() {
+#ifdef Q_OS_WIN
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    for (const char* name : {"a.dat", "b.dat"}) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+    const HANDLE lock = CreateFileW(reinterpret_cast<LPCWSTR>(dest.filePath("b.dat").utf16()), GENERIC_READ, 0,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    QVERIFY(lock != INVALID_HANDLE_VALUE);
+    std::string error;
+    const bool published = Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error);
+    CloseHandle(lock);
+    QVERIFY(!published);
+    QVERIFY2(QString::fromStdString(error).contains("unchanged"), error.c_str());
+    QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a.dat"));
+    QCOMPARE(read(dest.filePath("b.dat")), QByteArray("old b.dat"));
+#else
+    QSKIP("Locking a destination file to fail its backup copy is Windows-only.");
+#endif
   }
 };
 
