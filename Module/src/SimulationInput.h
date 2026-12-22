@@ -28,9 +28,9 @@ bool publishSimulationInput(const ProjectManager& pm, const Model::SimulationMes
 // target is a directory or symlink. If a later replacement fails, the files already replaced are put back
 // (new ones removed) and the message says "Simulation input unchanged"; if that restore fails too, it says
 // "Simulation input is mixed: <files>". `commit` replaces one target with a source file (the seam tests use).
+// An empty `commit` uses the production step, which replaces the target atomically per file.
 using CommitFile = std::function<bool(const QString& source, const QString& target)>;
-MODULE_API bool commitFileAtomically(const QString& source, const QString& target);
 MODULE_API bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
-                                   std::string& errorMessage, const CommitFile& commit = commitFileAtomically);
+                                   std::string& errorMessage, const CommitFile& commit = CommitFile());
 
 } // namespace Module

@@ -125,6 +125,25 @@ private slots:
     QCOMPARE(read(dest.filePath("b.dat")), QByteArray("new b.dat")); // its restore failed, so it stays new
     QCOMPARE(read(dest.filePath("c.dat")), QByteArray("old c.dat"));
   }
+  // The backup folder is a temporary artifact: gone after success and after a rollback, even for a direct caller.
+  void backupFolderIsRemovedAfterPublishing() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    write(staging.filePath("a.dat"), "new a");
+    write(staging.filePath("b.dat"), "new b");
+    write(dest.filePath("a.dat"), "old a");
+    std::string error;
+    QVERIFY2(Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error),
+             error.c_str());
+    QVERIFY(!QDir(staging.filePath(".backup")).exists());
+    const Module::CommitFile failSecond = [calls = 0](const QString& source, const QString& target) mutable {
+      return ++calls != 2 && (QFile::exists(target) ? QFile::remove(target) && QFile::copy(source, target)
+                                                    : QFile::copy(source, target));
+    };
+    write(dest.filePath("a.dat"), "old a");
+    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error, failSecond));
+    QVERIFY(!QDir(staging.filePath(".backup")).exists());
+  }
   // The backup copy of an overwritten file fails before anything is replaced (Windows lock, as in tst_project_edits).
   void backupFailureLeavesEveryFileUnchanged() {
 #ifdef Q_OS_WIN

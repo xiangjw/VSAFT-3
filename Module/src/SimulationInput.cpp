@@ -101,6 +101,8 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
   return true;
 }
 
+namespace {
+
 bool commitFileAtomically(const QString& sourcePath, const QString& targetPath) {
   QFile source(sourcePath);
   QSaveFile target(targetPath);
@@ -114,8 +116,17 @@ bool commitFileAtomically(const QString& sourcePath, const QString& targetPath) 
   return source.error() == QFileDevice::NoError && target.commit();
 }
 
+// Removes the backup folder when publishing ends, on success and on every failure path.
+struct BackupFolder {
+  QDir dir;
+  ~BackupFolder() { dir.removeRecursively(); }
+};
+
+} // namespace
+
 bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
-                        std::string& errorMessage, const CommitFile& commit) {
+                        std::string& errorMessage, const CommitFile& commitOverride) {
+  const CommitFile commit = commitOverride ? commitOverride : CommitFile(commitFileAtomically);
   const QDir staging(QString::fromStdString(stagingDir));
   const QDir destinationDir(QString::fromStdString(destination));
   const auto files = staging.entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
@@ -127,14 +138,15 @@ bool publishStagedFiles(const std::string& stagingDir, const std::string& destin
     }
   }
   // Copy each file that will be overwritten aside, so a failure part way can put it back.
-  const QDir backup(staging.filePath(".backup"));
+  const QString backupPath = staging.filePath(".backup");
   if (!staging.mkpath(".backup")) {
     errorMessage = "Cannot publish Simulation input; Simulation input unchanged";
     return false;
   }
+  const BackupFolder backupFolder{QDir(backupPath)};
   for (const auto& name : files) {
-    const auto target = destinationDir.filePath(name);
-    if (QFile::exists(target) && !QFile::copy(target, backup.filePath(name))) {
+    if (QFile::exists(destinationDir.filePath(name)) &&
+        !QFile::copy(destinationDir.filePath(name), backupFolder.dir.filePath(name))) {
       errorMessage = "Cannot back up Simulation input " + name.toStdString() + "; Simulation input unchanged";
       return false;
     }
@@ -142,17 +154,18 @@ bool publishStagedFiles(const std::string& stagingDir, const std::string& destin
   QStringList replaced;
   for (const auto& name : files) {
     if (!commit(staging.filePath(name), destinationDir.filePath(name))) {
-      QStringList mixed;
+      QStringList unrestored;
       for (const auto& done : replaced) {
         const auto target = destinationDir.filePath(done);
-        const bool restored = QFile::exists(backup.filePath(done)) ? commit(backup.filePath(done), target)
-                                                                  : QFile::remove(target);
+        const bool restored = QFile::exists(backupFolder.dir.filePath(done))
+                                  ? commit(backupFolder.dir.filePath(done), target)
+                                  : QFile::remove(target);
         if (!restored)
-          mixed << done;
+          unrestored << done;
       }
       errorMessage = "Cannot publish Simulation input " + name.toStdString() + "; " +
-                     (mixed.isEmpty() ? std::string("Simulation input unchanged")
-                                      : "Simulation input is mixed: " + mixed.join(", ").toStdString());
+                     (unrestored.isEmpty() ? std::string("Simulation input unchanged")
+                                           : "Simulation input is mixed: " + unrestored.join(", ").toStdString());
       return false;
     }
     replaced << name;
