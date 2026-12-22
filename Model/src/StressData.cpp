@@ -258,11 +258,11 @@ double valueAt(const std::vector<TimeValue>& series, const double time) {
 }
 
 template <typename Visitor>
-void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationMesh* mesh,
+void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationMesh& mesh,
                           Visitor visit) {
   if (stresses.empty()) return;
   for (const auto& [nodeId, bcId] : stresses.front().nodeBCAssignments) {
-    const auto node = mesh ? mesh->nodeNumber(nodeId) : static_cast<vtkIdType>(nodeId) + 1;
+    const auto node = mesh.nodeNumber(nodeId);
     if (node != 0) visit(node, bcId);
   }
 }
@@ -285,7 +285,7 @@ std::vector<StressData::MonitoringNodeConflict> StressData::monitoringNodeConfli
   return conflicts;
 }
 
-size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
+size_t StressData::exportBoundaryNodeCount(const SimulationMesh& mesh) const {
   size_t count = 0;
   visitBoundaryRecords(stresses_, mesh, [&](vtkIdType, int) { ++count; });
   return count;
@@ -297,7 +297,7 @@ size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
 // Mirrors solver/src code/input.f:987-988 (concp read where kodec==1, solflx where kodec==0) and the row layout at :931.
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
                                      const BoundaryConditionData& bcData, std::string& errorMessage,
-                                     const SimulationMesh* mesh) const {
+                                     const SimulationMesh& mesh) const {
   QFile boundary(QString::fromStdString(boundaryPath));
   QFile bc(QString::fromStdString(bcPath));
   if (!boundary.open(QIODevice::WriteOnly | QIODevice::Text)) {

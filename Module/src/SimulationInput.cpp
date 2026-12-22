@@ -64,9 +64,9 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
   const auto& grid = pm.gridData();
   const auto& materials = pm.materialData();
   const auto& stresses = pm.stressData();
-  if (!grid.exportGridFile(path(kGrid), errorMessage, &mesh))
+  if (!grid.exportGridFile(path(kGrid), errorMessage, mesh))
     return false;
-  if (!grid.exportNodeFile(path(kNode), pm.initialConditionData(), errorMessage, &mesh))
+  if (!grid.exportNodeFile(path(kNode), pm.initialConditionData(), errorMessage, mesh))
     return false;
   const auto materialRows = materials.simulationMaterialRows(
       mesh, isForward, [&grid](const vtkIdType cell) { return grid.cellPropertyMask(cell).any(); },
@@ -79,7 +79,7 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
     return false;
   if (!settings.exportSimulationFile(path(kSimulation), errorMessage))
     return false;
-  if (!stresses.exportBoundaryFiles(path(kBoundary), path(kBc), pm.bcData(), errorMessage, &mesh))
+  if (!stresses.exportBoundaryFiles(path(kBoundary), path(kBc), pm.bcData(), errorMessage, mesh))
     return false;
   if (!pm.timeStepData().exportToFile(path(kTime), settings.usesTimeFile(), settings.usesOutputControl(),
                                       errorMessage))

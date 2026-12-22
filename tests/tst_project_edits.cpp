@@ -66,6 +66,12 @@ private:
         return pm.createNewGrid(nx, ny, nz, 1.0, 1.0, 1.0);
     }
 
+    // Exports through the production path. A new grid assigns every cell, so Simulation node numbers equal grid ids + 1.
+    static bool exportAllCells(Module::ProjectManager& pm, const QTemporaryDir& dir) {
+        std::string error;
+        return pm.exportSimulationFiles(dir.path().toStdString(), error);
+    }
+
     static int materialIdOf(Module::ProjectManager& pm, long cell) {
         const auto& all = pm.materialData().getAllCellAssignments();
         const auto it = all.find(cell);
@@ -1214,9 +1220,7 @@ private slots:
         pm.newProject();
         QVERIFY(pm.createVariableGrid({100000003.9, 0.2}, {1.0}, {1.0}));
         QTemporaryDir dir;
-        std::string error;
-        QVERIFY(pm.gridData().exportNodeFile((dir.path() + "/node.dat").toStdString(), pm.initialConditionData(),
-                                             error));
+        QVERIFY(exportAllCells(pm, dir));
         QFile file(dir.path() + "/node.dat");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QTextStream stream(&file);
@@ -1236,10 +1240,7 @@ private slots:
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        std::string error;
-        QVERIFY(pm.gridData().exportGridFile((dir.path() + "/grid.dat").toStdString(), error));
-        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
-                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
+        QVERIFY(exportAllCells(pm, dir));
         QFile grid(dir.path() + "/grid.dat"), boundary(dir.path() + "/boundary.dat");
         QVERIFY(grid.open(QIODevice::ReadOnly));
         QVERIFY(boundary.open(QIODevice::ReadOnly));
@@ -1271,9 +1272,7 @@ private slots:
         QCOMPARE(pm.assignBCToNodes(hId, {26}), Module::BCEditResult::Changed);
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        std::string error;
-        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
-                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
+        QVERIFY(exportAllCells(pm, dir));
         const QDir d(dir.path());
         auto rows = [&](const char* name) {
             QStringList out;

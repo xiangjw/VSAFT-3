@@ -44,8 +44,8 @@ public:
   // boundary.dat and bc.dat from the first stress (the solver reads a single boundary set).
   bool exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
                            const BoundaryConditionData& bcData, std::string& errorMessage,
-                           const SimulationMesh* mesh = nullptr) const;
-  size_t exportBoundaryNodeCount(const SimulationMesh* mesh) const;
+                           const SimulationMesh& mesh) const;
+  size_t exportBoundaryNodeCount(const SimulationMesh& mesh) const;
   // Active monitoring wells of one stress that snap to the same Node; the solver rejects them in InvObs.dat.
   struct MonitoringNodeConflict {
     std::string stressName;
