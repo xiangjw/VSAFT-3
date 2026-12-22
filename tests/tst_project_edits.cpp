@@ -665,6 +665,33 @@ private slots:
         QCOMPARE(back.soluteFlux().value_or(0.0), 0.5);
     }
 
+    void initialConditionExportKeepsTinyValuesAndInheritance() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        Model::State tiny;
+        tiny.setHead(3.0e-9);
+        tiny.setConcentration(4.0e-9);
+        QVERIFY(pm.setNodeInitialState(2, tiny));
+        Model::State headOnly;
+        headOnly.setHead(7.0);
+        QVERIFY(pm.setNodeInitialState(3, headOnly));
+        QTemporaryDir dir;
+        const std::string path = dir.filePath("keep.dat").toStdString();
+        std::string error;
+        QVERIFY2(pm.exportInitialConditionsToFile(path, error), error.c_str());
+        pm.newProject();
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        Model::InitialConditionFileReport report;
+        QVERIFY2(pm.importInitialConditionsFromFile(path, report, error), error.c_str());
+        QCOMPARE(report.skipped, 0);
+        const auto& ic = pm.initialConditionData();
+        QVERIFY(std::abs(ic.getNodeHead(2) - 3.0e-9) < 1e-15);       // not rounded to 0
+        QVERIFY(std::abs(ic.getNodeConcentration(2) - 4.0e-9) < 1e-15);
+        QVERIFY(!ic.getNodeState(3).concentration().has_value());    // unset stays unset
+        QVERIFY(pm.setUniformInitialConcentration(5.0));
+        QCOMPARE(ic.getNodeConcentration(3), 5.0);                   // still inherits the uniform value
+    }
+
     void uniformInitialValuesCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

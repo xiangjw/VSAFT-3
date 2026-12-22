@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace Model {
@@ -226,6 +227,14 @@ bool InitialConditionData::readFile(const std::string& filename, const long node
   }
   QTextStream in(&file);
   int lineNum = 0;
+  // "-" marks an unset field, which keeps inheriting the uniform value.
+  const auto parseField = [](const QString& text, bool& ok) -> std::optional<double> {
+    if (text == "-") {
+      ok = true;
+      return std::nullopt;
+    }
+    return text.toDouble(&ok);
+  };
   const auto skipRow = [&] {
     if (report.skipped++ == 0) report.firstSkippedLine = lineNum;
   };
@@ -235,18 +244,19 @@ bool InitialConditionData::readFile(const std::string& filename, const long node
     if (line.isEmpty() || line.startsWith('#')) continue;
     const QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
     if (parts.size() < 5) { skipRow(); continue; }
-    bool okId, okHead, okFlux, okConc, okSFlux;
+    bool okId = false;
     const long nodeId = parts[0].toLong(&okId);
-    const double head = parts[1].toDouble(&okHead);
-    const double flux = parts[2].toDouble(&okFlux);
-    const double conc = parts[3].toDouble(&okConc);
-    const double sFlux = parts[4].toDouble(&okSFlux);
+    bool okHead = false, okFlux = false, okConc = false, okSFlux = false;
+    const std::optional<double> head = parseField(parts[1], okHead);
+    const std::optional<double> flux = parseField(parts[2], okFlux);
+    const std::optional<double> conc = parseField(parts[3], okConc);
+    const std::optional<double> sFlux = parseField(parts[4], okSFlux);
     if (!okId || !okHead || !okFlux || !okConc || !okSFlux) { skipRow(); continue; }
     State state;
-    state.setHead(head);
-    state.setFlux(flux);
-    state.setConcentration(conc);
-    state.setSoluteFlux(sFlux);
+    if (head) state.setHead(*head);
+    if (flux) state.setFlux(*flux);
+    if (conc) state.setConcentration(*conc);
+    if (sFlux) state.setSoluteFlux(*sFlux);
     if (!isValidEntry(nodeId, state, nodeCount)) { skipRow(); continue; }
     states.emplace_back(nodeId, state);
     ++report.imported;
@@ -263,18 +273,18 @@ bool InitialConditionData::writeFile(const std::string& filename, std::string& e
   QTextStream out(&file);
   out << "# Initial Conditions Export\n";
   out << "# Format: NodeID Head(m) Flux(m/s) Concentration(mg/L) SoluteFlux(mg/L/s)\n";
-  out << "# Only nodes with an override are listed. Uniform head " << QString::number(uniformHead_, 'f', 6)
-      << ", uniform concentration " << QString::number(uniformConcentration_, 'f', 6) << "\n";
+  out << "# Only nodes with an override are listed. A '-' field is unset and keeps the uniform value.\n";
   out << "#\n";
+  // 17 significant digits round-trip any double exactly.
+  const auto field = [](const std::optional<double>& value) {
+    return value ? QString::number(*value, 'g', 17) : QStringLiteral("-");
+  };
   auto ids = nodesWithOverrides();
   std::sort(ids.begin(), ids.end());
   for (const long nodeId : ids) {
     const State state = getNodeState(nodeId);
-    out << nodeId << " "
-        << QString::number(state.head().value_or(uniformHead_), 'f', 6) << " "
-        << QString::number(state.flux().value_or(0.0), 'e', 6) << " "
-        << QString::number(state.concentration().value_or(uniformConcentration_), 'f', 6) << " "
-        << QString::number(state.soluteFlux().value_or(0.0), 'e', 6) << "\n";
+    out << nodeId << " " << field(state.head()) << " " << field(state.flux()) << " "
+        << field(state.concentration()) << " " << field(state.soluteFlux()) << "\n";
   }
   out.flush();
   if (out.status() != QTextStream::Ok || file.error() != QFileDevice::NoError) {
