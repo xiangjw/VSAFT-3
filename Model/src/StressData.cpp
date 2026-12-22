@@ -293,7 +293,8 @@ size_t StressData::exportBoundaryNodeCount(const SimulationMesh& mesh) const {
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
 // boundary.dat row: node kode kodec 0 0 0. bc.dat row: node head flux concentration concentrationFlux.
-// kode: 1 specified head, 0 specified flux or none (-1 would be a unit-gradient drainage face, 3D_matrix.f:2939).
+// kode: 1 specified head, 0 specified flux or none (-1 would be a unit-gradient drainage face, 3D_matrix.f:2939;
+// the solver also reads flux where kode is -2, but the writer never emits -2).
 // kodec: 1 specified concentration, else 0 (concentration flux, or no transport BC).
 // Mirrors solver/src code/input.f:965-988 (q read where kode is 0, concp where kodec is 1, solflx where kodec is 0).
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
@@ -330,7 +331,9 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
         if (bcTypeFlowIsHead(type)) {
           kode = 1;
           head = value;
-        } else flux = value;
+        } else {
+          flux = value;
+        }
       }
       if (bcTypeUsesTransport(type)) {
         const double value = condition->getTransportBC().getValueAtTime(0.0);
