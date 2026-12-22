@@ -548,6 +548,15 @@ private slots:
       settings.setInverseControl(control);
     }
     QVERIFY(pm.updateModelSettings(settings));
+    if (settings.hasTransport()) { // transport BCs set boundary.dat's kodec and bc.dat's concentration columns
+      Model::BoundaryCondition concentration("Conc", Model::BCType::HeadConc);
+      concentration.getFlowBC().setConstantValue(10.0);
+      concentration.getTransportBC().setConstantValue(2.0);
+      Model::BoundaryCondition concentrationFlux("ConcFlux", Model::BCType::ConcFlux);
+      concentrationFlux.getTransportBC().setConstantValue(1.0);
+      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentration), {0}), Module::BCEditResult::Changed);
+      QCOMPARE(pm.assignBCToNodes(pm.bcData().addBC(concentrationFlux), {1}), Module::BCEditResult::Changed);
+    }
     {
       const double dt = pm.timeStepData().initialTimeStep();
       const double tmax = pm.timeStepData().totalSimulationTime();
