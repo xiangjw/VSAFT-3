@@ -292,7 +292,8 @@ size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
 }
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
-// kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, then the concentration.
+// kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, the concentration, then the concentration flux.
+// boundary.dat's second flag (kodec) is 1 for a specified concentration, else 0 (flux).
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
                                      const BoundaryConditionData& bcData, std::string& errorMessage,
                                      const SimulationMesh* mesh) const {
@@ -318,16 +319,21 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
   bcOut << records.size() << '\n';
 
   for (const auto& [node, bcId] : records) {
-    int kode = 0;
-    double flow = 0.0, concentration = 0.0;
+    int kode = 0, kodec = 0;
+    double flow = 0.0, concentration = 0.0, concentrationFlux = 0.0;
     if (const auto* condition = bcData.getBC(bcId)) {
       const auto type = condition->getType();
       if (bcTypeUsesFlow(type)) kode = bcTypeFlowIsHead(type) ? 1 : -1;
       if (kode != 0) flow = condition->getFlowBC().getValueAtTime(0.0);
-      concentration = condition->getTransportBC().getValueAtTime(0.0);
+      if (bcTypeUsesTransport(type)) {
+        const double value = condition->getTransportBC().getValueAtTime(0.0);
+        // The solver takes the concentration only where kodec is 1, and the flux only where it is 0.
+        if (bcTypeTransportIsFlux(type)) concentrationFlux = value;
+        else kodec = 1, concentration = value;
+      }
     }
-    boundaryOut << node << ' ' << kode << " 0 0 0 0\n";
-    bcOut << node << ' ' << flow << ' ' << concentration << " 0 0\n";
+    boundaryOut << node << ' ' << kode << ' ' << kodec << " 0 0 0\n";
+    bcOut << node << ' ' << flow << ' ' << concentration << ' ' << concentrationFlux << " 0\n";
   }
   const bool boundaryOk = finishSimulationFile(boundaryOut, boundary, errorMessage);
   std::string bcError;

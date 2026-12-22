@@ -1255,6 +1255,36 @@ private slots:
         QCOMPARE(node, 36);
     }
 
+    // The solver applies a concentration only where boundary.dat's second flag (kodec) is 1, and a
+    // concentration flux only where it is 0 (bc.dat column 4). Writing 0 everywhere ignored every transport BC.
+    void exportedTransportBoundaryFlags() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 2));
+        Model::BoundaryCondition headConc("hc", Model::BCType::HeadConc), concFlux("cf", Model::BCType::ConcFlux),
+            head("h", Model::BCType::Head);
+        headConc.getFlowBC().setConstantValue(100.0);
+        headConc.getTransportBC().setConstantValue(7.0);
+        concFlux.getTransportBC().setConstantValue(3.0);
+        const int hcId = pm.bcData().addBC(headConc), cfId = pm.bcData().addBC(concFlux), hId = pm.bcData().addBC(head);
+        QCOMPARE(pm.assignBCToNodes(hcId, {24}), Module::BCEditResult::Changed);
+        QCOMPARE(pm.assignBCToNodes(cfId, {25}), Module::BCEditResult::Changed);
+        QCOMPARE(pm.assignBCToNodes(hId, {26}), Module::BCEditResult::Changed);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        std::string error;
+        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
+                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
+        const QDir d(dir.path());
+        auto rows = [&](const char* name) {
+            QStringList out;
+            for (const auto& line : solverFile(d, name).trimmed().split('\n').mid(1)) out << QString(line.simplified());
+            out.sort();
+            return out;
+        };
+        QCOMPARE(rows("boundary.dat"), (QStringList{"25 1 1 0 0 0", "26 0 0 0 0 0", "27 1 0 0 0 0"}));
+        QCOMPARE(rows("bc.dat"), (QStringList{"25 100 7 0 0", "26 0 0 3 0", "27 100 0 0 0"}));
+    }
+
     // Builds a 3x3x3-node model (pumping well at node 14, observation well at node 1) and exports it.
     static QByteArray solverFile(const QDir& dir, const QString& name) {
         QFile file(dir.filePath(name));
