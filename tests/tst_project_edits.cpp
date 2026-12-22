@@ -1282,6 +1282,7 @@ private slots:
     }
 
 #ifdef Q_OS_WIN
+    // Best-effort rollback: .scratch/spec-simulation-publication-and-material-policy.md, "Rollback is best effort".
     void failedPublicationLeavesTheOldInput() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));

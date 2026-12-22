@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** merged in PR #84 (`bca97c8`)
+**Status:** merged in PR #84 (`bca97c8`); the best-effort rollback in the third criterion is on branch `refactor/publish-rollback`, not yet merged.
 
 - [x] Successful Forward and Inverse exports preserve existing file names, formats, ordering, numbering, excluded-Cell behavior, and transport conventions.
 - [x] Failures to create or write required output, including detected flush or close failures, are reported with useful file or operation context.

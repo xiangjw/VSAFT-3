@@ -116,12 +116,6 @@ bool commitFileAtomically(const QString& sourcePath, const QString& targetPath) 
   return source.error() == QFileDevice::NoError && target.commit();
 }
 
-// Removes the backup folder when publishing ends, on success and on every failure path.
-struct BackupFolder {
-  QDir dir;
-  ~BackupFolder() { dir.removeRecursively(); }
-};
-
 } // namespace
 
 bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
@@ -137,16 +131,20 @@ bool publishStagedFiles(const std::string& stagingDir, const std::string& destin
       return false;
     }
   }
-  // Copy each file that will be overwritten aside, so a failure part way can put it back.
-  const QString backupPath = staging.filePath(".backup");
-  if (!staging.mkpath(".backup")) {
+  // Copy each file that will be overwritten aside, so a failure part way can put it back. The backup lives in
+  // its own temporary folder inside staging (removed on every exit), so it never touches the caller's files.
+  const QTemporaryDir backup(staging.filePath(".backup-XXXXXX"));
+  if (!backup.isValid()) {
     errorMessage = "Cannot publish Simulation input; Simulation input unchanged";
     return false;
   }
-  const BackupFolder backupFolder{QDir(backupPath)};
+  const QDir backupDir(backup.path());
+  QStringList isNew; // no file existed at the target, so rollback removes it rather than restoring it
   for (const auto& name : files) {
-    if (QFile::exists(destinationDir.filePath(name)) &&
-        !QFile::copy(destinationDir.filePath(name), backupFolder.dir.filePath(name))) {
+    const auto target = destinationDir.filePath(name);
+    if (!QFile::exists(target))
+      isNew << name;
+    else if (!QFile::copy(target, backupDir.filePath(name))) {
       errorMessage = "Cannot back up Simulation input " + name.toStdString() + "; Simulation input unchanged";
       return false;
     }
@@ -155,17 +153,21 @@ bool publishStagedFiles(const std::string& stagingDir, const std::string& destin
   for (const auto& name : files) {
     if (!commit(staging.filePath(name), destinationDir.filePath(name))) {
       QStringList unrestored;
-      for (const auto& done : replaced) {
-        const auto target = destinationDir.filePath(done);
-        const bool restored = QFile::exists(backupFolder.dir.filePath(done))
-                                  ? commit(backupFolder.dir.filePath(done), target)
-                                  : QFile::remove(target);
+      for (const auto& replacedName : replaced) {
+        const auto target = destinationDir.filePath(replacedName);
+        const bool restored = isNew.contains(replacedName)
+                                  ? QFile::remove(target)
+                                  : QFile::exists(backupDir.filePath(replacedName)) &&
+                                        commit(backupDir.filePath(replacedName), target);
         if (!restored)
-          unrestored << done;
+          unrestored << replacedName;
       }
+      unrestored.sort();
       errorMessage = "Cannot publish Simulation input " + name.toStdString() + "; " +
-                     (unrestored.isEmpty() ? std::string("Simulation input unchanged")
-                                           : "Simulation input is mixed: " + unrestored.join(", ").toStdString());
+                     (unrestored.isEmpty()
+                          ? std::string("Simulation input unchanged")
+                          : "Simulation input is mixed: " + unrestored.join(", ").toStdString() +
+                                " (the other replaced files were restored)");
       return false;
     }
     replaced << name;

@@ -1,6 +1,7 @@
 // publishStagedFiles: the replace step of a Simulation input export, without a Project.
 #include <QtTest/QtTest>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
 #include "../Module/src/SimulationInput.h"
@@ -45,14 +46,17 @@ private slots:
     QVERIFY(QString::fromStdString(error).contains("b.dat"));
     QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a")); // untouched: checked up front
   }
+  static bool copyOver(const QString& source, const QString& target) {
+    return (!QFile::exists(target) || QFile::remove(target)) && QFile::copy(source, target);
+  }
   // A commit step that fails on calls first..last (1-based, publish and restore passes share the count).
   static Module::CommitFile failing(int first, int last, int* calls) {
     return [=](const QString& source, const QString& target) {
-      if (++*calls >= first && *calls <= last) return false;
-      return QFile::exists(target) ? QFile::remove(target) && QFile::copy(source, target) : QFile::copy(source, target);
+      return !(++*calls >= first && *calls <= last) && copyOver(source, target);
     };
   }
-  // The replace step is all or nothing: a failure after earlier files committed restores the old files,
+  // Rollback is best effort (.scratch/spec-simulation-publication-and-material-policy.md, "Rollback is best
+  // effort"). The replace step is all or nothing: a failure after earlier files committed restores the old files,
   // removes the files that were new, and says the Simulation input is unchanged.
   void failureAfterEarlierCommitsRestoresTheOldInput() {
     QTemporaryDir staging, dest;
@@ -113,8 +117,7 @@ private slots:
     int calls = 0;
     // Calls 1-2 publish a and b, call 3 fails on c, call 4 restores a, call 5 fails to restore b.
     const Module::CommitFile commit = [&calls](const QString& source, const QString& target) {
-      if (++calls == 3 || calls == 5) return false;
-      return QFile::exists(target) ? QFile::remove(target) && QFile::copy(source, target) : QFile::copy(source, target);
+      return ++calls != 3 && calls != 5 && copyOver(source, target);
     };
     std::string error;
     QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error, commit));
@@ -136,13 +139,65 @@ private slots:
     QVERIFY2(Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error),
              error.c_str());
     QVERIFY(!QDir(staging.filePath(".backup")).exists());
-    const Module::CommitFile failSecond = [calls = 0](const QString& source, const QString& target) mutable {
-      return ++calls != 2 && (QFile::exists(target) ? QFile::remove(target) && QFile::copy(source, target)
-                                                    : QFile::copy(source, target));
-    };
     write(dest.filePath("a.dat"), "old a");
-    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error, failSecond));
+    int calls = 0;
+    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error,
+                                        failing(2, 2, &calls)));
     QVERIFY(!QDir(staging.filePath(".backup")).exists());
+    QVERIFY(QDir(staging.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
+  }
+  // A staging directory that already holds a .backup folder keeps it: the publish step works in its own folder.
+  void existingBackupFolderInStagingSurvives() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    QVERIFY(QDir(staging.path()).mkpath(".backup"));
+    write(staging.filePath(".backup/keep.txt"), "caller's file");
+    write(staging.filePath("a.dat"), "new a");
+    write(dest.filePath("a.dat"), "old a");
+    std::string error;
+    QVERIFY2(Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error),
+             error.c_str());
+    QCOMPARE(read(dest.filePath("a.dat")), QByteArray("new a"));
+    QCOMPARE(read(staging.filePath(".backup/keep.txt")), QByteArray("caller's file"));
+  }
+  // Two files whose restore fails are listed in sorted order, and the message says the rest were restored.
+  void mixedFilesAreListedSorted() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+    int calls = 0;
+    std::string error;
+    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error,
+                                        failing(3, 1 << 30, &calls))); // a, b commit; c fails; both restores fail
+    QVERIFY2(QString::fromStdString(error).contains("mixed: a.dat, b.dat"), error.c_str());
+  }
+  // A file that existed before is never deleted because its backup is missing: it is reported mixed instead.
+  void missingBackupOfAnExistingFileIsNotTreatedAsNew() {
+    QTemporaryDir staging, dest;
+    QVERIFY(staging.isValid() && dest.isValid());
+    for (const char* name : {"a.dat", "b.dat"}) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+    int calls = 0;
+    const QString stagingPath = staging.path();
+    const Module::CommitFile commit = [&calls, stagingPath](const QString& source, const QString& target) {
+      if (++calls == 1) { // the backups vanish after the first replacement
+        QDirIterator it(stagingPath, {"*.dat"}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+          const QString path = it.next();
+          if (QFileInfo(path).dir().path() != stagingPath) QFile::remove(path);
+        }
+      }
+      return calls != 2 && copyOver(source, target);
+    };
+    std::string error;
+    QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error, commit));
+    QVERIFY2(QString::fromStdString(error).contains("mixed: a.dat"), error.c_str());
+    QVERIFY(QFile::exists(dest.filePath("a.dat"))); // not deleted
   }
   // The backup copy of an overwritten file fails before anything is replaced (Windows lock, as in tst_project_edits).
   void backupFailureLeavesEveryFileUnchanged() {
@@ -161,6 +216,7 @@ private slots:
     CloseHandle(lock);
     QVERIFY(!published);
     QVERIFY2(QString::fromStdString(error).contains("unchanged"), error.c_str());
+    QVERIFY(QDir(staging.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
     QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a.dat"));
     QCOMPARE(read(dest.filePath("b.dat")), QByteArray("old b.dat"));
 #else
