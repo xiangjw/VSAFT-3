@@ -12,11 +12,13 @@ The workflow checks out the event commit, configures a fresh workspace, and runs
 2. Verify a passing `windows` job on a same-repository pull request. If a job stays queued, check its requested labels and runner assignment in GitHub Actions.
 3. On a GitHub plan that supports branch protection for this private repository, require the passing Windows check on `main`.
 
-Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge --match-head-commit <sha>` once `windows` is green. With the T3 tools, `watch_pull_request` (`until: merged`) waits for the check, then `pull_request_merge` with `method: merge` and `expectedHeadSha` does the same; `auto: true` fails here. Pass the full PR URL to `watch_pull_request` when repository context is not already attached. Afterwards sync `main` with `git pull --ff-only` and delete the branch locally and on origin.
+Auto-merge is off for this repository. Merge a PR with `gh pr merge <N> --merge --match-head-commit <sha>` once `windows` is green. With the T3 tools, `watch_pull_request` (`until: merged`) waits for the check, then `pull_request_merge` with `method: merge` and `expectedHeadSha` does the same; `auto: true` fails here. Pass the full PR URL to `watch_pull_request` when repository context is not already attached. Afterwards sync `main` with `git fetch -q origin && git merge -q --ff-only origin/main` and delete the branch locally and on origin.
 
 ## Local verification
 
 After configuring the `win-intel-release` preset, run `check.bat` for the full build, CTest suite, and UI lint. Run it from PowerShell or `cmd /c ".\check.bat"`; Bash `cmd //c check.bat` fails. For a focused run, pass the CMake build target and a CTest name regex. To build one target without running tests (for example, to refresh `binaries\Release\VSaft3.exe` for a GUI check), pass only the target: `.\check.bat VSaft3`. The script initializes the same toolchain in either mode and treats a regex that matches zero tests as an error. The regex matches the CTest name (`project_edits`), not the executable name (`tst_project_edits`); "No tests were found" means the regex is wrong.
+
+If a plain `cmake --build` fails at link time with `LNK1104: cannot open file 'libircmt.lib'`, build through `.\check.bat <target>` instead.
 
 Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. After deleting a Fortran source, delete the generated `build/win-intel-release/SLE3D/CMakeFiles/SLE3D.dir/exports.def` before rebuilding, or the link fails with unresolved externals.
 
