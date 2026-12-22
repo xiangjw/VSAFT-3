@@ -23,13 +23,13 @@ Follow [docs/RELEASE.md](docs/RELEASE.md) for any installer or version bump.
 
 ## Workflow
 
-For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests. A behaviour-preserving refactor needs no new failing test; the existing tests must still pass.
+For bug fixes and review findings, write a failing regression test first, confirm it fails, then implement the fix and rerun the tests. A behaviour-preserving refactor or a test-only change that pins existing behaviour needs no new failing test; the existing tests must still pass, and the commit message says which case applies.
 
 ## Architecture reviews
 
 Record the branch and commit under review. Use recent Git activity to choose where to look.
 
-Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. If no new gap is supported, report that outcome.
+Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. Each candidate cites the PRs and issues it checked (or "none found") and the test that covers the area; a candidate without those citations is not ready to present. If no new gap is supported, report that outcome.
 
 ## Git
 
