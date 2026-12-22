@@ -293,7 +293,8 @@ size_t StressData::exportBoundaryNodeCount(const SimulationMesh* mesh) const {
 
 // The solver reads one boundary set for the whole run, so the first stress supplies it.
 // kode: 1 specified head, -1 specified flux, 0 none. bc.dat carries the flow value, the concentration, then the concentration flux.
-// boundary.dat's second flag (kodec) is 1 for a specified concentration, else 0 (flux).
+// boundary.dat's second flag (kodec) is 1 for a specified concentration, else 0 (concentration flux, or no transport BC).
+// Mirrors solver/src code/input.f:987-988 (concp read where kodec==1, solflx where kodec==0) and the row layout at :931.
 bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std::string& bcPath,
                                      const BoundaryConditionData& bcData, std::string& errorMessage,
                                      const SimulationMesh* mesh) const {
@@ -329,7 +330,10 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
         const double value = condition->getTransportBC().getValueAtTime(0.0);
         // The solver takes the concentration only where kodec is 1, and the flux only where it is 0.
         if (bcTypeTransportIsFlux(type)) concentrationFlux = value;
-        else kodec = 1, concentration = value;
+        else {
+          kodec = 1;
+          concentration = value;
+        }
       }
     }
     boundaryOut << node << ' ' << kode << ' ' << kodec << " 0 0 0\n";

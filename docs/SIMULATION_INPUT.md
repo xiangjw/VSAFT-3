@@ -10,7 +10,7 @@ Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. The `materia
 
 ## boundary.dat and bc.dat
 
-Writer: `StressData::exportBoundaryFiles`. `boundary.dat` row: `node kode kodec 0 0 0`; `bc.dat` row: `node flow concentration concentrationFlux 0`. `kode` is 1 head, -1 flux, 0 none. `kodec` is 1 for a specified concentration and 0 otherwise. The solver (`input.f`, `NODDAT`) reads the concentration only where `kodec == 1` and the concentration flux only where `kodec == 0`, so a transport BC is ignored unless its row sets them. Test: `exportedTransportBoundaryFlags` in `tests/tst_project_edits.cpp`.
+Writer: `StressData::exportBoundaryFiles`. `boundary.dat` row: `node kode kodec 0 0 0`; `bc.dat` row: `node flow concentration concentrationFlux 0`. `kode` is 1 head, -1 flux, 0 none. `kodec` is 1 for a specified concentration and 0 otherwise. The solver (`solver/src code/input.f`: `boundary.dat` row read at 931, `bc.dat` values at 987-988) reads the concentration only where `kodec == 1` and the concentration flux only where `kodec == 0`, so a transport BC is ignored unless its row sets them. Test: `exportedTransportBoundaryFlags` in `tests/tst_project_edits.cpp`.
 
 ## Other files
 
