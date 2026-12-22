@@ -217,153 +217,51 @@ void InitialConditionPanel::onEditTable() {
 }
 
 void InitialConditionPanel::onImport() {
-  QString filename = QFileDialog::getOpenFileName(
-      this,
-      "Import Initial Conditions",
-      QString(),
-      "Data Files (*.dat *.txt *.csv);;All Files (*.*)");
-
+  const QString filename = QFileDialog::getOpenFileName(
+      this, tr("Import Initial Conditions"), QString(), tr("Data Files (*.dat *.txt *.csv);;All Files (*.*)"));
   if (filename.isEmpty())
     return;
 
-  QFile file(filename);
-  if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-    QMessageBox::critical(this, "Error",
-                          "Failed to open file:\n" + filename);
+  Model::InitialConditionFileReport report;
+  std::string error;
+  if (!Module::ProjectManager::instance().importInitialConditionsFromFile(filename.toStdString(), report, error)) {
+    QMessageBox::warning(this, tr("Import Failed"), QString::fromStdString(error));
     return;
   }
 
-  QTextStream in(&file);
-  auto& pm = Module::ProjectManager::instance();
-
-  int importedCount = 0;
-  int lineNum = 0;
-  int skippedCount = 0;
-  int firstSkippedLine = 0;
-  std::vector<std::pair<long, Model::State>> importedStates;
-  const auto skipRow = [&] {
-    if (skippedCount++ == 0) firstSkippedLine = lineNum;
-  };
-
-  // Expected format: NodeID Head Flux Concentration SoluteFlux
-  while (!in.atEnd()) {
-    QString line = in.readLine().trimmed();
-    lineNum++;
-
-    if (line.isEmpty() || line.startsWith("#"))
-      continue;
-
-    QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-
-    if (parts.size() < 5) {
-      skipRow();
-      continue;
-    }
-
-    bool okId, okHead, okFlux, okConc, okSFlux;
-    long nodeId = parts[0].toLong(&okId);
-    double head = parts[1].toDouble(&okHead);
-    double flux = parts[2].toDouble(&okFlux);
-    double conc = parts[3].toDouble(&okConc);
-    double sFlux = parts[4].toDouble(&okSFlux);
-
-    if (!okId || !okHead || !okFlux || !okConc || !okSFlux) {
-      skipRow();
-      continue;
-    }
-
-    Model::State state;
-    state.setHead(head);
-    state.setFlux(flux);
-    state.setConcentration(conc);
-    state.setSoluteFlux(sFlux);
-
-    // The Module applies the rule the project file enforces: a row it refuses (negative concentration,
-    // non-finite value, node not in the grid) is skipped and reported, never stored.
-    const long nodeCount = pm.gridData().isInitialized() ? pm.gridData().totalRefinedNodes() : 0;
-    if (!Model::InitialConditionData::isValidEntry(nodeId, state, nodeCount)) {
-      skipRow();
-      continue;
-    }
-    importedStates.emplace_back(nodeId, state);
-    importedCount++;
-  }
-
-  file.close();
-  if (!pm.replaceNodeInitialStates(importedStates)) {
-    QMessageBox::warning(this, tr("Import Failed"), tr("The initial conditions could not be stored."));
-    return;
-  }
-
-  const QString summary = tr("Imported initial conditions for %1 nodes from:\n%2").arg(importedCount).arg(filename);
-  if (skippedCount > 0) {
+  const QString summary = tr("Imported initial conditions for %1 nodes from:\n%2").arg(report.imported).arg(filename);
+  if (report.skipped > 0) {
     QMessageBox::warning(this, tr("Import Complete"),
                          summary + tr("\n\nSkipped %1 invalid rows (first at line %2). Expected per row: node id, "
                                       "head, flux, concentration (not negative), solute flux; the node must exist "
-                                      "in the grid.").arg(skippedCount).arg(firstSkippedLine));
+                                      "in the grid.").arg(report.skipped).arg(report.firstSkippedLine));
   } else {
     QMessageBox::information(this, tr("Import Complete"), summary);
   }
 }
 
 void InitialConditionPanel::onExport() {
-  auto& gridData = Module::ProjectManager::instance().gridData();
-  auto& icData = Module::ProjectManager::instance().initialConditionData();
-
-  if (!gridData.grid()) {
-    QMessageBox::warning(this, "No Grid",
-                         "Please create a grid first.");
+  auto& pm = Module::ProjectManager::instance();
+  if (!pm.gridData().grid()) {
+    QMessageBox::warning(this, tr("No Grid"), tr("Please create a grid first."));
     return;
   }
 
-  QString filename = QFileDialog::getSaveFileName(
-      this,
-      "Export Initial Conditions",
-      "initial_conditions.dat",
-      "Data Files (*.dat *.txt);;All Files (*.*)");
-
+  const QString filename = QFileDialog::getSaveFileName(
+      this, tr("Export Initial Conditions"), "initial_conditions.dat", tr("Data Files (*.dat *.txt);;All Files (*.*)"));
   if (filename.isEmpty())
     return;
 
-  QFile file(filename);
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    QMessageBox::critical(this, "Error",
-                          "Failed to create file:\n" + filename);
+  std::string error;
+  if (!pm.exportInitialConditionsToFile(filename.toStdString(), error)) {
+    QMessageBox::critical(this, tr("Error"), QString::fromStdString(error));
     return;
   }
-
-  QTextStream out(&file);
-
-  // Write header
-  out << "# Initial Conditions Export\n";
-  out << "# Format: NodeID Head(m) Flux(m/s) Concentration(mg/L) SoluteFlux(mg/L/s)\n";
-  out << "#\n";
-
-  // Write all nodes
-  int totalNodes = gridData.totalRefinedNodes();
-  for (int nodeId = 0; nodeId < totalNodes; ++nodeId) {
-    Model::State state = icData.getNodeState(nodeId);
-
-    double head = state.head().value_or(icData.uniformHead());
-    double flux = state.flux().value_or(0.0);
-    double conc = state.concentration().value_or(icData.uniformConcentration());
-    double sFlux = state.soluteFlux().value_or(0.0);
-
-    out << nodeId << " "
-        << QString::number(head, 'f', 6) << " "
-        << QString::number(flux, 'e', 6) << " "
-        << QString::number(conc, 'f', 6) << " "
-        << QString::number(sFlux, 'e', 6) << "\n";
-  }
-
-  file.close();
-
-  QMessageBox::information(this, "Export Complete",
-                           QString("Exported initial conditions for %1 nodes to:\n%2")
-                           .arg(totalNodes)
-                           .arg(filename));
+  QMessageBox::information(this, tr("Export Complete"),
+                           tr("Exported initial conditions for %1 nodes with overrides to:\n%2")
+                               .arg(pm.initialConditionData().overrideCount())
+                               .arg(filename));
 }
-
 // Add this new method to refresh the node count when grid changes
 void InitialConditionPanel::onGridChanged() {
   loadInitialConditions(); // Reload to update node count

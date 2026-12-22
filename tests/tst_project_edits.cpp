@@ -580,6 +580,91 @@ private slots:
         QCOMPARE(pm.initialConditionData().getNodeState(1), imported);
     }
 
+    // Initial-condition file: the rows are parsed in Model, committed by ProjectManager as one undo step.
+    static std::string writeText(const QTemporaryDir& dir, const QString& text) {
+        const QString path = dir.filePath("ic.dat");
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return {};
+        file.write(text.toUtf8());
+        return path.toStdString();
+    }
+
+    void initialConditionFileSkipsBadRowsAndMergesTheRest() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        Model::State kept;
+        kept.setHead(5.0);
+        QVERIFY(pm.setNodeInitialState(0, kept));
+        pm.markClean();
+        QTemporaryDir dir;
+        const std::string path = writeText(dir,
+            "# comment\n"
+            "1 12.0 0.5 2.0 0.1\n"
+            "1 12.0 0.5\n"        // line 3: too few columns
+            "x 1 1 1 1\n"         // line 4: not a number
+            "1 1.0 0.0 -2.0 0.0\n" // line 5: negative concentration
+            "99 1 1 1 1\n");      // line 6: node not in the grid
+        Model::InitialConditionFileReport report;
+        std::string error;
+        QVERIFY2(pm.importInitialConditionsFromFile(path, report, error), error.c_str());
+        QCOMPARE(report.imported, 1);
+        QCOMPARE(report.skipped, 4);
+        QCOMPARE(report.firstSkippedLine, 3);
+        QCOMPARE(pm.initialConditionData().getNodeState(1).head().value_or(0.0), 12.0);
+        QCOMPARE(pm.initialConditionData().getNodeState(0), kept); // absent from the file: kept
+        QVERIFY(pm.undoStack()->undo());                           // one step
+        QVERIFY(!pm.initialConditionData().hasNodeOverride(1));
+        QCOMPARE(pm.initialConditionData().getNodeState(0), kept);
+    }
+
+    void initialConditionFileWithoutGridOrFileIsRefused() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QTemporaryDir dir;
+        const std::string path = writeText(dir, "0 1 1 1 1\n");
+        Model::InitialConditionFileReport report;
+        std::string error;
+        QVERIFY(!pm.importInitialConditionsFromFile(path, report, error));
+        QVERIFY(error.find("grid") != std::string::npos);
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        error.clear();
+        QVERIFY(!pm.importInitialConditionsFromFile(dir.filePath("missing.dat").toStdString(), report, error));
+        QVERIFY(!error.empty());
+    }
+
+    void initialConditionExportWritesOnlyOverridesAndRoundTrips() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        Model::State a;
+        a.setHead(7.0);
+        a.setFlux(0.25);
+        a.setConcentration(3.0);
+        a.setSoluteFlux(0.5);
+        QVERIFY(pm.setNodeInitialState(2, a));
+        QTemporaryDir dir;
+        const std::string path = dir.filePath("out.dat").toStdString();
+        std::string error;
+        QVERIFY2(pm.exportInitialConditionsToFile(path, error), error.c_str());
+        QFile file(QString::fromStdString(path));
+        QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+        int rows = 0;
+        while (!file.atEnd()) {
+            const QByteArray line = file.readLine().trimmed();
+            if (!line.isEmpty() && line[0] != '#') ++rows;
+        }
+        QCOMPARE(rows, 1); // one row, not one per node
+        pm.newProject();
+        QVERIFY(newUnitGrid(pm, 1, 1, 1));
+        Model::InitialConditionFileReport report;
+        QVERIFY2(pm.importInitialConditionsFromFile(path, report, error), error.c_str());
+        QCOMPARE(pm.initialConditionData().overrideCount(), size_t(1));
+        const Model::State back = pm.initialConditionData().getNodeState(2);
+        QCOMPARE(back.head().value_or(0.0), 7.0);
+        QCOMPARE(back.flux().value_or(0.0), 0.25);
+        QCOMPARE(back.concentration().value_or(0.0), 3.0);
+        QCOMPARE(back.soluteFlux().value_or(0.0), 0.5);
+    }
+
     void uniformInitialValuesCanBeUndone() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

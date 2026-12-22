@@ -1,4 +1,8 @@
 #include "InitialConditionData.h"
+#include <QFile>
+#include <QRegularExpression>
+#include <QTextStream>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <functional>
@@ -204,6 +208,80 @@ std::string InitialConditionData::validationMessage() const {
   }
 
   return "Valid";
+}
+
+bool InitialConditionData::readFile(const std::string& filename, const long nodeCount,
+                                    std::vector<std::pair<long, State>>& states, InitialConditionFileReport& report,
+                                    std::string& error) {
+  states.clear();
+  report = {};
+  if (nodeCount <= 0) {
+    error = "No grid: create a grid before importing initial conditions.";
+    return false;
+  }
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    error = "Failed to open file: " + filename;
+    return false;
+  }
+  QTextStream in(&file);
+  int lineNum = 0;
+  const auto skipRow = [&] {
+    if (report.skipped++ == 0) report.firstSkippedLine = lineNum;
+  };
+  while (!in.atEnd()) {
+    const QString line = in.readLine().trimmed();
+    ++lineNum;
+    if (line.isEmpty() || line.startsWith('#')) continue;
+    const QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    if (parts.size() < 5) { skipRow(); continue; }
+    bool okId, okHead, okFlux, okConc, okSFlux;
+    const long nodeId = parts[0].toLong(&okId);
+    const double head = parts[1].toDouble(&okHead);
+    const double flux = parts[2].toDouble(&okFlux);
+    const double conc = parts[3].toDouble(&okConc);
+    const double sFlux = parts[4].toDouble(&okSFlux);
+    if (!okId || !okHead || !okFlux || !okConc || !okSFlux) { skipRow(); continue; }
+    State state;
+    state.setHead(head);
+    state.setFlux(flux);
+    state.setConcentration(conc);
+    state.setSoluteFlux(sFlux);
+    if (!isValidEntry(nodeId, state, nodeCount)) { skipRow(); continue; }
+    states.emplace_back(nodeId, state);
+    ++report.imported;
+  }
+  return true;
+}
+
+bool InitialConditionData::writeFile(const std::string& filename, std::string& error) const {
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    error = "Failed to create file: " + filename;
+    return false;
+  }
+  QTextStream out(&file);
+  out << "# Initial Conditions Export\n";
+  out << "# Format: NodeID Head(m) Flux(m/s) Concentration(mg/L) SoluteFlux(mg/L/s)\n";
+  out << "# Only nodes with an override are listed. Uniform head " << QString::number(uniformHead_, 'f', 6)
+      << ", uniform concentration " << QString::number(uniformConcentration_, 'f', 6) << "\n";
+  out << "#\n";
+  auto ids = nodesWithOverrides();
+  std::sort(ids.begin(), ids.end());
+  for (const long nodeId : ids) {
+    const State state = getNodeState(nodeId);
+    out << nodeId << " "
+        << QString::number(state.head().value_or(uniformHead_), 'f', 6) << " "
+        << QString::number(state.flux().value_or(0.0), 'e', 6) << " "
+        << QString::number(state.concentration().value_or(uniformConcentration_), 'f', 6) << " "
+        << QString::number(state.soluteFlux().value_or(0.0), 'e', 6) << "\n";
+  }
+  out.flush();
+  if (out.status() != QTextStream::Ok || file.error() != QFileDevice::NoError) {
+    error = "Failed to write file: " + filename;
+    return false;
+  }
+  return true;
 }
 
 InitialConditionData::SerializedData InitialConditionData::serialize() const {

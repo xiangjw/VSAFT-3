@@ -589,6 +589,25 @@ bool ProjectManager::replaceNodeInitialStates(const std::vector<std::pair<long, 
   return commitInitialConditions(desired);
 }
 
+bool ProjectManager::importInitialConditionsFromFile(const std::string& filename,
+                                                     Model::InitialConditionFileReport& report, std::string& error) {
+  std::vector<std::pair<long, Model::State>> states;
+  if (!Model::InitialConditionData::readFile(filename, initialConditionNodeCount(), states, report, error)) return false;
+  if (!replaceNodeInitialStates(states)) {
+    error = "The initial conditions could not be stored.";
+    return false;
+  }
+  return true;
+}
+
+bool ProjectManager::exportInitialConditionsToFile(const std::string& filename, std::string& error) const {
+  if (initialConditionNodeCount() == 0) {
+    error = "No grid: create a grid first.";
+    return false;
+  }
+  return initialConditionData_.writeFile(filename, error);
+}
+
 bool ProjectManager::applyUniformToAllNodes(const double flux, const double soluteFlux) {
   const long count = initialConditionNodeCount();
   Model::State state;
