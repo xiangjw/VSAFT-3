@@ -116,6 +116,30 @@ bool commitFileAtomically(const QString& sourcePath, const QString& targetPath) 
   return source.error() == QFileDevice::NoError && target.commit();
 }
 
+// What a failed publish needs to put the old inputs back.
+struct PublishState {
+  QDir destinationDir;
+  QDir backupDir;
+  QStringList isNew; // no file existed at the target, so rollback removes it rather than restoring it
+  CommitFile commit;
+};
+
+// Puts back each replaced file and returns the names it could not restore, sorted.
+QStringList restoreReplaced(const PublishState& state, const QStringList& replaced) {
+  QStringList unrestored;
+  for (const auto& name : replaced) {
+    const auto target = state.destinationDir.filePath(name);
+    const bool restored = state.isNew.contains(name)
+                              ? QFile::remove(target)
+                              : QFile::exists(state.backupDir.filePath(name)) &&
+                                    state.commit(state.backupDir.filePath(name), target);
+    if (!restored)
+      unrestored << name;
+  }
+  unrestored.sort();
+  return unrestored;
+}
+
 } // namespace
 
 bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
@@ -149,20 +173,11 @@ bool publishStagedFiles(const std::string& stagingDir, const std::string& destin
       return false;
     }
   }
+  const PublishState state{destinationDir, backupDir, isNew, commit};
   QStringList replaced;
   for (const auto& name : files) {
     if (!commit(staging.filePath(name), destinationDir.filePath(name))) {
-      QStringList unrestored;
-      for (const auto& replacedName : replaced) {
-        const auto target = destinationDir.filePath(replacedName);
-        const bool restored = isNew.contains(replacedName)
-                                  ? QFile::remove(target)
-                                  : QFile::exists(backupDir.filePath(replacedName)) &&
-                                        commit(backupDir.filePath(replacedName), target);
-        if (!restored)
-          unrestored << replacedName;
-      }
-      unrestored.sort();
+      const auto unrestored = restoreReplaced(state, replaced);
       errorMessage = "Cannot publish Simulation input " + name.toStdString() + "; " +
                      (unrestored.isEmpty()
                           ? std::string("Simulation input unchanged")

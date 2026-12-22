@@ -4,6 +4,8 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
+#include <initializer_list>
+#include <limits>
 #include "../Module/src/SimulationInput.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -19,6 +21,28 @@ class TstPublishSimulationInput : public QObject {
   static QByteArray read(const QString& path) {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray("<unreadable>");
+  }
+  // Writes "new <name>" into staging and "old <name>" into dest for each name.
+  static void seedReplacements(const QTemporaryDir& staging, const QTemporaryDir& dest,
+                               std::initializer_list<const char*> names) {
+    for (const char* name : names) {
+      write(staging.filePath(name), QByteArray("new ") + name);
+      write(dest.filePath(name), QByteArray("old ") + name);
+    }
+  }
+  // True when staging holds no folder at all, hidden ones included (a leaked .backup-XXXXXX would show here).
+  static bool hasNoFolders(const QTemporaryDir& staging) {
+    return QDir(staging.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty();
+  }
+  static bool copyOver(const QString& source, const QString& target) {
+    return (!QFile::exists(target) || QFile::remove(target)) && QFile::copy(source, target);
+  }
+  static constexpr int kForever = std::numeric_limits<int>::max();
+  // A commit step that fails on calls first..last (1-based, publish and restore passes share the count).
+  static Module::CommitFile failing(int first, int last, int* calls) {
+    return [=](const QString& source, const QString& target) {
+      return !(++*calls >= first && *calls <= last) && copyOver(source, target);
+    };
   }
 
 private slots:
@@ -46,15 +70,6 @@ private slots:
     QVERIFY(QString::fromStdString(error).contains("b.dat"));
     QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a")); // untouched: checked up front
   }
-  static bool copyOver(const QString& source, const QString& target) {
-    return (!QFile::exists(target) || QFile::remove(target)) && QFile::copy(source, target);
-  }
-  // A commit step that fails on calls first..last (1-based, publish and restore passes share the count).
-  static Module::CommitFile failing(int first, int last, int* calls) {
-    return [=](const QString& source, const QString& target) {
-      return !(++*calls >= first && *calls <= last) && copyOver(source, target);
-    };
-  }
   // Rollback is best effort (.scratch/spec-simulation-publication-and-material-policy.md, "Rollback is best
   // effort"). The replace step is all or nothing: a failure after earlier files committed restores the old files,
   // removes the files that were new, and says the Simulation input is unchanged.
@@ -77,14 +92,11 @@ private slots:
   void failedRestoreNamesTheFilesLeftMixed() {
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat"});
     int calls = 0;
     std::string error;
     QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error,
-                                        failing(2, 1 << 30, &calls))); // a.dat commits, b.dat fails, restores fail
+                                        failing(2, kForever, &calls))); // a.dat commits, b.dat fails, restores fail
     const auto message = QString::fromStdString(error);
     QVERIFY2(message.contains("mixed") && message.contains("a.dat"), error.c_str());
     QVERIFY2(!message.contains("unchanged"), error.c_str());
@@ -93,10 +105,7 @@ private slots:
   void readOnlyTargetFailsAndRestoresEarlierFiles() {
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat", "c.dat"});
     QVERIFY(QFile::setPermissions(dest.filePath("b.dat"), QFileDevice::ReadOwner));
     std::string error;
     const bool published = Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error);
@@ -110,10 +119,7 @@ private slots:
   void partialRestoreNamesOnlyTheFileLeftMixed() {
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat", "c.dat"});
     int calls = 0;
     // Calls 1-2 publish a and b, call 3 fails on c, call 4 restores a, call 5 fails to restore b.
     const Module::CommitFile commit = [&calls](const QString& source, const QString& target) {
@@ -138,13 +144,12 @@ private slots:
     std::string error;
     QVERIFY2(Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error),
              error.c_str());
-    QVERIFY(!QDir(staging.filePath(".backup")).exists());
+    QVERIFY(hasNoFolders(staging));
     write(dest.filePath("a.dat"), "old a");
     int calls = 0;
     QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error,
                                         failing(2, 2, &calls)));
-    QVERIFY(!QDir(staging.filePath(".backup")).exists());
-    QVERIFY(QDir(staging.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
+    QVERIFY(hasNoFolders(staging));
   }
   // A staging directory that already holds a .backup folder keeps it: the publish step works in its own folder.
   void existingBackupFolderInStagingSurvives() {
@@ -164,24 +169,18 @@ private slots:
   void mixedFilesAreListedSorted() {
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat", "c.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat", "c.dat"});
     int calls = 0;
     std::string error;
     QVERIFY(!Module::publishStagedFiles(staging.path().toStdString(), dest.path().toStdString(), error,
-                                        failing(3, 1 << 30, &calls))); // a, b commit; c fails; both restores fail
+                                        failing(3, kForever, &calls))); // a, b commit; c fails; both restores fail
     QVERIFY2(QString::fromStdString(error).contains("mixed: a.dat, b.dat"), error.c_str());
   }
   // A file that existed before is never deleted because its backup is missing: it is reported mixed instead.
   void missingBackupOfAnExistingFileIsNotTreatedAsNew() {
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat"});
     int calls = 0;
     const QString stagingPath = staging.path();
     const Module::CommitFile commit = [&calls, stagingPath](const QString& source, const QString& target) {
@@ -204,10 +203,7 @@ private slots:
 #ifdef Q_OS_WIN
     QTemporaryDir staging, dest;
     QVERIFY(staging.isValid() && dest.isValid());
-    for (const char* name : {"a.dat", "b.dat"}) {
-      write(staging.filePath(name), QByteArray("new ") + name);
-      write(dest.filePath(name), QByteArray("old ") + name);
-    }
+    seedReplacements(staging, dest, {"a.dat", "b.dat"});
     const HANDLE lock = CreateFileW(reinterpret_cast<LPCWSTR>(dest.filePath("b.dat").utf16()), GENERIC_READ, 0,
                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     QVERIFY(lock != INVALID_HANDLE_VALUE);
@@ -216,7 +212,7 @@ private slots:
     CloseHandle(lock);
     QVERIFY(!published);
     QVERIFY2(QString::fromStdString(error).contains("unchanged"), error.c_str());
-    QVERIFY(QDir(staging.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden).isEmpty());
+    QVERIFY(hasNoFolders(staging));
     QCOMPARE(read(dest.filePath("a.dat")), QByteArray("old a.dat"));
     QCOMPARE(read(dest.filePath("b.dat")), QByteArray("old b.dat"));
 #else
