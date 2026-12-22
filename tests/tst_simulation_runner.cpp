@@ -1,5 +1,9 @@
 ﻿#include <QtTest/QtTest>
+#include <QApplication>
 #include <QDialogButtonBox>
+#include <QIcon>
+#include <QPixmap>
+#include <QWidget>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -39,8 +43,28 @@ class TstSimulationRunner : public QObject {
   static QPushButton* button(SimulationRunner& dialog, QDialogButtonBox::StandardButton which) {
     return dialog.findChild<QDialogButtonBox*>()->button(which);
   }
+  static QIcon makeIcon(const Qt::GlobalColor color) {
+    QPixmap pixmap(16, 16);
+    pixmap.fill(color);
+    return QIcon(pixmap);
+  }
 
 private slots:
+  void usesApplicationIconNotParentIcon() {
+    const QIcon appIcon(makeIcon(Qt::green));
+    const QIcon parentIcon(makeIcon(Qt::red));
+    const QIcon previousAppIcon = QApplication::windowIcon();
+    QApplication::setWindowIcon(appIcon);
+
+    QWidget parent;
+    parent.setWindowIcon(parentIcon);
+    SimulationRunner dialog(".", &parent);
+
+    QCOMPARE(dialog.windowIcon().cacheKey(), appIcon.cacheKey());
+    QVERIFY(dialog.windowIcon().cacheKey() != parentIcon.cacheKey());
+    QApplication::setWindowIcon(previousAppIcon);
+  }
+
   void reportsMissingDllAsFailure() {
     const QByteArray workDirVariable = "VSAFT_MISSING_DLL_TEST_WORK_DIR";
     const QString workingDir = qEnvironmentVariable(workDirVariable.constData());

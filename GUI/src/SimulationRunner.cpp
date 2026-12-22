@@ -1,5 +1,6 @@
 ﻿#include "SimulationRunner.h"
 
+#include <QApplication>
 #include <QDialogButtonBox>
 #include <QMetaType>
 #include <QPushButton>
@@ -16,6 +17,7 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory,
   : QDialog(parent), workingDir_(workingDirectory), solver_(std::move(solver)) {
   qRegisterMetaType<SolverExecution::Result>();
   setWindowTitle("SLE3D Simulation");
+  setWindowIcon(QApplication::windowIcon());  // the program icon, not the parent window's
   setMinimumSize(1000, 600);
   setModal(true);
 
