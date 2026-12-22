@@ -298,16 +298,20 @@ int ProjectManager::bcAssignedNodeCount(const int bcId) const {
 }
 
 bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
-  if (!bc.isValid()) {
+  const auto* current = bcData_->getBC(bcId);
+  if (!current || !bc.isValid()) {
     return false;
   }
+  auto normalized = bc;
+  normalized.setId(bcId); // the stored id is kept, so an unset id in the argument is not a change
+  if (*current == normalized) {
+    return true; // writing back the stored value changes nothing, so the project stays clean
+  }
 
-  bool success = bcData_->updateBC(bcId, bc);
-
-  if (success)
-    // bcData_ already emits bcsChanged() signal
-
+  bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
+  if (success) {
     markDirty();
+  }
   return success;
 }
 
@@ -749,8 +753,12 @@ int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
 }
 
 bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
-  if (!point.isValid() || !hardData_->getDataPoint(index)) {
+  const auto* current = hardData_->getDataPoint(index);
+  if (!point.isValid() || !current) {
     return false;
+  }
+  if (*current == point) {
+    return true; // writing back the stored point changes nothing, so the project stays clean
   }
   hardData_->updateDataPoint(index, point);
   markDirty();

@@ -60,6 +60,7 @@ struct MODEL_EXPORT BCDefinition {
 
   BCDefinition();
   explicit BCDefinition(double constantValue);
+  bool operator==(const BCDefinition&) const = default;
 
   // Get value at specific time (interpolated if necessary)
   double getValueAtTime(double time) const;
@@ -111,6 +112,8 @@ public:
   // ========== Serialization ==========
   void serialize(std::ostream& out) const;
   bool deserialize(std::istream& in);
+
+  bool operator==(const BoundaryCondition&) const = default;
 
 private:
   int id_{0};

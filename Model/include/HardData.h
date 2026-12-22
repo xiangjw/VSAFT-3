@@ -54,6 +54,8 @@ struct MODEL_EXPORT HardDataPoint {
   // Validation
   bool isValid() const;
   std::string validationMessage() const;
+
+  bool operator==(const HardDataPoint&) const = default;
 };
 
 /**
