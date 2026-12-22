@@ -11,6 +11,13 @@
 
 namespace Model {
 
+// What an Initial-condition file import found. A skipped row is reported, never stored; the rest is stored.
+struct InitialConditionFileReport {
+  int imported = 0;
+  int skipped = 0;
+  int firstSkippedLine = 0; // 1-based, 0 when nothing was skipped
+};
+
 /**
  * @brief Initial condition management for simulation
  * 
@@ -87,6 +94,17 @@ public:
   // Writes only the fields each entry has set over that node's existing override (an empty one for a node without)
   // so untouched fields keep inheriting. Same atomic, one-signal rule.
   bool mergeNodeStates(const std::vector<std::pair<long, State>>& edits);
+
+  // ========== Initial-condition file ==========
+
+  // Reads the rows of an Initial-condition file (node id, head, flux, concentration, solute flux; `#` comments).
+  // A row isValidEntry refuses for `nodeCount` nodes is a skipped row. False with `error` set when the file cannot
+  // be opened or nodeCount is 0 (no grid). Changes no stored data: the caller commits `states`.
+  static bool readFile(const std::string& filename, long nodeCount, std::vector<std::pair<long, State>>& states,
+                       InitialConditionFileReport& report, std::string& error);
+  // Writes one row per node that has an override. An unset field is written as '-' and keeps inheriting the
+  // uniform value on import; set values are written at 17 significant digits so they round-trip exactly.
+  bool writeFile(const std::string& filename, std::string& error) const;
 
   // ========== Query ==========
 

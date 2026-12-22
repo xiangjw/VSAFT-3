@@ -235,6 +235,13 @@ public:
   bool setNodeInitialState(long nodeId, const Model::State& state);
   bool replaceNodeInitialStates(const std::vector<std::pair<long, Model::State>>& states);
 
+  // Initial-condition file (see GLOSSARY). Import stores every valid row as one undoable edit and merges: nodes
+  // absent from the file keep their overrides. A Skipped row is counted in `report`, not stored. False, nothing
+  // changed, with `error` set when there is no grid or the file cannot be read.
+  bool importInitialConditionsFromFile(const std::string& filename, Model::InitialConditionFileReport& report,
+                                       std::string& error);
+  bool exportInitialConditionsToFile(const std::string& filename, std::string& error) const;
+
   // Apply flux: every node of the grid gets the stored uniform head and concentration with these fluxes, replacing
   // all overrides (one signal). False, nothing changed, for a non-finite flux or no grid.
   bool applyUniformToAllNodes(double flux, double soluteFlux);

@@ -1,7 +1,12 @@
 #include "InitialConditionData.h"
+#include <QFile>
+#include <QRegularExpression>
+#include <QTextStream>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace Model {
@@ -204,6 +209,89 @@ std::string InitialConditionData::validationMessage() const {
   }
 
   return "Valid";
+}
+
+bool InitialConditionData::readFile(const std::string& filename, const long nodeCount,
+                                    std::vector<std::pair<long, State>>& states, InitialConditionFileReport& report,
+                                    std::string& error) {
+  states.clear();
+  report = {};
+  if (nodeCount <= 0) {
+    error = "No grid: create a grid before importing initial conditions.";
+    return false;
+  }
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    error = "Failed to open file: " + filename;
+    return false;
+  }
+  QTextStream in(&file);
+  int lineNum = 0;
+  // "-" marks an unset field, which keeps inheriting the uniform value.
+  const auto parseField = [](const QString& text, bool& ok) -> std::optional<double> {
+    if (text == "-") {
+      ok = true;
+      return std::nullopt;
+    }
+    return text.toDouble(&ok);
+  };
+  const auto skipRow = [&] {
+    if (report.skipped++ == 0) report.firstSkippedLine = lineNum;
+  };
+  while (!in.atEnd()) {
+    const QString line = in.readLine().trimmed();
+    ++lineNum;
+    if (line.isEmpty() || line.startsWith('#')) continue;
+    const QStringList parts = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    if (parts.size() < 5) { skipRow(); continue; }
+    bool okId = false;
+    const long nodeId = parts[0].toLong(&okId);
+    bool okHead = false, okFlux = false, okConc = false, okSFlux = false;
+    const std::optional<double> head = parseField(parts[1], okHead);
+    const std::optional<double> flux = parseField(parts[2], okFlux);
+    const std::optional<double> conc = parseField(parts[3], okConc);
+    const std::optional<double> sFlux = parseField(parts[4], okSFlux);
+    if (!okId || !okHead || !okFlux || !okConc || !okSFlux) { skipRow(); continue; }
+    State state;
+    if (head) state.setHead(*head);
+    if (flux) state.setFlux(*flux);
+    if (conc) state.setConcentration(*conc);
+    if (sFlux) state.setSoluteFlux(*sFlux);
+    if (!isValidEntry(nodeId, state, nodeCount)) { skipRow(); continue; }
+    states.emplace_back(nodeId, state);
+    ++report.imported;
+  }
+  return true;
+}
+
+bool InitialConditionData::writeFile(const std::string& filename, std::string& error) const {
+  QFile file(QString::fromStdString(filename));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    error = "Failed to create file: " + filename;
+    return false;
+  }
+  QTextStream out(&file);
+  out << "# Initial Conditions Export\n";
+  out << "# Format: NodeID Head(m) Flux(m/s) Concentration(mg/L) SoluteFlux(mg/L/s)\n";
+  out << "# Only nodes with an override are listed. A '-' field is unset and keeps the uniform value.\n";
+  out << "#\n";
+  // 17 significant digits round-trip any double exactly.
+  const auto field = [](const std::optional<double>& value) {
+    return value ? QString::number(*value, 'g', 17) : QStringLiteral("-");
+  };
+  auto ids = nodesWithOverrides();
+  std::sort(ids.begin(), ids.end());
+  for (const long nodeId : ids) {
+    const State state = getNodeState(nodeId);
+    out << nodeId << " " << field(state.head()) << " " << field(state.flux()) << " "
+        << field(state.concentration()) << " " << field(state.soluteFlux()) << "\n";
+  }
+  out.flush();
+  if (out.status() != QTextStream::Ok || file.error() != QFileDevice::NoError) {
+    error = "Failed to write file: " + filename;
+    return false;
+  }
+  return true;
 }
 
 InitialConditionData::SerializedData InitialConditionData::serialize() const {
