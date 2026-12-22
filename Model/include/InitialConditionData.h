@@ -102,7 +102,8 @@ public:
   // be opened or nodeCount is 0 (no grid). Changes no stored data: the caller commits `states`.
   static bool readFile(const std::string& filename, long nodeCount, std::vector<std::pair<long, State>>& states,
                        InitialConditionFileReport& report, std::string& error);
-  // Writes one row per node that has an override (an unset field takes the uniform value, or 0 for the fluxes).
+  // Writes one row per node that has an override. An unset field is written as '-' and keeps inheriting the
+  // uniform value on import; set values are written at 17 significant digits so they round-trip exactly.
   bool writeFile(const std::string& filename, std::string& error) const;
 
   // ========== Query ==========
