@@ -592,7 +592,7 @@ void GridData::initializeRefinement() {
 // ========== Export ==========
 
 bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage,
-                              const SimulationMesh* mesh) const {
+                              const SimulationMesh& mesh) const {
   QFile file(QString::fromStdString(filepath));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
     errorMessage = "Cannot create grid.dat";
@@ -600,18 +600,13 @@ bool GridData::exportGridFile(const std::string& filepath, std::string& errorMes
   }
 
   QTextStream out(&file);
-  if (mesh) {
-    out << mesh->cells().size() << "\n" << mesh->nodes().size() << "\n";
-  } else {
-    out << (grid_ ? grid_->GetNumberOfCells() : 0) << "\n";
-    out << (grid_ ? grid_->GetNumberOfPoints() : 0) << "\n";
-  }
+  out << mesh.cells().size() << "\n" << mesh.nodes().size() << "\n";
 
   return finishSimulationFile(out, file, errorMessage);
 }
 
 bool GridData::exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                              std::string& errorMessage, const SimulationMesh* mesh) const {
+                              std::string& errorMessage, const SimulationMesh& mesh) const {
   if (!grid_) {
     errorMessage = "Grid not initialized";
     return false;
@@ -626,9 +621,9 @@ bool GridData::exportNodeFile(const std::string& filepath, const InitialConditio
   QTextStream out(&file);
   vtkPoints* points = grid_->GetPoints();
 
-  const auto count = mesh ? static_cast<vtkIdType>(mesh->nodes().size()) : points->GetNumberOfPoints();
+  const auto count = static_cast<vtkIdType>(mesh.nodes().size());
   for (vtkIdType row = 0; row < count; ++row) {
-    const auto node = mesh ? mesh->nodes()[row] : row;
+    const auto node = mesh.nodes()[row];
     double p[3];
     points->GetPoint(node, p);
     out << QString::number(row + 1).rightJustified(12);

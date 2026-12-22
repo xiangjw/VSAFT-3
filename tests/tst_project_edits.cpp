@@ -1215,8 +1215,7 @@ private slots:
         QVERIFY(pm.createVariableGrid({100000003.9, 0.2}, {1.0}, {1.0}));
         QTemporaryDir dir;
         std::string error;
-        QVERIFY(pm.gridData().exportNodeFile((dir.path() + "/node.dat").toStdString(), pm.initialConditionData(),
-                                             error));
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         QFile file(dir.path() + "/node.dat");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QTextStream stream(&file);
@@ -1237,9 +1236,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         std::string error;
-        QVERIFY(pm.gridData().exportGridFile((dir.path() + "/grid.dat").toStdString(), error));
-        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
-                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         QFile grid(dir.path() + "/grid.dat"), boundary(dir.path() + "/boundary.dat");
         QVERIFY(grid.open(QIODevice::ReadOnly));
         QVERIFY(boundary.open(QIODevice::ReadOnly));
@@ -1269,11 +1266,11 @@ private slots:
         QCOMPARE(pm.assignBCToNodes(hcId, {24}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(cfId, {25}), Module::BCEditResult::Changed);
         QCOMPARE(pm.assignBCToNodes(hId, {26}), Module::BCEditResult::Changed);
+        // A new grid assigns every cell, so Simulation node numbers are grid ids + 1.
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         std::string error;
-        QVERIFY(pm.stressData().exportBoundaryFiles((dir.path() + "/boundary.dat").toStdString(),
-                                                    (dir.path() + "/bc.dat").toStdString(), pm.bcData(), error));
+        QVERIFY2(pm.exportSimulationFiles(dir.path().toStdString(), error), error.c_str());
         const QDir d(dir.path());
         auto rows = [&](const char* name) {
             QStringList out;

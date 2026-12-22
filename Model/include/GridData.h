@@ -189,10 +189,10 @@ public:
 
   // ========== Export ==========
   bool exportGridFile(const std::string& filepath, std::string& errorMessage,
-                      const SimulationMesh* mesh = nullptr) const;
+                      const SimulationMesh& mesh) const;
   // One row per node: id x y z initialHead initialConcentration 0 (the solver's node.dat).
   bool exportNodeFile(const std::string& filepath, const InitialConditionData& initial,
-                      std::string& errorMessage, const SimulationMesh* mesh = nullptr) const;
+                      std::string& errorMessage, const SimulationMesh& mesh) const;
 
   // ========== Spatial Queries ==========
   int getCellID(double x, double y, double z) const;

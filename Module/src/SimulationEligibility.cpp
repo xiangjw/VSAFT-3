@@ -74,7 +74,7 @@ SimulationEligibility assessSimulationInput(const ProjectManager& pm, const Mode
     }
   }
 
-  const auto boundaryCount = pm.stressData().exportBoundaryNodeCount(&mesh);
+  const auto boundaryCount = pm.stressData().exportBoundaryNodeCount(mesh);
   if (boundaryCount < 3) {
     result.advisory << tr("The first Stress has %1 boundary-condition Nodes. "
                           "Assign boundary conditions to at least 3 Nodes connected to simulation Cells.")
