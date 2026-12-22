@@ -27,7 +27,7 @@ For bug fixes and review findings, write a failing regression test first, confir
 
 ## Architecture reviews
 
-Record the branch and commit under review. Use recent Git activity to choose where to look.
+Record the branch and commit under review. Use recent Git activity to choose where to look. Read the decision index in [docs/adr/README.md](docs/adr/README.md) before proposing anything, and drop or reframe any candidate it already decides.
 
 Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. Each candidate cites the PRs and issues it checked (or "none found") and the test that covers the area; a candidate without those citations is not ready to present. If no new gap is supported, report that outcome.
 
