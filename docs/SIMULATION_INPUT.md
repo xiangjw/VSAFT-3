@@ -11,3 +11,14 @@ Writer: `writeSimulationInput` in `Module/src/SimulationInput.cpp`. The `materia
 ## Other files
 
 `grid-material.dat` is opened by the solver only for inverse runs (`solver/src code/nuli.for:1184`, guarded by `mponly.ne.1` at line 1179). Element node order is the solver order `{0,1,5,4,3,2,6,7}` (`exportElementFile`).
+
+## Publishing
+
+`publishSimulationInput` writes the files to a `.vsaft-export-*` staging folder in the destination, then `publishStagedFiles` replaces the destination files one by one. If a replacement fails, the files already replaced are put back and the message says "Simulation input unchanged". Rollback is best effort, and it has these limits:
+
+- The restore can fail for the same reason as the replacement. Then the message says "Simulation input is mixed: <files>" and lists the files left mixed.
+- The rollback is not transactional across filesystems.
+- If the process ends between replacements, nothing recovers the old inputs.
+- The file whose replacement failed is not touched again. That is safe only because the production replace step leaves the target intact on failure.
+
+The backup copies live in a temporary `.backup-*` folder inside the staging folder, and that folder is removed before the call returns.

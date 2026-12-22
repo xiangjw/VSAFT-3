@@ -1282,7 +1282,8 @@ private slots:
     }
 
 #ifdef Q_OS_WIN
-    void failedPublicationReportsEarlierReplacements() {
+    // Best-effort rollback: .scratch/spec-simulation-publication-and-material-policy.md, "Rollback is best effort".
+    void failedPublicationLeavesTheOldInput() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
         QTemporaryDir dir;
@@ -1302,9 +1303,9 @@ private slots:
         const bool exported = pm.exportSimulationFiles(dir.path().toStdString(), error);
         CloseHandle(lock);
         QVERIFY(!exported);
-        QVERIFY(QString::fromStdString(error).contains("earlier files may already have been replaced"));
+        QVERIFY(QString::fromStdString(error).contains("unchanged"));
         QVERIFY(first.open(QIODevice::ReadOnly));
-        QVERIFY(first.readAll() != QByteArray("old boundary"));
+        QCOMPARE(first.readAll(), QByteArray("old boundary"));
         QVERIFY(blocked.open(QIODevice::ReadOnly));
         QCOMPARE(blocked.readAll(), QByteArray("old problem"));
     }
