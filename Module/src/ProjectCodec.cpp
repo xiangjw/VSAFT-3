@@ -127,21 +127,6 @@ bool rebuildGridMesh(Model::GridData& grid) {
   return true;
 }
 
-void refreshCellProperties(Model::GridData& grid, const Model::MaterialData& materials,
-                           const Model::ModelSettings& settings) {
-  if (!grid.isInitialized()) return;
-  // Every property slot (refined cells included), from MaterialData's assignments. A cell with no
-  // material keeps its stored value: it has no definition to derive one from.
-  const int slotCount = grid.cellPropertyCount();
-  const auto base = CellBase::live(grid, materials, settings);
-  for (int cellId = 0; cellId < slotCount; ++cellId) {
-    if (const int materialId = materials.getCellMaterialId(cellId); materialId != 0) {
-      const auto cell = base.resetToMaterial(cellId, materialId);
-      grid.setCell(cellId, cell.properties, cell.mask);
-    }
-  }
-}
-
 // ---- Time step data (section 4) and model settings (section 7): each encode beside its decode ----
 
 static void encodeTimeSteps(QDataStream& ds, const ProjectManager& pm) {
@@ -838,7 +823,9 @@ static bool decodeBody(QDataStream& ds, ProjectContents& c) {
     if (!c.materialData->regenerateAllRandomFields(c.gridData->fieldGrid())) return false;
   }
   // Restore material-derived values before applying saved per-cell overrides.
-  refreshCellProperties(*c.gridData, *c.materialData, c.modelSettings);
+  if (c.gridData->isInitialized())
+    resetCellsToMaterial(*c.gridData, *c.materialData, c.modelSettings,
+                         std::views::iota(0L, c.gridData->cellPropertyCount()));
   if (nextSection == ProjectSection::CellProperties) {
     if (!Sections::decodeCellProperties(ds, c)) return false;
     nextSection = readProjectSection(ds);
