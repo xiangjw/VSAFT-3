@@ -1,5 +1,7 @@
 #pragma once
 #include "ModuleExport.h"
+#include <QString>
+#include <functional>
 #include <string>
 
 namespace Model { class SimulationMesh; }
@@ -17,13 +19,18 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
 
 // Publishes a Project's Input files into an existing `destination`: writes them to a staging directory
 // inside it first (a write failure leaves existing inputs untouched), then replaces the files one by one.
-// A failure in that last step can leave a mix of old and new files; the message says so.
+// A failure in that last step restores the replaced files, so the old inputs stay; if the restore also fails,
+// the message names the files left mixed.
 bool publishSimulationInput(const ProjectManager& pm, const Model::SimulationMesh& mesh,
                             const std::string& destination, std::string& errorMessage);
 
 // The replace step alone: copies every file in `stagingDir` over `destination`. Refuses up front if a
-// target is a directory or symlink, so nothing is replaced in that case.
+// target is a directory or symlink. If a later replacement fails, the files already replaced are put back
+// (new ones removed) and the message says "Simulation input unchanged"; if that restore fails too, it says
+// "Simulation input is mixed: <files>". `commit` replaces one target with a source file (the seam tests use).
+using CommitFile = std::function<bool(const QString& source, const QString& target)>;
+MODULE_API bool commitFileAtomically(const QString& source, const QString& target);
 MODULE_API bool publishStagedFiles(const std::string& stagingDir, const std::string& destination,
-                                   std::string& errorMessage);
+                                   std::string& errorMessage, const CommitFile& commit = commitFileAtomically);
 
 } // namespace Module
