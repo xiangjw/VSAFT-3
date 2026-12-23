@@ -33,6 +33,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     refuse "$local_ref shares no history with $base_ref; cannot check the smoke row."
   git diff --name-only "$merge_base" "$local_sha" | grep -Eq '^(GUI|Module|Model)/' || continue
   [ -n "$(new_smoke_rows "$local_sha" "$merge_base")" ] ||
-    refuse "$local_ref changes GUI, Module or Model code but adds no new docs/SMOKE_TEST.md result-log row (one whose commit hash the base lacks); editing an existing row does not count."
+    refuse "$local_ref changes GUI, Module or Model code but adds no new docs/SMOKE_TEST.md result-log row (a row whose first commit hash is not already in the base)."
 done
 exit 0
