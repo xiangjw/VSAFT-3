@@ -958,6 +958,24 @@ private slots:
         QVERIFY2(why.find("removed") != std::string::npos, why.c_str());
     }
 
+    // The refusal kind tells the dialog what failed, so it does not re-derive the cause from the name rule.
+    void updateStress_typesRefusalKind() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::Stress edited = *pm.stressData().getStress(stressId);
+        edited.name = " ";
+        std::string why;
+        Module::StressRefusal kind = Module::StressRefusal::None;
+        QVERIFY(!pm.updateStress(stressId, edited, &why, &kind));
+        QVERIFY(kind == Module::StressRefusal::InvalidName);
+        QVERIFY(!pm.updateStress(stressId + 100, edited, &why, &kind));
+        QVERIFY(kind == Module::StressRefusal::Removed);
+        edited.name = "Stress A";
+        QVERIFY(pm.updateStress(stressId, edited, &why, &kind));
+        QVERIFY(kind == Module::StressRefusal::None);
+    }
+
     // A well assignment the model refuses must report false and leave the stress unchanged.
     void assignWellToStressReportsRefusal() {
         auto& pm = Module::ProjectManager::instance();

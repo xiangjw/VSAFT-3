@@ -698,10 +698,13 @@ int ProjectManager::insertStress(const Model::Stress& prepared) {
   return id;
 }
 
-bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot) {
+bool ProjectManager::updateStress(const int stressId, const Model::Stress& stress, std::string* whyNot,
+                                  StressRefusal* kind) {
+  if (kind) *kind = StressRefusal::None;
   const auto* current = stressData_->getStress(stressId);
   if (!current) {
     if (whyNot) *whyNot = "The stress was removed.";
+    if (kind) *kind = StressRefusal::Removed;
     return false;
   }
 
@@ -713,6 +716,7 @@ bool ProjectManager::updateStress(const int stressId, const Model::Stress& stres
   });
   if (!refusal.empty()) {
     if (whyNot) *whyNot = refusal;
+    if (kind) *kind = candidate.hasValidName() ? StressRefusal::WellRefused : StressRefusal::InvalidName;
     return false;
   }
 

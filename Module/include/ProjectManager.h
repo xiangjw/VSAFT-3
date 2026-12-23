@@ -28,6 +28,9 @@ namespace Module {
 
 enum class BCEditResult { Changed, Unchanged, Rejected };
 
+// Why updateStress refused. The message in whyNot is for the user; this is for callers that act on the cause.
+enum class StressRefusal { None, Removed, InvalidName, WellRefused };
+
 enum class GridAxisEditStatus {
   Applied,
   Unchanged,
@@ -270,8 +273,9 @@ public:
   // Undoable edit of name and well assignments; nodeBCAssignments in `stress` are ignored.
   // Well assignments with no pumping and no monitoring are dropped first. Returns false, and changes nothing,
   // when the stress is unknown or invalid after that.
-  // On refusal, *whyNot (if given) gets a message for the user.
-  bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr);
+  // On refusal, *whyNot (if given) gets a message for the user, and *kind (if given) gets the cause.
+  bool updateStress(int stressId, const Model::Stress& stress, std::string* whyNot = nullptr,
+                    StressRefusal* kind = nullptr);
   bool removeStress(int stressId); // addStress/removeStress clear the undo history (see .cpp)
   bool moveStress(int stressId, int newPosition);
 
