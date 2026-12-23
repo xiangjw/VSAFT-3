@@ -39,6 +39,7 @@ and renders its callbacks and outcome.
 - The default Simulation path has child-process startup and shutdown overhead.
 - Adapter tests must cover process confirmation and cancellation escalation.
 - The execution module is the single place to change solver lifecycle behavior.
+- The Solver backend is an input to `run`. The process adapter passes it to the worker as an argument and the in-process adapter sets `SLE_SOLVER` for the duration of one run, so the default path never changes the GUI process environment. `SLE_SOLVER` is process-wide, so the in-process adapter must not share a process with another solver reader.
 
 ## Revisit when
 

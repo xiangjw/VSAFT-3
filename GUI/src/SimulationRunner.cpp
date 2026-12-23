@@ -8,13 +8,15 @@
 #include <QTextBrowser>
 #include <QVBoxLayout>
 
-SimulationRunner::SimulationRunner(const QString& workingDirectory, QWidget* parent)
-  : SimulationRunner(workingDirectory, nullptr, parent) {}
+SimulationRunner::SimulationRunner(const QString& workingDirectory, SolverBackend backend,
+                                   QWidget* parent)
+  : SimulationRunner(workingDirectory, backend, nullptr, parent) {}
 
-SimulationRunner::SimulationRunner(const QString& workingDirectory,
+SimulationRunner::SimulationRunner(const QString& workingDirectory, SolverBackend backend,
                                    std::unique_ptr<SolverExecution> solver,
                                    QWidget* parent)
-  : QDialog(parent), workingDir_(workingDirectory), solver_(std::move(solver)) {
+  : QDialog(parent), workingDir_(workingDirectory), backend_(backend),
+    solver_(std::move(solver)) {
   qRegisterMetaType<SolverExecution::Result>();
   setWindowTitle("SLE3D Simulation");
   setWindowIcon(QApplication::windowIcon());  // the program icon, not the parent window's
@@ -57,7 +59,7 @@ void SimulationRunner::startSimulation() {
 
   workerThread_ = std::make_unique<QThread>();
   workerThread_->setStackSize(64 * 1024 * 1024);
-  worker_ = new SolverWorker(solver_.get(), workingDir_);
+  worker_ = new SolverWorker(solver_.get(), workingDir_, backend_);
   worker_->moveToThread(workerThread_.get());
 
   connect(workerThread_.get(), &QThread::started,
@@ -134,7 +136,7 @@ void SolverWorker::run() {
         errorReported = true;
         emit error(message);
       }};
-  const auto result = solver_->run(workingDir_, callbacks);
+  const auto result = solver_->run(workingDir_, backend_, callbacks);
   if (!errorReported && result.outcome == SolverExecution::Outcome::Failed &&
       !result.message.isEmpty()) {
     emit error(result.message);

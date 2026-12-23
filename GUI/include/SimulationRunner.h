@@ -16,8 +16,8 @@ class SolverWorker : public QObject {
   Q_OBJECT
 
 public:
-  SolverWorker(SolverExecution* solver, const QString& workingDir)
-    : solver_(solver), workingDir_(workingDir) {}
+  SolverWorker(SolverExecution* solver, const QString& workingDir, SolverBackend backend)
+    : solver_(solver), workingDir_(workingDir), backend_(backend) {}
 
 public slots:
   void run();
@@ -30,6 +30,7 @@ signals:
 private:
   SolverExecution* solver_;
   QString workingDir_;
+  SolverBackend backend_;
 };
 
 /**
@@ -40,10 +41,10 @@ class SimulationRunner : public QDialog {
   Q_OBJECT
 
 public:
-  explicit SimulationRunner(const QString& workingDirectory,
-                            QWidget* parent = nullptr);
+  SimulationRunner(const QString& workingDirectory, SolverBackend backend,
+                   QWidget* parent = nullptr);
   /** Runs the given execution instead of creating the default one. Used by tests. */
-  SimulationRunner(const QString& workingDirectory,
+  SimulationRunner(const QString& workingDirectory, SolverBackend backend,
                    std::unique_ptr<SolverExecution> solver,
                    QWidget* parent = nullptr);
   ~SimulationRunner() override;
@@ -67,6 +68,7 @@ private:
   QTextBrowser* outputBrowser_;
   QDialogButtonBox* buttonBox_;
   QString workingDir_;
+  SolverBackend backend_;
 
   std::unique_ptr<SolverExecution> solver_;
   std::unique_ptr<QThread> workerThread_;

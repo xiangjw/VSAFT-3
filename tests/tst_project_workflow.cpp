@@ -1136,19 +1136,10 @@ private slots:
       QCOMPARE(restored->currentText(), choice);
     }
 
-    const auto original = qgetenv("SLE_SOLVER");
-    const auto restore = qScopeGuard([&] {
-      if (original.isNull())
-        qunsetenv("SLE_SOLVER");
-      else
-        qputenv("SLE_SOLVER", original);
-    });
     solver->setCurrentText("Intel MKL");
-    panel.applySolverEnvironment();
-    QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("mkl"));
+    QVERIFY(panel.solverBackend() == SolverBackend::Mkl);
     solver->setCurrentText("Legacy");
-    panel.applySolverEnvironment();
-    QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
+    QVERIFY(panel.solverBackend() == SolverBackend::Legacy);
   }
 
   void gridReplacementUpdatesViewportBeforePanels() {

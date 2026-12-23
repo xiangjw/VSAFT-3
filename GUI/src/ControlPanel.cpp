@@ -90,9 +90,7 @@ void ControlPanel::runSimulation() {
   QApplication::restoreOverrideCursor();
   emit statusMessage("Simulation files generated", 2000);
 
-  applySolverEnvironment();
-
-  SimulationRunner runner(simulationDirectory_, top);
+  SimulationRunner runner(simulationDirectory_, solverBackend(), top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
     emit statusMessage(success ? "Simulation completed successfully!" : "Simulation failed or was aborted", 5000);
     emit simulationFinished(success);
@@ -100,12 +98,8 @@ void ControlPanel::runSimulation() {
   runner.exec();
 }
 
-void ControlPanel::applySolverEnvironment() const {
-  // The solver DLL reads this setting on each call.
-  if (cmbSolver_->currentText() == IntelMkl)
-    qputenv("SLE_SOLVER", "mkl");
-  else
-    qunsetenv("SLE_SOLVER");
+SolverBackend ControlPanel::solverBackend() const {
+  return cmbSolver_->currentText() == IntelMkl ? SolverBackend::Mkl : SolverBackend::Legacy;
 }
 
 void ControlPanel::setupUI() {
