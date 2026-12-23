@@ -402,8 +402,9 @@ bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
   if (!timeStepData_->isOutputTimeInRange(time)) return false;
 
+  const auto before = timeStepData_->outputTimes();
   timeStepData_->addOutputTime(time);
-  markDirty();
+  if (timeStepData_->outputTimes() != before) markDirty(); // a duplicate is merged and changes nothing
   return true;
 }
 
