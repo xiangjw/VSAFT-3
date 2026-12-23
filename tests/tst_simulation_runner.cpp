@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QLockFile>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QTimer>
 #include <cstdio>
@@ -22,9 +23,11 @@ class FakeSolver : public SolverExecution {
 public:
   std::function<bool(const Callbacks&, FakeSolver&)> script;
   QString workingDir;
+  SolverBackend backend{SolverBackend::Legacy};
   QAtomicInt cancelled{0};
 
-  Result run(const QString& dir, const Callbacks& callbacks) override {
+  Result run(const QString& dir, SolverBackend requested, const Callbacks& callbacks) override {
+    backend = requested;
     workingDir = dir;
     return {script(callbacks, *this)
                 ? SolverExecution::Outcome::Completed
@@ -43,6 +46,25 @@ class TstSimulationRunner : public QObject {
   static QPushButton* button(SimulationRunner& dialog, QDialogButtonBox::StandardButton which) {
     return dialog.findChild<QDialogButtonBox*>()->button(which);
   }
+  static constexpr std::pair<SolverBackend, const char*> BackendEchoes[] = {
+      {SolverBackend::Mkl, "backend=mkl"}, {SolverBackend::Legacy, "backend=legacy"}};
+
+  // A run directory whose stand-in worker prints the backend it was given.
+  static void makeEchoBackendRun(const QTemporaryDir& runDir) {
+    for (const auto& name : {"SLE3D.dll", "echo-backend"}) {
+      QFile file(runDir.filePath(name));
+      QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+  }
+
+  // Puts SLE_SOLVER back to its value at the call when the guard leaves scope.
+  static auto restoreSolverVariableOnExit() {
+    return qScopeGuard([original = qgetenv("SLE_SOLVER"), wasSet = qEnvironmentVariableIsSet("SLE_SOLVER")] {
+      if (wasSet) qputenv("SLE_SOLVER", original);
+      else qunsetenv("SLE_SOLVER");
+    });
+  }
+
   static QIcon makeIcon(const Qt::GlobalColor color) {
     QPixmap pixmap(16, 16);
     pixmap.fill(color);
@@ -58,7 +80,7 @@ private slots:
 
     QWidget parent;
     parent.setWindowIcon(parentIcon);
-    SimulationRunner dialog(".", &parent);
+    SimulationRunner dialog(".", SolverBackend::Legacy, &parent);
 
     QCOMPARE(dialog.windowIcon().cacheKey(), appIcon.cacheKey());
     QVERIFY(dialog.windowIcon().cacheKey() != parentIcon.cacheKey());
@@ -97,7 +119,7 @@ private slots:
       return;
     }
 
-    SimulationRunner dialog(workingDir);
+    SimulationRunner dialog(workingDir, SolverBackend::Legacy);
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
     QTRY_VERIFY(button(dialog, QDialogButtonBox::Close)->isEnabled());
 
@@ -117,7 +139,7 @@ private slots:
     Sle3dDllExecution solver(workingDir.filePath("missing.dll"));
     QStringList errors;
     const auto result = solver.run(
-        workingDir.path(),
+        workingDir.path(), SolverBackend::Legacy,
         {[](const QString&) {},
          [&](const QString& message) { errors.append(message); }});
 
@@ -130,7 +152,7 @@ private slots:
     QTemporaryDir workingDir;
     QVERIFY(workingDir.isValid());
 
-    QCOMPARE(runSolverWorker(workingDir.filePath("missing.dll"), QString()), 1);
+    QCOMPARE(runSolverWorker({workingDir.filePath("missing.dll"), QString(), SolverBackend::Legacy}), 1);
   }
 
   void showsProgressAndReportsSuccess() {
@@ -142,7 +164,7 @@ private slots:
       return true;
     };
 
-    SimulationRunner dialog("C:/runs/case1", std::move(solver));
+    SimulationRunner dialog("C:/runs/case1", SolverBackend::Legacy, std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
 
     QTRY_COMPARE(completed.count(), 1);
@@ -169,7 +191,7 @@ private slots:
       return true;
     };
 
-    SimulationRunner dialog(".", std::move(solver));
+    SimulationRunner dialog(".", SolverBackend::Legacy, std::move(solver));
     dialogPointer = &dialog;
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
 
@@ -184,7 +206,7 @@ private slots:
       return false;
     };
 
-    SimulationRunner dialog("C:/runs/case1", std::move(solver));
+    SimulationRunner dialog("C:/runs/case1", SolverBackend::Legacy, std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
 
     QTRY_COMPARE(completed.count(), 1);
@@ -205,7 +227,7 @@ private slots:
       release.tryAcquire(1, 2500);
       return false;
     };
-    SimulationRunner dialog(".", std::move(solver));
+    SimulationRunner dialog(".", SolverBackend::Legacy, std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
     dialog.open();
     QTRY_VERIFY(output(dialog).contains("ready"));
@@ -239,7 +261,7 @@ private slots:
     QFile scenario(runDir.filePath(solverReturned ? "successful-run" : "early-stop"));
     QVERIFY(scenario.open(QIODevice::WriteOnly));
     scenario.close();
-    SimulationRunner dialog(runDir.path());
+    SimulationRunner dialog(runDir.path(), SolverBackend::Legacy);
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
     QTRY_COMPARE(completed.count(), 1);
     if (!solverReturned) {
@@ -250,6 +272,101 @@ private slots:
     QCOMPARE(dialog.wasSuccessful(), solverReturned);
   }
 
+  void backendReachesSolverOnEachRun() {
+    for (const auto backend : {SolverBackend::Mkl, SolverBackend::Legacy, SolverBackend::Mkl}) {
+      auto solver = std::make_unique<FakeSolver>();
+      FakeSolver* fake = solver.get();
+      fake->script = [](const SolverExecution::Callbacks&, FakeSolver&) { return true; };
+      SimulationRunner dialog(".", backend, std::move(solver));
+      QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+      QTRY_COMPARE(completed.count(), 1);
+      QVERIFY(fake->backend == backend);
+    }
+  }
+
+  void processAdapterPassesBackendToWorker() {
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    makeEchoBackendRun(runDir);
+    for (const auto& [backend, text] : BackendEchoes) {
+      SimulationRunner dialog(runDir.path(), backend);
+      QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+      QTRY_COMPARE(completed.count(), 1);
+      QVERIFY(output(dialog).contains(text));
+    }
+  }
+
+  void backendNamesRoundTripAndRejectUnknown() {
+    QVERIFY(parseSolverBackend(solverBackendName(SolverBackend::Mkl)) == SolverBackend::Mkl);
+    QVERIFY(parseSolverBackend(solverBackendName(SolverBackend::Legacy)) == SolverBackend::Legacy);
+    QVERIFY(!parseSolverBackend("MKL").has_value());
+    QVERIFY(!parseSolverBackend("").has_value());
+  }
+
+  void workerArgumentsRequireDllConfirmationAndBackend() {
+    const auto parsed = parseWorkerArguments({"vsaft", "--simulation-worker", "a.dll", "done.txt", "mkl"});
+    QVERIFY(parsed.has_value());
+    QCOMPARE(parsed->dllPath, QString("a.dll"));
+    QCOMPARE(parsed->confirmationPath, QString("done.txt"));
+    QVERIFY(parsed->backend == SolverBackend::Mkl);
+
+    // The pre-backend three-argument form and an unknown backend are both rejected.
+    QVERIFY(!parseWorkerArguments({"vsaft", "--simulation-worker", "a.dll", "done.txt"}).has_value());
+    QVERIFY(!parseWorkerArguments({"vsaft", "--simulation-worker", "a.dll", "done.txt", "fast"}).has_value());
+    QVERIFY(!parseWorkerArguments({"vsaft", "--simulation-worker", "a.dll", "done.txt", "mkl", "x"}).has_value());
+  }
+
+  void scopedEnvironmentSetsAndRestoresSolverVariable() {
+    const auto restore = restoreSolverVariableOnExit();
+
+    qunsetenv("SLE_SOLVER");
+    {
+      ScopedSolverEnvironment scope(SolverBackend::Mkl);
+      QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("mkl"));
+    }
+    QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
+
+    qputenv("SLE_SOLVER", "previous");
+    {
+      ScopedSolverEnvironment scope(SolverBackend::Legacy);
+      QVERIFY(!qEnvironmentVariableIsSet("SLE_SOLVER"));
+    }
+    QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("previous"));
+  }
+
+  void inProcessAdapterSetsSolverVariableOnlyDuringRun() {
+    const auto restore = restoreSolverVariableOnExit();
+    qputenv("SLE_SOLVER", "user");
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    Sle3dDllExecution adapter(QStringLiteral(FAKE_SLE3D_PATH));
+    for (const auto& [backend, seen] : {std::pair{SolverBackend::Mkl, "SLE_SOLVER=mkl"},
+                                        std::pair{SolverBackend::Legacy, "SLE_SOLVER=<unset>"}}) {
+      QStringList lines;
+      const auto result = adapter.run(
+          runDir.path(), backend,
+          {[&](const QString& message) { lines.append(message); }, [](const QString&) {}});
+      QVERIFY(result.outcome == SolverExecution::Outcome::Completed);
+      QCOMPARE(lines, QStringList{seen});
+      QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("user"));
+    }
+  }
+
+  void oneProcessAdapterServesTwoBackends() {
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    makeEchoBackendRun(runDir);
+    ProcessSolverExecution adapter;
+    for (const auto& [backend, text] : BackendEchoes) {
+      QStringList lines;
+      const auto result = adapter.run(
+          runDir.path(), backend,
+          {[&](const QString& message) { lines.append(message); }, [](const QString&) {}});
+      QVERIFY(result.outcome == SolverExecution::Outcome::Completed);
+      QVERIFY(lines.contains(text));
+    }
+  }
+
   void abortStopsUnresponsiveSolverBeforeCompletion() {
     QTemporaryDir runDir;
     QVERIFY(runDir.isValid());
@@ -257,7 +374,7 @@ private slots:
     QVERIFY(dll.open(QIODevice::WriteOnly));
     dll.close();
     QLockFile resource(runDir.filePath("simulation.lock"));
-    SimulationRunner dialog(runDir.path());
+    SimulationRunner dialog(runDir.path(), SolverBackend::Legacy);
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
     bool stoppedAtCompletion = false;
     connect(&dialog, &SimulationRunner::simulationCompleted, &dialog, [&] {
@@ -289,7 +406,7 @@ private slots:
       return false;
     };
 
-    SimulationRunner dialog("C:/runs/case1", std::move(solver));
+    SimulationRunner dialog("C:/runs/case1", SolverBackend::Legacy, std::move(solver));
     QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
     QTRY_VERIFY(output(dialog).contains("iteration 1"));
 
@@ -305,8 +422,14 @@ private slots:
 };
 
 int main(int argc, char** argv) {
-  if (argc == 4 && std::strcmp(argv[1], "--simulation-worker") == 0) {
+  if (argc == 5 && std::strcmp(argv[1], "--simulation-worker") == 0) {
     QCoreApplication app(argc, argv);
+    if (QFile::exists("echo-backend")) {
+      std::printf("backend=%s\n", argv[4]);
+      std::fflush(stdout);
+      QFile confirmation(app.arguments().at(3));
+      return confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? 0 : 1;
+    }
     if (QFile::exists("successful-run")) {
       QFile confirmation(app.arguments().at(3));
       return confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? 0 : 1;

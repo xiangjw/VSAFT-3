@@ -8,6 +8,7 @@
 #include "OutputTimesFile.h"
 #include "SimulationEligibility.h"
 #include "SimulationRunner.h"
+#include <array>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QSettings>
@@ -37,6 +38,11 @@ const QStringList ControlPanel::OutputOptions = {
 namespace {
 const auto IntelMkl = QStringLiteral("Intel MKL");
 const auto Legacy = QStringLiteral("Legacy");
+// Combo item order; solverBackend() reads the backend by index, so every item has one.
+const std::array<std::pair<QString, SolverBackend>, 2> SolverChoices{{
+    {IntelMkl, SolverBackend::Mkl},
+    {Legacy, SolverBackend::Legacy},
+}};
 
 QString solverPreference(const QString& saved) {
   if (saved == Legacy || saved == QStringLiteral("LINPACK DGEFS")
@@ -90,9 +96,7 @@ void ControlPanel::runSimulation() {
   QApplication::restoreOverrideCursor();
   emit statusMessage("Simulation files generated", 2000);
 
-  applySolverEnvironment();
-
-  SimulationRunner runner(simulationDirectory_, top);
+  SimulationRunner runner(simulationDirectory_, solverBackend(), top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
     emit statusMessage(success ? "Simulation completed successfully!" : "Simulation failed or was aborted", 5000);
     emit simulationFinished(success);
@@ -100,12 +104,8 @@ void ControlPanel::runSimulation() {
   runner.exec();
 }
 
-void ControlPanel::applySolverEnvironment() const {
-  // The solver DLL reads this setting on each call.
-  if (cmbSolver_->currentText() == IntelMkl)
-    qputenv("SLE_SOLVER", "mkl");
-  else
-    qunsetenv("SLE_SOLVER");
+SolverBackend ControlPanel::solverBackend() const {
+  return SolverChoices.at(cmbSolver_->currentIndex()).second;
 }
 
 void ControlPanel::setupUI() {
@@ -208,7 +208,7 @@ void ControlPanel::setupUI() {
   auto* solverGroup = new QGroupBox(tr("Linear Solver"), this);
   auto* solverLayout = new QFormLayout(solverGroup);
   cmbSolver_ = new QComboBox(solverGroup);
-  cmbSolver_->addItems({IntelMkl, Legacy});
+  for (const auto& choice : SolverChoices) cmbSolver_->addItem(choice.first);
   const QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
   cmbSolver_->setCurrentText(solverPreference(settings.value("Solver").toString()));
   connect(cmbSolver_, &QComboBox::currentTextChanged, this, [](const QString& text) {

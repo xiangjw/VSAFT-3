@@ -2,6 +2,7 @@
 
 #include <QWidget>
 #include <QStringList>
+#include "SolverExecution.h"
 
 class QGroupBox;
 class QComboBox;
@@ -34,8 +35,8 @@ public:
   /// Ask for a simulation directory, export the input files there and run the solver dialog.
   void runSimulation();
 
-  /// Set the backend for the next in-process solver launch.
-  void applySolverEnvironment() const;
+  /// The solver backend selected in the combo box.
+  SolverBackend solverBackend() const;
 
 signals:
   void statusMessage(const QString& message, int timeout);

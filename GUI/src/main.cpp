@@ -59,12 +59,14 @@ static void checkForUpdate(QWidget& window, QNetworkAccessManager& network) {
 }
 
 int main(int argc, char* argv[]) {
-  if ((argc == 3 || argc == 4) && std::strcmp(argv[1], "--simulation-worker") == 0) {
+  if (argc >= 2 && std::strcmp(argv[1], "--simulation-worker") == 0) {
     QCoreApplication app(argc, argv);
-    return runSolverWorker(app.arguments().at(2),
-                           app.arguments().size() == 4
-                               ? app.arguments().at(3)
-                               : QString());
+    const auto worker = parseWorkerArguments(app.arguments());
+    if (!worker) {
+      std::fputs("usage: --simulation-worker <dll> <confirmation> <legacy|mkl>\n", stderr);
+      return 2;
+    }
+    return runSolverWorker(*worker);
   }
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");
