@@ -9,14 +9,15 @@ base_ref=origin/main
 git rev-parse -q --verify "$base_ref" >/dev/null || base_ref=main
 
 refuse() { printf 'Push refused: %s\n' "$1" >&2; shift; [ $# -eq 0 ] || printf '%s\n' "$@" >&2; exit 1; }
-# Hash-bearing rows of the ## Result log section of docs/SMOKE_TEST.md at commit $1.
+# Table rows with a commit hash, in the ## Result log section of docs/SMOKE_TEST.md at commit $1.
 smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | awk '/^## /{on = /^## Result log$/} on' | grep -E '^\|.*`[0-9a-f]{7,}`'; }
 # First commit hash of one row, given as $1.
 first_hash() { printf '%s\n' "$1" | grep -Eo '`[0-9a-f]{7,}`' | head -n 1; }
 # Those rows of commit $1 whose first commit hash the merge base commit $2 lacks.
 new_smoke_rows() {
-  base_hashes=$(smoke_rows "$2" | while read -r row; do first_hash "$row"; done)
-  smoke_rows "$1" | while read -r row; do
+  commit=$1 base=$2
+  base_hashes=$(smoke_rows "$base" | while read -r row; do first_hash "$row"; done)
+  smoke_rows "$commit" | while read -r row; do
     printf '%s\n' "$base_hashes" | grep -qxF "$(first_hash "$row")" || echo "$row"
   done
 }
