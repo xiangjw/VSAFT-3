@@ -10,7 +10,7 @@ git rev-parse -q --verify "$base_ref" >/dev/null || base_ref=main
 
 refuse() { printf 'Push refused: %s\n' "$1" >&2; shift; [ $# -eq 0 ] || printf '%s\n' "$@" >&2; exit 1; }
 # Hash-bearing rows of the ## Result log section of docs/SMOKE_TEST.md at commit $1.
-smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | awk '/^## /{on = /^## Result log/} on' | grep -E '^\|.*`[0-9a-f]{7,}`'; }
+smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | awk '/^## /{on = /^## Result log$/} on' | grep -E '^\|.*`[0-9a-f]{7,}`'; }
 # Those rows of commit $1 whose first commit hash the base commit $2 lacks.
 new_smoke_rows() {
   base_hashes=$(smoke_rows "$2" | grep -Eo '`[0-9a-f]{7,}`')
@@ -33,6 +33,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     refuse "$local_ref shares no history with $base_ref; cannot check the smoke row."
   git diff --name-only "$merge_base" "$local_sha" | grep -Eq '^(GUI|Module|Model)/' || continue
   [ -n "$(new_smoke_rows "$local_sha" "$merge_base")" ] ||
-    refuse "$local_ref changes GUI, Module or Model code but adds no docs/SMOKE_TEST.md result-log row with a commit hash."
+    refuse "$local_ref changes GUI, Module or Model code but adds no new docs/SMOKE_TEST.md result-log row (one whose commit hash the base lacks); editing an existing row does not count."
 done
 exit 0
