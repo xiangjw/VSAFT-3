@@ -55,10 +55,11 @@ bool sameMaterialDefinition(const MaterialDefinition& current, const MaterialDef
          });
 }
 
-// Runs `write` unless `candidate` equals `stored`. Writing back the stored value changes nothing, so the project
-// stays clean and nothing is written. `write` returns whether the write succeeded.
+// Runs `write` only if `candidate` differs from `stored`; otherwise returns true without writing, so the project
+// stays clean. `write` returns whether the write succeeded. Used by updateBC, updateHardDataPoint and updateWell;
+// the settings writers keep their own guards.
 template <typename T, typename Write>
-bool writeUnlessStored(const T& stored, const T& candidate, Write&& write) {
+bool writeIfChanged(const T& stored, const T& candidate, Write&& write) {
   if (stored == candidate) return true;
   return write();
 }
@@ -313,7 +314,7 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
   }
   auto normalized = bc;
   normalized.setId(bcId); // the stored id is kept, so an unset id in the argument is not a change
-  return writeUnlessStored(*current, normalized, [&] {
+  return writeIfChanged(*current, normalized, [&] {
     const bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
     if (success) markDirty();
     return success;
@@ -767,7 +768,7 @@ bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataP
   if (!point.isValid() || !current) {
     return false;
   }
-  return writeUnlessStored(*current, point, [&] {
+  return writeIfChanged(*current, point, [&] {
     hardData_->updateDataPoint(index, point);
     markDirty();
     return true;
@@ -812,7 +813,7 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
   }
   auto normalized = well;
   normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
-  return writeUnlessStored(*current, normalized, [&] {
+  return writeIfChanged(*current, normalized, [&] {
     wellData_->updateWell(wellId, normalized);
     markDirty();
     return true;
