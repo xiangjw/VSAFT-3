@@ -40,6 +40,12 @@ git add . && git commit -qm f
 mark "$(git rev-parse HEAD)"; push 0 refs/heads/nofile "$(git rev-parse HEAD)" 'a row added where the base has no smoke file passes'
 git switch -q main && git reset -q --hard HEAD~1
 
+git switch -q main && printf '| 8 | `6666666` | `5555555` |\n' >> docs/SMOKE_TEST.md && git commit -qam base2
+git switch -qc secondcol && mkdir -p Module && echo k > Module/k.cpp && echo '| 9 | `5555555` |' >> docs/SMOKE_TEST.md
+git add . && git commit -qm k
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/secondcol "$(git rev-parse HEAD)" 'a new first hash that is a later column in a base row passes'
+git switch -q main
+
 git tag v1 main
 mark 0; push 0 refs/tags/v1 "$(git rev-parse v1)" 'tag push is not checked'
 
