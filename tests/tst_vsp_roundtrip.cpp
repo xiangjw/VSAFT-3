@@ -1,9 +1,11 @@
 #include <QtTest/QtTest>
 #include "GridAxisEdit.h"
+#include <QColor>
 #include <QDataStream>
 #include <QFile>
 #include <QFileDevice>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -207,6 +209,250 @@ private slots:
         QCOMPARE(r.equilibrium(), 4.5);
         QCOMPARE(r.decay(), 5.125);
         QCOMPARE(pm.timeStepData().reductionFactor(), 7);
+    }
+
+    // Saves the open project, resets it and loads the file back. Returns false at the first failed step.
+    bool saveAndReload(const char* file) {
+        const QString path = dir_.filePath(file);
+        if (!Module::saveProjectFile(path, QByteArray()).ok()) return false;
+        Module::ProjectManager::instance().newProject();
+        return Module::loadProjectFile(path).ok();
+    }
+
+    // The wells, materials, BCs, minimal-record, variable-grid and stresses tests below guard the mandatory blocks.
+    // Each saves and loads a project through the production writer and reader and compares values (not literal bytes),
+    // giving every field a distinct value so a swapped or dropped field shows after the round trip.
+    void wellsRoundTripWithDistinctValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::WellDefinition a;
+        a.setName("wellA");
+        a.setX(1.5);
+        a.setY(2.25);
+        a.setZ(-3.125);
+        Model::WellDefinition b;
+        b.setName("wellB");
+        b.setX(-4.5);
+        b.setY(8.75);
+        b.setZ(0.0625);
+        const int idA = pm.addWell(a);
+        const int idB = pm.addWell(b);
+        QVERIFY(idA != idB);
+        QVERIFY(saveAndReload("wells.vsp"));
+
+        const auto wells = pm.wellData().getAllWells();
+        QCOMPARE(int(wells.size()), 2);
+        for (const auto& w : wells) {
+            QVERIFY(w.id() == idA || w.id() == idB);
+            const bool isA = w.id() == idA;
+            QCOMPARE(QString::fromStdString(w.name()), QString(isA ? "wellA" : "wellB"));
+            QCOMPARE(w.x(), isA ? 1.5 : -4.5);
+            QCOMPARE(w.y(), isA ? 2.25 : 8.75);
+            QCOMPARE(w.z(), isA ? -3.125 : 0.0625);
+        }
+    }
+
+    void materialsRoundTripWithDistinctValues() {
+        using HP = Model::HydroProperty;
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::MaterialDefinition mat(0, "matA");
+        mat.setColor(QColor(10, 20, 30, 40));
+        mat.setHomogeneous(false);
+        mat.setConstitutiveModel(Model::ConstitutiveModel::Gardner);
+        mat.setProperty(HP::Kx, 2.5);
+        mat.setProperty(HP::Ky, Model::RandomValue(1.25, 0.5, 777, Model::CovarianceType::Exponential, 1.0, 2.0, 3.0));
+        mat.setPropertyEstimation(HP::Ky, true);
+        const int matId = pm.addMaterial(mat);
+        pm.materialData().assignMaterialToCell(5, matId);
+        QVERIFY(saveAndReload("materials.vsp"));
+
+        // newProject adds a default material, so find ours by id rather than counting.
+        const auto mats = pm.materialData().getAllMaterials();
+        const auto found = std::find_if(mats.begin(), mats.end(), [&](const auto& x) { return x.id() == matId; });
+        QVERIFY(found != mats.end());
+        const auto& m = *found;
+        QCOMPARE(QString::fromStdString(m.name()), QString("matA"));
+        QVERIFY(m.color() == QColor(10, 20, 30, 40));
+        QVERIFY(!m.isHomogeneous());
+        QVERIFY(m.constitutiveModel() == Model::ConstitutiveModel::Gardner);
+        QVERIFY(!m.properties().at(HP::Kx).isRandom);
+        QCOMPARE(m.properties().at(HP::Kx).mean, 2.5);
+        const auto& ky = m.properties().at(HP::Ky);
+        QVERIFY(ky.isRandom);
+        QCOMPARE(ky.mean, 1.25);
+        QCOMPARE(ky.variance, 0.5);
+        QCOMPARE(ky.seed, quint32(777));
+        QVERIFY(ky.covarianceType == Model::CovarianceType::Exponential);
+        QCOMPARE(ky.correlationScaleX, 1.0);
+        QCOMPARE(ky.correlationScaleY, 2.0);
+        QCOMPARE(ky.correlationScaleZ, 3.0);
+        const auto& flags = m.getEstimationFlags();
+        QVERIFY(flags.at(HP::Ky));
+        QVERIFY(flags.count(HP::Kx) == 0 || !flags.at(HP::Kx)); // an unset flag has no entry
+        QCOMPARE(pm.materialData().getCellMaterialId(5), matId);
+    }
+
+    void boundaryConditionsRoundTripWithDistinctValues() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+
+        Model::BoundaryCondition head("headA", Model::BCType::Head);
+        head.getFlowBC().active = true;
+        head.getFlowBC().values.clear();
+        head.getFlowBC().values[0.0] = 5.0;
+        head.getFlowBC().values[2.0] = 7.0;
+        const int headId = pm.addBC(head);
+        QVERIFY(headId > 0);
+
+        // Concentration uses the transport side, so that side must be the active one or addBC refuses the BC.
+        Model::BoundaryCondition bc("bcA", Model::BCType::Concentration);
+        bc.setColor(11, 22, 33);
+        bc.getFlowBC().active = false;
+        bc.getFlowBC().values[0.5] = 4.0;
+        bc.getTransportBC().active = true;
+        bc.getTransportBC().values[1.5] = 6.0;
+        const int bcId = pm.addBC(bc);
+        QVERIFY(bcId > 0);
+        QVERIFY(bcId != headId);
+        // A new BC already holds a default series entry, so compare against the counts that were saved.
+        const auto* stored = pm.bcData().getBC(bcId);
+        QVERIFY(stored);
+        const int flowCountSaved = int(stored->getFlowBC().values.size());
+        const int transCountSaved = int(stored->getTransportBC().values.size());
+        QVERIFY(saveAndReload("bcs.vsp"));
+
+        QCOMPARE(int(pm.bcData().getAllBCs().size()), 2);
+        const auto* h = pm.bcData().getBC(headId);
+        QVERIFY(h);
+        QCOMPARE(QString::fromStdString(h->getName()), QString("headA"));
+        QVERIFY(h->getType() == Model::BCType::Head);
+        QVERIFY(h->getFlowBC().active);
+        QCOMPARE(int(h->getFlowBC().values.size()), 2);
+        QCOMPARE(h->getFlowBC().values.at(0.0), 5.0);
+        QCOMPARE(h->getFlowBC().values.at(2.0), 7.0);
+
+        const auto* loaded = pm.bcData().getBC(bcId);
+        QVERIFY(loaded);
+        QCOMPARE(QString::fromStdString(loaded->getName()), QString("bcA"));
+        QVERIFY(loaded->getType() == Model::BCType::Concentration);
+        unsigned char r, g, blue;
+        loaded->getColor(r, g, blue);
+        QCOMPARE(int(r), 11);
+        QCOMPARE(int(g), 22);
+        QCOMPARE(int(blue), 33);
+        QVERIFY(!loaded->getFlowBC().active);
+        QCOMPARE(int(loaded->getFlowBC().values.size()), flowCountSaved);
+        QCOMPARE(loaded->getFlowBC().values.at(0.5), 4.0);
+        QVERIFY(loaded->getTransportBC().active);
+        QCOMPARE(int(loaded->getTransportBC().values.size()), transCountSaved);
+        QCOMPARE(loaded->getTransportBC().values.at(1.5), 6.0);
+    }
+
+    // Guards the empty-value path: an empty well name and material name, no stress assignments, still load, and a
+    // default well is exactly the 32 bytes the decoder's countFits minimum assumes (id 4 + name 4 + x, y, z 24).
+    // Materials and BCs cannot be reduced to their countFits floors through ProjectManager (properties come
+    // pre-filled; an empty BC name is refused), so those two minimums stay a comment-only sum.
+    void minimalMandatoryRecordsRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int wellId = pm.addWell(Model::WellDefinition());
+        pm.addMaterial(Model::MaterialDefinition(0, ""));
+        const int wells = int(pm.wellData().getAllWells().size());
+        const int materials = int(pm.materialData().getAllMaterials().size());
+
+        QVERIFY(saveAndReload("minimal.vsp"));
+        QCOMPARE(int(pm.wellData().getAllWells().size()), wells);
+        QCOMPARE(int(pm.materialData().getAllMaterials().size()), materials);
+        const auto* well = pm.wellData().getWell(wellId);
+        QVERIFY(well);
+        QVERIFY(well->name().empty());
+        QCOMPARE(well->x(), 0.0);
+
+        // One more default well adds exactly one minimal record.
+        const qint64 loadedSize = readAll(dir_.filePath("minimal.vsp")).size();
+        pm.addWell(Model::WellDefinition());
+        QCOMPARE(qint64(savedBytes(false).size()) - loadedSize, qint64(32));
+    }
+
+    // The grid block with non-uniform spacing and a non-zero origin, so a swapped axis or dropped entry shows.
+    void variableGridRoundTrips() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const std::vector<double> xs{1.0, 2.5, 0.5};
+        const std::vector<double> ys{3.0, 0.25};
+        const std::vector<double> zs{4.0};
+        QVERIFY(pm.createVariableGrid(xs, ys, zs, 10.0, 20.0, -30.0));
+        QVERIFY(saveAndReload("grid.vsp"));
+
+        const auto& grid = pm.gridData();
+        QCOMPARE(grid.nx(), 3);
+        QCOMPARE(grid.ny(), 2);
+        QCOMPARE(grid.nz(), 1);
+        QCOMPARE(grid.xSpacing(), xs);
+        QCOMPARE(grid.ySpacing(), ys);
+        QCOMPARE(grid.zSpacing(), zs);
+        QCOMPARE(grid.originX(), 10.0);
+        QCOMPARE(grid.originY(), 20.0);
+        QCOMPARE(grid.originZ(), -30.0);
+    }
+
+    // The stresses block: two stresses that differ in their BC nodes and share a well assignment with pumping, measured
+    // heads and monitoring, plus the saved current stress.
+    void stressesRoundTripWithAssignments() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
+        Model::WellDefinition well;
+        well.setName("wellS");
+        const int wellId = pm.addWell(well);
+        Model::BoundaryCondition head("headS", Model::BCType::Head);
+        head.getFlowBC().active = true;
+        head.getFlowBC().values.clear();
+        head.getFlowBC().values[0.0] = 5.0;
+        const int bcId = pm.addBC(head);
+        QVERIFY(wellId > 0 && bcId > 0);
+
+        const int firstStress = pm.stressData().getCurrentStressId();
+        {
+            auto* s = pm.stressData().getStress(firstStress);
+            s->name = "StressA";
+            s->assignBCToNode(3, bcId);
+            s->assignBCToNode(7, bcId);
+            Model::WellStressAssignment wa;
+            wa.setPumpingRates({{0.0, -1.5}, {2.0, -2.5}});
+            wa.setMeasuredHeads({{1.0, 9.5}});
+            wa.setMonitoring(true);
+            s->assignWell(wellId, wa);
+        }
+        const int secondStress = pm.duplicateStress(firstStress);
+        QVERIFY(secondStress > 0);
+        {
+            auto* s = pm.stressData().getStress(secondStress);
+            s->name = "StressB";
+            s->nodeBCAssignments.clear();
+            s->assignBCToNode(5, bcId);
+        }
+        pm.stressData().setCurrentStress(secondStress);
+        QVERIFY(saveAndReload("stresses.vsp"));
+
+        const auto& stresses = pm.stressData().getAllStresses();
+        QCOMPARE(stresses.size(), std::size_t(2));
+        QCOMPARE(pm.stressData().getCurrentStressId(), secondStress);
+        const auto* a = pm.stressData().getStress(firstStress);
+        const auto* b = pm.stressData().getStress(secondStress);
+        QVERIFY(a && b);
+        QCOMPARE(a->name, std::string("StressA"));
+        QCOMPARE(b->name, std::string("StressB"));
+        QCOMPARE(a->nodeBCAssignments, (std::map<long, int>{{3, bcId}, {7, bcId}}));
+        QCOMPARE(b->nodeBCAssignments, (std::map<long, int>{{5, bcId}}));
+        for (const auto* s : {a, b}) {
+            const auto* wa = s->getWellAssignment(wellId);
+            QVERIFY(wa);
+            QVERIFY(wa->isMonitoring());
+            QCOMPARE(wa->pumpingRates(), (std::vector<Model::TimeValue>{{0.0, -1.5}, {2.0, -2.5}}));
+            QCOMPARE(wa->measuredHeads(), (std::vector<Model::TimeValue>{{1.0, 9.5}}));
+        }
     }
 
     void hardDataSurvivesSaveAndLoad() {
