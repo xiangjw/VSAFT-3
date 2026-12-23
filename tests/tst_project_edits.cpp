@@ -1159,8 +1159,8 @@ private slots:
         QCOMPARE(spy.count(), 0);
     }
 
-    // Writing back the stored value through each writer not covered above leaves the project clean and pushes no undo command.
-    void storedValueWriteBacksLeaveProjectCleanAndSilent() {
+    // Writing back the stored value through setOutputControl, replaceOutputTimes and updateStress leaves the project clean and pushes no undo command.
+    void storedValueWriteBacksLeaveProjectClean() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
