@@ -25,6 +25,14 @@ const int kHardDataPropertyCount = static_cast<int>(Model::allHydroProperties().
 // without it (every file written before it existed) load with default initial conditions.
 constexpr int kStateFieldCount = 6;
 
+// Smallest bytes each saved record takes. Each decoder bounds its count by one of these, so when an encoder's layout
+// changes, update its constant here in the same commit.
+constexpr qint64 kInitialConditionMinEntryBytes = 9;   // node id (8) + field mask (1)
+constexpr qint64 kRandomFieldHeaderBytes = 12;         // material id, property, value count (3 x 4)
+constexpr qint64 kRandomFieldValueBytes = 8;           // one double
+constexpr qint64 kHardDataRecordBytes = 28;            // x, y, z (3 x 8) + field mask (4); see encodeHardData
+constexpr qint64 kCellPropertyRecordBytes = 55;        // see encodeCellProperties
+
 void writeState(QDataStream& ds, const Model::State& state) {
   const std::optional<double> fields[kStateFieldCount] = {state.head(), state.flux(), state.pressureHead(),
                                                           state.waterContent(), state.concentration(),
@@ -205,9 +213,8 @@ bool decodeInitialConditions(QDataStream& ds, ProjectContents& c, const qint64 s
     if (readProjectSection(ds) != ProjectSection::InitialConditions) return false;
     qint32 count;
     ds >> ic.uniformHead >> ic.uniformConcentration >> count;
-    // Smallest entry: node id (8) + field mask (1).
     if (ds.status() != QDataStream::Ok || count < 0 ||
-        count > ds.device()->bytesAvailable() / 9 ||
+        count > ds.device()->bytesAvailable() / kInitialConditionMinEntryBytes ||
         !Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
       return false;
     }
@@ -234,7 +241,7 @@ bool decodeRandomFields(QDataStream& ds, ProjectContents& c) {
   const qint64 baseCells = c.gridData->isInitialized()
       ? static_cast<qint64>(c.gridData->nx()) * c.gridData->ny() * c.gridData->nz() : 0;
   if (ds.status() != QDataStream::Ok || count < 0 ||
-      count > ds.device()->bytesAvailable() / 12 ||
+      count > ds.device()->bytesAvailable() / kRandomFieldHeaderBytes ||
       count > static_cast<qint64>(c.materialData->getAllMaterials().size()) * Model::HYDRO_PROPERTY_COUNT)
     return false;
   std::vector<Model::MaterialData::CachedRandomField> fields;
@@ -243,7 +250,7 @@ bool decodeRandomFields(QDataStream& ds, ProjectContents& c) {
     qint32 materialId, property, size;
     ds >> materialId >> property >> size;
     if (ds.status() != QDataStream::Ok || size != baseCells ||
-        size < 0 || size > ds.device()->bytesAvailable() / 8 ||
+        size < 0 || size > ds.device()->bytesAvailable() / kRandomFieldValueBytes ||
         property < 0 || property >= Model::HYDRO_PROPERTY_COUNT) return false;
     Model::MaterialData::CachedRandomField field{materialId, static_cast<Model::HydroProperty>(property), {}};
     field.values.resize(size);
@@ -258,9 +265,8 @@ bool decodeRandomFields(QDataStream& ds, ProjectContents& c) {
 bool decodeCellProperties(QDataStream& ds, ProjectContents& c) {
   qint32 count;
   ds >> count;
-  constexpr qint64 recordBytes = 55;
   if (ds.status() != QDataStream::Ok || count <= 0 ||
-      count > ds.device()->bytesAvailable() / recordBytes ||
+      count > ds.device()->bytesAvailable() / kCellPropertyRecordBytes ||
       static_cast<qint64>(count) > static_cast<qint64>(c.gridData->cellPropertyCount()) * Model::HYDRO_PROPERTY_COUNT) {
     return false;
   }
@@ -293,7 +299,7 @@ bool decodeHardData(QDataStream& ds, ProjectContents& c) {
   qint32 count;
   ds >> count;
   if (ds.status() != QDataStream::Ok || count < 0 ||
-      count > ds.device()->bytesAvailable() / 28) return false;
+      count > ds.device()->bytesAvailable() / kHardDataRecordBytes) return false;
   for (int entry = 0; entry < count; ++entry) {
     Model::HardDataPoint point;
     quint32 mask;
