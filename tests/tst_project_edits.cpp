@@ -1159,6 +1159,35 @@ private slots:
         QCOMPARE(spy.count(), 0);
     }
 
+    // Writing back the stored value through setOutputControl, replaceOutputTimes and updateStress leaves the project clean and pushes no undo command.
+    void storedValueWriteBacksLeaveProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+        QVERIFY(pm.setOutputControl(Model::TimeStepData::OutputMode::Interval, 10.0));
+        QVERIFY(pm.replaceOutputTimes({20.0, 30.0}));
+        const int stressId = pm.addStress(Model::Stress());
+        QVERIFY(stressId >= 0);
+        const Model::Stress storedStress = *pm.stressData().getStress(stressId);
+        pm.markClean();
+        const int undoCount = pm.undoStack()->count();
+
+        struct Writer {
+            const char* name;
+            std::function<bool()> write;
+        };
+        const std::vector<Writer> writers = {
+            {"setOutputControl", [&] { return pm.setOutputControl(Model::TimeStepData::OutputMode::Interval, 10.0); }},
+            {"replaceOutputTimes", [&] { return pm.replaceOutputTimes({20.0, 30.0}); }},
+            {"updateStress", [&] { return pm.updateStress(stressId, storedStress); }},
+        };
+        for (const auto& writer : writers) {
+            QVERIFY2(writer.write(), writer.name);
+            QVERIFY2(!pm.isDirty(), writer.name);
+            QCOMPARE(pm.undoStack()->count(), undoCount);
+        }
+    }
+
     // Loading stays tolerant: an old file is repaired or opened so the user can correct it; only corrupt settings are refused.
     void loadProject_toleratesLegacySettingsAndTimeSteps() {
         auto& pm = Module::ProjectManager::instance();
