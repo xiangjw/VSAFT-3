@@ -12,6 +12,18 @@
 
 namespace Module {
 
+namespace {
+
+// One cell's material id and grid state, written as a pair. The id goes first: CellBase reads it when it
+// computes the cell's values.
+void writeCell(ProjectManager& manager, const long cellId, const int materialId,
+               const Model::HydroPropertySet& properties, const Model::CellPropertyMask& mask) {
+  manager.materialData().assignMaterialToCell(cellId, materialId);
+  manager.gridData().setCell(static_cast<int>(cellId), properties, mask);
+}
+
+} // namespace
+
 // ============================================================================
 // AssignMaterialCommand
 // ============================================================================
@@ -33,11 +45,9 @@ void AssignMaterialCommand::undo() {
   auto& materials = manager_->materialData();
   const auto base = CellBase::live(manager_->gridData(), materials, manager_->modelSettings());
   for (const auto& [cellId, oldMatId] : oldMaterialIds_) {
-    materials.assignMaterialToCell(cellId, oldMatId);
-    manager_->gridData().setCell(
-        static_cast<int>(cellId),
-        base.inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), cellId, oldMatId),
-        oldExplicit_.at(cellId));
+    writeCell(*manager_, cellId, oldMatId,
+              base.inheritMaterial({}, oldProperties_.at(cellId), oldManual_.at(cellId), cellId, oldMatId),
+              oldExplicit_.at(cellId));
   }
   emit manager_->materialAssignmentsChanged();
 }
