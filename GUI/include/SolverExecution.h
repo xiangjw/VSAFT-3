@@ -82,7 +82,6 @@ private:
 };
 
 std::unique_ptr<SolverExecution> makeDefaultSolverExecution();
-int runSolverWorker(const QString& dllPath, const QString& confirmationPath, SolverBackend backend);
 
 struct WorkerArguments {
   QString dllPath;
@@ -91,5 +90,6 @@ struct WorkerArguments {
 };
 /** Parses `<program> --simulation-worker <dll> <confirmation> <backend>`; nullopt for any other shape. */
 std::optional<WorkerArguments> parseWorkerArguments(const QStringList& arguments);
+int runSolverWorker(const WorkerArguments& arguments);
 
 Q_DECLARE_METATYPE(SolverExecution::Result)

@@ -74,6 +74,10 @@ add_executable(tst_simulation_runner tst_simulation_runner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/SimulationRunner.h)
 target_include_directories(tst_simulation_runner PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_simulation_runner PRIVATE Qt6::Widgets Qt6::Test)
+# Loaded in-process by the Sle3dDllExecution test in place of the real SLE3D.dll.
+add_library(fake_sle3d SHARED fake_sle3d.cpp)
+add_dependencies(tst_simulation_runner fake_sle3d)
+target_compile_definitions(tst_simulation_runner PRIVATE FAKE_SLE3D_PATH="$<TARGET_FILE:fake_sle3d>")
 add_test(NAME simulation_runner COMMAND tst_simulation_runner)
 
 add_executable(tst_grid_coloring tst_grid_coloring.cpp ${PROJECT_SOURCE_DIR}/GUI/src/GridColoring.cpp

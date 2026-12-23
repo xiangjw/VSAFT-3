@@ -66,7 +66,7 @@ int main(int argc, char* argv[]) {
       std::fputs("usage: --simulation-worker <dll> <confirmation> <legacy|mkl>\n", stderr);
       return 2;
     }
-    return runSolverWorker(worker->dllPath, worker->confirmationPath, worker->backend);
+    return runSolverWorker(*worker);
   }
   QCoreApplication::setOrganizationName("Dr. Yeh");
   QCoreApplication::setOrganizationDomain("HWR-University of Arizona");

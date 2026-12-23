@@ -56,7 +56,7 @@ QStringList solverDllCandidates(const QString& workingDir) {
 ScopedSolverEnvironment::ScopedSolverEnvironment(SolverBackend backend)
     : previous_(qgetenv("SLE_SOLVER")), wasSet_(qEnvironmentVariableIsSet("SLE_SOLVER")) {
   if (backend == SolverBackend::Mkl)
-    qputenv("SLE_SOLVER", "mkl");
+    qputenv("SLE_SOLVER", solverBackendName(backend).toLatin1());
   else
     qunsetenv("SLE_SOLVER");
 }
@@ -203,9 +203,8 @@ std::unique_ptr<SolverExecution> makeDefaultSolverExecution() {
   return std::make_unique<ProcessSolverExecution>();
 }
 
-int runSolverWorker(const QString& dllPath, const QString& confirmationPath,
-                    SolverBackend backend) {
-  Sle3dDllExecution solver(dllPath);
+int runSolverWorker(const WorkerArguments& arguments) {
+  Sle3dDllExecution solver(arguments.dllPath);
   auto report = [](const QString& text) {
     std::fprintf(stdout, "%s\n", text.toUtf8().constData());
     std::fflush(stdout);
@@ -213,15 +212,15 @@ int runSolverWorker(const QString& dllPath, const QString& confirmationPath,
 
   SolverExecution::Result result;
   auto worker = std::unique_ptr<QThread>(QThread::create([&] {
-    result = solver.run(QDir::currentPath(), backend, {report, report});
+    result = solver.run(QDir::currentPath(), arguments.backend, {report, report});
   }));
   worker->setStackSize(64 * 1024 * 1024);
   worker->start();
   worker->wait();
 
   if (result.outcome == SolverExecution::Outcome::Completed &&
-      !confirmationPath.isEmpty()) {
-    QFile confirmation(confirmationPath);
+      !arguments.confirmationPath.isEmpty()) {
+    QFile confirmation(arguments.confirmationPath);
     if (!confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
       report(confirmation.errorString());
       return 1;

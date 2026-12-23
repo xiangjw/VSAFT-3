@@ -46,6 +46,25 @@ class TstSimulationRunner : public QObject {
   static QPushButton* button(SimulationRunner& dialog, QDialogButtonBox::StandardButton which) {
     return dialog.findChild<QDialogButtonBox*>()->button(which);
   }
+  static constexpr std::pair<SolverBackend, const char*> BackendEchoes[] = {
+      {SolverBackend::Mkl, "backend=mkl"}, {SolverBackend::Legacy, "backend=legacy"}};
+
+  // A run directory whose stand-in worker prints the backend it was given.
+  static void makeEchoBackendRun(const QTemporaryDir& runDir) {
+    for (const auto& name : {"SLE3D.dll", "echo-backend"}) {
+      QFile file(runDir.filePath(name));
+      QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+  }
+
+  // Puts SLE_SOLVER back to its value at the call when the guard leaves scope.
+  static auto restoreSolverVariableOnExit() {
+    return qScopeGuard([original = qgetenv("SLE_SOLVER"), wasSet = qEnvironmentVariableIsSet("SLE_SOLVER")] {
+      if (wasSet) qputenv("SLE_SOLVER", original);
+      else qunsetenv("SLE_SOLVER");
+    });
+  }
+
   static QIcon makeIcon(const Qt::GlobalColor color) {
     QPixmap pixmap(16, 16);
     pixmap.fill(color);
@@ -133,7 +152,7 @@ private slots:
     QTemporaryDir workingDir;
     QVERIFY(workingDir.isValid());
 
-    QCOMPARE(runSolverWorker(workingDir.filePath("missing.dll"), QString(), SolverBackend::Legacy), 1);
+    QCOMPARE(runSolverWorker({workingDir.filePath("missing.dll"), QString(), SolverBackend::Legacy}), 1);
   }
 
   void showsProgressAndReportsSuccess() {
@@ -268,12 +287,8 @@ private slots:
   void processAdapterPassesBackendToWorker() {
     QTemporaryDir runDir;
     QVERIFY(runDir.isValid());
-    for (const auto& name : {"SLE3D.dll", "echo-backend"}) {
-      QFile file(runDir.filePath(name));
-      QVERIFY(file.open(QIODevice::WriteOnly));
-    }
-    for (const auto& [backend, text] : {std::pair{SolverBackend::Mkl, "backend=mkl"},
-                                        std::pair{SolverBackend::Legacy, "backend=legacy"}}) {
+    makeEchoBackendRun(runDir);
+    for (const auto& [backend, text] : BackendEchoes) {
       SimulationRunner dialog(runDir.path(), backend);
       QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
       QTRY_COMPARE(completed.count(), 1);
@@ -302,12 +317,7 @@ private slots:
   }
 
   void scopedEnvironmentSetsAndRestoresSolverVariable() {
-    const auto original = qgetenv("SLE_SOLVER");
-    const bool wasSet = qEnvironmentVariableIsSet("SLE_SOLVER");
-    const auto restore = qScopeGuard([&] {
-      if (wasSet) qputenv("SLE_SOLVER", original);
-      else qunsetenv("SLE_SOLVER");
-    });
+    const auto restore = restoreSolverVariableOnExit();
 
     qunsetenv("SLE_SOLVER");
     {
@@ -324,16 +334,30 @@ private slots:
     QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("previous"));
   }
 
+  void inProcessAdapterSetsSolverVariableOnlyDuringRun() {
+    const auto restore = restoreSolverVariableOnExit();
+    qputenv("SLE_SOLVER", "user");
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    Sle3dDllExecution adapter(QStringLiteral(FAKE_SLE3D_PATH));
+    for (const auto& [backend, seen] : {std::pair{SolverBackend::Mkl, "SLE_SOLVER=mkl"},
+                                        std::pair{SolverBackend::Legacy, "SLE_SOLVER=<unset>"}}) {
+      QStringList lines;
+      const auto result = adapter.run(
+          runDir.path(), backend,
+          {[&](const QString& message) { lines.append(message); }, [](const QString&) {}});
+      QVERIFY(result.outcome == SolverExecution::Outcome::Completed);
+      QCOMPARE(lines, QStringList{seen});
+      QCOMPARE(qgetenv("SLE_SOLVER"), QByteArray("user"));
+    }
+  }
+
   void oneProcessAdapterServesTwoBackends() {
     QTemporaryDir runDir;
     QVERIFY(runDir.isValid());
-    for (const auto& name : {"SLE3D.dll", "echo-backend"}) {
-      QFile file(runDir.filePath(name));
-      QVERIFY(file.open(QIODevice::WriteOnly));
-    }
+    makeEchoBackendRun(runDir);
     ProcessSolverExecution adapter;
-    for (const auto& [backend, text] : {std::pair{SolverBackend::Mkl, "backend=mkl"},
-                                        std::pair{SolverBackend::Legacy, "backend=legacy"}}) {
+    for (const auto& [backend, text] : BackendEchoes) {
       QStringList lines;
       const auto result = adapter.run(
           runDir.path(), backend,
