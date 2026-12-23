@@ -296,7 +296,6 @@ public:
                           std::string* whyNot = nullptr);
   bool removeWellFromStress(int stressId, int wellId, std::string* whyNot = nullptr);
 
-  Model::WellStressAssignment* getWellAssignment(int stressId, int wellId);
   const Model::WellStressAssignment* getWellAssignment(int stressId, int wellId) const;
 
   // ========== Undo/Redo Support ==========

@@ -872,14 +872,6 @@ bool ProjectManager::removeWellFromStress(const int stressId, const int wellId, 
   return updateStress(stressId, updated, whyNot);
 }
 
-Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) {
-  auto* stress = stressData_->getStress(stressId);
-  if (!stress)
-    return nullptr;
-
-  return stress->getWellAssignment(wellId);
-}
-
 const Model::WellStressAssignment* ProjectManager::getWellAssignment(const int stressId, const int wellId) const {
   auto* stress = stressData_->getStress(stressId);
   if (!stress)
