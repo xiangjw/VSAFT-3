@@ -208,6 +208,9 @@ public:
   // projectReplaced once. `contents` is left holding the previous members.
   void replaceContents(ProjectContents& contents);
 
+  // Edits fall into three groups: undoable (push an undo command, e.g. updateStress), dirty-only (markDirty, no
+  // undo command, e.g. output times and settings), and history-clearing (commitHistoryClearingEdit, e.g. removeStress).
+  // Writers that receive the stored value return true and change nothing. See GLOSSARY.md: Dirty, History-clearing edit.
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
   bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
   // Records a change that has no undo command (settings, direct data edits).
