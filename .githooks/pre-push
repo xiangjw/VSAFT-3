@@ -9,8 +9,16 @@ base_ref=origin/main
 git rev-parse -q --verify "$base_ref" >/dev/null || base_ref=main
 
 refuse() { printf 'Push refused: %s\n' "$1" >&2; shift; [ $# -eq 0 ] || printf '%s\n' "$@" >&2; exit 1; }
-# Result-log rows that carry a commit hash, in docs/SMOKE_TEST.md at commit $1.
-smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | sed -n '/^## Result log/,$p' | grep -Ec '^\|.*`[0-9a-f]{7,}`'; }
+# Hash-bearing rows of the ## Result log section of docs/SMOKE_TEST.md at commit $1.
+smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | awk '/^## /{on = /^## Result log/} on' | grep -E '^\|.*`[0-9a-f]{7,}`'; }
+# Those rows whose commit hash the base commit $2 does not already have.
+new_smoke_rows() {
+  base_hashes=$(smoke_rows "$2" | grep -Eo '`[0-9a-f]{7,}`')
+  smoke_rows "$1" | while read -r row; do
+    hash=$(printf '%s\n' "$row" | grep -Eo '`[0-9a-f]{7,}`' | head -n 1)
+    printf '%s\n' "$base_hashes" | grep -qxF "$hash" || echo "$row"
+  done
+}
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue # deleting a ref
@@ -24,7 +32,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   merge_base=$(git merge-base "$base_ref" "$local_sha") ||
     refuse "$local_ref shares no history with $base_ref; cannot check the smoke row."
   git diff --name-only "$merge_base" "$local_sha" | grep -Eq '^(GUI|Module|Model)/' || continue
-  [ "$(smoke_rows "$local_sha")" -gt "$(smoke_rows "$merge_base")" ] ||
+  [ -n "$(new_smoke_rows "$local_sha" "$merge_base")" ] ||
     refuse "$local_ref changes GUI, Module or Model code but adds no docs/SMOKE_TEST.md result-log row with a commit hash."
 done
 exit 0

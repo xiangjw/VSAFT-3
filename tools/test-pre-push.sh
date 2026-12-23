@@ -27,6 +27,14 @@ git switch -q main && git switch -qc edited && mkdir -p Module && echo e > Modul
 git add . && git commit -qm e
 mark "$(git rev-parse HEAD)"; push 1 refs/heads/edited "$(git rev-parse HEAD)" 'editing an existing row is refused'
 
+git switch -q main && git switch -qc swapped && mkdir -p Module && echo s > Module/s.cpp && sed -i 's/| 0 | `1111111` |/| 2 | `2222222` |/' docs/SMOKE_TEST.md
+git add . && git commit -qm s
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/swapped "$(git rev-parse HEAD)" 'replacing a result-log row with a new one passes'
+
+git switch -q main && git switch -qc notes && mkdir -p Module && echo n > Module/n.cpp && printf '\n## Notes\n\n| n | `abcdef1234` |\n' >> docs/SMOKE_TEST.md
+git add . && git commit -qm n
+mark "$(git rev-parse HEAD)"; push 1 refs/heads/notes "$(git rev-parse HEAD)" 'a hashed row outside the result log is refused'
+
 git tag v1 main
 mark 0; push 0 refs/tags/v1 "$(git rev-parse v1)" 'tag push is not checked'
 
