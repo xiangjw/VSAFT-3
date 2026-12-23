@@ -343,3 +343,8 @@ if(TARGET runtime_deploy)
         add_dependencies(${tgt} runtime_deploy)
     endforeach()
 endif()
+
+# CellEdit.h needs Module/src/CellProvenance.h
+foreach(tgt tst_vsp_roundtrip tst_project_edits tst_vtk_view tst_input_contract)
+    target_include_directories(${tgt} PRIVATE ${PROJECT_SOURCE_DIR}/Module/src)
+endforeach()

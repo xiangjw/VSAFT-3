@@ -45,16 +45,6 @@ inline Model::CellPropertyMask overriddenProperties(const Model::HydroPropertySe
   return explicitMask;
 }
 
-// A hand edit made `previous` into `edited`: the changed properties become explicit.
-inline Model::CellPropertyMask editedProperties(const Model::HydroPropertySet& previous,
-                                                const Model::HydroPropertySet& edited,
-                                                Model::CellPropertyMask explicitMask) {
-  for (int i = 0; i < Model::HYDRO_PROPERTY_COUNT; ++i) {
-    if (!sameProperty(previous.properties[i], edited.properties[i])) explicitMask.set(i);
-  }
-  return explicitMask;
-}
-
 // Puts the saved value back for every property in `overridden`.
 inline void restoreOverrides(Model::HydroPropertySet& properties, const Model::HydroPropertySet& saved,
                              const Model::CellPropertyMask& overridden) {

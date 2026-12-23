@@ -10,6 +10,7 @@
 #include "TimeStepData.h"
 #include <QScopedValueRollback>
 #include <QTextStream>
+#include "CellEdit.h"
 #include "ProjectManager.h"
 #include "ProjectCodec.h"
 #include "../Module/src/CellProvenance.h"
@@ -110,7 +111,7 @@ private:
         const int sandId = pm.addMaterial(sand);
         pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}});
         pm.assignMaterialToCells({0, 1, 2, 3}, sandId); // after the field, so the cells inherit it
-        pm.setCellProperty(2, kxProperty, 42.0);
+        CellEdit::setProperty(pm, 2, kxProperty, 42.0);
         const int firstStress = pm.stressData().getAllStresses().front().id;
         const int secondStress = pm.addStress(Model::Stress());
         const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
@@ -213,7 +214,7 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
@@ -233,7 +234,7 @@ private slots:
         replacement.setProperty(Model::HydroProperty::Kx, 3.0);
         const int replacementId = pm.addMaterial(replacement);
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->redo());
@@ -253,7 +254,7 @@ private slots:
         const int materialId = pm.addMaterial(material);
         QVERIFY(pm.assignMaterialToCells({0}, materialId));
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         const auto checkCell = [&](long cellId) {
             QCOMPARE(kx(pm, cellId), 1.0);
             const auto mask = pm.gridData().cellPropertyMask(cellId);
@@ -277,7 +278,7 @@ private slots:
         replacement.setProperty(Model::HydroProperty::Kx, 3.0);
         const int replacementId = pm.addMaterial(replacement);
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         QTemporaryDir directory;
         const auto path = directory.filePath("override.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
@@ -299,7 +300,7 @@ private slots:
         replacement.setProperty(Model::HydroProperty::Kx, 3.0);
         const int replacementId = pm.addMaterial(replacement);
         QVERIFY(pm.assignMaterialToCells({0}, originalId));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         QVERIFY(pm.assignMaterialToCells({0}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(originalId, original));
@@ -369,7 +370,7 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
         auto edited = pm.getCellProperties(3);
         edited.setValue(Model::HydroProperty::Kx, 7.0);
-        pm.setCellProperties(3, edited); // explicit override
+        CellEdit::setProperties(pm, 3, edited); // explicit override
         const auto spread = [&] {
             std::set<double> values;
             for (long cell = 0; cell < 3; ++cell) values.insert(kx(pm, cell));
@@ -399,7 +400,7 @@ private slots:
         sand.setProperty(Model::HydroProperty::Kx, 1.0);
         const int sandId = pm.addMaterial(sand);
         QVERIFY(pm.assignMaterialToCells({0}, sandId));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 1.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 1.0);
         QVERIFY(pm.gridData().cellPropertyMask(0).test(static_cast<size_t>(Model::HydroProperty::Kx)));
 
         int changed = -1;
@@ -461,7 +462,7 @@ private slots:
         material.setProperty(Model::HydroProperty::Kx, 1.0);
         const int id = pm.addMaterial(material);
         QVERIFY(pm.assignMaterialToCells({0, 1}, id));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 5.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 5.0);
         QTemporaryDir directory;
         const auto path = directory.filePath("override.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
@@ -518,12 +519,12 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
         QSignalSpy changed(&pm.gridData(), &Model::GridData::cellPropertiesChanged);
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.5);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 0.5);
         QCOMPARE(changed.count(), 1);
         QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.5);
         auto properties = pm.getCellProperties(0);
         properties.setValue(Model::HydroProperty::Kx, 0.75);
-        pm.setCellProperties(0, properties);
+        CellEdit::setProperties(pm, 0, properties);
         QCOMPARE(changed.count(), 2);
         QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.75);
     }
@@ -533,7 +534,7 @@ private slots:
         QVERIFY(newUnitGrid(pm, 2, 1, 1));
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QVERIFY(pm.undoStack()->undo());
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 42.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 42.0);
         QVERIFY(pm.undoStack()->redo());
         QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 42.0);
         QCOMPARE(pm.getCellProperty(1, Model::HydroProperty::Kx), 42.0);
@@ -2373,7 +2374,7 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), historyCount);
         QVERIFY(pm.undoStack()->canRedo());
 
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 3.0e-5);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 3.0e-5);
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         QVERIFY(pm.updateMaterial(id, material)); // unchanged Material: the explicit override stays, nothing to save
         QCOMPARE(kx(pm, 0), 3.0e-5);
@@ -2580,7 +2581,7 @@ private slots:
         QVERIFY(pm.undoStack()->canUndo());
         QVERIFY(pm.undoStack()->canRedo());
         QVERIFY(pm.materialData().setCachedRandomFields({{sandId, property, {1.0, 2.0, 3.0, 4.0}}}));
-        pm.setCellProperty(0, property, 17.0);
+        CellEdit::setProperty(pm, 0, property, 17.0);
         QCOMPARE(kx(pm, 0), 17.0);
 
         const auto& grid = pm.gridData();
@@ -2685,7 +2686,7 @@ private slots:
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
         checkAssignments();
         QVERIFY(pm.assignMaterialToCells({0, 1}, alternative));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 17.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 17.0);
         QVERIFY(pm.createVariableGrid({1.0, 2.0}, {1.0}, {1.0}));
         checkAssignments();
         QVERIFY(pm.gridData().cellPropertyMask(0).none());
@@ -2702,8 +2703,8 @@ private slots:
         constexpr auto property = Model::HydroProperty::Kx;
         const double matching = kx(pm, 0);
         const double previous = kx(pm, 1);
-        pm.setCellProperty(0, property, matching);
-        pm.setCellProperty(2, property, 42.0);
+        CellEdit::setProperty(pm, 0, property, matching);
+        CellEdit::setProperty(pm, 2, property, 42.0);
         const auto matchingMask = pm.gridData().cellPropertyMask(0);
         QVERIFY(matchingMask.test(static_cast<size_t>(property)));
         pm.markClean();
@@ -2735,7 +2736,7 @@ private slots:
         QCOMPARE(changed, 0);
         QVERIFY(pm.undoStack()->canRedo());
 
-        pm.setCellProperty(1, property, 17.0);
+        CellEdit::setProperty(pm, 1, property, 17.0);
         const auto interveningMask = pm.gridData().cellPropertyMask(1);
         QVERIFY(interveningMask.test(static_cast<size_t>(property)));
         QVERIFY(pm.undoStack()->redo());
@@ -2788,7 +2789,7 @@ private slots:
         for (long cell = 0; cell < 3; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
         QCOMPARE(materialIdOf(pm, outside), sand);
 
-        pm.setCellProperty(2, Model::HydroProperty::Kx, 4.0);
+        CellEdit::setProperty(pm, 2, Model::HydroProperty::Kx, 4.0);
         QVERIFY(pm.undoStack()->redo());
         for (long cell = 0; cell < 4; ++cell) QCOMPARE(materialIdOf(pm, cell), sand);
         QCOMPARE(materialIdOf(pm, outside), 0);
@@ -3563,7 +3564,7 @@ private slots:
         QVERIFY(pm.undoStack()->undo());
 
         constexpr auto property = Model::HydroProperty::Kx;
-        pm.setCellProperty(0, property, 0.125);
+        CellEdit::setProperty(pm, 0, property, 0.125);
         QVERIFY(pm.undoStack()->redo());
         QCOMPARE(materialIdOf(pm, 0), replacement);
         QVERIFY(pm.undoStack()->undo());
@@ -3676,7 +3677,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const double derived = kx(pm, 1);
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 9.9e-3);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 9.9e-3);
         QVERIFY(derived != 9.9e-3);
 
         QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
@@ -3692,7 +3693,7 @@ private slots:
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int base = materialIdOf(pm, 0);
         const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 9.9e-3);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 9.9e-3);
 
         QVERIFY(pm.assignMaterialToCells({0}, sand));
         pm.undoStack()->undo();
@@ -3737,13 +3738,13 @@ private slots:
         const int clayId = pm.addMaterial(clay);
         QVERIFY(pm.assignMaterialToCells({6, 10}, sandId));
         QVERIFY(pm.assignMaterialToCells({7}, clayId));
-        pm.setCellProperty(10, HydroProperty::Kx, 8.0); // same row and column, next Z layer
+        CellEdit::setProperty(pm, 10, HydroProperty::Kx, 8.0); // same row and column, next Z layer
 
         QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 2));
         QCOMPARE(materialIdOf(pm, 8), sandId);
         QCOMPARE(kx(pm, 8), 2.0);
-        pm.setCellProperty(10, HydroProperty::Kx, 6.0); // second sand child on the middle Z layer
-        pm.setCellProperty(11, HydroProperty::Kx, 3.0); // explicit even though it equals clay's Kx
+        CellEdit::setProperty(pm, 10, HydroProperty::Kx, 6.0); // second sand child on the middle Z layer
+        CellEdit::setProperty(pm, 11, HydroProperty::Kx, 3.0); // explicit even though it equals clay's Kx
 
         QVERIFY(GridAxisEdit::refine(pm, 'Y', 1, 1, 3));
         const auto checkResplit = [&](double lastSandKx) {
@@ -3763,7 +3764,7 @@ private slots:
         };
         checkResplit(6.0);
 
-        pm.setCellProperty(12, HydroProperty::Kx, 9.0);
+        CellEdit::setProperty(pm, 12, HydroProperty::Kx, 9.0);
         QVERIFY(pm.undoStack()->undo());
         // Undo takes the first two of the three rows, so the edit lands on the second old sand child.
         QCOMPARE(materialIdOf(pm, 10), sandId);
@@ -3815,7 +3816,7 @@ private slots:
                                Model::HydroProperty::Kx));
         QVERIFY(pm.updateMaterial(id, material));
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, id));
-        pm.setCellProperty(1, Model::HydroProperty::Kx, 42.0);
+        CellEdit::setProperty(pm, 1, Model::HydroProperty::Kx, 42.0);
         auto manual = pm.getCellProperties(2);
         auto& manualKx = manual[Model::HydroProperty::Kx];
         manualKx.variance = 0.25;
@@ -3823,7 +3824,7 @@ private slots:
         manualKx.covarianceType = Model::CovarianceType::Gaussian;
         manualKx.correlationScaleX = 3.0;
         manualKx.property = Model::HydroProperty::Kx;
-        pm.setCellProperties(2, manual);
+        CellEdit::setProperties(pm, 2, manual);
         const auto verifyManual = [&]() {
             const auto actual = pm.getCellProperties(2)[Model::HydroProperty::Kx];
             QCOMPARE(actual.mean, manualKx.mean);
@@ -4077,7 +4078,7 @@ private slots:
         const int sandId = pm.addMaterial(sand);
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, sandId));
         QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}}));
-        pm.setCellProperty(2, kxProperty, 42.0);
+        CellEdit::setProperty(pm, 2, kxProperty, 42.0);
         const int firstStress = pm.stressData().getAllStresses().front().id;
         const int secondStress = pm.addStress(Model::Stress());
         const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
@@ -4143,7 +4144,7 @@ private slots:
             const int sandId = pm.addMaterial(sand);
             QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, sandId));
             QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kx, {0.1, 0.2, 0.3, 0.4}}}));
-            pm.setCellProperty(2, kx, 42.0);
+            CellEdit::setProperty(pm, 2, kx, 42.0);
             const int first = pm.stressData().getAllStresses().front().id;
             const int second = pm.addStress(Model::Stress());
             const int bc = pm.addBC(Model::BoundaryCondition("Fixed head", Model::BCType::Head));
@@ -4219,7 +4220,7 @@ private slots:
             QDataStream out(&bytes, QIODevice::WriteOnly);
             Module::encodeProject(out, pm);
         }
-        pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Ky, 7.0);
         const auto before = observeEveryMember(pm);
         const int undoCount = pm.undoStack()->count();
         const bool dirty = pm.isDirty();
@@ -4265,12 +4266,12 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({7}, sandId));
         QVERIFY(pm.assignMaterialToCells({1, 2}, 0));
         // An override identical to sand still belongs to the assigned base material.
-        pm.setCellProperties(0, pm.getCellProperties(7));
+        CellEdit::setProperties(pm, 0, pm.getCellProperties(7));
         auto custom = Model::HydroPropertySet();
         custom.setRandom(HydroProperty::Kx, 0.013, 0.2, 4, Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
         custom.setValue(HydroProperty::Diffusion, -0.0);
-        pm.setCellProperties(1, custom);
-        pm.setCellProperties(2, Model::HydroPropertySet());
+        CellEdit::setProperties(pm, 1, custom);
+        CellEdit::setProperties(pm, 2, Model::HydroPropertySet());
         auto& ic = pm.initialConditionData();
         ic.setNodeHead(7, 52.0);
 
@@ -4289,7 +4290,7 @@ private slots:
         QCOMPARE(materialIdOf(pm, 1), 0);
         QCOMPARE(materialIdOf(pm, 7), sandId);
         QCOMPARE(ic.getNodeHead(7), 52.0);
-        pm.setCellProperty(0, HydroProperty::Kx, 0.7); // off-history cell edit of the state being left
+        CellEdit::setProperty(pm, 0, HydroProperty::Kx, 0.7); // off-history cell edit of the state being left
         auto editedAfter = after;
         editedAfter[0].setValue(HydroProperty::Kx, 0.7);
         editedAfter[1].setValue(HydroProperty::Kx, 0.7);
@@ -4312,7 +4313,7 @@ private slots:
         auto props = pm.getCellProperties(0);
         props.setRandom(HydroProperty::Kx, props.getValue(HydroProperty::Kx), 0.2, 4,
                         Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
-        pm.setCellProperties(0, props);
+        CellEdit::setProperties(pm, 0, props);
         const auto before = pm.gridData().cellProperties();
         QVERIFY(GridAxisEdit::apply(pm, 'X', {1.0, 1.0}, {2, 1}));
         QVERIFY(pm.undoStack()->undo());
@@ -4329,7 +4330,7 @@ private slots:
         using Model::HydroProperty;
         props.setRandom(HydroProperty::Kx, props.getValue(HydroProperty::Kx), 0.2, 4,
                         Model::CovarianceType::Gaussian, 1.0, 1.0, 1.0);
-        pm.setCellProperties(0, props);
+        CellEdit::setProperties(pm, 0, props);
         const auto before = pm.gridData().cellProperties();
 
         QVERIFY(pm.assignMaterialToCells({0}, replacement));
@@ -4944,7 +4945,7 @@ private slots:
             QDataStream out(&bytes, QIODevice::WriteOnly);
             Module::encodeProject(out, pm);
         }
-        pm.setCellProperty(0, Model::HydroProperty::Ky, 7.0);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Ky, 7.0);
         const auto before = observeEveryMember(pm);
         const bool dirty = pm.isDirty();
 

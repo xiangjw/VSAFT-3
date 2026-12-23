@@ -9,6 +9,7 @@
 #include <set>
 #include "ModelSettings.h"
 #include "OutputTimesFile.h"
+#include "CellEdit.h"
 #include "ProjectManager.h"
 #include "ProjectFile.h"
 #include "TimeStepData.h"
@@ -462,7 +463,7 @@ private slots:
       material.setProperty(Property::ResidualContent, 0.15);
       QVERIFY(pm.updateMaterial(material.id(), material));
     }
-    pm.setCellProperty(3, Property::Kx, 5.0);
+    CellEdit::setProperty(pm, 3, Property::Kx, 5.0);
     Model::WellDefinition well;
     well.setName("Observation");
     well.setX(1.0);

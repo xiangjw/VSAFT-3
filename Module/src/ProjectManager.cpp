@@ -904,27 +904,8 @@ double ProjectManager::getCellProperty(const long cellId, const Model::HydroProp
   return gridData_->getCellProperty(static_cast<int>(cellId), property);
 }
 
-void ProjectManager::setCellProperty(const long cellId, const Model::HydroProperty property, const double value) {
-  auto properties = gridData_->getCellProperties(static_cast<int>(cellId));
-  properties.setValue(property, value);
-  auto mask = gridData_->cellPropertyMask(cellId);
-  mask.set(static_cast<size_t>(property));
-  gridData_->setCell(static_cast<int>(cellId), properties, mask);
-  markDirty();
-  emit gridData_->cellPropertiesChanged();
-}
-
 Model::HydroPropertySet ProjectManager::getCellProperties(const long cellId) const {
   return gridData_->getCellProperties(static_cast<int>(cellId));
 }
-
-void ProjectManager::setCellProperties(const long cellId, const Model::HydroPropertySet& properties) {
-  const auto previous = gridData_->getCellProperties(static_cast<int>(cellId));
-  const auto mask = editedProperties(previous, properties, gridData_->cellPropertyMask(cellId));
-  gridData_->setCell(static_cast<int>(cellId), properties, mask);
-  markDirty();
-  emit gridData_->cellPropertiesChanged();
-}
-
 
 } // namespace Module
