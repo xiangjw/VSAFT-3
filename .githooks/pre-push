@@ -1,0 +1,30 @@
+#!/bin/sh
+# Enable: git config core.hooksPath .githooks
+# Refuses a push that skips a step AGENTS.md requires before pushing. Override: VSAFT_SKIP_PREPUSH=1
+[ -n "$VSAFT_SKIP_PREPUSH" ] && exit 0
+
+zero=0000000000000000000000000000000000000000
+base_ref=origin/main
+git rev-parse -q --verify "$base_ref" >/dev/null || base_ref=main
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a branch
+
+  # 1. The code review ran on exactly this commit: git config vsaft.reviewed "$(git rev-parse HEAD)"
+  if [ "$(git config --get vsaft.reviewed)" != "$local_sha" ]; then
+    printf '%s\n' "Push refused: no code review recorded for $local_ref ($local_sha)." \
+      'Run /mattpocock-skills:code-review with main as the fixed point, then:' \
+      '  git config vsaft.reviewed "$(git rev-parse HEAD)"' >&2
+    exit 1
+  fi
+
+  # 2. A branch that changes GUI, Module or Model code adds a docs/SMOKE_TEST.md row.
+  merge_base=$(git merge-base "$base_ref" "$local_sha") || continue
+  changed=$(git diff --name-only "$merge_base" "$local_sha")
+  if printf '%s\n' "$changed" | grep -Eq '^(GUI|Module|Model)/' &&
+     ! printf '%s\n' "$changed" | grep -Fxq 'docs/SMOKE_TEST.md'; then
+    printf '%s\n' "Push refused: $local_ref changes GUI, Module or Model code but adds no row to docs/SMOKE_TEST.md." >&2
+    exit 1
+  fi
+done
+exit 0
