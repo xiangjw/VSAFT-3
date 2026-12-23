@@ -331,8 +331,9 @@ void WellAssignDialog::setupUI() {
       return;
     }
     std::string whyNot;
-    if (!Module::ProjectManager::instance().updateStress(stressId_, *edited, &whyNot)) {
-      if (!edited->preparedForSave().hasValidName()) {
+    Module::StressRefusal refusal = Module::StressRefusal::None;
+    if (!Module::ProjectManager::instance().updateStress(stressId_, *edited, &whyNot, &refusal)) {
+      if (refusal == Module::StressRefusal::InvalidName) {
         txtName_->setFocus();
       }
       QMessageBox::warning(this, "Invalid Input", QString::fromStdString(whyNot));
