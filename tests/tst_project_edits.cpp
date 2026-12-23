@@ -1070,6 +1070,18 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // Adding an output time that is already listed changes nothing, so the project stays clean.
+    void duplicateOutputTimeLeavesProjectClean() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+        QVERIFY(pm.addOutputTime(10.0));
+        pm.markClean();
+        QVERIFY(pm.addOutputTime(10.0));
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(pm.timeStepData().outputTimes().size(), size_t{1});
+    }
+
     // Every write method that takes an id or index refuses an unknown one: false, and the project stays clean.
     void writeMethodsRefuseUnknownIds() {
         auto& pm = Module::ProjectManager::instance();
