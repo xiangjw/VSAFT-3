@@ -219,9 +219,9 @@ private slots:
         return Module::loadProjectFile(path).ok();
     }
 
-    // The next six tests guard the mandatory blocks before their encode and decode are paired. Each saves and loads a
-    // project through the production writer and reader and compares values (not literal bytes), giving every field a
-    // distinct value so a swapped or dropped field shows after the round trip.
+    // The wells, materials, BCs, minimal-record, variable-grid and stresses tests below guard the mandatory blocks.
+    // Each saves and loads a project through the production writer and reader and compares values (not literal bytes),
+    // giving every field a distinct value so a swapped or dropped field shows after the round trip.
     void wellsRoundTripWithDistinctValues() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
