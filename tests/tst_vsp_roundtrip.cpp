@@ -1,6 +1,8 @@
 #include <QtTest/QtTest>
 #include "GridAxisEdit.h"
+#include <QColor>
 #include <QDataStream>
+#include <algorithm>
 #include <QFile>
 #include <QFileDevice>
 #include <QTemporaryDir>
@@ -207,6 +209,137 @@ private slots:
         QCOMPARE(r.equilibrium(), 4.5);
         QCOMPARE(r.decay(), 5.125);
         QCOMPARE(pm.timeStepData().reductionFactor(), 7);
+    }
+
+    // Guards the wells, materials and boundary-condition blocks before their encode and decode are paired: every field
+    // gets a distinct value, so a swapped or dropped field shows after a round trip.
+    void mandatoryBlocksRoundTripWithDistinctValues() {
+        using HP = Model::HydroProperty;
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+
+        Model::WellDefinition well;
+        well.setName("wellA");
+        well.setX(1.5);
+        well.setY(2.25);
+        well.setZ(-3.125);
+        pm.addWell(well);
+
+        Model::MaterialDefinition mat(0, "matA");
+        mat.setColor(QColor(10, 20, 30, 40));
+        mat.setHomogeneous(false);
+        mat.setProperty(HP::Kx, 2.5);
+        mat.setProperty(HP::Ky, Model::RandomValue(1.25, 0.5, 777, Model::CovarianceType::Exponential, 1.0, 2.0, 3.0));
+        mat.setPropertyEstimation(HP::Ky, true);
+        const int matId = pm.addMaterial(mat);
+        pm.materialData().assignMaterialToCell(5, matId);
+
+        Model::BoundaryCondition bc("bcA", Model::BCType::Concentration);
+        bc.setColor(11, 22, 33);
+        // Concentration uses the transport side, so that side must be the active one or addBC refuses the BC.
+        bc.getFlowBC().active = false;
+        bc.getFlowBC().values[0.5] = 4.0;
+        bc.getTransportBC().active = true;
+        bc.getTransportBC().values[1.5] = 6.0;
+        QVERIFY(pm.addBC(bc) > 0);
+        // A new BC already holds a default series entry, so compare against the count that was saved.
+        const int flowCountSaved = int(bc.getFlowBC().values.size());
+
+        QVERIFY(Module::saveProjectFile(dir_.filePath("mandatory.vsp"), QByteArray()).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(dir_.filePath("mandatory.vsp")).ok());
+
+        const auto wells = pm.wellData().getAllWells();
+        QCOMPARE(int(wells.size()), 1);
+        const auto& w = *wells.begin();
+        QCOMPARE(QString::fromStdString(w.name()), QString("wellA"));
+        QCOMPARE(w.x(), 1.5);
+        QCOMPARE(w.y(), 2.25);
+        QCOMPARE(w.z(), -3.125);
+
+        // newProject adds a default material, so find ours by id rather than counting.
+        const auto mats = pm.materialData().getAllMaterials();
+        const auto found = std::find_if(mats.begin(), mats.end(), [&](const auto& x) { return x.id() == matId; });
+        QVERIFY(found != mats.end());
+        const auto& m = *found;
+        QCOMPARE(m.id(), matId);
+        QCOMPARE(QString::fromStdString(m.name()), QString("matA"));
+        QVERIFY(m.color() == QColor(10, 20, 30, 40));
+        QVERIFY(!m.isHomogeneous());
+        QVERIFY(!m.properties().at(HP::Kx).isRandom);
+        QCOMPARE(m.properties().at(HP::Kx).mean, 2.5);
+        const auto& ky = m.properties().at(HP::Ky);
+        QVERIFY(ky.isRandom);
+        QCOMPARE(ky.mean, 1.25);
+        QCOMPARE(ky.variance, 0.5);
+        QCOMPARE(ky.seed, quint32(777));
+        QVERIFY(ky.covarianceType == Model::CovarianceType::Exponential);
+        QCOMPARE(ky.correlationScaleY, 2.0);
+        QVERIFY(m.getEstimationFlags().at(HP::Ky));
+        QCOMPARE(pm.materialData().getCellMaterialId(5), matId);
+
+        const auto bcs = pm.bcData().getAllBCs();
+        QCOMPARE(int(bcs.size()), 1);
+        const auto& loaded = *bcs.begin();
+        QCOMPARE(QString::fromStdString(loaded.getName()), QString("bcA"));
+        QVERIFY(loaded.getType() == Model::BCType::Concentration);
+        unsigned char r, g, blue;
+        loaded.getColor(r, g, blue);
+        QCOMPARE(int(r), 11);
+        QCOMPARE(int(g), 22);
+        QCOMPARE(int(blue), 33);
+        QVERIFY(!loaded.getFlowBC().active);
+        QCOMPARE(int(loaded.getFlowBC().values.size()), flowCountSaved);
+        QCOMPARE(loaded.getFlowBC().values.at(0.5), 4.0);
+        QVERIFY(loaded.getTransportBC().active);
+        QCOMPARE(loaded.getTransportBC().values.at(1.5), 6.0);
+    }
+
+    // Guards the empty-value path of the same three blocks: an empty name, no properties and no series still load.
+    void minimalMandatoryRecordsRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.addWell(Model::WellDefinition());
+        pm.addMaterial(Model::MaterialDefinition(0, ""));
+        pm.addBC(Model::BoundaryCondition("", Model::BCType::Head));
+        const int wells = int(pm.wellData().getAllWells().size());
+        const int materials = int(pm.materialData().getAllMaterials().size());
+        const int bcs = int(pm.bcData().getAllBCs().size());
+
+        QVERIFY(Module::saveProjectFile(dir_.filePath("minimal.vsp"), QByteArray()).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(dir_.filePath("minimal.vsp")).ok());
+        QCOMPARE(int(pm.wellData().getAllWells().size()), wells);
+        QCOMPARE(int(pm.materialData().getAllMaterials().size()), materials);
+        QCOMPARE(int(pm.bcData().getAllBCs().size()), bcs);
+    }
+
+    // Pins the bytes of the grid and stresses blocks: a non-trivial grid and two named stresses survive a save and load.
+    void gridAndStressesRoundTrip() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        QVERIFY(pm.createNewGrid(3, 2, 1, 1.5, 2.0, 0.5));
+        const int firstStress = pm.stressData().getCurrentStressId();
+        pm.stressData().getStress(firstStress)->name = "StressA";
+        const int secondStress = pm.duplicateStress(firstStress);
+        QVERIFY(secondStress > 0);
+        pm.stressData().getStress(secondStress)->name = "StressB";
+
+        QVERIFY(Module::saveProjectFile(dir_.filePath("gridstress.vsp"), QByteArray()).ok());
+        pm.newProject();
+        QVERIFY(Module::loadProjectFile(dir_.filePath("gridstress.vsp")).ok());
+
+        QCOMPARE(pm.gridData().nx(), 3);
+        QCOMPARE(pm.gridData().ny(), 2);
+        QCOMPARE(pm.gridData().nz(), 1);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.5, 1.5, 1.5}));
+        QCOMPARE(pm.gridData().ySpacing(), (std::vector<double>{2.0, 2.0}));
+        QCOMPARE(pm.gridData().zSpacing(), (std::vector<double>{0.5}));
+
+        const auto stresses = pm.stressData().getAllStresses();
+        QCOMPARE(stresses.size(), std::size_t(2));
+        QCOMPARE(stresses.front().name, std::string("StressA"));
+        QCOMPARE(stresses.back().name, std::string("StressB"));
     }
 
     void hardDataSurvivesSaveAndLoad() {
