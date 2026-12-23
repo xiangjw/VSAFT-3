@@ -35,6 +35,11 @@ git switch -q main && git switch -qc notes && mkdir -p Module && echo n > Module
 git add . && git commit -qm n
 mark "$(git rev-parse HEAD)"; push 1 refs/heads/notes "$(git rev-parse HEAD)" 'a hashed row outside the result log is refused'
 
+git switch -q main && git rm -q docs/SMOKE_TEST.md && git commit -qm nosmoke && git switch -qc nofile && mkdir -p Module docs && echo f > Module/f.cpp && printf '## Result log\n\n| 3 | `3333333` |\n' > docs/SMOKE_TEST.md
+git add . && git commit -qm f
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/nofile "$(git rev-parse HEAD)" 'a row added where the base has no smoke file passes'
+git switch -q main && git reset -q --hard HEAD~1
+
 git tag v1 main
 mark 0; push 0 refs/tags/v1 "$(git rev-parse v1)" 'tag push is not checked'
 
