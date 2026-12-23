@@ -55,6 +55,14 @@ bool sameMaterialDefinition(const MaterialDefinition& current, const MaterialDef
          });
 }
 
+// Runs `write` unless `candidate` equals `stored`. Writing back the stored value changes nothing, so the project
+// stays clean and nothing is written. `write` returns whether the write succeeded.
+template <typename T, typename Write>
+bool writeUnlessStored(const T& stored, const T& candidate, Write&& write) {
+  if (stored == candidate) return true;
+  return write();
+}
+
 class EditStressCommand final : public QUndoCommand {
 public:
   EditStressCommand(Model::StressData& data, int id, const Model::Stress& before, const Model::Stress& after)
@@ -305,15 +313,11 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
   }
   auto normalized = bc;
   normalized.setId(bcId); // the stored id is kept, so an unset id in the argument is not a change
-  if (*current == normalized) {
-    return true; // writing back the stored value changes nothing, so the project stays clean
-  }
-
-  bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
-  if (success) {
-    markDirty();
-  }
-  return success;
+  return writeUnlessStored(*current, normalized, [&] {
+    const bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
+    if (success) markDirty();
+    return success;
+  });
 }
 
 
@@ -763,12 +767,11 @@ bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataP
   if (!point.isValid() || !current) {
     return false;
   }
-  if (*current == point) {
-    return true; // writing back the stored point changes nothing, so the project stays clean
-  }
-  hardData_->updateDataPoint(index, point);
-  markDirty();
-  return true;
+  return writeUnlessStored(*current, point, [&] {
+    hardData_->updateDataPoint(index, point);
+    markDirty();
+    return true;
+  });
 }
 
 bool ProjectManager::removeHardDataPoint(const int index) {
@@ -809,13 +812,11 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
   }
   auto normalized = well;
   normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
-  if (*current == normalized) {
-    return true; // writing back the stored value changes nothing, so the project stays clean
-  }
-
-  wellData_->updateWell(wellId, normalized);
-  markDirty();
-  return true;
+  return writeUnlessStored(*current, normalized, [&] {
+    wellData_->updateWell(wellId, normalized);
+    markDirty();
+    return true;
+  });
 }
 
 bool ProjectManager::removeWell(const int wellId) {
