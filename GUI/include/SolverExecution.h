@@ -20,7 +20,8 @@ QString solverBackendName(SolverBackend backend);
 std::optional<SolverBackend> parseSolverBackend(const QString& name);
 
 /**
- * Sets SLE_SOLVER for the backend and restores the previous value on destruction.
+ * Sets SLE_SOLVER to "mkl" for the Mkl backend, or unsets it for Legacy, and
+ * restores the previous value on destruction.
  * The variable is process-wide: use it only where one solver runs at a time,
  * such as the worker child process.
  */
