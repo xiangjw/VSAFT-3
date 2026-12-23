@@ -28,6 +28,7 @@
 #include "BoundaryConditionData.h"
 #include "StressData.h"
 #include "GridData.h"
+#include "CellEdit.h"
 #include "ProjectManager.h"
 #include "ProjectFile.h"
 #include "Stress.h"
@@ -178,7 +179,7 @@ private slots:
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-    project.setCellProperty(1, Model::HydroProperty::Kx, 0.125);
+    CellEdit::setProperty(project, 1, Model::HydroProperty::Kx, 0.125);
     auto* originalGrid = project.gridData().grid();
     QVERIFY(originalGrid);
 
@@ -339,8 +340,8 @@ private slots:
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-    project.setCellProperty(0, Model::HydroProperty::Kx, 2.0);
-    project.setCellProperty(1, Model::HydroProperty::Kx, 6.0);
+    CellEdit::setProperty(project, 0, Model::HydroProperty::Kx, 2.0);
+    CellEdit::setProperty(project, 1, Model::HydroProperty::Kx, 6.0);
     VTKView view(nullptr);
     view.buildGrid();
     view.setViewMode(VTKView::ViewMode::Property, Model::HydroProperty::Kx);
@@ -362,8 +363,8 @@ private slots:
     project.newProject();
     QVERIFY(project.createNewGrid(1, 1, 3, 1.0, 1.0, 1.0));
     for (int cell = 0; cell < 3; ++cell) {
-      project.setCellProperty(cell, Model::HydroProperty::Kx, 2.0 * (cell + 1));
-      project.setCellProperty(cell, Model::HydroProperty::Ky, 20.0 * (cell + 1));
+      CellEdit::setProperty(project, cell, Model::HydroProperty::Kx, 2.0 * (cell + 1));
+      CellEdit::setProperty(project, cell, Model::HydroProperty::Ky, 20.0 * (cell + 1));
     }
     VTKView view(nullptr);
     view.buildGrid();
@@ -397,8 +398,8 @@ private slots:
     auto& project = Module::ProjectManager::instance();
     project.newProject();
     QVERIFY(project.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-    project.setCellProperty(0, Model::HydroProperty::Kx, 2.0);
-    project.setCellProperty(1, Model::HydroProperty::Kx, 6.0);
+    CellEdit::setProperty(project, 0, Model::HydroProperty::Kx, 2.0);
+    CellEdit::setProperty(project, 1, Model::HydroProperty::Kx, 6.0);
     VTKView view(nullptr);
     view.buildGrid();
     auto* renderer = rendererFor(view);

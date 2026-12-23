@@ -165,19 +165,9 @@ public:
   double getCellProperty(long cellId, Model::HydroProperty property) const;
 
   /**
-   * @brief Set cell property value
-   */
-  void setCellProperty(long cellId, Model::HydroProperty property, double value);
-
-  /**
    * @brief Get all properties for a cell
    */
   Model::HydroPropertySet getCellProperties(long cellId) const;
-
-  /**
-   * @brief Set all properties for a cell
-   */
-  void setCellProperties(long cellId, const Model::HydroPropertySet& properties);
 
   // ========== Boundary Condition Operations ==========
   // BC management

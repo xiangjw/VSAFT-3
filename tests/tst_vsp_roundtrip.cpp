@@ -11,6 +11,7 @@
 #include <limits>
 #include "ProjectFile.h"
 #include "ProjectCodec.h"
+#include "CellEdit.h"
 #include "ProjectManager.h"
 #include "InitialConditionData.h"
 #include "GridData.h"
@@ -817,7 +818,7 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 1, 1, 1.0, 1.0, 1.0));
-        pm.setCellProperty(1, Model::HydroProperty::Kx, 0.012345);
+        CellEdit::setProperty(pm, 1, Model::HydroProperty::Kx, 0.012345);
         const QString path = dir_.filePath("cell-properties.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         pm.newProject();
@@ -832,7 +833,7 @@ private slots:
         auto properties = pm.getCellProperties(0);
         properties.setRandom(Model::HydroProperty::Kx, 0.2, 0.7, 421, Model::CovarianceType::Gaussian,
                              2.0, 3.0, 4.0);
-        pm.setCellProperties(0, properties);
+        CellEdit::setProperties(pm, 0, properties);
         const QString path = dir_.filePath("random-cell.vsp");
         QVERIFY(Module::saveProjectFile(path, {}).ok());
         pm.newProject();
@@ -853,11 +854,11 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         QVERIFY(pm.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.25);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 0.25);
         auto bytes = savedBytes(false);
         QVERIFY(!bytes.isEmpty());
         bytes.chop(1);
-        pm.setCellProperty(0, Model::HydroProperty::Kx, 0.75);
+        CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 0.75);
         QCOMPARE(loadBytes(bytes).error, Err::BadBody);
         QCOMPARE(pm.getCellProperty(0, Model::HydroProperty::Kx), 0.75);
     }
@@ -987,7 +988,7 @@ private slots:
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 3));
         QCOMPARE(kx(63), 4.0);
         QCOMPARE(kx(79), 8.0);
-        pm.setCellProperty(79, HydroProperty::Kx, 42.0);
+        CellEdit::setProperty(pm, 79, HydroProperty::Kx, 42.0);
         QVERIFY(pm.undoStack()->undo());
         QCOMPARE(kx(47), 4.0);
         QCOMPARE(kx(59), 42.0);
@@ -1212,7 +1213,7 @@ private slots:
         const QByteArray other = savedBytes(false);
         pm.newProject();
         QVERIFY(pm.createNewGrid(2, 2, 1, 1.0, 1.0, 1.0));
-        pm.setCellProperty(1, Model::HydroProperty::Kx, 12345.0);
+        CellEdit::setProperty(pm, 1, Model::HydroProperty::Kx, 12345.0);
 
         const auto r = loadBytes(other.left(other.size() / 2));
         QCOMPARE(r.error, Err::BadBody);
@@ -1990,7 +1991,7 @@ private slots:
         QVERIFY(project.materialData().setCachedRandomFields({
             {id, Model::HydroProperty::Kx, {0.0, std::log(2.0)}}}));
         QVERIFY(project.assignMaterialToCells({0, 1}, id));
-        project.setCellProperty(0, Model::HydroProperty::Kx, 0.01);
+        CellEdit::setProperty(project, 0, Model::HydroProperty::Kx, 0.01);
         Model::HardDataPoint point;
         point.x = 1.25;
         point.porosity = 0.25;
