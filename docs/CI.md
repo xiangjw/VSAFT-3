@@ -22,7 +22,7 @@ If a plain `cmake --build` fails at link time with `LNK1104: cannot open file 'l
 
 Each new worktree needs its own configured build directory. From a Visual Studio x64 developer command prompt at that worktree's root, run `cmake --preset win-intel-release` before `check.bat`. The preset uses the tool and dependency paths in `CMakePresets.json`; check those paths if configuration fails. A missing `build/win-intel-release` means the tests did not run. After deleting a Fortran source, delete the generated `build/win-intel-release/SLE3D/CMakeFiles/SLE3D.dir/exports.def` before rebuilding, or the link fails with unresolved externals.
 
-Enable the pre-commit UI lint once per clone with `git config core.hooksPath .githooks`. It refuses commits on `main` (override: `VSAFT_ALLOW_MAIN_COMMIT=1`) and runs `tools/lint-ui.ps1`; `check.bat` is still the full gate. Qt tests also need the Qt, VTK, Intel TBB and MKL runtime directories on `PATH`, and `QT_QPA_PLATFORM=offscreen` for headless runs.
+Enable the pre-commit UI lint once per clone with `git config core.hooksPath .githooks`. It refuses commits on `main` (override: `VSAFT_ALLOW_MAIN_COMMIT=1`) and runs `tools/lint-ui.ps1`; `check.bat` is still the full gate. The same setting enables `.githooks/pre-push`; its header states what it checks. Qt tests also need the Qt, VTK, Intel TBB and MKL runtime directories on `PATH`, and `QT_QPA_PLATFORM=offscreen` for headless runs.
 
 ```powershell
 .\check.bat tst_project_edits '^project_edits$'

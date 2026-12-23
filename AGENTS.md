@@ -4,7 +4,7 @@
 
 Run `.\check.bat` (build, ctest, lint-ui) before every commit, from PowerShell: Bash builds nothing and exits quietly, leaving a stale binary. If any step is skipped or fails, say so in the final message and include the relevant output. Add each new test executable to `TEST_TARGETS` in `tests/CMakeLists.txt` so standalone builds stage their runtime.
 
-Focused run, failing QtTest assertion, large legacy grid cases, or Windows environment: see [local verification](docs/CI.md#local-verification).
+Focused run: `.\check.bat tst_project_edits '^project_edits$'` (build target, then the CTest name regex, not the executable name). Failing QtTest assertion, large legacy grid cases, or Windows environment: see [local verification](docs/CI.md#local-verification).
 
 ## GUI smoke tests
 
@@ -29,12 +29,15 @@ For bug fixes and review findings, write a failing regression test first, confir
 
 Record the branch and commit under review. Use recent Git activity to choose where to look. Read the decision index in [docs/adr/README.md](docs/adr/README.md) before proposing anything, and drop or reframe any candidate it already decides.
 
-Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. Each candidate cites the PRs and issues it checked (or "none found") and the test that covers the area; a candidate without those citations is not ready to present. If no new gap is supported, report that outcome.
+Before recommending a change, trace the current callers and tests, and check related merged and open PRs and issues. Treat commits in the same PR as one change. Cite the relevant prior work and identify the specific defect, testing difficulty, or maintenance cost that remains. Link work already covered by a PR or issue to that item. Each candidate cites the PRs and issues it checked (or "none found") and the test that covers the area; a candidate without those citations is not ready to present. A missing test or repeated guard is reported only with the grep that shows it, quoted. If no new gap is supported, report that outcome.
 
 ## Git
 
-Commit work to a local feature branch. Do not push, open PRs, or merge unless explicitly asked. A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails. Before pushing a branch, run `/mattpocock-skills:code-review` with `main` as the fixed point. Create the branch before the first commit and confirm it with `git branch --show-current`; do not pipe git commands through `tail`, which hides a failed switch.
-After a PR is ready, follow [docs/CI.md#require-the-windows-check](docs/CI.md#require-the-windows-check) for the required `windows` check, `--match-head-commit` merge, and branch cleanup.
+- Before pushing, run `/mattpocock-skills:code-review` with `main` as the fixed point, then record it: `git config vsaft.reviewed "$(git rev-parse HEAD)"`. `.githooks/pre-push` enforces the marker.
+- Commit to a local feature branch. Create it before the first commit and confirm it with `git branch --show-current` (unpiped: `tail` hides a failed switch).
+- Push, open PRs, and merge only when explicitly asked.
+- A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails.
+- After a PR is ready, follow [docs/CI.md#require-the-windows-check](docs/CI.md#require-the-windows-check) for the required `windows` check, `--match-head-commit` merge, and branch cleanup.
 
 ## UI Verification
 

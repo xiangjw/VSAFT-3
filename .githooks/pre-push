@@ -1,0 +1,30 @@
+#!/bin/sh
+# Enable: git config core.hooksPath .githooks. Test: sh tools/test-pre-push.sh
+# Checks each pushed branch (tags pass): the review marker names its commit, and a
+# GUI/Module/Model change adds a docs/SMOKE_TEST.md row with a commit hash. Override: VSAFT_SKIP_PREPUSH=1
+[ -n "$VSAFT_SKIP_PREPUSH" ] && exit 0
+
+zero=0000000000000000000000000000000000000000
+base_ref=origin/main
+git rev-parse -q --verify "$base_ref" >/dev/null || base_ref=main
+
+refuse() { printf 'Push refused: %s\n' "$1" >&2; shift; [ $# -eq 0 ] || printf '%s\n' "$@" >&2; exit 1; }
+# Result-log rows that carry a commit hash, in docs/SMOKE_TEST.md at commit $1.
+smoke_rows() { git show "$1:docs/SMOKE_TEST.md" 2>/dev/null | sed -n '/^## Result log/,$p' | grep -Ec '^\|.*`[0-9a-f]{7,}`'; }
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a ref
+  case $local_ref in refs/heads/*) ;; *) continue ;; esac
+
+  [ "$(git config --get vsaft.reviewed)" = "$local_sha" ] ||
+    refuse "no code review recorded for $local_ref ($local_sha)." \
+      'Run /mattpocock-skills:code-review with main as the fixed point, then:' \
+      '  git config vsaft.reviewed "$(git rev-parse HEAD)"'
+
+  merge_base=$(git merge-base "$base_ref" "$local_sha") ||
+    refuse "$local_ref shares no history with $base_ref; cannot check the smoke row."
+  git diff --name-only "$merge_base" "$local_sha" | grep -Eq '^(GUI|Module|Model)/' || continue
+  [ "$(smoke_rows "$local_sha")" -gt "$(smoke_rows "$merge_base")" ] ||
+    refuse "$local_ref changes GUI, Module or Model code but adds no docs/SMOKE_TEST.md result-log row with a commit hash."
+done
+exit 0
