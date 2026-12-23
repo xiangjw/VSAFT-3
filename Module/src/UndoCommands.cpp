@@ -14,8 +14,8 @@ namespace Module {
 
 namespace {
 
-// One cell's material id and grid state, written as a pair. The id goes first: CellBase reads it when it
-// computes the cell's values.
+// One cell's material id and grid state, written as a pair: the id to the material store, then the properties
+// and mask to the grid.
 void writeCell(ProjectManager& manager, const long cellId, const int materialId,
                const Model::HydroPropertySet& properties, const Model::CellPropertyMask& mask) {
   manager.materialData().assignMaterialToCell(cellId, materialId);
