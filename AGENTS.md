@@ -33,7 +33,7 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 ## Git
 
-- Before pushing, run `/mattpocock-skills:code-review` with `main` as the fixed point, then record it: `git config vsaft.reviewed "$(git rev-parse HEAD)"`. `.githooks/pre-push` refuses an unreviewed commit and a GUI/Module/Model branch with no `docs/SMOKE_TEST.md` row.
+- Before pushing, run `/mattpocock-skills:code-review` with `main` as the fixed point, then record it: `git config vsaft.reviewed "$(git rev-parse HEAD)"`. `.githooks/pre-push` enforces the marker.
 - Commit to a local feature branch. Create it before the first commit and confirm it with `git branch --show-current` (unpiped: `tail` hides a failed switch).
 - Push, open PRs, and merge only when explicitly asked.
 - A request to create a release authorizes the version PR, merge, tag, and GitHub Release in [docs/RELEASE.md](docs/RELEASE.md). Confirm before publishing if the build or MSI check fails.
