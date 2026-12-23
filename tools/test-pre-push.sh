@@ -38,6 +38,7 @@ mark "$(git rev-parse HEAD)"; push 1 refs/heads/notes "$(git rev-parse HEAD)" 'a
 git switch -q main && git rm -q docs/SMOKE_TEST.md && git commit -qm nosmoke && git switch -qc nofile && mkdir -p Module docs && echo f > Module/f.cpp && printf '## Result log\n\n| 3 | `3333333` |\n' > docs/SMOKE_TEST.md
 git add . && git commit -qm f
 mark "$(git rev-parse HEAD)"; push 0 refs/heads/nofile "$(git rev-parse HEAD)" 'a row added where the base has no smoke file passes'
+# Drops the nosmoke commit from main, so later cases see the base with its smoke file.
 git switch -q main && git reset -q --hard HEAD~1
 
 git switch -q main && printf '| 8 | `6666666` | `5555555` |\n' >> docs/SMOKE_TEST.md && git commit -qam base2
