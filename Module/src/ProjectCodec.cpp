@@ -254,7 +254,8 @@ static bool decodeGrid(QDataStream& ds, ProjectContents& c, qint64& savedNodes) 
 
     qint32 numCellMats;
     ds >> numCellMats;
-    if (!countFits(ds, numCellMats, 4)) return false; // one material id per cell
+    // one material id per cell
+    if (!countFits(ds, numCellMats, 4)) return false;
     // Read for format compatibility and ignored: the Materials section below is authoritative.
     for (qint32 i = 0; i < numCellMats; ++i) {
       qint32 matId;
@@ -333,7 +334,8 @@ static bool decodeMaterials(QDataStream& ds, ProjectContents& c) {
 
     qint32 numProps;
     ds >> numProps;
-    if (!countFits(ds, numProps, 13)) return false; // smallest property: key 4 + random flag 1 + mean 8
+    // smallest property: key 4 + random flag 1 + mean 8
+    if (!countFits(ds, numProps, 13)) return false;
     for (qint32 j = 0; j < numProps; ++j) {
       qint32 propKey;
       ds >> propKey;
@@ -358,7 +360,8 @@ static bool decodeMaterials(QDataStream& ds, ProjectContents& c) {
 
     qint32 numFlags;
     ds >> numFlags;
-    if (!countFits(ds, numFlags, 5)) return false; // smallest flag: key 4 + value 1
+    // smallest flag: key 4 + value 1
+    if (!countFits(ds, numFlags, 5)) return false;
     for (qint32 j = 0; j < numFlags; ++j) {
       qint32 propKey;
       quint8 flagVal;
@@ -371,7 +374,8 @@ static bool decodeMaterials(QDataStream& ds, ProjectContents& c) {
 
   qint32 numCellAssign;
   ds >> numCellAssign;
-  if (!countFits(ds, numCellAssign, 12)) return false; // cell 8 + material 4
+  // cell 8 + material 4
+  if (!countFits(ds, numCellAssign, 12)) return false;
   for (qint32 i = 0; i < numCellAssign; ++i) {
     qint64 cellId;
     qint32 matId;
@@ -433,6 +437,7 @@ static bool decodeBCs(QDataStream& ds, ProjectContents& c) {
     ds >> flowActive >> flowCount;
     bc.getFlowBC().active = flowActive != 0;
     bc.getFlowBC().values.clear();
+    // flow entry: time 8 + value 8
     if (!countFits(ds, flowCount, 16)) return false;
     for (qint32 j = 0; j < flowCount; ++j) {
       double t, v;
@@ -446,6 +451,7 @@ static bool decodeBCs(QDataStream& ds, ProjectContents& c) {
     ds >> transActive >> transCount;
     bc.getTransportBC().active = transActive != 0;
     bc.getTransportBC().values.clear();
+    // transport entry: time 8 + value 8
     if (!countFits(ds, transCount, 16)) return false;
     for (qint32 j = 0; j < transCount; ++j) {
       double t, v;
@@ -482,7 +488,8 @@ static bool decodeTimeSteps(QDataStream& ds, ProjectContents& c) {
   c.timeStepData->clearOutputTimes();
   qint32 numOutputTimes;
   ds >> numOutputTimes;
-  if (!countFits(ds, numOutputTimes, 8)) return false; // one double per time
+  // one double per time
+  if (!countFits(ds, numOutputTimes, 8)) return false;
   for (qint32 i = 0; i < numOutputTimes; ++i) {
     double t;
     ds >> t;
@@ -512,7 +519,8 @@ static bool decodeWells(QDataStream& ds, ProjectContents& c) {
 
   qint32 numWells;
   ds >> numWells;
-  if (!countFits(ds, numWells, 32)) return false; // smallest well: id 4 + name 4 + x,y,z 24
+  // smallest well: id 4 + name 4 + x,y,z 24
+  if (!countFits(ds, numWells, 32)) return false;
   for (qint32 i = 0; i < numWells; ++i) {
     qint32 id;
     ds >> id;
@@ -602,7 +610,8 @@ static bool decodeStresses(QDataStream& ds, ProjectContents& c, qint64 savedNode
 
     qint32 numBCAssign;
     ds >> numBCAssign;
-    if (!countFits(ds, numBCAssign, 12)) return false; // node 8 + BC 4
+    // node 8 + BC 4
+    if (!countFits(ds, numBCAssign, 12)) return false;
     for (qint32 j = 0; j < numBCAssign; ++j) {
       qint64 nodeId;
       qint32 bcId;
