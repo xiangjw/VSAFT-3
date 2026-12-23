@@ -85,8 +85,7 @@ bool readTimeValues(QDataStream& ds, std::vector<Model::TimeValue>& series) {
   if (count < 0 || ds.status() != QDataStream::Ok)
     return false;
   // A damaged count must not reserve or loop past the data that is there: each entry is two doubles.
-  const qint64 available = ds.device() ? ds.device()->bytesAvailable() : 0;
-  if (static_cast<qint64>(count) * 16 > available)
+  if (!countFits(ds, count, 16))
     return false;
   series.clear();
   series.reserve(count);
