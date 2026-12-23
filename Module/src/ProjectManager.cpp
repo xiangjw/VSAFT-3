@@ -57,7 +57,7 @@ bool sameMaterialDefinition(const MaterialDefinition& current, const MaterialDef
 
 // Runs `write` only if `candidate` differs from `stored`; otherwise returns true without writing, so the project
 // stays clean. `write` returns whether the write succeeded. Used by updateBC, updateHardDataPoint and updateWell;
-// the settings writers keep their own guards.
+// updateTimeStepSettings and updateModelSettings keep their own guards.
 template <typename T, typename Write>
 bool writeIfChanged(const T& stored, const T& candidate, Write&& write) {
   if (stored == candidate) return true;
