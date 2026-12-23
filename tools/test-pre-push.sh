@@ -27,6 +27,26 @@ git switch -q main && git switch -qc edited && mkdir -p Module && echo e > Modul
 git add . && git commit -qm e
 mark "$(git rev-parse HEAD)"; push 1 refs/heads/edited "$(git rev-parse HEAD)" 'editing an existing row is refused'
 
+git switch -q main && git switch -qc swapped && mkdir -p Module && echo s > Module/s.cpp && sed -i 's/| 0 | `1111111` |/| 2 | `2222222` |/' docs/SMOKE_TEST.md
+git add . && git commit -qm s
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/swapped "$(git rev-parse HEAD)" 'replacing a result-log row with a new one passes'
+
+git switch -q main && git switch -qc notes && mkdir -p Module && echo n > Module/n.cpp && printf '\n## Notes\n\n| n | `abcdef1234` |\n' >> docs/SMOKE_TEST.md
+git add . && git commit -qm n
+mark "$(git rev-parse HEAD)"; push 1 refs/heads/notes "$(git rev-parse HEAD)" 'a hashed row outside the result log is refused'
+
+git switch -q main && git rm -q docs/SMOKE_TEST.md && git commit -qm nosmoke && git switch -qc nofile && mkdir -p Module docs && echo f > Module/f.cpp && printf '## Result log\n\n| 3 | `3333333` |\n' > docs/SMOKE_TEST.md
+git add . && git commit -qm f
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/nofile "$(git rev-parse HEAD)" 'a row added where the base has no smoke file passes'
+# Drops the nosmoke commit from main, so later cases see the base with its smoke file.
+git switch -q main && git reset -q --hard HEAD~1
+
+git switch -q main && printf '| 8 | `6666666` | `5555555` |\n' >> docs/SMOKE_TEST.md && git commit -qam base2
+git switch -qc secondcol && mkdir -p Module && echo k > Module/k.cpp && echo '| 9 | `5555555` |' >> docs/SMOKE_TEST.md
+git add . && git commit -qm k
+mark "$(git rev-parse HEAD)"; push 0 refs/heads/secondcol "$(git rev-parse HEAD)" 'a new first hash that is a later column in a base row passes'
+git switch -q main
+
 git tag v1 main
 mark 0; push 0 refs/tags/v1 "$(git rev-parse v1)" 'tag push is not checked'
 
