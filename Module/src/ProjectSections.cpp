@@ -25,12 +25,12 @@ const int kHardDataPropertyCount = static_cast<int>(Model::allHydroProperties().
 // without it (every file written before it existed) load with default initial conditions.
 constexpr int kStateFieldCount = 6;
 
-// Smallest bytes each saved record takes, next to the encoder that writes it. The decoders bound their counts by these,
-// so a layout change here is the one place to update.
+// Smallest bytes each saved record takes. Each decoder bounds its count by one of these, so when an encoder's layout
+// changes, update its constant here in the same commit.
 constexpr qint64 kInitialConditionMinEntryBytes = 9;   // node id (8) + field mask (1)
 constexpr qint64 kRandomFieldHeaderBytes = 12;         // material id, property, value count (3 x 4)
 constexpr qint64 kRandomFieldValueBytes = 8;           // one double
-constexpr qint64 kHardDataRecordBytes = 28;            // x, y, z (3 x 8) + field mask (4)
+constexpr qint64 kHardDataRecordBytes = 28;            // x, y, z (3 x 8) + field mask (4); see encodeHardData
 constexpr qint64 kCellPropertyRecordBytes = 55;        // see encodeCellProperties
 
 void writeState(QDataStream& ds, const Model::State& state) {
@@ -213,7 +213,6 @@ bool decodeInitialConditions(QDataStream& ds, ProjectContents& c, const qint64 s
     if (readProjectSection(ds) != ProjectSection::InitialConditions) return false;
     qint32 count;
     ds >> ic.uniformHead >> ic.uniformConcentration >> count;
-    // Smallest entry: node id (8) + field mask (1).
     if (ds.status() != QDataStream::Ok || count < 0 ||
         count > ds.device()->bytesAvailable() / kInitialConditionMinEntryBytes ||
         !Model::InitialConditionData::isValidUniform(ic.uniformHead, ic.uniformConcentration)) {
