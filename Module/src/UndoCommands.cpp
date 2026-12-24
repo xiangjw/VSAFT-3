@@ -110,6 +110,65 @@ void RemoveMaterialCommand::redo() {
 }
 
 // ============================================================================
+// AddMaterialCommand
+// ============================================================================
+
+AddMaterialCommand::AddMaterialCommand(const int materialId,
+                                       const Model::MaterialDefinition& material,
+                                       ProjectManager* manager,
+                                       QUndoCommand* parent)
+  : QUndoCommand(parent)
+    , materialId_(materialId)
+    , material_(material)
+    , manager_(manager) {
+  setText(QString("Add Material: %1").arg(QString::fromStdString(material.name())));
+}
+
+void AddMaterialCommand::undo() {
+  manager_->materialData().removeMaterial(materialId_);
+}
+
+void AddMaterialCommand::redo() {
+  if (firstRedo_) {
+    firstRedo_ = false; // already added by ProjectManager::addMaterial
+    return;
+  }
+  auto& data = manager_->materialData();
+  data.directAddMaterial(material_);
+  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
+  emit data.materialsChanged();
+}
+
+// ============================================================================
+// UpdateMaterialCommand
+// ============================================================================
+
+UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
+                                             const Model::MaterialDefinition& previous,
+                                             const Model::MaterialDefinition& updated,
+                                             ProjectManager* manager,
+                                             QUndoCommand* parent)
+  : QUndoCommand(parent)
+    , materialId_(materialId)
+    , previous_(previous)
+    , updated_(updated)
+    , manager_(manager) {
+  setText(QString("Edit Material: %1").arg(QString::fromStdString(updated.name())));
+}
+
+void UpdateMaterialCommand::undo() {
+  manager_->writeMaterial(materialId_, previous_);
+}
+
+void UpdateMaterialCommand::redo() {
+  if (firstRedo_) {
+    firstRedo_ = false; // already written by ProjectManager::updateMaterial
+    return;
+  }
+  manager_->writeMaterial(materialId_, updated_);
+}
+
+// ============================================================================
 // RemoveBCCommand
 // ============================================================================
 

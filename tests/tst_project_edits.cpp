@@ -219,7 +219,8 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(originalId, original));
-        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo()); // the material edit
+        QVERIFY(pm.undoStack()->undo()); // the assignment
         QCOMPARE(kx(pm, 0), 1.0);
         QCOMPARE(kx(pm, 1), 1.0);
     }
@@ -241,7 +242,8 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0, 1}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(originalId, original));
-        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo()); // the material edit
+        QVERIFY(pm.undoStack()->undo()); // the assignment
         QCOMPARE(kx(pm, 0), 1.0);
         QCOMPARE(kx(pm, 1), 1.0);
     }
@@ -286,7 +288,8 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(originalId, original));
-        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo()); // the material edit
+        QVERIFY(pm.undoStack()->undo()); // the assignment
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
@@ -304,7 +307,8 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0}, replacementId));
         original.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(originalId, original));
-        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo()); // the material edit
+        QVERIFY(pm.undoStack()->undo()); // the assignment
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
@@ -412,10 +416,12 @@ private slots:
         QVERIFY(pm.updateMaterial(sandId, sand));
         QCOMPARE(kx(pm, 0), 2.0);
 
-        // Material edits are not on the undo stack: undo reverts the re-assign, and its override comes back.
+        // Undo reverts the material edit, then the re-assign, and the override comes back.
+        QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.undoStack()->undo());
         QVERIFY(pm.gridData().cellPropertyMask(0).test(static_cast<size_t>(Model::HydroProperty::Kx)));
         QCOMPARE(kx(pm, 0), 1.0);
+        QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.gridData().cellPropertyMask(0).none());
         QCOMPARE(kx(pm, 0), 2.0);
@@ -431,9 +437,9 @@ private slots:
         QVERIFY(id > 0);
         QVERIFY(pm.assignMaterialToCells({0}, id));
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        QVERIFY(pm.undoStack()->undo());
         material.setProperty(Model::HydroProperty::Kx, 2.0);
         QVERIFY(pm.updateMaterial(id, material));
-        QVERIFY(pm.undoStack()->undo());
         QCOMPARE(kx(pm, 0), 2.0);
         QVERIFY(pm.gridData().cellPropertyMask(0).none());
     }
@@ -1805,7 +1811,7 @@ private slots:
         QSignalSpy changed(&pm, &Module::ProjectManager::materialAssignmentsChanged);
         QVERIFY(pm.assignMaterialToCells({0, 1}, id));
         QCOMPARE(changed.count(), 1); // applied once on first push
-        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.undoStack()->count(), 2); // the add, then the assignment
         QCOMPARE(materialIdOf(pm, 0), id);
         QCOMPARE(kx(pm, 0), 7.5e-4);
 
@@ -2372,7 +2378,7 @@ private slots:
         QCOMPARE(kx(pm, 0), 2.0e-5);
         QVERIFY(pm.isDirty());
         QCOMPARE(pm.undoStack()->count(), historyCount);
-        QVERIFY(pm.undoStack()->canRedo());
+        QVERIFY(!pm.undoStack()->canRedo()); // a real edit drops the redo branch
 
         CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 3.0e-5);
         QVERIFY(Module::saveProjectFile(path, {}).ok());
@@ -2912,6 +2918,39 @@ private slots:
         QVERIFY(pm.materialData().getMaterial(a) == nullptr);
     }
 
+    void addMaterial_isUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        const int before = pm.undoStack()->count();
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(sand > 0);
+        QCOMPARE(pm.undoStack()->count(), before + 1);
+
+        pm.undoStack()->undo();
+        QVERIFY(pm.materialData().getMaterial(sand) == nullptr);
+
+        pm.undoStack()->redo();
+        QVERIFY(pm.materialData().getMaterial(sand) != nullptr);
+    }
+
+    void updateMaterial_isUndoable() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.undoStack()->clear();
+
+        auto edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel");
+        QVERIFY(pm.updateMaterial(sand, edited));
+        QCOMPARE(pm.undoStack()->count(), 1);
+
+        pm.undoStack()->undo();
+        QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("sand"));
+
+        pm.undoStack()->redo();
+        QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
+    }
+
     void removeBC_isOneUndoableOperationAcrossStresses() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -2994,10 +3033,11 @@ private slots:
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int id = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
         pm.markClean();
+        const int historyCount = pm.undoStack()->count();
 
         pm.markDirty();
         QVERIFY(pm.isDirty());
-        QCOMPARE(pm.undoStack()->count(), 0); // nothing to undo
+        QCOMPARE(pm.undoStack()->count(), historyCount); // nothing to undo
 
         // An undo round trip cannot clear a non-undoable change.
         QVERIFY(pm.assignMaterialToCells({0}, id));
@@ -3427,6 +3467,7 @@ private slots:
         QCOMPARE(kx(pm, 0), 3.0e-3);
         QCOMPARE(kx(pm, 11), 3.0e-3); // a refined cell beyond the base count
 
+        pm.undoStack()->undo(); // the material edit
         pm.undoStack()->undo(); // back to 8 cells: the storage shrinks with the grid
         QVERIFY_THROWS_EXCEPTION(std::out_of_range, pm.getCellProperties(8));
     }
@@ -3454,7 +3495,7 @@ private slots:
         QCOMPARE(pm.gridData().nx(), 2);
         QVERIFY(pm.materialData().getMaterial(sand) != nullptr);
         QCOMPARE(materialIdOf(pm, 0), sand);
-        QCOMPARE(pm.undoStack()->count(), 1);
+        QCOMPARE(pm.undoStack()->count(), 2); // the material add and the assignment
         QVERIFY(pm.isDirty());
 
         {
@@ -3521,7 +3562,7 @@ private slots:
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, static_cast<unsigned char>(maxLevel)));
         QCOMPARE(int(pm.gridData().xRefinement()[0]), maxLevel);
     }
-    void gridUndo_keepsMaterialEditsMadeAfterTheSnapshot() {
+    void gridUndo_undoesMaterialEditsMadeAfterTheSnapshotFirst() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int base = materialIdOf(pm, 0);
@@ -3532,8 +3573,10 @@ private slots:
         QVERIFY(pm.updateMaterial(base, edited));
         QCOMPARE(kx(pm, 0), 3.0e-3);
 
-        pm.undoStack()->undo(); // spacing back, but the material definition keeps its new value
-        QCOMPARE(kx(pm, 0), 3.0e-3);
+        pm.undoStack()->undo(); // the material edit comes off first
+        QVERIFY(kx(pm, 0) != 3.0e-3);
+        pm.undoStack()->undo(); // then the spacing
+        pm.undoStack()->redo();
         pm.undoStack()->redo();
         QCOMPARE(kx(pm, 0), 3.0e-3);
         QCOMPARE(kx(pm, 3), 3.0e-3);
@@ -3550,9 +3593,14 @@ private slots:
         edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
         QVERIFY(pm.updateMaterial(base, edited));
 
-        pm.undoStack()->undo(); // cell 0 returns to base, which now has the new Kx
+        pm.undoStack()->undo(); // the material edit
+        pm.undoStack()->undo(); // cell 0 returns to base, which has its original Kx again
         QCOMPARE(materialIdOf(pm, 0), base);
-        QCOMPARE(kx(pm, 0), 3.0e-3);
+        QVERIFY(kx(pm, 0) != 3.0e-3);
+        pm.undoStack()->redo();
+        pm.undoStack()->redo();
+        QCOMPARE(materialIdOf(pm, 0), sand);
+        QCOMPARE(kx(pm, 1), 3.0e-3); // cell 1 stayed on base
     }
 
     void assignMaterialRedo_recapturesAnOverrideEditedAfterUndo() {
@@ -3639,7 +3687,7 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), 1); // history untouched
     }
 
-    void removeMaterial_redoThenUndoRestoresTheDefinitionEditedInBetween() {
+    void removeMaterial_editAfterUndoDropsTheRedoBranch() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
@@ -3647,12 +3695,13 @@ private slots:
         pm.undoStack()->undo();
 
         auto edited = *pm.materialData().getMaterial(sand);
-        edited.setName("gravel"); // a definition edit is not on the undo stack
+        edited.setName("gravel");
         QVERIFY(pm.updateMaterial(sand, edited));
+        QVERIFY(!pm.undoStack()->canRedo()); // the removal can no longer be redone
 
-        pm.undoStack()->redo();
-        QVERIFY(!pm.materialData().getMaterial(sand));
         pm.undoStack()->undo();
+        QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("sand"));
+        pm.undoStack()->redo();
         QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
     }
 
@@ -3870,8 +3919,13 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({1}, replacement));
         QVERIFY(pm.updateMaterial(original, randomMaterial(5e-3)));
         const double currentSample = kx(pm, 0);
-        QVERIFY(pm.undoStack()->undo());
-        QCOMPARE(kx(pm, 1), currentSample);
+        QVERIFY(pm.undoStack()->undo()); // the material edit
+        QVERIFY(pm.undoStack()->undo()); // the replacement assignment
+        QCOMPARE(kx(pm, 1), kx(pm, 0));
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(kx(pm, 0), currentSample);
+        QCOMPARE(materialIdOf(pm, 1), replacement);
     }
 
     void refineGridRedo_inheritedRandomFieldSampleFollowsMaterialEdit() {

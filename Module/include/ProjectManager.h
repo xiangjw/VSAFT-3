@@ -364,6 +364,9 @@ private:
   friend class ::TstProjectEdits;
   friend struct GridState;
   friend class ProjectUndoStack;
+  friend class UpdateMaterialCommand;
+  // Writes a material definition and its cells without marking Dirty or pushing undo: the caller owns both.
+  bool writeMaterial(int materialId, const Model::MaterialDefinition& material);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;

@@ -65,6 +65,50 @@ private:
 };
 
 // ============================================================================
+// Add Material Command
+// ============================================================================
+// The material is added before the push (its id is needed by the caller); the first redo() does nothing.
+class MODULE_API AddMaterialCommand : public QUndoCommand {
+public:
+  AddMaterialCommand(int materialId,
+                     const Model::MaterialDefinition& material,
+                     ProjectManager* manager,
+                     QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  int materialId_;
+  Model::MaterialDefinition material_; // Stored with its assigned id
+  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Update Material Command
+// ============================================================================
+// The definition and its cells are written before the push; the first redo() does nothing.
+class MODULE_API UpdateMaterialCommand : public QUndoCommand {
+public:
+  UpdateMaterialCommand(int materialId,
+                        const Model::MaterialDefinition& previous,
+                        const Model::MaterialDefinition& updated,
+                        ProjectManager* manager,
+                        QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  int materialId_;
+  Model::MaterialDefinition previous_;
+  Model::MaterialDefinition updated_;
+  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
 // Remove BC Command
 // ============================================================================
 class MODULE_API RemoveBCCommand : public QUndoCommand {

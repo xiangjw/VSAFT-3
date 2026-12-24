@@ -1200,10 +1200,12 @@ private slots:
         const int newBC = pm.addBC(Model::BoundaryCondition("New BC", Model::BCType::Head));
         QCOMPARE(newMaterial, deletedMaterial + 1);
         QCOMPARE(newBC, deletedBC + 1);
-        QVERIFY(pm.undoStack()->undo());
-        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->undo()); // the new material, now on the stack
+        QVERIFY(pm.undoStack()->undo()); // the BC removal
+        QVERIFY(pm.undoStack()->undo()); // the material removal
         QVERIFY(pm.materialData().getMaterial(deletedMaterial));
         QVERIFY(pm.bcData().getBC(deletedBC));
+        QVERIFY(!pm.materialData().getMaterial(newMaterial));
     }
 
     void failureWhileApplyingLoad_keepsCellPropertyValues() {

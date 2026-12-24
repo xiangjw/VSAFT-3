@@ -209,9 +209,9 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
     return -1;
   }
 
-  int newId = materialData_->addMaterial(material);
-
-  markDirty();
+  const int newId = materialData_->addMaterial(material);
+  // The stored copy carries the assigned id, so undo and redo re-add it under the same id.
+  undoStack_->push(new AddMaterialCommand(newId, *materialData_->getMaterial(newId), this));
   return newId;
 }
 
@@ -220,6 +220,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   if (!current || !material.isValid()) {
     return false;
   }
+  const MaterialDefinition previous = *current;
 
   bool gridExists = gridData_->isInitialized();
 
@@ -236,11 +237,26 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   const auto base = CellBase::live(*gridData_, *materialData_, modelSettings_);
   const auto assignedProperties = [&](const long cellId) { return base.baseProperties(cellId, materialId); };
-  if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
+  if (sameMaterialDefinition(previous, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
         const auto mask = gridData_->cellPropertyMask(cellId);
         return overriddenProperties(gridData_->cellProperties()[cellId], mask, assignedProperties(cellId)) == mask;
       })) {
     return true;
+  }
+
+  if (!writeMaterial(materialId, material)) {
+    return false;
+  }
+  // The write has happened; the command's first redo() must not apply it again.
+  undoStack_->push(new UpdateMaterialCommand(materialId, previous, material, this));
+  return true;
+}
+
+bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material) {
+  bool gridExists = gridData_->isInitialized();
+  std::vector<long> affectedCells;
+  if (gridExists) {
+    affectedCells = materialData_->getCellsWithMaterial(materialId);
   }
 
   // Base grid (ignoring refinement) as the random fields see it
@@ -248,16 +264,12 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   if (gridExists) field = gridData_->fieldGrid();
 
   // MaterialData handles all the update logic internally with uniform spacing
-  bool success = materialData_->updateMaterial(materialId, material, field);
+  const bool success = materialData_->updateMaterial(materialId, material, field);
 
   if (success && gridExists) {
     inheritCellsFromMaterial(*gridData_, *materialData_, modelSettings_, affectedCells);
     emit gridData_->cellPropertiesChanged();
   }
-  if (success) {
-    markDirty();
-  }
-
   return success;
 }
 
