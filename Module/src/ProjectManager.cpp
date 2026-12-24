@@ -159,6 +159,8 @@ ProjectManager::ProjectManager()
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
     if (!replacingData_) markDirty();
   });
+  // Hard-data edits are undoable too (pushHardDataEdit applies under replacingData_); like the initial conditions,
+  // a change made outside an undo command still dirties the project.
   connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
     if (!replacingData_) markDirty();
   });

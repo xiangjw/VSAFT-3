@@ -35,6 +35,8 @@ data) reached through `instance()` would shrink the surface a change touches.
   the undoable path the GUI uses, so tests that call them exercise the real write path. They stay.
 - Hard-data edits and `moveStress` cannot be undone, while other edits can. This is a behaviour decision, not an
   interface one, and no issue is filed for it. Decide it separately if users ask for it.
+  Update: decided in [#283](https://github.com/xiangjw/VSAFT-3/issues/283). Every edit except the history-clearing
+  ones now pushes an undo command; the interface did not change.
 
 ## Revisit when
 
