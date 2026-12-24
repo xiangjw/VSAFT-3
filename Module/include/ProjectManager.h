@@ -198,11 +198,12 @@ public:
   // projectReplaced once. `contents` is left holding the previous members.
   void replaceContents(ProjectContents& contents);
 
-  // Edits fall into two groups: undoable (push an undo command, e.g. updateStress, updateModelSettings) and
-  // history-clearing (commitHistoryClearingEdit, e.g. removeStress). Every edit is one or the other (#283).
+  // Edit methods here fall into two groups: undoable (push an undo command, e.g. updateStress, updateModelSettings)
+  // and history-clearing (commitHistoryClearingEdit, e.g. removeStress) (#283). Nothing enforces the split: check a
+  // new edit method against it in review.
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
-  // Each undoable edit has a test that checks it restores the data and tracks Dirty, e.g.
+  // Tests that check an undoable edit restores the data and tracks Dirty include
   // addBC_undoRedoRestoresTheBCAndTracksDirty, hardDataEdits_undoRedoRestoreThePointsAndTrackDirty,
   // wellEdits_undoRedoRestoreTheWellAndTrackDirty, timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty,
   // modelSettingsEdit_undoRedoRestoresTheSettingsAndTracksDirty, moveStress_undoRedoRestoresTheOrderAndTracksDirty.

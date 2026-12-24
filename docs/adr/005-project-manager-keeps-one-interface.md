@@ -33,8 +33,10 @@ data) reached through `instance()` would shrink the surface a change touches.
   [ADR 003](003-project-manager-stays-a-singleton.md)).
 - `assignWellToStress`, `removeWellFromStress` and `setNodeInitialState` have no non-test callers. They share
   the undoable path the GUI uses, so tests that call them exercise the real write path. They stay.
-- Every edit except the history-clearing ones (GLOSSARY) pushes an undo command, including hard-data edits and
-  `moveStress` ([#283](https://github.com/xiangjw/VSAFT-3/issues/283)). The interface did not change.
+- Every `ProjectManager` edit method except the history-clearing ones (GLOSSARY) pushes an undo command, including
+  hard-data edits and `moveStress` ([#283](https://github.com/xiangjw/VSAFT-3/issues/283)). A direct write to the
+  hard-data or initial-condition Model data bypasses this: it marks the project Dirty but cannot be undone. Nothing
+  enforces the split; review checks new edit methods. The interface did not change.
 
 ## Revisit when
 
