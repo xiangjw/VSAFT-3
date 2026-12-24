@@ -23,6 +23,7 @@
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopedValueRollback>
+#include <QSignalBlocker>
 #include <numeric>
 #include <ranges>
 #include <algorithm>
@@ -850,9 +851,22 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
     return -1;
   }
 
-  int newId = wellData_->addWell(well);
-  markDirty();
+  // removeWell and importWellsFromCSV clear the history, so the snapshots in the stack never name a removed well.
+  int newId = -1;
+  pushWellEdit("Add well", [&] { newId = wellData_->addWell(well); });
   return newId;
+}
+
+// Runs `edit` silently, then pushes the step; the push's first redo applies the result and emits wellsChanged once.
+void ProjectManager::pushWellEdit(const QString& text, const std::function<void()>& edit) {
+  auto before = wellData_->getAllWells();
+  {
+    const QSignalBlocker silent(wellData_.get());
+    edit();
+  }
+  auto apply = [this](const std::vector<Model::WellDefinition>& wells) { wellData_->setWells(wells); };
+  undoStack_->push(new EditValueCommand<std::vector<Model::WellDefinition>>(
+      text, std::move(before), wellData_->getAllWells(), std::move(apply)));
 }
 
 bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {
@@ -863,8 +877,7 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
   auto normalized = well;
   normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
   return writeIfChanged(*current, normalized, [&] {
-    wellData_->updateWell(wellId, normalized);
-    markDirty();
+    pushWellEdit("Edit well", [&] { wellData_->updateWell(wellId, normalized); });
     return true;
   });
 }

@@ -334,6 +334,8 @@ private:
   void emitIfDirtyChanged();
   // Pushes an undoable replacement of every hard-data point with `after`.
   void pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after);
+  // Runs `edit` on the wells and pushes it as one undoable step.
+  void pushWellEdit(const QString& text, const std::function<void()>& edit);
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
   // Dirty, publishing only the final dirty state.
   int insertStress(const Model::Stress& prepared);

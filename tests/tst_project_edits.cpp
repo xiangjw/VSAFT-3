@@ -1274,6 +1274,46 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // #283: adding and editing a well are undoable; redo restores the well under its own id, and undo emits
+    // wellsChanged so the well list refreshes.
+    void wellEdits_undoRedoRestoreTheWellAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.wellData(), &Model::WellData::wellsChanged);
+        Model::WellDefinition well;
+        well.setName("W1");
+
+        const int id = pm.addWell(well);
+        QVERIFY(id > 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(!pm.wellData().getWell(id));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+        stack->redo();
+        QVERIFY(pm.wellData().getWell(id));
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W1"));
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        Model::WellDefinition renamed = *pm.wellData().getWell(id);
+        renamed.setName("W2");
+        QVERIFY(pm.updateWell(id, renamed));
+        QCOMPARE(stack->count(), 2);
+        stack->undo();
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W1"));
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W2"));
+
+        stack->undo();
+        stack->undo();
+        QVERIFY(pm.addWell(well) > id); // an undone well's id is not reused
+    }
+
     // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
     void writingBackStoredHardDataPointLeavesProjectCleanAndSilent() {
         auto& pm = Module::ProjectManager::instance();
