@@ -113,15 +113,16 @@ private:
 // must be idempotent (moveStress, the uniform initial conditions, hard data and wells use it this way:
 // moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With `BeforePush` the
 // edit is already in place when pushed and the first redo does nothing (time stepping, model settings).
-// Every snapshot helper picks one of these: pushTimeStepEdit writes first (BeforePush); pushHardDataEdit lets the push
-// apply it; pushWellEdit runs the edit with signals blocked, then the push applies the list so wellsChanged fires once.
+// Every call site passes one explicitly: pushTimeStepEdit and updateModelSettings write first (BeforePush); the uniform
+// initial conditions, moveStress, pushHardDataEdit and pushWellEdit let the push apply it (OnPush). pushWellEdit runs
+// the edit with signals blocked, so wellsChanged fires once, on the push.
 enum class EditApplied { OnPush, BeforePush };
 
 template <typename T>
 class EditValueCommand final : public AppliedBeforePushCommand {
 public:
   EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply,
-                   const EditApplied applied = EditApplied::OnPush)
+                   const EditApplied applied)
       : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)) {
     setText(text);
     if (applied == EditApplied::OnPush) applyOnPush();
@@ -603,7 +604,8 @@ bool ProjectManager::setUniformInitialHead(double head) {
   auto apply = [this](const double& value) {
     applyTrackedByStack([&] { initialConditionData_.setUniformHead(value); });
   };
-  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply)));
+  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply),
+                                                EditApplied::OnPush));
   return true;
 }
 
@@ -615,7 +617,8 @@ bool ProjectManager::setUniformInitialConcentration(double concentration) {
     applyTrackedByStack([&] { initialConditionData_.setUniformConcentration(value); });
   };
   undoStack_->push(
-      new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply)));
+      new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply),
+                                   EditApplied::OnPush));
   return true;
 }
 
@@ -829,7 +832,7 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
   undoStack_->push(new EditValueCommand<int>(
       "Move stress", from, stressData_->indexOf(stressId),
-      [this, stressId](const int& position) { stressData_->moveStress(stressId, position); }));
+      [this, stressId](const int& position) { stressData_->moveStress(stressId, position); }, EditApplied::OnPush));
   return true;
 }
 
@@ -844,7 +847,7 @@ void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::Ha
     applyTrackedByStack([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
   };
   undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
-      text, std::move(before), std::move(after), std::move(apply)));
+      text, std::move(before), std::move(after), std::move(apply), EditApplied::OnPush));
 }
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
@@ -920,7 +923,7 @@ void ProjectManager::pushWellEdit(const QString& text, const std::function<void(
   }
   auto apply = [this](const std::vector<Model::WellDefinition>& wells) { wellData_->setWells(wells); };
   undoStack_->push(new EditValueCommand<std::vector<Model::WellDefinition>>(
-      text, std::move(before), wellData_->getAllWells(), std::move(apply)));
+      text, std::move(before), wellData_->getAllWells(), std::move(apply), EditApplied::OnPush));
 }
 
 bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {

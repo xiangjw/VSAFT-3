@@ -203,8 +203,8 @@ public:
   // new edit method against it in review.
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
-  // Each undoable edit has a test named <edit>_undoRedo... in tests/tst_project_edits.cpp that checks it restores the
-  // data and tracks Dirty (grep "_undoRedo"). Add one with a new undoable edit.
+  // Most undoable edits have a test in tests/tst_project_edits.cpp that checks the edit restores the data and tracks
+  // Dirty (grep the edit's name, or "_undoRedo"). A new undoable edit needs one.
   // See GLOSSARY.md: Dirty, History-clearing edit.
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
