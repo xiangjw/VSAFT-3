@@ -209,9 +209,11 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
     return -1;
   }
 
-  int newId = materialData_->addMaterial(material);
-
-  markDirty();
+  const int newId = materialData_->addMaterial(material);
+  // The stored copy carries the assigned id, so undo and redo re-add it under the same id. The push marks the
+  // project Dirty (materialEdits_undoRedoTrackDirtyAndSignals, tst_materials_panel
+  // addSelectsMaterialAndDirtiesProject); the invalid-material return changes nothing.
+  undoStack_->push(new AddMaterialCommand(newId, *materialData_->getMaterial(newId), this));
   return newId;
 }
 
@@ -220,6 +222,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   if (!current || !material.isValid()) {
     return false;
   }
+  const MaterialDefinition previous = *current;
 
   bool gridExists = gridData_->isInitialized();
 
@@ -236,28 +239,54 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
   const auto base = CellBase::live(*gridData_, *materialData_, modelSettings_);
   const auto assignedProperties = [&](const long cellId) { return base.baseProperties(cellId, materialId); };
-  if (sameMaterialDefinition(*current, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
+  if (sameMaterialDefinition(previous, material) && std::ranges::all_of(affectedCells, [&](const long cellId) {
         const auto mask = gridData_->cellPropertyMask(cellId);
         return overriddenProperties(gridData_->cellProperties()[cellId], mask, assignedProperties(cellId)) == mask;
       })) {
     return true;
   }
 
+  // A homogeneous material has no fields, so an edit that stays homogeneous keeps no copy of the cache.
+  // ponytail: copies the whole field cache twice per random-material edit; keep only this material's fields if
+  // undo memory matters.
+  const bool hasFields = !previous.isHomogeneous() || !material.isHomogeneous();
+  std::optional<Model::MaterialData::RandomFieldState> fieldsBefore;
+  if (hasFields) fieldsBefore = materialData_->saveRandomFields();
+  if (!writeMaterial(materialId, material)) {
+    return false;
+  }
+  std::optional<Model::MaterialData::RandomFieldState> fieldsAfter;
+  if (hasFields) fieldsAfter = materialData_->saveRandomFields();
+  // The push marks the project Dirty: firstRedo_ makes the command's first redo a no-op, so push always moves the
+  // stack index, which isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals,
+  // materialEditsTrackDirtyStateAcrossSaveAndNoOps). The early returns above change nothing. Keep the stored copy,
+  // as AddMaterialCommand does: redo writes what the model holds.
+  undoStack_->push(new UpdateMaterialCommand(materialId, {previous, std::move(fieldsBefore)},
+                                             {*materialData_->getMaterial(materialId), std::move(fieldsAfter)}, this));
+  return true;
+}
+
+bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
+                                   const Model::MaterialData::RandomFieldState* fields) {
+  // Marks nothing Dirty: the stack index move from the command push that follows each write is what marks the
+  // project Dirty (see updateMaterial).
+  const bool gridExists = gridData_->isInitialized();
+  std::vector<long> affectedCells;
+  if (gridExists) affectedCells = materialData_->getCellsWithMaterial(materialId);
+
   // Base grid (ignoring refinement) as the random fields see it
+  // No grid when restoring: an imported field is not regenerable from its seed, so undo and redo put back the saved one.
   std::optional<Model::MaterialData::FieldGrid> field;
-  if (gridExists) field = gridData_->fieldGrid();
+  if (gridExists && !fields) field = gridData_->fieldGrid();
 
   // MaterialData handles all the update logic internally with uniform spacing
-  bool success = materialData_->updateMaterial(materialId, material, field);
+  const bool success = materialData_->updateMaterial(materialId, material, field);
+  if (success && fields) materialData_->restoreRandomFields(*fields);
 
   if (success && gridExists) {
     inheritCellsFromMaterial(*gridData_, *materialData_, modelSettings_, affectedCells);
     emit gridData_->cellPropertiesChanged();
   }
-  if (success) {
-    markDirty();
-  }
-
   return success;
 }
 

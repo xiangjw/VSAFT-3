@@ -6,8 +6,10 @@
 #include <vector>
 #include <bitset>
 #include <map>
+#include <optional>
 
 #include "BoundaryConditionData.h"
+#include "MaterialData.h"
 #include "MaterialDefinition.h"
 
 namespace Model {
@@ -61,6 +63,56 @@ public:
 private:
   int materialId_;
   Model::MaterialDefinition material_; // Only unused materials are removed, so no cell assignments to restore
+  std::optional<Model::MaterialData::RandomFieldState> fields_; // the field cache before the removal, for undo
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Add Material Command
+// ============================================================================
+// The material is added before the push (its id is needed by the caller); the first redo() does nothing.
+class MODULE_API AddMaterialCommand : public QUndoCommand {
+public:
+  AddMaterialCommand(int materialId,
+                     const Model::MaterialDefinition& material,
+                     ProjectManager* manager,
+                     QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  int materialId_;
+  Model::MaterialDefinition material_; // Stored with its assigned id
+  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Update Material Command
+// ============================================================================
+// The definition and its cells are written before the push; the first redo() does nothing.
+class MODULE_API UpdateMaterialCommand : public QUndoCommand {
+public:
+  // The material before or after the edit. fields: the random-field cache then, nullopt when neither is random.
+  struct Snapshot {
+    Model::MaterialDefinition definition;
+    std::optional<Model::MaterialData::RandomFieldState> fields;
+  };
+
+  UpdateMaterialCommand(int materialId, Snapshot previous, Snapshot updated, ProjectManager* manager,
+                        QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  bool write(const Snapshot& snapshot);
+
+  int materialId_;
+  Snapshot previous_;
+  Snapshot updated_;
+  bool firstRedo_ = true;
   ProjectManager* manager_;
 };
 

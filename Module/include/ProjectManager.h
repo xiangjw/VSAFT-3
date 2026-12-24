@@ -364,6 +364,11 @@ private:
   friend class ::TstProjectEdits;
   friend struct GridState;
   friend class ProjectUndoStack;
+  friend class UpdateMaterialCommand;
+  // Writes a material definition and its cells without marking Dirty or pushing undo: the caller owns both.
+  // fields: random fields to restore in place of generating them (undo and redo); nullptr generates.
+  bool writeMaterial(int materialId, const Model::MaterialDefinition& material,
+                     const Model::MaterialData::RandomFieldState* fields = nullptr);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;

@@ -22,6 +22,27 @@ void writeCell(ProjectManager& manager, const long cellId, const int materialId,
   manager.gridData().setCell(static_cast<int>(cellId), properties, mask);
 }
 
+// Re-insert a material under its own id, at its original position (ids ascend in insertion order).
+// Refuses an id that is already present, so a stale command cannot duplicate it.
+bool reinsertMaterial(Model::MaterialData& data, const Model::MaterialDefinition& material) {
+  if (data.getMaterial(material.id())) return false;
+  data.directAddMaterial(material);
+  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
+  emit data.materialsChanged();
+  return true;
+}
+
+// Drops a command whose undo or redo did not apply: QUndoStack deletes an obsolete command, so the stack never
+// claims a state the data did not reach. A dropped undo still moves the index, possibly onto the saved point, so
+// the project is marked Dirty until the next save (materialCommand_failedUndoKeepsProjectDirty).
+void dropUnless(const bool applied, QUndoCommand& command, ProjectManager& manager, const char* step,
+                const int materialId) {
+  if (applied) return;
+  qWarning("%s: material %d could not be applied", step, materialId);
+  command.setObsolete(true);
+  manager.markDirty();
+}
+
 } // namespace
 
 // ============================================================================
@@ -96,17 +117,78 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
 }
 
 void RemoveMaterialCommand::undo() {
-  // Re-insert with the original id, at its original position (ids ascend in insertion order)
-  auto& data = manager_->materialData();
-  data.directAddMaterial(material_);
-  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
-  emit data.materialsChanged();
+  const bool applied = reinsertMaterial(manager_->materialData(), material_);
+  // The removal dropped the material's fields, so put back the cache it left
+  // (removeMaterial_randomFieldIsDroppedAndRestoredByUndo).
+  if (applied && fields_) manager_->materialData().restoreRandomFields(*fields_);
+  dropUnless(applied, *this, *manager_, "RemoveMaterialCommand::undo", materialId_);
 }
 
 void RemoveMaterialCommand::redo() {
-  // The definition may have been edited since the last undo: the next undo restores what is removed now.
-  material_ = *manager_->materialData().getMaterial(materialId_);
-  manager_->materialData().removeMaterial(materialId_);
+  // No recapture of the definition: every definition edit goes through ProjectManager::updateMaterial, which
+  // pushes a command and so drops this redo after an undo (removeMaterial_editAfterUndoDropsTheRedoBranch). A new
+  // writer that bypasses that push would leave material_ stale.
+  fields_ = manager_->materialData().saveRandomFields(); // a failed removal leaves the cache as it was
+  dropUnless(manager_->materialData().removeMaterial(materialId_), *this, *manager_, "RemoveMaterialCommand::redo",
+             materialId_);
+}
+
+// ============================================================================
+// AddMaterialCommand
+// ============================================================================
+
+AddMaterialCommand::AddMaterialCommand(const int materialId,
+                                       const Model::MaterialDefinition& material,
+                                       ProjectManager* manager,
+                                       QUndoCommand* parent)
+  : QUndoCommand(parent)
+    , materialId_(materialId)
+    , material_(material)
+    , manager_(manager) {
+  setText(QString("Add Material: %1").arg(QString::fromStdString(material.name())));
+}
+
+void AddMaterialCommand::undo() {
+  dropUnless(manager_->materialData().removeMaterial(materialId_), *this, *manager_, "AddMaterialCommand::undo",
+             materialId_);
+}
+
+void AddMaterialCommand::redo() {
+  if (firstRedo_) {
+    firstRedo_ = false; // already added by ProjectManager::addMaterial
+    return;
+  }
+  dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, *manager_, "AddMaterialCommand::redo", materialId_);
+}
+
+// ============================================================================
+// UpdateMaterialCommand
+// ============================================================================
+
+UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Snapshot previous, Snapshot updated,
+                                             ProjectManager* manager, QUndoCommand* parent)
+  : QUndoCommand(parent)
+    , materialId_(materialId)
+    , previous_(std::move(previous))
+    , updated_(std::move(updated))
+    , manager_(manager) {
+  setText(QString("Edit Material: %1").arg(QString::fromStdString(updated_.definition.name())));
+}
+
+bool UpdateMaterialCommand::write(const Snapshot& snapshot) {
+  return manager_->writeMaterial(materialId_, snapshot.definition, snapshot.fields ? &*snapshot.fields : nullptr);
+}
+
+void UpdateMaterialCommand::undo() {
+  dropUnless(write(previous_), *this, *manager_, "UpdateMaterialCommand::undo", materialId_);
+}
+
+void UpdateMaterialCommand::redo() {
+  if (firstRedo_) {
+    firstRedo_ = false; // already written by ProjectManager::updateMaterial
+    return;
+  }
+  dropUnless(write(updated_), *this, *manager_, "UpdateMaterialCommand::redo", materialId_);
 }
 
 // ============================================================================

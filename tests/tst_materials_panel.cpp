@@ -50,7 +50,7 @@ private slots:
         QVERIFY(!table->selectedItems().isEmpty());
         QCOMPARE(table->item(table->currentRow(), 0)->text(), QString("Sand"));
         QVERIFY(pm.isDirty());
-        QVERIFY(!pm.undoStack()->canUndo());
+        QVERIFY(pm.undoStack()->canUndo()); // #283: adding a material is undoable
     }
 
     void acceptingUnchangedMaterialKeepsProjectClean() {

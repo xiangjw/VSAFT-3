@@ -60,6 +60,7 @@ bool MaterialData::removeMaterial(int materialId) {
   for (long cellId : cellsToRemove) {
     cellMaterialAssignments_.erase(cellId);
   }
+  clearRandomFieldsForMaterial(materialId); // no field is kept for a material that no longer exists
   emit materialsChanged();
   return true;
 }
