@@ -2999,6 +2999,46 @@ private slots:
         QVERIFY(pm.materialData().getMaterial(sand) == nullptr);
     }
 
+    // #283 review: a dropped undo leaves the data unreverted, so the project stays Dirty even though Qt moves the
+    // index back onto the saved point.
+    void materialCommand_failedUndoKeepsProjectDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        pm.markClean();
+        auto edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel");
+        QVERIFY(pm.updateMaterial(sand, edited));
+        QVERIFY(pm.materialData().removeMaterial(sand)); // behind the stack's back, so the undo cannot apply
+        pm.undoStack()->undo();
+        QCOMPARE(pm.undoStack()->count(), 1); // only the add is left
+        QVERIFY(pm.isDirty());
+    }
+
+    // #283 review: a random material added, undone and redone comes back with the cache it had after the add.
+    void addMaterial_undoRedoKeepsRandomFieldCache() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 4, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        const int sandId = pm.addMaterial(sand);
+        const auto afterAdd = pm.materialData().cachedRandomFields();
+        pm.undoStack()->undo();
+        QVERIFY(pm.materialData().getMaterial(sandId) == nullptr);
+        QVERIFY(std::ranges::none_of(pm.materialData().cachedRandomFields(),
+                                     [&](const auto& field) { return field.materialId == sandId; }));
+        pm.undoStack()->redo();
+        const auto afterRedo = pm.materialData().cachedRandomFields();
+        QCOMPARE(afterRedo.size(), afterAdd.size());
+        for (size_t i = 0; i < afterAdd.size(); ++i) {
+            QCOMPARE(afterRedo[i].materialId, afterAdd[i].materialId);
+            QCOMPARE(afterRedo[i].values, afterAdd[i].values);
+        }
+    }
+
     // #283: material edits track dirty state and notify the GUI on undo and redo.
     void materialEdits_undoRedoTrackDirtyAndSignals() {
         auto& pm = Module::ProjectManager::instance();
