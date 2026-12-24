@@ -49,4 +49,4 @@ New worktrees need their own configured build; see [local verification](docs/CI.
 
 ## Editing Conventions
 
-`.gitattributes` stores text sources with LF; lint-ui fails on CR in the index. Back up files before bulk scripted conversions. Scripted edits on Windows use `[IO.File]::ReadAllText`/`WriteAllText` (`Get-Content -Encoding Byte` fails; these calls keep a UTF-8 BOM), and helper names must not shadow aliases such as `R`.
+`.gitattributes` stores text sources with LF; lint-ui fails on CR in the index. lint-ui also fails when an edit adds or removes a UTF-8 BOM in a modified file, whatever tool made the edit. Back up files before bulk scripted conversions. Scripted edits on Windows use `[IO.File]::ReadAllText`/`WriteAllText` (`Get-Content -Encoding Byte` fails; these calls keep a UTF-8 BOM), and helper names must not shadow aliases such as `R`.
