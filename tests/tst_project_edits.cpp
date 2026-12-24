@@ -1246,6 +1246,22 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // A stale RemoveBCCommand::undo must not duplicate a BC that is already present under its id, like
+    // AddBCCommand::redo (reinsertBC) and RemoveMaterialCommand::undo.
+    void removeBC_staleUndoDoesNotDuplicateAndStaysDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.removeBC(bc));
+        pm.undoStack()->setClean(); // after the remove, so the undo below leaves the clean point
+        auto copy = Model::BoundaryCondition("h", Model::BCType::Head);
+        copy.setId(bc);
+        pm.bcData().directAddBC(copy); // behind the command's back
+        pm.undoStack()->undo();
+        QCOMPARE(pm.bcData().getAllBCs().size(), size_t(1));
+        QVERIFY(pm.isDirty());
+    }
+
     // #283: undoing an added BC after assigning it leaves no node pointing at it. The undo stack, not AddBCCommand,
     // undoes the assignment first; this test guards the pair's result, not that ordering alone.
     void addBC_assignThenUndoBothLeavesNoAssignment() {
