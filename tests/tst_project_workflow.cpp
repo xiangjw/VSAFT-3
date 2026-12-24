@@ -53,6 +53,7 @@
 #include "StressPanel.h"
 #include "StressData.h"
 #include "WellDefinition.h"
+#include "WellPanel.h"
 #include "WellStressAssignment.h"
 #include "TimeStepData.h"
 #include "VTKView.h"
@@ -1044,6 +1045,22 @@ private slots:
     QCOMPARE(!output->isHidden(), shown);
     for (auto* box : panel.findChildren<QCheckBox*>())
       QVERIFY(box->text() != QStringLiteral("Create LOG File"));
+  }
+
+  void wellTableFollowsUndoAndRedo() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    WellPanel panel;
+    auto* table = panel.findChild<QTableWidget*>();
+    QVERIFY(table);
+    Model::WellDefinition well;
+    well.setName("W1");
+    project.addWell(well);
+    QCOMPARE(table->rowCount(), 1);
+    project.undoStack()->undo();
+    QCOMPARE(table->rowCount(), 0);
+    project.undoStack()->redo();
+    QCOMPARE(table->rowCount(), 1);
   }
 
   void outputControlWidgetsWriteToTheProject() {

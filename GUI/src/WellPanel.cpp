@@ -21,6 +21,9 @@ WellPanel::WellPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) :
   setupUI();
   refreshTable();
   connectProjectRefresh(refreshNotifier, this, &WellPanel::refreshTable);
+  // Covers this panel's edits, undo and redo, and imports
+  connect(&Module::ProjectManager::instance().wellData(), &Model::WellData::wellsChanged, this,
+          &WellPanel::refreshTable);
 }
 
 void WellPanel::setupUI() {
@@ -218,9 +221,6 @@ void WellPanel::showEditDialog(const int wellId) {
       Module::ProjectManager::instance().updateWell(wellId, well);
     } else {
       Module::ProjectManager::instance().addWell(well);
-
-      // Refresh the table to show the new/updated well
-      refreshTable();
     }
   }
 }
@@ -242,8 +242,6 @@ void WellPanel::onRemoveWell() {
 
   if (reply == QMessageBox::Yes) {
     Module::ProjectManager::instance().removeWell(wellId);
-    refreshTable();
-
   }
 }
 
