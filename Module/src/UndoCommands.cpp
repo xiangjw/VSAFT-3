@@ -254,11 +254,15 @@ RemoveBCCommand::RemoveBCCommand(const int bcId,
 }
 
 void RemoveBCCommand::undo() {
-  // Original id and original list position (ids ascend in insertion order, like materials)
+  // Original id and original list position (ids ascend in insertion order, like materials). A stale undo that finds
+  // the id already present is dropped, as in AddBCCommand::redo.
   auto& data = manager_->bcData();
-  data.directAddBC(bc_);
-  std::ranges::sort(data.getAllBCs(), {}, &Model::BoundaryCondition::getId);
+  if (data.getBC(bcId_)) {
+    dropUnless(false, *this, *manager_, "RemoveBCCommand::undo", bcId_);
+    return;
+  }
 
+  // Assignments first, then the re-insert (which signals bcsChanged): a view refreshing on either signal sees them.
   for (const auto& [stressId, nodes] : nodeAssignments_) {
     if (auto* stress = manager_->stressData().getStress(stressId)) {
       for (const auto& [nodeId, bcId] : nodes) {
@@ -266,8 +270,7 @@ void RemoveBCCommand::undo() {
       }
     }
   }
-  // Signal only once the state is whole: a view refreshing on either signal sees the assignments.
-  emit data.bcsChanged();
+  reinsertBC(data, bc_);
   emit manager_->bcAssignmentsChanged();
 }
 
