@@ -4245,6 +4245,27 @@ private slots:
         QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
     }
 
+    // #283 gap: a BC added after a removal, then the removal undone, keeps both ids apart (mirrors the material case).
+    void removeBC_addAfterRemovalThenUndoRestoresBoth() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        auto* stack = pm.undoStack();
+        const int head = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.removeBC(head));
+        const int flux = pm.addBC(Model::BoundaryCondition("q", Model::BCType::Flux));
+        QVERIFY(flux != head);
+
+        stack->undo(); // add flux
+        stack->undo(); // remove head
+        QCOMPARE(pm.bcData().getBC(head)->getName(), std::string("h"));
+        QVERIFY(pm.bcData().getBC(flux) == nullptr);
+
+        stack->redo();
+        stack->redo();
+        QVERIFY(pm.bcData().getBC(head) == nullptr);
+        QCOMPARE(pm.bcData().getBC(flux)->getName(), std::string("q"));
+    }
+
     void gridUndo_keepsAManualCellPropertyOnAnAssignedCell() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
