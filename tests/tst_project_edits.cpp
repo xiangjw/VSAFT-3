@@ -2959,6 +2959,46 @@ private slots:
         QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
     }
 
+    // #283 review: a material command whose write fails leaves the stack, so it never claims a state it did not reach.
+    // The material is removed behind the stack's back: no ProjectManager path makes these writes fail.
+    void materialCommand_failedWriteDropsTheCommand() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        auto* stack = pm.undoStack();
+
+        // Update undo fails
+        int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        stack->clear();
+        auto edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel");
+        QVERIFY(pm.updateMaterial(sand, edited));
+        QVERIFY(pm.materialData().removeMaterial(sand));
+        stack->undo();
+        QCOMPARE(stack->count(), 0);
+        QVERIFY(!stack->canRedo());
+
+        // Update redo fails
+        sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        stack->clear();
+        edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel");
+        QVERIFY(pm.updateMaterial(sand, edited));
+        stack->undo();
+        QVERIFY(pm.materialData().removeMaterial(sand));
+        stack->redo();
+        QCOMPARE(stack->count(), 0);
+        QVERIFY(!stack->canUndo());
+
+        // Add undo fails
+        stack->clear();
+        sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.materialData().removeMaterial(sand));
+        stack->undo();
+        QCOMPARE(stack->count(), 0);
+        QVERIFY(!stack->canRedo());
+        QVERIFY(pm.materialData().getMaterial(sand) == nullptr);
+    }
+
     // #283: material edits track dirty state and notify the GUI on undo and redo.
     void materialEdits_undoRedoTrackDirtyAndSignals() {
         auto& pm = Module::ProjectManager::instance();

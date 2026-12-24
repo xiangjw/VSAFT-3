@@ -125,7 +125,10 @@ AddMaterialCommand::AddMaterialCommand(const int materialId,
 }
 
 void AddMaterialCommand::undo() {
-  manager_->materialData().removeMaterial(materialId_);
+  if (!manager_->materialData().removeMaterial(materialId_)) {
+    qWarning("AddMaterialCommand::undo: material %d could not be removed", materialId_);
+    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
+  }
 }
 
 void AddMaterialCommand::redo() {
@@ -159,6 +162,7 @@ UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
 void UpdateMaterialCommand::undo() {
   if (!manager_->writeMaterial(materialId_, previous_)) {
     qWarning("UpdateMaterialCommand::undo: material %d could not be restored", materialId_);
+    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
   }
 }
 
@@ -169,6 +173,7 @@ void UpdateMaterialCommand::redo() {
   }
   if (!manager_->writeMaterial(materialId_, updated_)) {
     qWarning("UpdateMaterialCommand::redo: material %d could not be rewritten", materialId_);
+    setObsolete(true);
   }
 }
 
