@@ -34,6 +34,8 @@ bool reinsertMaterial(Model::MaterialData& data, const Model::MaterialDefinition
 
 // Re-insert a BC under its own id, at its original position (ids ascend in insertion order).
 // Refuses an id that is already present, so a stale command cannot duplicate it.
+// Mirrors reinsertMaterial above: the two stores share no base and differ in every accessor and signal, so a template
+// would need four accessor parameters for seven lines.
 bool reinsertBC(Model::BoundaryConditionData& data, const Model::BoundaryCondition& bc) {
   if (data.getBC(bc.getId())) return false;
   data.directAddBC(bc);

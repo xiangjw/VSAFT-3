@@ -26,17 +26,20 @@ class ProjectManager;
 using PropertyMask = std::bitset<Model::HYDRO_PROPERTY_COUNT>;
 
 // An edit that ProjectManager writes before the push: the first redo() (the push itself) does nothing, and each
-// later redo() calls reapply().
+// later redo() calls reapply(). A subclass whose first redo must apply the edit calls applyOnPush().
 class MODULE_API AppliedBeforePushCommand : public QUndoCommand {
 public:
   using QUndoCommand::QUndoCommand;
   void redo() final {
-    if (!std::exchange(firstRedo_, false)) reapply();
+    if (!std::exchange(firstRedoSkipped_, false)) reapply();
   }
+
+protected:
+  void applyOnPush() { firstRedoSkipped_ = false; }
 
 private:
   virtual void reapply() = 0;
-  bool firstRedo_ = true;
+  bool firstRedoSkipped_ = true;
 };
 
 // ============================================================================

@@ -109,36 +109,31 @@ private:
   Apply apply_;
 };
 
-// Swaps a whole value: redo applies `after`, undo applies `before`. Unless `appliedBeforePush` is set, the first redo
-// (on push) applies `after` too, so `apply` must be idempotent (moveStress and the uniform initial conditions use it
-// this way: moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With it set,
-// the edit is already in place when pushed and the first redo does nothing.
-inline constexpr bool kAppliedBeforePush = true;
+// Swaps a whole value: redo applies `after`, undo applies `before`. When the push applies the edit (`OnPush`), `apply`
+// must be idempotent (moveStress, the uniform initial conditions, hard data and wells use it this way:
+// moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With `BeforePush` the
+// edit is already in place when pushed and the first redo does nothing (time stepping, model settings).
+// Every snapshot helper picks one of these: pushTimeStepEdit writes first (BeforePush); pushHardDataEdit lets the push
+// apply it; pushWellEdit runs the edit with signals blocked, then the push applies the list so wellsChanged fires once.
+enum class EditApplied { OnPush, BeforePush };
 
 template <typename T>
-class EditValueCommand final : public QUndoCommand {
+class EditValueCommand final : public AppliedBeforePushCommand {
 public:
   EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply,
-                   bool appliedBeforePush = false)
-      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)),
-        appliedBeforePush_(appliedBeforePush) {
+                   const EditApplied applied = EditApplied::OnPush)
+      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)) {
     setText(text);
+    if (applied == EditApplied::OnPush) applyOnPush();
   }
   void undo() override { apply_(before_); }
-  void redo() override {
-    if (std::exchange(appliedBeforePush_, false)) return;
-    apply_(after_);
-  }
+
 private:
+  void reapply() override { apply_(after_); }
+
   T before_;
   T after_;
   std::function<void(const T&)> apply_;
-  bool appliedBeforePush_;
-};
-
-// A stress's place in the stress list (0 = first): the value a "Move stress" edit swaps.
-struct StressPosition {
-  int index;
 };
 }
 
@@ -469,7 +464,7 @@ void ProjectManager::pushTimeStepEdit(const QString& text, const TimeStepData& a
         *timeStepData_ = value;
         emit settingsRestoredByHistory();
       },
-      kAppliedBeforePush));
+      EditApplied::BeforePush));
 }
 
 // Edits a copy of the time stepping and pushes it when the output times change (a duplicate changes nothing).
@@ -581,7 +576,7 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
         applyModelSettings(value);
         emit settingsRestoredByHistory();
       },
-      kAppliedBeforePush));
+      EditApplied::BeforePush));
   return true;
 }
 
@@ -832,9 +827,9 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
   // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
   // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
-  undoStack_->push(new EditValueCommand<StressPosition>(
-      "Move stress", {from}, {stressData_->indexOf(stressId)},
-      [this, stressId](const StressPosition& to) { stressData_->moveStress(stressId, to.index); }));
+  undoStack_->push(new EditValueCommand<int>(
+      "Move stress", from, stressData_->indexOf(stressId),
+      [this, stressId](const int& position) { stressData_->moveStress(stressId, position); }));
   return true;
 }
 
