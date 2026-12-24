@@ -1246,6 +1246,26 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // #283: undoing an added BC after assigning it undoes the assignment first, so no node is left pointing at it.
+    void addBC_assignThenUndoBothLeavesNoAssignment() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QCOMPARE(pm.assignBCToNodes(bc, {3}), Module::BCEditResult::Changed);
+
+        pm.undoStack()->undo(); // the assignment
+        pm.undoStack()->undo(); // the add
+        QVERIFY(nodes.empty());
+        QVERIFY(!pm.bcData().getBC(bc));
+
+        pm.undoStack()->redo();
+        pm.undoStack()->redo();
+        QCOMPARE(nodes, (std::map<long, int>{{3, bc}}));
+    }
+
     // #283: adding, editing, removing and importing hard data are undoable; undo returns the project to clean and
     // emits hardDataChanged so the panel refreshes.
     void hardDataEdits_undoRedoRestoreThePointsAndTrackDirty() {

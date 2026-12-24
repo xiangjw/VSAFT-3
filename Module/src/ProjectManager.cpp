@@ -597,28 +597,26 @@ long ProjectManager::initialConditionNodeCount() const {
   return gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
 }
 
-bool ProjectManager::setUniformInitialHead(double head) {
-  const double before = initialConditionData_.uniformHead();
-  if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
-  if (head == before) return true;
-  auto apply = [this](const double& value) {
-    applyTrackedByStack([&] { initialConditionData_.setUniformHead(value); });
+void ProjectManager::pushUniformInitialEdit(const double before, const double after,
+                                            bool (Model::InitialConditionData::*set)(double)) {
+  if (after == before) return;
+  auto apply = [this, set](const double& value) {
+    applyTrackedByStack([&] { (initialConditionData_.*set)(value); });
   };
-  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply),
+  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, after, std::move(apply),
                                                 EditApplied::OnPush));
+}
+
+bool ProjectManager::setUniformInitialHead(double head) {
+  if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
+  pushUniformInitialEdit(initialConditionData_.uniformHead(), head, &Model::InitialConditionData::setUniformHead);
   return true;
 }
 
 bool ProjectManager::setUniformInitialConcentration(double concentration) {
-  const double before = initialConditionData_.uniformConcentration();
   if (!Model::InitialConditionData::isValidUniform(initialConditionData_.uniformHead(), concentration)) return false;
-  if (concentration == before) return true;
-  auto apply = [this](const double& value) {
-    applyTrackedByStack([&] { initialConditionData_.setUniformConcentration(value); });
-  };
-  undoStack_->push(
-      new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply),
-                                   EditApplied::OnPush));
+  pushUniformInitialEdit(initialConditionData_.uniformConcentration(), concentration,
+                         &Model::InitialConditionData::setUniformConcentration);
   return true;
 }
 

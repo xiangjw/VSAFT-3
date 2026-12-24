@@ -204,7 +204,7 @@ public:
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
   // Most undoable edits have a test in tests/tst_project_edits.cpp that checks the edit restores the data and tracks
-  // Dirty (grep the edit's name, or "_undoRedo"). A new undoable edit needs one.
+  // Dirty (grep the edit's name, or "_undoRedo").
   // See GLOSSARY.md: Dirty, History-clearing edit.
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
@@ -347,6 +347,8 @@ private:
   void pushWellEdit(const QString& text, const std::function<void()>& edit);
   // Applies `after` and pushes it as one undoable step; undo and redo emit settingsRestoredByHistory.
   void pushTimeStepEdit(const QString& text, const Model::TimeStepData& after);
+  // Pushes an undoable uniform initial-condition change from `before` to `after` through `set`; no-op if equal.
+  void pushUniformInitialEdit(double before, double after, bool (Model::InitialConditionData::*set)(double));
   // Edits a copy of the output times and pushes it only if the output times changed.
   void editOutputTimes(const QString& text, const std::function<void(Model::TimeStepData&)>& change);
   // Runs `change` with replacingData_ set, so the stack-tracked data it writes is not marked dirty.
