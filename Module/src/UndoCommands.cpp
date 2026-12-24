@@ -32,6 +32,14 @@ bool reinsertMaterial(Model::MaterialData& data, const Model::MaterialDefinition
   return true;
 }
 
+// Drops a command whose undo or redo did not apply: QUndoStack deletes an obsolete command, so the stack never
+// claims a state the data did not reach.
+void dropUnless(const bool applied, QUndoCommand& command, const char* step, const int materialId) {
+  if (applied) return;
+  qWarning("%s: material %d could not be applied", step, materialId);
+  command.setObsolete(true);
+}
+
 } // namespace
 
 // ============================================================================
@@ -106,19 +114,16 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
 }
 
 void RemoveMaterialCommand::undo() {
-  if (!reinsertMaterial(manager_->materialData(), material_)) {
-    qWarning("RemoveMaterialCommand::undo: material %d is already present", materialId_);
-    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
-  }
+  dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, "RemoveMaterialCommand::undo",
+             materialId_);
 }
 
 void RemoveMaterialCommand::redo() {
-  // No recapture of the definition: every material edit is on the stack (#283), so an edit after undo drops
-  // this redo, and the definition here is always material_.
-  if (!manager_->materialData().removeMaterial(materialId_)) {
-    qWarning("RemoveMaterialCommand::redo: material %d could not be removed", materialId_);
-    setObsolete(true);
-  }
+  // No recapture of the definition: the only writer of a definition in Module and GUI is
+  // ProjectManager::updateMaterial, which pushes a command and so drops this redo after an undo
+  // (removeMaterial_editAfterUndoDropsTheRedoBranch). When redo runs, the stored definition is material_.
+  dropUnless(manager_->materialData().removeMaterial(materialId_), *this, "RemoveMaterialCommand::redo",
+             materialId_);
 }
 
 // ============================================================================
@@ -137,10 +142,8 @@ AddMaterialCommand::AddMaterialCommand(const int materialId,
 }
 
 void AddMaterialCommand::undo() {
-  if (!manager_->materialData().removeMaterial(materialId_)) {
-    qWarning("AddMaterialCommand::undo: material %d could not be removed", materialId_);
-    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
-  }
+  dropUnless(manager_->materialData().removeMaterial(materialId_), *this, "AddMaterialCommand::undo",
+             materialId_);
 }
 
 void AddMaterialCommand::redo() {
@@ -148,17 +151,14 @@ void AddMaterialCommand::redo() {
     firstRedo_ = false; // already added by ProjectManager::addMaterial
     return;
   }
-  if (!reinsertMaterial(manager_->materialData(), material_)) {
-    qWarning("AddMaterialCommand::redo: material %d is already present", materialId_);
-    setObsolete(true);
-  }
+  dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, "AddMaterialCommand::redo", materialId_);
 }
 
 // ============================================================================
 // UpdateMaterialCommand
 // ============================================================================
 
-UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Side previous, Side updated,
+UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Snapshot previous, Snapshot updated,
                                              ProjectManager* manager, QUndoCommand* parent)
   : QUndoCommand(parent)
     , materialId_(materialId)
@@ -168,15 +168,12 @@ UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Side previous
   setText(QString("Edit Material: %1").arg(QString::fromStdString(updated_.definition.name())));
 }
 
-bool UpdateMaterialCommand::write(const Side& side) {
-  return manager_->writeMaterial(materialId_, side.definition, side.fields ? &*side.fields : nullptr);
+bool UpdateMaterialCommand::write(const Snapshot& snapshot) {
+  return manager_->writeMaterial(materialId_, snapshot.definition, snapshot.fields ? &*snapshot.fields : nullptr);
 }
 
 void UpdateMaterialCommand::undo() {
-  if (!write(previous_)) {
-    qWarning("UpdateMaterialCommand::undo: material %d could not be restored", materialId_);
-    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
-  }
+  dropUnless(write(previous_), *this, "UpdateMaterialCommand::undo", materialId_);
 }
 
 void UpdateMaterialCommand::redo() {
@@ -184,10 +181,7 @@ void UpdateMaterialCommand::redo() {
     firstRedo_ = false; // already written by ProjectManager::updateMaterial
     return;
   }
-  if (!write(updated_)) {
-    qWarning("UpdateMaterialCommand::redo: material %d could not be rewritten", materialId_);
-    setObsolete(true);
-  }
+  dropUnless(write(updated_), *this, "UpdateMaterialCommand::redo", materialId_);
 }
 
 // ============================================================================

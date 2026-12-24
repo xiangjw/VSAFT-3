@@ -210,9 +210,9 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
   }
 
   const int newId = materialData_->addMaterial(material);
-  // The stored copy carries the assigned id, so undo and redo re-add it under the same id.
-  // No markDirty() (removed for #283): the push marks the project dirty (materialEdits_undoRedoTrackDirtyAndSignals,
-  // tst_materials_panel addSelectsMaterialAndDirtiesProject). The invalid-material return changes nothing.
+  // The stored copy carries the assigned id, so undo and redo re-add it under the same id. The push marks the
+  // project Dirty (materialEdits_undoRedoTrackDirtyAndSignals, tst_materials_panel
+  // addSelectsMaterialAndDirtiesProject); the invalid-material return changes nothing.
   undoStack_->push(new AddMaterialCommand(newId, *materialData_->getMaterial(newId), this));
   return newId;
 }
@@ -252,14 +252,15 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   const bool hasFields = !previous.isHomogeneous() || !material.isHomogeneous();
   std::optional<Model::MaterialData::RandomFieldState> fieldsBefore;
   if (hasFields) fieldsBefore = materialData_->saveRandomFields();
-  if (!writeMaterial(materialId, material, affectedCells)) {
+  if (!writeMaterial(materialId, material)) {
     return false;
   }
   std::optional<Model::MaterialData::RandomFieldState> fieldsAfter;
   if (hasFields) fieldsAfter = materialData_->saveRandomFields();
-  // No markDirty() (removed for #283): the push below marks the project dirty through the undo stack, which
-  // isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals). The early returns above change nothing, so
-  // they need no dirty mark. Keep the stored copy, as AddMaterialCommand does: redo writes what the model holds.
+  // The push marks the project Dirty: firstRedo_ makes the command's first redo a no-op, so push always moves the
+  // stack index, which isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals,
+  // materialEditsTrackDirtyStateAcrossSaveAndNoOps). The early returns above change nothing. Keep the stored copy,
+  // as AddMaterialCommand does: redo writes what the model holds.
   undoStack_->push(new UpdateMaterialCommand(materialId, {previous, std::move(fieldsBefore)},
                                              {*materialData_->getMaterial(materialId), std::move(fieldsAfter)}, this));
   return true;
@@ -267,19 +268,11 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
 bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
                                    const Model::MaterialData::RandomFieldState* fields) {
-  std::vector<long> affectedCells;
-  if (gridData_->isInitialized()) {
-    affectedCells = materialData_->getCellsWithMaterial(materialId);
-  }
-  return writeMaterial(materialId, material, affectedCells, fields);
-}
-
-bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
-                                   const std::vector<long>& affectedCells,
-                                   const Model::MaterialData::RandomFieldState* fields) {
-  // No markDirty() (removed for #283): every caller is updateMaterial or UpdateMaterialCommand, and the stack
-  // index move that goes with each write is what marks the project dirty.
+  // Marks nothing Dirty: writeMaterial is private, so its only callers are updateMaterial and the friend
+  // UpdateMaterialCommand, and the stack index move that goes with each write is what marks the project Dirty.
   const bool gridExists = gridData_->isInitialized();
+  std::vector<long> affectedCells;
+  if (gridExists) affectedCells = materialData_->getCellsWithMaterial(materialId);
 
   // Base grid (ignoring refinement) as the random fields see it
   // No grid when restoring: an imported field is not regenerable from its seed, so undo and redo put back the saved one.

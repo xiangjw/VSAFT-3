@@ -93,24 +93,24 @@ private:
 // The definition and its cells are written before the push; the first redo() does nothing.
 class MODULE_API UpdateMaterialCommand : public QUndoCommand {
 public:
-  // One side of the edit. fields: the random-field cache at that side, nullopt when neither side is random.
-  struct Side {
+  // The material before or after the edit. fields: the random-field cache then, nullopt when neither is random.
+  struct Snapshot {
     Model::MaterialDefinition definition;
     std::optional<Model::MaterialData::RandomFieldState> fields;
   };
 
-  UpdateMaterialCommand(int materialId, Side previous, Side updated, ProjectManager* manager,
+  UpdateMaterialCommand(int materialId, Snapshot previous, Snapshot updated, ProjectManager* manager,
                         QUndoCommand* parent = nullptr);
 
   void undo() override;
   void redo() override;
 
 private:
-  bool write(const Side& side);
+  bool write(const Snapshot& snapshot);
 
   int materialId_;
-  Side previous_;
-  Side updated_;
+  Snapshot previous_;
+  Snapshot updated_;
   bool firstRedo_ = true;
   ProjectManager* manager_;
 };

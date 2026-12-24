@@ -3019,6 +3019,7 @@ private slots:
         auto edited = *pm.materialData().getMaterial(sand);
         edited.setName("gravel");
         QVERIFY(pm.updateMaterial(sand, edited));
+        QVERIFY(pm.isDirty());
         const int beforeUndo = changed.count();
         pm.undoStack()->undo();
         QVERIFY(!pm.isDirty());
