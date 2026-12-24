@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QUndoStack>
 #include "StressPanel.h"
+#include "WellPanel.h"
 #include "WellAssignDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
@@ -658,6 +659,24 @@ private slots:
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.clear();
         QCOMPARE(spy.count(), 1);
+    }
+
+    // #283: the well table follows wellsChanged, so undoing an added well and a history-clearing removeWell both
+    // refresh it without a manual refresh call.
+    void wellPanelFollowsUndoAndRemoveWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        WellPanel panel;
+        auto* table = panel.findChild<QTableWidget*>();
+        QVERIFY(table);
+        const int wellId = pm.addWell(Model::WellDefinition());
+        QCOMPARE(table->rowCount(), 1);
+        pm.undoStack()->undo();
+        QCOMPARE(table->rowCount(), 0);
+        pm.undoStack()->redo();
+        QCOMPARE(table->rowCount(), 1);
+        QVERIFY(pm.removeWell(wellId));
+        QCOMPARE(table->rowCount(), 0);
     }
 };
 QTEST_MAIN(TstStressPanel)
