@@ -109,30 +109,29 @@ private:
   Apply apply_;
 };
 
-// Swaps a whole value: redo applies `after`, undo applies `before`. The first redo (on push) applies `after` too, so
-// `apply` must be idempotent.
+// Swaps a whole value: redo applies `after`, undo applies `before`. Unless `appliedBeforePush` is set, the first redo
+// (on push) applies `after` too, so `apply` must be idempotent. With it set, the edit is already in place when pushed
+// and the first redo does nothing.
 template <typename T>
 class EditValueCommand final : public QUndoCommand {
 public:
-  EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply)
-      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)) {
+  EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply,
+                   bool appliedBeforePush = false)
+      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)),
+        skipFirstRedo_(appliedBeforePush) {
     setText(text);
   }
   void undo() override { apply_(before_); }
-  void redo() override { apply_(after_); }
+  void redo() override {
+    if (std::exchange(skipFirstRedo_, false)) return;
+    apply_(after_);
+  }
 private:
   T before_;
   T after_;
   std::function<void(const T&)> apply_;
+  bool skipFirstRedo_;
 };
-
-// For EditValueCommand when the edit is applied before the push: the first redo does nothing, later ones run `apply`.
-template <typename T, typename Apply>
-std::function<void(const T&)> skipFirstRedo(Apply apply) {
-  return [apply = std::move(apply), first = true](const T& value) mutable {
-    if (!std::exchange(first, false)) apply(value);
-  };
-}
 }
 
 // ========== Singleton Instance ==========
@@ -456,21 +455,26 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
 void ProjectManager::pushTimeStepEdit(const QString& text, const TimeStepData& after) {
   TimeStepData before = *timeStepData_;
   *timeStepData_ = after;
-  undoStack_->push(new EditValueCommand<TimeStepData>(text, std::move(before), after,
-                                                      skipFirstRedo<TimeStepData>([this](const TimeStepData& value) {
-                                                        *timeStepData_ = value;
-                                                        emit settingsChanged();
-                                                      })));
+  undoStack_->push(new EditValueCommand<TimeStepData>(
+      text, std::move(before), after,
+      [this](const TimeStepData& value) {
+        *timeStepData_ = value;
+        emit settingsRestoredByUndo();
+      },
+      true));
+}
+
+// Edits a copy of the time stepping and pushes it when the output times change (a duplicate changes nothing).
+void ProjectManager::editOutputTimes(const QString& text, const std::function<void(TimeStepData&)>& change) {
+  TimeStepData candidate = *timeStepData_;
+  change(candidate);
+  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit(text, candidate);
 }
 
 bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
   if (!timeStepData_->isOutputTimeInRange(time)) return false;
-
-  TimeStepData candidate = *timeStepData_;
-  candidate.addOutputTime(time);
-  // A duplicate is merged and changes nothing.
-  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit("Add output time", candidate);
+  editOutputTimes("Add output time", [time](TimeStepData& candidate) { candidate.addOutputTime(time); });
   return true;
 }
 
@@ -481,18 +485,16 @@ bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double
       return false;
     }
   }
-  TimeStepData candidate = *timeStepData_;
-  candidate.clearOutputTimes();
-  for (const double time : times) candidate.addOutputTime(time); // sorted, duplicates merged
-  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit("Import output times", candidate);
+  editOutputTimes("Import output times", [&times](TimeStepData& candidate) {
+    candidate.clearOutputTimes();
+    for (const double time : times) candidate.addOutputTime(time); // sorted, duplicates merged
+  });
   return true;
 }
 
 bool ProjectManager::removeOutputTime(const size_t index) {
   if (index >= timeStepData_->outputTimes().size()) return false;
-  TimeStepData candidate = *timeStepData_;
-  candidate.removeOutputTime(index);
-  pushTimeStepEdit("Remove output time", candidate);
+  editOutputTimes("Remove output time", [index](TimeStepData& candidate) { candidate.removeOutputTime(index); });
   return true;
 }
 
@@ -567,10 +569,11 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   applyModelSettings(settings);
   undoStack_->push(new EditValueCommand<Model::ModelSettings>(
       "Edit settings", std::move(before), settings,
-      skipFirstRedo<Model::ModelSettings>([this](const Model::ModelSettings& value) {
+      [this](const Model::ModelSettings& value) {
         applyModelSettings(value);
-        emit settingsChanged();
-      })));
+        emit settingsRestoredByUndo();
+      },
+      true));
   return true;
 }
 
@@ -595,8 +598,7 @@ bool ProjectManager::setUniformInitialHead(double head) {
   if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
   if (head == before) return true;
   auto apply = [this](const double& value) {
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.setUniformHead(value);
+    applyUntracked([&] { initialConditionData_.setUniformHead(value); });
   };
   undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply)));
   return true;
@@ -607,8 +609,7 @@ bool ProjectManager::setUniformInitialConcentration(double concentration) {
   if (!Model::InitialConditionData::isValidUniform(initialConditionData_.uniformHead(), concentration)) return false;
   if (concentration == before) return true;
   auto apply = [this](const double& value) {
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.setUniformConcentration(value);
+    applyUntracked([&] { initialConditionData_.setUniformConcentration(value); });
   };
   undoStack_->push(
       new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply)));
@@ -641,8 +642,7 @@ bool ProjectManager::commitInitialConditions(const std::map<long, std::optional<
       if (value) values.nodeOverrides[nodeId] = *value;
       else values.nodeOverrides.erase(nodeId);
     }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
+    applyUntracked([&] { initialConditionData_.deserialize(values); });
   };
   undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
   return true;
@@ -840,8 +840,7 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
 // Hard data is a short list addressed by index, so each edit stores the whole list before and after it.
 void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after) {
   auto apply = [this](const std::vector<Model::HardDataPoint>& points) {
-    const QScopedValueRollback guard(replacingData_, true); // the stack, not markDirty, tracks this edit
-    hardData_->setDataPoints(points);
+    applyUntracked([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
   };
   undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
       text, hardData_->getAllDataPoints(), std::move(after), std::move(apply)));
@@ -900,6 +899,12 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
   int newId = -1;
   pushWellEdit("Add well", [&] { newId = wellData_->addWell(well); });
   return newId;
+}
+
+// Runs `change` without dirty-marking: the undo stack tracks the edit, so the data's change signals must not mark it.
+void ProjectManager::applyUntracked(const std::function<void()>& change) {
+  const QScopedValueRollback guard(replacingData_, true);
+  change();
 }
 
 // Runs `edit` silently, then pushes the step; the push's first redo applies the result and emits wellsChanged once.

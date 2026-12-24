@@ -134,7 +134,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::refreshSettingsConsumers);
   // Undo/redo of a settings, time-step or output-control edit: the panel shows the restored values, then the
   // consumers follow, as after an edit in the panel.
-  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::settingsChanged, this, [this] {
+  connect(&Module::ProjectManager::instance(), &Module::ProjectManager::settingsRestoredByUndo, this, [this] {
     settingsPanel_->loadSettings();
     refreshSettingsConsumers();
   });
