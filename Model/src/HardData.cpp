@@ -110,6 +110,11 @@ void HardData::clear() {
   emit hardDataChanged();
 }
 
+void HardData::setDataPoints(std::vector<HardDataPoint> points) {
+  dataPoints_ = std::move(points);
+  emit hardDataChanged();
+}
+
 int HardData::addDataPoint(const HardDataPoint& point) {
   dataPoints_.push_back(point);
   emit hardDataChanged();

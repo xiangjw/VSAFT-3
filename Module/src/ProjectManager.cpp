@@ -107,18 +107,21 @@ private:
   Apply apply_;
 };
 
-class EditUniformInitialCommand final : public QUndoCommand {
+// Swaps a whole value: redo applies `after`, undo applies `before`. The first redo (on push) applies `after` too, so
+// `apply` must be idempotent.
+template <typename T>
+class EditValueCommand final : public QUndoCommand {
 public:
-  EditUniformInitialCommand(double before, double after, std::function<void(double)> apply)
-      : before_(before), after_(after), apply_(std::move(apply)) {
-    setText("Edit uniform initial condition");
+  EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply)
+      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)) {
+    setText(text);
   }
   void undo() override { apply_(before_); }
   void redo() override { apply_(after_); }
 private:
-  double before_;
-  double after_;
-  std::function<void(double)> apply_;
+  T before_;
+  T after_;
+  std::function<void(const T&)> apply_;
 };
 }
 
@@ -557,11 +560,11 @@ bool ProjectManager::setUniformInitialHead(double head) {
   const double before = initialConditionData_.uniformHead();
   if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
   if (head == before) return true;
-  auto apply = [this](double value) {
+  auto apply = [this](const double& value) {
     const QScopedValueRollback guard(replacingData_, true);
     initialConditionData_.setUniformHead(value);
   };
-  undoStack_->push(new EditUniformInitialCommand(before, head, std::move(apply)));
+  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply)));
   return true;
 }
 
@@ -569,11 +572,12 @@ bool ProjectManager::setUniformInitialConcentration(double concentration) {
   const double before = initialConditionData_.uniformConcentration();
   if (!Model::InitialConditionData::isValidUniform(initialConditionData_.uniformHead(), concentration)) return false;
   if (concentration == before) return true;
-  auto apply = [this](double value) {
+  auto apply = [this](const double& value) {
     const QScopedValueRollback guard(replacingData_, true);
     initialConditionData_.setUniformConcentration(value);
   };
-  undoStack_->push(new EditUniformInitialCommand(before, concentration, std::move(apply)));
+  undoStack_->push(
+      new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply)));
   return true;
 }
 
@@ -787,13 +791,24 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
 
 // ========== Hard Data Operations ==========
 
+// Hard data is a short list addressed by index, so each edit stores the whole list before and after it.
+void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after) {
+  auto apply = [this](const std::vector<Model::HardDataPoint>& points) {
+    const QScopedValueRollback guard(replacingData_, true); // the stack, not markDirty, tracks this edit
+    hardData_->setDataPoints(points);
+  };
+  undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
+      text, hardData_->getAllDataPoints(), std::move(after), std::move(apply)));
+}
+
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
   if (!point.isValid()) {
     return -1;
   }
-  int index = hardData_->addDataPoint(point);
-  markDirty();
-  return index;
+  auto points = hardData_->getAllDataPoints();
+  points.push_back(point);
+  pushHardDataEdit("Add hard data point", std::move(points));
+  return hardData_->count() - 1;
 }
 
 bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
@@ -802,8 +817,9 @@ bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataP
     return false;
   }
   return writeIfChanged(*current, point, [&] {
-    hardData_->updateDataPoint(index, point);
-    markDirty();
+    auto points = hardData_->getAllDataPoints();
+    points[static_cast<size_t>(index)] = point;
+    pushHardDataEdit("Edit hard data point", std::move(points));
     return true;
   });
 }
@@ -812,17 +828,17 @@ bool ProjectManager::removeHardDataPoint(const int index) {
   if (!hardData_->getDataPoint(index)) {
     return false;
   }
-  hardData_->removeDataPoint(index);
-  markDirty();
+  auto points = hardData_->getAllDataPoints();
+  points.erase(points.begin() + index);
+  pushHardDataEdit("Remove hard data point", std::move(points));
   return true;
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
-  bool success = hardData_->importFromCSV(filename, errorMessage);
-  if (success) {
-    markDirty();
-  }
-  return success;
+  Model::HardData imported; // a bad file changes nothing
+  if (!imported.importFromCSV(filename, errorMessage)) return false;
+  pushHardDataEdit("Import hard data", imported.getAllDataPoints());
+  return true;
 }
 
 bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMessage) const {

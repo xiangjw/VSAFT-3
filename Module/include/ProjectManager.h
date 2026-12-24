@@ -332,6 +332,8 @@ private:
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
+  // Pushes an undoable replacement of every hard-data point with `after`.
+  void pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after);
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
   // Dirty, publishing only the final dirty state.
   int insertStress(const Model::Stress& prepared);

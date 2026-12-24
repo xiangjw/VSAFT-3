@@ -89,6 +89,8 @@ public:
   // Get all data points - RENAMED for consistency
   const std::vector<HardDataPoint>& getAllDataPoints() const { return dataPoints_; }
   void swapData(HardData& other) noexcept { dataPoints_.swap(other.dataPoints_); }
+  // Replaces every point and emits hardDataChanged (undo and redo of hard-data edits).
+  void setDataPoints(std::vector<HardDataPoint> points);
   void clear();
 
   // ========== Size ==========

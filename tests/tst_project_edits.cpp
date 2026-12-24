@@ -29,6 +29,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -1211,6 +1212,66 @@ private slots:
         QVERIFY(pm.bcData().removeBC(bc)); // behind the command's back
         pm.undoStack()->undo();
         QVERIFY(pm.isDirty());
+    }
+
+    // #283: adding, editing, removing and importing hard data are undoable; undo returns the project to clean and
+    // emits hardDataChanged so the panel refreshes.
+    void hardDataEdits_undoRedoRestoreThePointsAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.hardData(), &Model::HardData::hardDataChanged);
+        Model::HardDataPoint point;
+        point.x = 1.0;
+
+        const int index = pm.addHardDataPoint(point);
+        QCOMPARE(index, 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QCOMPARE(pm.hardData().count(), 0);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+        stack->redo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 1.0);
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        Model::HardDataPoint moved = point;
+        moved.x = 2.0;
+        QVERIFY(pm.updateHardDataPoint(0, moved));
+        QCOMPARE(stack->count(), 2);
+        stack->undo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 1.0);
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+
+        pm.markClean();
+        QVERIFY(pm.removeHardDataPoint(0));
+        QCOMPARE(stack->count(), 3);
+        QCOMPARE(pm.hardData().count(), 0);
+        stack->undo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+        QVERIFY(!pm.isDirty());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = dir.filePath("hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z\n7,0,0\n8,0,0\n";
+        }
+        pm.markClean();
+        std::string error;
+        QVERIFY2(pm.importHardDataFromCSV(path, error), error.c_str());
+        QCOMPARE(pm.hardData().count(), 2);
+        QCOMPARE(stack->count(), 3); // replaces the undone removal's redo
+        stack->undo();
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+        QVERIFY(!pm.isDirty());
     }
 
     // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
