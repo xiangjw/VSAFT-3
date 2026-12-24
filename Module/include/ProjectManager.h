@@ -199,7 +199,8 @@ public:
   void replaceContents(ProjectContents& contents);
 
   // Edits fall into two groups: undoable (push an undo command, e.g. updateStress, updateModelSettings) and
-  // history-clearing (commitHistoryClearingEdit, e.g. removeStress). No edit is dirty-only (#283).
+  // history-clearing (commitHistoryClearingEdit, e.g. removeStress). No ProjectManager edit is dirty-only (#283);
+  // markDirty below is only the backstop for changes made outside it.
   // See GLOSSARY.md: Dirty, History-clearing edit.
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.

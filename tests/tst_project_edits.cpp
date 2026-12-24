@@ -881,6 +881,38 @@ private slots:
         QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellB));
     }
 
+    // #283/#42: assigning and removing a well on a stress are undoable (they go through updateStress).
+    void wellAssignment_undoRedoRestoresTheStressAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("A");
+        const int wellId = pm.addWell(well);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+
+        Model::WellStressAssignment monitoring;
+        monitoring.setWellId(wellId);
+        monitoring.setMonitoring(true);
+        QVERIFY(pm.assignWellToStress(stressId, wellId, monitoring));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+
+        pm.markClean();
+        QVERIFY(pm.removeWellFromStress(stressId, wellId));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(!pm.isDirty());
+    }
+
     // A refused well edit must say why, even when the refusal comes from another well's entry.
     void removeWellFromStressReportsWhyRefused() {
         auto& pm = Module::ProjectManager::instance();
