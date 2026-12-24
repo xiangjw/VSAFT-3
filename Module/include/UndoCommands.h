@@ -117,6 +117,42 @@ private:
 };
 
 // ============================================================================
+// Add BC Command
+// ============================================================================
+// The BC is added before the push (its id is needed by the caller); the first redo() does nothing.
+class MODULE_API AddBCCommand : public QUndoCommand {
+public:
+  AddBCCommand(const Model::BoundaryCondition& bc, ProjectManager* manager, QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  Model::BoundaryCondition bc_; // Stored with its assigned id
+  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Update BC Command
+// ============================================================================
+// The BC is written before the push; the first redo() does nothing.
+class MODULE_API UpdateBCCommand : public QUndoCommand {
+public:
+  UpdateBCCommand(const Model::BoundaryCondition& previous, const Model::BoundaryCondition& updated,
+                  ProjectManager* manager, QUndoCommand* parent = nullptr);
+
+  void undo() override;
+  void redo() override;
+
+private:
+  Model::BoundaryCondition previous_;
+  Model::BoundaryCondition updated_;
+  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
 // Remove BC Command
 // ============================================================================
 class MODULE_API RemoveBCCommand : public QUndoCommand {

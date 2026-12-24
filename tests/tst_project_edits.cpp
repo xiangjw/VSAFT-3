@@ -1155,6 +1155,64 @@ private slots:
         QCOMPARE(spy.count(), 0);
     }
 
+    // #283: adding and editing a BC are undoable, restore the BC under its own id, and redo re-applies them.
+    void addBC_undoRedoRestoresTheBCAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(bc > 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+
+        stack->undo();
+        QVERIFY(pm.bcData().getBC(bc) == nullptr);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+
+        stack->redo();
+        QVERIFY(pm.bcData().getBC(bc) != nullptr);
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+        QVERIFY(pm.isDirty());
+    }
+
+    void updateBC_undoRedoRestoresTheDefinitionAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const int before = stack->count();
+
+        Model::BoundaryCondition renamed("renamed", Model::BCType::Head);
+        QVERIFY(pm.updateBC(bc, renamed));
+        QCOMPARE(stack->count(), before + 1);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("renamed"));
+
+        stack->undo();
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+        QVERIFY(!pm.isDirty());
+
+        stack->redo();
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("renamed"));
+        QVERIFY(pm.isDirty());
+    }
+
+    // #283: a BC undo that cannot apply is dropped and the project stays Dirty, as for materials.
+    void bcCommand_failedUndoKeepsProjectDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.bcData().removeBC(bc)); // behind the command's back
+        pm.undoStack()->undo();
+        QVERIFY(pm.isDirty());
+    }
+
     // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
     void writingBackStoredHardDataPointLeavesProjectCleanAndSilent() {
         auto& pm = Module::ProjectManager::instance();
@@ -3975,7 +4033,8 @@ private slots:
         QVERIFY(!stack->canUndo());
     }
 
-    void removeBC_redoThenUndoRestoresTheDefinitionEditedInBetween() {
+    // #283: updateBC is undoable, so an edit after the undo drops the removal's redo and the edit undoes alone.
+    void removeBC_editAfterUndoDropsTheRedoBranch() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
@@ -3985,11 +4044,10 @@ private slots:
         auto edited = *pm.bcData().getBC(bc);
         edited.setName("h2");
         QVERIFY(pm.updateBC(bc, edited));
+        QVERIFY(!pm.undoStack()->canRedo());
 
-        pm.undoStack()->redo();
-        QVERIFY(!pm.bcData().getBC(bc));
         pm.undoStack()->undo();
-        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h2"));
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
     }
 
     void gridUndo_keepsAManualCellPropertyOnAnAssignedCell() {

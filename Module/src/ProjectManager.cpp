@@ -310,8 +310,10 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return -1;
   }
-  int newId = bcData_->addBC(bc);
-  markDirty();
+  const int newId = bcData_->addBC(bc);
+  // The stored copy carries the assigned id, so undo and redo re-add it under the same id. The push marks the
+  // project Dirty (addBC_undoRedoRestoresTheBCAndTracksDirty).
+  undoStack_->push(new AddBCCommand(*bcData_->getBC(newId), this));
   return newId;
 }
 
@@ -344,9 +346,11 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
   auto normalized = bc;
   normalized.setId(bcId); // the stored id is kept, so an unset id in the argument is not a change
   return writeIfChanged(*current, normalized, [&] {
-    const bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
-    if (success) markDirty();
-    return success;
+    const BoundaryCondition previous = *current;
+    if (!bcData_->updateBC(bcId, normalized)) return false; // bcData_ emits bcsChanged()
+    // The push marks the project Dirty (updateBC_undoRedoRestoresTheDefinitionAndTracksDirty).
+    undoStack_->push(new UpdateBCCommand(previous, *bcData_->getBC(bcId), this));
+    return true;
   });
 }
 
