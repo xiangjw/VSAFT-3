@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QUndoStack>
 #include "StressPanel.h"
+#include "WellPanel.h"
 #include "WellAssignDialog.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
@@ -658,6 +659,45 @@ private slots:
         QSignalSpy spy(&model, &TimeSeriesModel::timeSeriesChanged);
         model.clear();
         QCOMPARE(spy.count(), 1);
+    }
+
+    // #283: the well table follows wellsChanged, so undoing an added well and a history-clearing removeWell both
+    // refresh it without a manual refresh call.
+    void wellPanelFollowsUndoAndRemoveWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        WellPanel panel;
+        const auto tables = panel.findChildren<QTableWidget*>();
+        QCOMPARE(tables.size(), 1); // the lookup below is only unambiguous while WellPanel has one table
+        auto* wellTable = tables.first();
+        const int wellId = pm.addWell(Model::WellDefinition());
+        QCOMPARE(wellTable->rowCount(), 1);
+        pm.undoStack()->undo();
+        QCOMPARE(wellTable->rowCount(), 0);
+        pm.undoStack()->redo();
+        QCOMPARE(wellTable->rowCount(), 1);
+        QVERIFY(pm.removeWell(wellId));
+        QCOMPARE(wellTable->rowCount(), 0);
+        QVERIFY(!pm.undoStack()->canUndo()); // removeWell is history-clearing: nothing is left to undo
+    }
+
+    // updateWell is undoable (#283): the table shows the new name, then the old one after undo, then the new again.
+    void wellPanelFollowsUndoOfUpdateWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        WellPanel panel;
+        auto* wellTable = panel.findChild<QTableWidget*>();
+        QVERIFY(wellTable);
+        Model::WellDefinition well;
+        well.setName("old");
+        const int wellId = pm.addWell(well);
+        well.setName("new");
+        QVERIFY(pm.updateWell(wellId, well));
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("new"));
+        pm.undoStack()->undo();
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("old"));
+        pm.undoStack()->redo();
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("new"));
     }
 };
 QTEST_MAIN(TstStressPanel)

@@ -282,6 +282,8 @@ add_executable(tst_stress_panel tst_stress_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/WellPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/WellPanel.h
     ${PROJECT_SOURCE_DIR}/GUI/src/TimeSeriesCsv.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellClassifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
