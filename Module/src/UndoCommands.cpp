@@ -157,7 +157,9 @@ UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
 }
 
 void UpdateMaterialCommand::undo() {
-  manager_->writeMaterial(materialId_, previous_);
+  if (!manager_->writeMaterial(materialId_, previous_)) {
+    qWarning("UpdateMaterialCommand::undo: material %d could not be restored", materialId_);
+  }
 }
 
 void UpdateMaterialCommand::redo() {
@@ -165,7 +167,9 @@ void UpdateMaterialCommand::redo() {
     firstRedo_ = false; // already written by ProjectManager::updateMaterial
     return;
   }
-  manager_->writeMaterial(materialId_, updated_);
+  if (!manager_->writeMaterial(materialId_, updated_)) {
+    qWarning("UpdateMaterialCommand::redo: material %d could not be rewritten", materialId_);
+  }
 }
 
 // ============================================================================

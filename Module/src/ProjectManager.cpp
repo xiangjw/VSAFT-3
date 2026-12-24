@@ -248,7 +248,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     return false;
   }
   // The write has happened; the command's first redo() must not apply it again.
-  undoStack_->push(new UpdateMaterialCommand(materialId, previous, material, this));
+  // Keep the stored copy, as AddMaterialCommand does: redo must write what the model holds.
+  undoStack_->push(new UpdateMaterialCommand(materialId, previous, *materialData_->getMaterial(materialId), this));
   return true;
 }
 

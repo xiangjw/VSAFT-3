@@ -2378,7 +2378,7 @@ private slots:
         QCOMPARE(kx(pm, 0), 2.0e-5);
         QVERIFY(pm.isDirty());
         QCOMPARE(pm.undoStack()->count(), historyCount);
-        QVERIFY(!pm.undoStack()->canRedo()); // a real edit drops the redo branch
+        QVERIFY(!pm.undoStack()->canRedo()); // #283: a pushed material edit drops the redo branch
 
         CellEdit::setProperty(pm, 0, Model::HydroProperty::Kx, 3.0e-5);
         QVERIFY(Module::saveProjectFile(path, {}).ok());
@@ -2951,6 +2951,56 @@ private slots:
         QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
     }
 
+    // #283: material edits track dirty state and notify the GUI on undo and redo.
+    void materialEdits_undoRedoTrackDirtyAndSignals() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        pm.markClean();
+        QSignalSpy changed(&pm.materialData(), &Model::MaterialData::materialsChanged);
+
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.isDirty());
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+        const int afterUndo = changed.count();
+        pm.undoStack()->redo();
+        QVERIFY(pm.isDirty());
+        QVERIFY(changed.count() > afterUndo);
+
+        pm.markClean();
+        auto edited = *pm.materialData().getMaterial(sand);
+        edited.setName("gravel");
+        QVERIFY(pm.updateMaterial(sand, edited));
+        const int beforeUndo = changed.count();
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+        QVERIFY(changed.count() > beforeUndo);
+    }
+
+    // #283: undoing an update restores the cells that inherit from the material and keeps explicit overrides.
+    void updateMaterial_undoRedoOnAssignedCellsKeepsOverrides() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        Model::MaterialDefinition sand(0, "sand");
+        sand.setProperty(Model::HydroProperty::Kx, 1.0e-3);
+        const int id = pm.addMaterial(sand);
+        QVERIFY(pm.assignMaterialToCells({0, 1}, id));
+        CellEdit::setProperty(pm, 1, Model::HydroProperty::Kx, 5.0e-3);
+
+        auto edited = *pm.materialData().getMaterial(id);
+        edited.setProperty(Model::HydroProperty::Kx, 2.0e-3);
+        QVERIFY(pm.updateMaterial(id, edited));
+        QCOMPARE(kx(pm, 0), 2.0e-3);
+        QCOMPARE(kx(pm, 1), 5.0e-3);
+
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), 1.0e-3);
+        QCOMPARE(kx(pm, 1), 5.0e-3);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), 2.0e-3);
+        QCOMPARE(kx(pm, 1), 5.0e-3);
+    }
+
     void removeBC_isOneUndoableOperationAcrossStresses() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -3037,7 +3087,7 @@ private slots:
 
         pm.markDirty();
         QVERIFY(pm.isDirty());
-        QCOMPARE(pm.undoStack()->count(), historyCount); // nothing to undo
+        QCOMPARE(pm.undoStack()->count(), historyCount); // #283: markDirty() alone pushes nothing
 
         // An undo round trip cannot clear a non-undoable change.
         QVERIFY(pm.assignMaterialToCells({0}, id));
@@ -3568,13 +3618,14 @@ private slots:
         const int base = materialIdOf(pm, 0);
         QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {1.0, 3.0}));
 
+        const double originalKx = kx(pm, 0);
         auto edited = *pm.materialData().getMaterial(base);
         edited.setProperty(Model::HydroProperty::Kx, 3.0e-3);
         QVERIFY(pm.updateMaterial(base, edited));
         QCOMPARE(kx(pm, 0), 3.0e-3);
 
         pm.undoStack()->undo(); // the material edit comes off first
-        QVERIFY(kx(pm, 0) != 3.0e-3);
+        QCOMPARE(kx(pm, 0), originalKx); // #283: material edits are on the linear undo stack
         pm.undoStack()->undo(); // then the spacing
         pm.undoStack()->redo();
         pm.undoStack()->redo();
