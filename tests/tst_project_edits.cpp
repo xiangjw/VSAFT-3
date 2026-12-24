@@ -1246,7 +1246,8 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
-    // #283: undoing an added BC after assigning it undoes the assignment first, so no node is left pointing at it.
+    // #283: undoing an added BC after assigning it leaves no node pointing at it. The undo stack, not AddBCCommand,
+    // undoes the assignment first; this test guards the pair's result, not that ordering alone.
     void addBC_assignThenUndoBothLeavesNoAssignment() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
