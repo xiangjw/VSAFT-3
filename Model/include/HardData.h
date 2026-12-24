@@ -79,9 +79,6 @@ public:
   // Update existing data point
   void updateDataPoint(int index, const HardDataPoint& point);
 
-  // Remove data point
-  void removeDataPoint(int index);
-
   // Get data point by index
   const HardDataPoint* getDataPoint(int index) const;
   HardDataPoint* getDataPoint(int index);

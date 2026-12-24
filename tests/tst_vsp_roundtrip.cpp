@@ -1182,7 +1182,7 @@ private slots:
     }
 
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.
-    // #283: the adds and the removals are all undoable now, so each step is undone explicitly.
+    // Adding and removing materials and BCs are undoable edits, so the rollback is checked by undoing each step explicitly.
     void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

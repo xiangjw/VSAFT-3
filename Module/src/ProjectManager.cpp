@@ -113,7 +113,6 @@ private:
 // (on push) applies `after` too, so `apply` must be idempotent (moveStress and the uniform initial conditions use it
 // this way: moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With it set,
 // the edit is already in place when pushed and the first redo does nothing.
-// Passed as `appliedBeforePush`: the edit is already in place when the command is pushed.
 inline constexpr bool kAppliedBeforePush = true;
 
 template <typename T>
@@ -122,19 +121,19 @@ public:
   EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply,
                    bool appliedBeforePush = false)
       : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)),
-        skipFirstRedo_(appliedBeforePush) {
+        appliedBeforePush_(appliedBeforePush) {
     setText(text);
   }
   void undo() override { apply_(before_); }
   void redo() override {
-    if (std::exchange(skipFirstRedo_, false)) return;
+    if (std::exchange(appliedBeforePush_, false)) return;
     apply_(after_);
   }
 private:
   T before_;
   T after_;
   std::function<void(const T&)> apply_;
-  bool skipFirstRedo_;
+  bool appliedBeforePush_;
 };
 }
 
@@ -722,8 +721,8 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
 
 // ========== Dirty State ==========
 
-// An edit that cannot be undone (a structural stress edit, a grid change) clears the history, so the stack cannot
-// track it: markDirty keeps the project Dirty until the next save.
+// An edit that cannot be undone (adding or removing a stress, removing a well, importing wells from CSV, replacing the
+// grid) clears the history, so the stack cannot track it: markDirty keeps the project Dirty until the next save.
 void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& change) {
   const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
   change();

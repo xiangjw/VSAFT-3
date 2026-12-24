@@ -128,13 +128,6 @@ void HardData::updateDataPoint(const int index, const HardDataPoint& point) {
   }
 }
 
-void HardData::removeDataPoint(const int index) {
-  if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
-    dataPoints_.erase(dataPoints_.begin() + index);
-    emit hardDataChanged();
-  }
-}
-
 const HardDataPoint* HardData::getDataPoint(const int index) const {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     return &dataPoints_[index];
