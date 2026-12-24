@@ -667,16 +667,36 @@ private slots:
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         WellPanel panel;
-        auto* table = panel.findChild<QTableWidget*>();
-        QVERIFY(table);
+        const auto tables = panel.findChildren<QTableWidget*>();
+        QCOMPARE(tables.size(), 1); // the lookup below is only unambiguous while WellPanel has one table
+        auto* wellTable = tables.first();
         const int wellId = pm.addWell(Model::WellDefinition());
-        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(wellTable->rowCount(), 1);
         pm.undoStack()->undo();
-        QCOMPARE(table->rowCount(), 0);
+        QCOMPARE(wellTable->rowCount(), 0);
         pm.undoStack()->redo();
-        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(wellTable->rowCount(), 1);
         QVERIFY(pm.removeWell(wellId));
-        QCOMPARE(table->rowCount(), 0);
+        QCOMPARE(wellTable->rowCount(), 0);
+    }
+
+    // updateWell is undoable (#283): the table shows the new name, then the old one after undo, then the new again.
+    void wellPanelFollowsUndoOfUpdateWell() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        WellPanel panel;
+        auto* wellTable = panel.findChild<QTableWidget*>();
+        QVERIFY(wellTable);
+        Model::WellDefinition well;
+        well.setName("old");
+        const int wellId = pm.addWell(well);
+        well.setName("new");
+        QVERIFY(pm.updateWell(wellId, well));
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("new"));
+        pm.undoStack()->undo();
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("old"));
+        pm.undoStack()->redo();
+        QCOMPARE(wellTable->item(0, 0)->text(), QString("new"));
     }
 };
 QTEST_MAIN(TstStressPanel)

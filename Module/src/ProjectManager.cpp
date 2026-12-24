@@ -331,7 +331,7 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
   }
   BoundaryCondition stored = bc;
   stored.setId(bcData_->addBC(bc));
-  // The stored copy carries the assigned id, so undo and redo re-add it under the same id. The push marks the
+  // `stored` is the added BC with its assigned id, so undo and redo re-add it under the same id. The push marks the
   // project Dirty (addBC_undoRedoRestoresTheBCAndTracksDirty).
   undoStack_->push(new AddBCCommand(stored, this));
   return stored.getId();
