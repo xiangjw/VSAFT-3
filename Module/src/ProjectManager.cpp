@@ -246,36 +246,49 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     return true;
   }
 
+  // A homogeneous material has no fields, so an edit that stays homogeneous keeps no copy of the cache.
+  // ponytail: copies the whole field cache twice per random-material edit; keep only this material's fields if
+  // undo memory matters.
+  const bool hasFields = !previous.isHomogeneous() || !material.isHomogeneous();
+  std::optional<Model::MaterialData::RandomFieldState> fieldsBefore;
+  if (hasFields) fieldsBefore = materialData_->saveRandomFields();
   if (!writeMaterial(materialId, material, affectedCells)) {
     return false;
   }
+  std::optional<Model::MaterialData::RandomFieldState> fieldsAfter;
+  if (hasFields) fieldsAfter = materialData_->saveRandomFields();
   // No markDirty() (removed for #283): the push below marks the project dirty through the undo stack, which
   // isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals). The early returns above change nothing, so
   // they need no dirty mark. Keep the stored copy, as AddMaterialCommand does: redo writes what the model holds.
-  undoStack_->push(new UpdateMaterialCommand(materialId, previous, *materialData_->getMaterial(materialId), this));
+  undoStack_->push(new UpdateMaterialCommand(materialId, {previous, std::move(fieldsBefore)},
+                                             {*materialData_->getMaterial(materialId), std::move(fieldsAfter)}, this));
   return true;
 }
 
-bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material) {
+bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
+                                   const Model::MaterialData::RandomFieldState* fields) {
   std::vector<long> affectedCells;
   if (gridData_->isInitialized()) {
     affectedCells = materialData_->getCellsWithMaterial(materialId);
   }
-  return writeMaterial(materialId, material, affectedCells);
+  return writeMaterial(materialId, material, affectedCells, fields);
 }
 
 bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
-                                   const std::vector<long>& affectedCells) {
+                                   const std::vector<long>& affectedCells,
+                                   const Model::MaterialData::RandomFieldState* fields) {
   // No markDirty() (removed for #283): every caller is updateMaterial or UpdateMaterialCommand, and the stack
   // index move that goes with each write is what marks the project dirty.
   const bool gridExists = gridData_->isInitialized();
 
   // Base grid (ignoring refinement) as the random fields see it
+  // No grid when restoring: an imported field is not regenerable from its seed, so undo and redo put back the saved one.
   std::optional<Model::MaterialData::FieldGrid> field;
-  if (gridExists) field = gridData_->fieldGrid();
+  if (gridExists && !fields) field = gridData_->fieldGrid();
 
   // MaterialData handles all the update logic internally with uniform spacing
   const bool success = materialData_->updateMaterial(materialId, material, field);
+  if (success && fields) materialData_->restoreRandomFields(*fields);
 
   if (success && gridExists) {
     inheritCellsFromMaterial(*gridData_, *materialData_, modelSettings_, affectedCells);

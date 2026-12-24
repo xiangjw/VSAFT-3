@@ -3049,6 +3049,45 @@ private slots:
         QCOMPARE(kx(pm, 1), 5.0e-3);
     }
 
+    // #283 review: undoing an edit of a random material restores its field. The imported field is not regenerable
+    // from its seed, so an undo that regenerates instead of restoring loses it.
+    void updateMaterial_undoRedoRestoresRandomField() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 4, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}}));
+        QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, sandId)); // after the field, so the cells inherit it
+        const auto kxField = [&] {
+            for (const auto& field : pm.materialData().cachedRandomFields()) {
+                if (field.materialId == sandId && field.property == kxProperty) return field.values;
+            }
+            return std::vector<double>{};
+        };
+        const auto original = kxField();
+        const auto originalCells = pm.gridData().cellProperties();
+
+        auto edited = *pm.materialData().getMaterial(sandId);
+        auto randomKx = edited.getProperty(kxProperty);
+        randomKx.variance = 0.8;
+        edited.setProperty(kxProperty, randomKx);
+        QVERIFY(pm.updateMaterial(sandId, edited));
+        const auto updated = kxField();
+        const auto updatedCells = pm.gridData().cellProperties();
+        QVERIFY(updated != original);
+
+        pm.undoStack()->undo();
+        QCOMPARE(kxField(), original);
+        compareCellProperties(pm, originalCells);
+        pm.undoStack()->redo();
+        QCOMPARE(kxField(), updated);
+        compareCellProperties(pm, updatedCells);
+    }
+
     void removeBC_isOneUndoableOperationAcrossStresses() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -3678,6 +3717,7 @@ private slots:
         pm.undoStack()->undo(); // the material edit comes off first
         QCOMPARE(kx(pm, 0), originalKx); // #283: material edits are on the linear undo stack
         pm.undoStack()->undo(); // then the spacing
+        QCOMPARE(kx(pm, 0), originalKx);
         pm.undoStack()->redo();
         pm.undoStack()->redo();
         QCOMPARE(kx(pm, 0), 3.0e-3);
@@ -3685,10 +3725,11 @@ private slots:
     }
 
     // #283: material add and update are undoable, so these expectations changed.
-    void assignMaterialUndo_keepsMaterialEditsMadeAfterTheAssignment() {
+    void assignMaterialUndo_undoesMaterialEditsMadeAfterTheAssignmentFirst() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int base = materialIdOf(pm, 0);
+        const double originalKx = kx(pm, 0);
         const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
         QVERIFY(pm.assignMaterialToCells({0}, sand));
 
@@ -3699,7 +3740,7 @@ private slots:
         pm.undoStack()->undo(); // the material edit
         pm.undoStack()->undo(); // cell 0 returns to base, which has its original Kx again
         QCOMPARE(materialIdOf(pm, 0), base);
-        QVERIFY(kx(pm, 0) != 3.0e-3);
+        QCOMPARE(kx(pm, 0), originalKx);
         pm.undoStack()->redo();
         pm.undoStack()->redo();
         QCOMPARE(materialIdOf(pm, 0), sand);
@@ -4063,7 +4104,7 @@ private slots:
     }
 
     // #283: material add and update are undoable, so these expectations changed.
-    void assignMaterialUndo_refinedChildFollowsEditedMaterial() {
+    void assignMaterialUndo_refinedChildReturnsToMaterialSample() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 4, 1, 1));
         const auto randomMaterial = [](double mean) {
@@ -4079,13 +4120,15 @@ private slots:
         QVERIFY(pm.assignMaterialToCells({0, 1, 2, 3}, original));
         QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
         QCOMPARE(kx(pm, 1), kx(pm, 0));
+        const double originalSample = kx(pm, 0);
         const int replacement = pm.addMaterial(Model::MaterialDefinition(0, "replacement"));
         QVERIFY(pm.assignMaterialToCells({1}, replacement));
         QVERIFY(pm.updateMaterial(original, randomMaterial(5e-3)));
         const double currentSample = kx(pm, 0);
         QVERIFY(pm.undoStack()->undo()); // the material edit
         QVERIFY(pm.undoStack()->undo()); // the replacement assignment
-        QCOMPARE(kx(pm, 1), kx(pm, 0));
+        QCOMPARE(kx(pm, 0), originalSample);
+        QCOMPARE(kx(pm, 1), originalSample);
         QVERIFY(pm.undoStack()->redo());
         QVERIFY(pm.undoStack()->redo());
         QCOMPARE(kx(pm, 0), currentSample);

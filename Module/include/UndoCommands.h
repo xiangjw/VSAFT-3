@@ -6,8 +6,10 @@
 #include <vector>
 #include <bitset>
 #include <map>
+#include <optional>
 
 #include "BoundaryConditionData.h"
+#include "MaterialData.h"
 #include "MaterialDefinition.h"
 
 namespace Model {
@@ -91,19 +93,24 @@ private:
 // The definition and its cells are written before the push; the first redo() does nothing.
 class MODULE_API UpdateMaterialCommand : public QUndoCommand {
 public:
-  UpdateMaterialCommand(int materialId,
-                        const Model::MaterialDefinition& previous,
-                        const Model::MaterialDefinition& updated,
-                        ProjectManager* manager,
+  // One side of the edit. fields: the random-field cache at that side, nullopt when neither side is random.
+  struct Side {
+    Model::MaterialDefinition definition;
+    std::optional<Model::MaterialData::RandomFieldState> fields;
+  };
+
+  UpdateMaterialCommand(int materialId, Side previous, Side updated, ProjectManager* manager,
                         QUndoCommand* parent = nullptr);
 
   void undo() override;
   void redo() override;
 
 private:
+  bool write(const Side& side);
+
   int materialId_;
-  Model::MaterialDefinition previous_;
-  Model::MaterialDefinition updated_;
+  Side previous_;
+  Side updated_;
   bool firstRedo_ = true;
   ProjectManager* manager_;
 };

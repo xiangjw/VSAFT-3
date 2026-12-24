@@ -158,21 +158,22 @@ void AddMaterialCommand::redo() {
 // UpdateMaterialCommand
 // ============================================================================
 
-UpdateMaterialCommand::UpdateMaterialCommand(const int materialId,
-                                             const Model::MaterialDefinition& previous,
-                                             const Model::MaterialDefinition& updated,
-                                             ProjectManager* manager,
-                                             QUndoCommand* parent)
+UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Side previous, Side updated,
+                                             ProjectManager* manager, QUndoCommand* parent)
   : QUndoCommand(parent)
     , materialId_(materialId)
-    , previous_(previous)
-    , updated_(updated)
+    , previous_(std::move(previous))
+    , updated_(std::move(updated))
     , manager_(manager) {
-  setText(QString("Edit Material: %1").arg(QString::fromStdString(updated.name())));
+  setText(QString("Edit Material: %1").arg(QString::fromStdString(updated_.definition.name())));
+}
+
+bool UpdateMaterialCommand::write(const Side& side) {
+  return manager_->writeMaterial(materialId_, side.definition, side.fields ? &*side.fields : nullptr);
 }
 
 void UpdateMaterialCommand::undo() {
-  if (!manager_->writeMaterial(materialId_, previous_)) {
+  if (!write(previous_)) {
     qWarning("UpdateMaterialCommand::undo: material %d could not be restored", materialId_);
     setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
   }
@@ -183,7 +184,7 @@ void UpdateMaterialCommand::redo() {
     firstRedo_ = false; // already written by ProjectManager::updateMaterial
     return;
   }
-  if (!manager_->writeMaterial(materialId_, updated_)) {
+  if (!write(updated_)) {
     qWarning("UpdateMaterialCommand::redo: material %d could not be rewritten", materialId_);
     setObsolete(true);
   }

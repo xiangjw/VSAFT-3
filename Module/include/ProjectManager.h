@@ -366,10 +366,13 @@ private:
   friend class ProjectUndoStack;
   friend class UpdateMaterialCommand;
   // Writes a material definition and its cells without marking Dirty or pushing undo: the caller owns both.
-  bool writeMaterial(int materialId, const Model::MaterialDefinition& material);
+  // fields: random fields to restore in place of generating them (undo and redo); nullptr generates.
+  bool writeMaterial(int materialId, const Model::MaterialDefinition& material,
+                     const Model::MaterialData::RandomFieldState* fields);
   // affectedCells: the cells using materialId, as found just before the write.
   bool writeMaterial(int materialId, const Model::MaterialDefinition& material,
-                     const std::vector<long>& affectedCells);
+                     const std::vector<long>& affectedCells,
+                     const Model::MaterialData::RandomFieldState* fields = nullptr);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;
