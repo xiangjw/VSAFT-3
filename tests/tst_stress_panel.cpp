@@ -678,6 +678,7 @@ private slots:
         QCOMPARE(wellTable->rowCount(), 1);
         QVERIFY(pm.removeWell(wellId));
         QCOMPARE(wellTable->rowCount(), 0);
+        QVERIFY(!pm.undoStack()->canUndo()); // removeWell is history-clearing: nothing is left to undo
     }
 
     // updateWell is undoable (#283): the table shows the new name, then the old one after undo, then the new again.
