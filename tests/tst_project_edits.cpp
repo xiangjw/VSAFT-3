@@ -1306,6 +1306,31 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // Importing the points already in the project changes nothing, so it must not push an undo step or mark Dirty.
+    void importIdenticalHardDataIsNoOp() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 1.0;
+        QCOMPARE(pm.addHardDataPoint(point), 0);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const int before = stack->count();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = dir.filePath("same.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z\n1,0,0\n";
+        }
+        std::string error;
+        QVERIFY2(pm.importHardDataFromCSV(path, error), error.c_str());
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(stack->count(), before);
+        QVERIFY(!pm.isDirty());
+    }
+
     // #283: adding and editing a well are undoable; redo restores the well under its own id, and undo emits
     // wellsChanged so the well list refreshes.
     void wellEdits_undoRedoRestoreTheWellAndTrackDirty() {

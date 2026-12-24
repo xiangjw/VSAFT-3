@@ -827,9 +827,8 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
   // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
   // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
-  undoStack_->push(new EditValueCommand<int>("Move stress", from, stressData_->indexOf(stressId), [this, stressId](const int& to) {
-    stressData_->moveStress(stressId, to);
-  }));
+  undoStack_->push(new EditValueCommand<int>("Move stress", from, stressData_->indexOf(stressId),
+                                             [this, stressId](const int& to) { stressData_->moveStress(stressId, to); }));
   return true;
 }
 
@@ -838,11 +837,13 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
 
 // Hard data is a short list addressed by index, so each edit stores the whole list before and after it.
 void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after) {
+  auto before = hardData_->getAllDataPoints();
+  if (before == after) return; // nothing changes, so no undo step and no Dirty (importIdenticalHardDataIsNoOp)
   auto apply = [this](const std::vector<Model::HardDataPoint>& points) {
     applyTrackedByStack([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
   };
   undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
-      text, hardData_->getAllDataPoints(), std::move(after), std::move(apply)));
+      text, std::move(before), std::move(after), std::move(apply)));
 }
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
@@ -879,7 +880,8 @@ bool ProjectManager::removeHardDataPoint(const int index) {
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
-  // Tests: hardDataEdits_undoRedoRestoreThePointsAndTrackDirty (success), failedHardDataImportLeavesProjectCleanAndDataIntact (failure).
+  // Tests: hardDataEdits_undoRedoRestoreThePointsAndTrackDirty (success), failedHardDataImportLeavesProjectCleanAndDataIntact
+  // (failure).
   Model::HardData imported; // a bad file changes nothing
   if (!imported.importFromCSV(filename, errorMessage)) return false;
   pushHardDataEdit("Import hard data", imported.getAllDataPoints());
