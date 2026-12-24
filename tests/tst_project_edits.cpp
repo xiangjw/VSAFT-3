@@ -1379,6 +1379,33 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // #283 review: undoing the switch to Inverse puts back the inherited cell value that followed the model type.
+    void modelSettingsEdit_undoRestoresCellValuesThatFollowTheModelType() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        sand.setPropertyEstimation(kxProperty, true); // only an estimated property reads its mean in an inverse run
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2}}}));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, sandId));
+        const double forward = kx(pm, 0);
+
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        const double estimated = kx(pm, 0);
+        QVERIFY(estimated != forward); // the switch changed the inherited value, so undo has something to restore
+
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), forward);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), estimated);
+    }
+
     // Moving a stress is undoable: undo puts it back in its old place.
     void moveStress_undoRedoRestoresTheOrderAndTracksDirty() {
         auto& pm = Module::ProjectManager::instance();
