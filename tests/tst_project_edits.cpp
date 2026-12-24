@@ -3808,6 +3808,66 @@ private slots:
         QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("gravel"));
     }
 
+    // #283 gap: a material added after a removal, then the removal undone, keeps both ids apart.
+    void removeMaterial_addAfterRemovalThenUndoRestoresBoth() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        auto* stack = pm.undoStack();
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "sand"));
+        QVERIFY(pm.removeMaterial(sand));
+        const int clay = pm.addMaterial(Model::MaterialDefinition(0, "clay"));
+        QVERIFY(clay != sand);
+
+        stack->undo(); // add clay
+        stack->undo(); // remove sand
+        QCOMPARE(pm.materialData().getMaterial(sand)->name(), std::string("sand"));
+        QVERIFY(pm.materialData().getMaterial(clay) == nullptr);
+
+        stack->redo();
+        stack->redo();
+        QVERIFY(pm.materialData().getMaterial(sand) == nullptr);
+        QCOMPARE(pm.materialData().getMaterial(clay)->name(), std::string("clay"));
+    }
+
+    // #283 review: a material re-insert or removal that cannot apply drops its command instead of duplicating
+    // the id or dereferencing a missing material. The data is changed behind the stack's back to force it.
+    void materialCommand_inapplicableReinsertOrRemovalDropsTheCommand() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        auto* stack = pm.undoStack();
+        const auto copiesOf = [&](const int id) {
+            return std::ranges::count_if(pm.materialData().getAllMaterials(),
+                                         [id](const auto& m) { return m.id() == id; });
+        };
+
+        // Add redo: the id is already back
+        stack->clear();
+        const int sand = pm.addMaterial(Model::MaterialDefinition(0, "silt"));
+        const auto silt = *pm.materialData().getMaterial(sand);
+        stack->undo();
+        pm.materialData().directAddMaterial(silt);
+        stack->redo();
+        QCOMPARE(copiesOf(sand), 1);
+        QCOMPARE(stack->count(), 0);
+
+        // Remove undo: the id is already back
+        stack->clear();
+        QVERIFY(pm.removeMaterial(sand));
+        pm.materialData().directAddMaterial(silt);
+        stack->undo();
+        QCOMPARE(copiesOf(sand), 1);
+        QCOMPARE(stack->count(), 0);
+
+        // Remove redo: the material is already gone
+        stack->clear();
+        QVERIFY(pm.removeMaterial(sand));
+        stack->undo();
+        QVERIFY(pm.materialData().removeMaterial(sand));
+        stack->redo();
+        QCOMPARE(stack->count(), 0);
+        QVERIFY(!stack->canUndo());
+    }
+
     void removeBC_redoThenUndoRestoresTheDefinitionEditedInBetween() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));

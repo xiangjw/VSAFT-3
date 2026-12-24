@@ -22,6 +22,16 @@ void writeCell(ProjectManager& manager, const long cellId, const int materialId,
   manager.gridData().setCell(static_cast<int>(cellId), properties, mask);
 }
 
+// Re-insert a material under its own id, at its original position (ids ascend in insertion order).
+// Refuses an id that is already present, so a stale command cannot duplicate it.
+bool reinsertMaterial(Model::MaterialData& data, const Model::MaterialDefinition& material) {
+  if (data.getMaterial(material.id())) return false;
+  data.directAddMaterial(material);
+  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
+  emit data.materialsChanged();
+  return true;
+}
+
 } // namespace
 
 // ============================================================================
@@ -96,17 +106,19 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
 }
 
 void RemoveMaterialCommand::undo() {
-  // Re-insert with the original id, at its original position (ids ascend in insertion order)
-  auto& data = manager_->materialData();
-  data.directAddMaterial(material_);
-  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
-  emit data.materialsChanged();
+  if (!reinsertMaterial(manager_->materialData(), material_)) {
+    qWarning("RemoveMaterialCommand::undo: material %d is already present", materialId_);
+    setObsolete(true); // QUndoStack drops it, so the stack never claims a state the data did not reach
+  }
 }
 
 void RemoveMaterialCommand::redo() {
-  // The definition may have been edited since the last undo: the next undo restores what is removed now.
-  material_ = *manager_->materialData().getMaterial(materialId_);
-  manager_->materialData().removeMaterial(materialId_);
+  // No recapture of the definition: every material edit is on the stack (#283), so an edit after undo drops
+  // this redo, and the definition here is always material_.
+  if (!manager_->materialData().removeMaterial(materialId_)) {
+    qWarning("RemoveMaterialCommand::redo: material %d could not be removed", materialId_);
+    setObsolete(true);
+  }
 }
 
 // ============================================================================
@@ -136,10 +148,10 @@ void AddMaterialCommand::redo() {
     firstRedo_ = false; // already added by ProjectManager::addMaterial
     return;
   }
-  auto& data = manager_->materialData();
-  data.directAddMaterial(material_);
-  std::ranges::sort(data.getAllMaterials(), {}, &Model::MaterialDefinition::id);
-  emit data.materialsChanged();
+  if (!reinsertMaterial(manager_->materialData(), material_)) {
+    qWarning("AddMaterialCommand::redo: material %d is already present", materialId_);
+    setObsolete(true);
+  }
 }
 
 // ============================================================================

@@ -211,6 +211,8 @@ int ProjectManager::addMaterial(const MaterialDefinition& material) {
 
   const int newId = materialData_->addMaterial(material);
   // The stored copy carries the assigned id, so undo and redo re-add it under the same id.
+  // No markDirty() (removed for #283): the push marks the project dirty (materialEdits_undoRedoTrackDirtyAndSignals,
+  // tst_materials_panel addSelectsMaterialAndDirtiesProject). The invalid-material return changes nothing.
   undoStack_->push(new AddMaterialCommand(newId, *materialData_->getMaterial(newId), this));
   return newId;
 }
@@ -247,8 +249,9 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   if (!writeMaterial(materialId, material, affectedCells)) {
     return false;
   }
-  // No markDirty() here: the push below marks the project dirty through the undo stack, which is
-  // what isDirty() follows. Keep the stored copy, as AddMaterialCommand does: redo writes what the model holds.
+  // No markDirty() (removed for #283): the push below marks the project dirty through the undo stack, which
+  // isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals). The early returns above change nothing, so
+  // they need no dirty mark. Keep the stored copy, as AddMaterialCommand does: redo writes what the model holds.
   undoStack_->push(new UpdateMaterialCommand(materialId, previous, *materialData_->getMaterial(materialId), this));
   return true;
 }
@@ -263,6 +266,8 @@ bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinitio
 
 bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
                                    const std::vector<long>& affectedCells) {
+  // No markDirty() (removed for #283): every caller is updateMaterial or UpdateMaterialCommand, and the stack
+  // index move that goes with each write is what marks the project dirty.
   const bool gridExists = gridData_->isInitialized();
 
   // Base grid (ignoring refinement) as the random fields see it
