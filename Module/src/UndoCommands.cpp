@@ -114,14 +114,18 @@ RemoveMaterialCommand::RemoveMaterialCommand(const int materialId,
 }
 
 void RemoveMaterialCommand::undo() {
-  dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, "RemoveMaterialCommand::undo",
-             materialId_);
+  const bool applied = reinsertMaterial(manager_->materialData(), material_);
+  // The removal dropped the material's fields, so put back the cache it left
+  // (removeMaterial_randomFieldIsDroppedAndRestoredByUndo).
+  if (applied && fields_) manager_->materialData().restoreRandomFields(*fields_);
+  dropUnless(applied, *this, "RemoveMaterialCommand::undo", materialId_);
 }
 
 void RemoveMaterialCommand::redo() {
-  // No recapture of the definition: the only writer of a definition in Module and GUI is
-  // ProjectManager::updateMaterial, which pushes a command and so drops this redo after an undo
-  // (removeMaterial_editAfterUndoDropsTheRedoBranch). When redo runs, the stored definition is material_.
+  // No recapture of the definition: every definition edit goes through ProjectManager::updateMaterial, which
+  // pushes a command and so drops this redo after an undo (removeMaterial_editAfterUndoDropsTheRedoBranch). A new
+  // writer that bypasses that push would leave material_ stale.
+  fields_ = manager_->materialData().saveRandomFields(); // a failed removal leaves the cache as it was
   dropUnless(manager_->materialData().removeMaterial(materialId_), *this, "RemoveMaterialCommand::redo",
              materialId_);
 }

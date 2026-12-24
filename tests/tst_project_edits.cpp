@@ -3871,6 +3871,31 @@ private slots:
         QCOMPARE(pm.materialData().getMaterial(clay)->name(), std::string("clay"));
     }
 
+    // #283 review: removing a random material drops its fields with it, and undo brings them back.
+    void removeMaterial_randomFieldIsDroppedAndRestoredByUndo() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 4, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2, 0.3, 0.4}}}));
+        const auto original = pm.materialData().cachedRandomFields();
+        QCOMPARE(original.size(), size_t(1));
+
+        QVERIFY(pm.removeMaterial(sandId));
+        QVERIFY(pm.materialData().cachedRandomFields().empty()); // no field for a material that no longer exists
+
+        pm.undoStack()->undo();
+        QCOMPARE(pm.materialData().cachedRandomFields().size(), size_t(1));
+        QCOMPARE(pm.materialData().cachedRandomFields().front().values, original.front().values);
+
+        pm.undoStack()->redo();
+        QVERIFY(pm.materialData().cachedRandomFields().empty());
+    }
+
     // #283 review: a material re-insert or removal that cannot apply drops its command instead of duplicating
     // the id or dereferencing a missing material. The data is changed behind the stack's back to force it.
     void materialCommand_inapplicableReinsertOrRemovalDropsTheCommand() {

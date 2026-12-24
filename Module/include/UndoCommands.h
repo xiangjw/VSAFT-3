@@ -63,6 +63,7 @@ public:
 private:
   int materialId_;
   Model::MaterialDefinition material_; // Only unused materials are removed, so no cell assignments to restore
+  std::optional<Model::MaterialData::RandomFieldState> fields_; // the field cache before the removal, for undo
   ProjectManager* manager_;
 };
 

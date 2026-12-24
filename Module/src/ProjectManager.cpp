@@ -268,8 +268,8 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
 
 bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
                                    const Model::MaterialData::RandomFieldState* fields) {
-  // Marks nothing Dirty: writeMaterial is private, so its only callers are updateMaterial and the friend
-  // UpdateMaterialCommand, and the stack index move that goes with each write is what marks the project Dirty.
+  // Marks nothing Dirty: the stack index move from the command push that follows each write is what marks the
+  // project Dirty (see updateMaterial).
   const bool gridExists = gridData_->isInitialized();
   std::vector<long> affectedCells;
   if (gridExists) affectedCells = materialData_->getCellsWithMaterial(materialId);
