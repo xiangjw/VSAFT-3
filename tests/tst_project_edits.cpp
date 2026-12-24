@@ -1438,6 +1438,49 @@ private slots:
         QCOMPARE(kx(pm, 0), estimated);
     }
 
+    // Pins that the inverse-model switch and its undo leave the project clean: its cell writes must not mark Dirty.
+    void modelTypeSwitch_undoRestoresCleanState() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        pm.markClean();
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        QVERIFY(pm.isDirty());
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Pins that an explicit cell value survives the inverse-model switch and its undo and redo, while inherited
+    // cells follow the model type.
+    void explicitCellOverrideSurvivesModelTypeSwitch() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        sand.setPropertyEstimation(kxProperty, true);
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2}}}));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, sandId));
+        CellEdit::setProperty(pm, 0, kxProperty, 7.0);
+        const double inherited = kx(pm, 1);
+
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        QCOMPARE(kx(pm, 0), 7.0);
+        QVERIFY(kx(pm, 1) != inherited);
+
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), 7.0);
+        QCOMPARE(kx(pm, 1), inherited);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), 7.0);
+    }
+
     // Moving a stress is undoable: undo puts it back in its old place.
     void moveStress_undoRedoRestoresTheOrderAndTracksDirty() {
         auto& pm = Module::ProjectManager::instance();

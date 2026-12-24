@@ -202,6 +202,10 @@ public:
   // history-clearing (commitHistoryClearingEdit, e.g. removeStress). Every edit is one or the other (#283).
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
+  // Each undoable edit has a test that checks it restores the data and tracks Dirty, e.g.
+  // addBC_undoRedoRestoresTheBCAndTracksDirty, hardDataEdits_undoRedoRestoreThePointsAndTrackDirty,
+  // wellEdits_undoRedoRestoreTheWellAndTrackDirty, timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty,
+  // modelSettingsEdit_undoRedoRestoresTheSettingsAndTracksDirty, moveStress_undoRedoRestoresTheOrderAndTracksDirty.
   // See GLOSSARY.md: Dirty, History-clearing edit.
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.

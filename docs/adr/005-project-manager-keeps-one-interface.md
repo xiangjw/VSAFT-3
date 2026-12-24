@@ -24,7 +24,7 @@ data) reached through `instance()` would shrink the surface a change touches.
 - **Change signals already sit in the Model objects.** `wellsChanged`, `stressesChanged`, `hardDataChanged` and
   `initialConditionsChanged` belong to the Model classes, and the GUI connects to them directly.
 - **The writable accessors are not used to bypass undo.** The GUI does not write wells, hard data or initial
-  conditions through them. Only `UndoCommands.cpp` (7 calls) and test setup (about 127 calls) do, so removing
+  conditions through them. Only the undo commands in `UndoCommands.cpp` and test setup do, so removing
   them would rework fixtures without fixing a defect.
 
 ## Consequences
@@ -33,10 +33,8 @@ data) reached through `instance()` would shrink the surface a change touches.
   [ADR 003](003-project-manager-stays-a-singleton.md)).
 - `assignWellToStress`, `removeWellFromStress` and `setNodeInitialState` have no non-test callers. They share
   the undoable path the GUI uses, so tests that call them exercise the real write path. They stay.
-- Hard-data edits and `moveStress` cannot be undone, while other edits can. This is a behaviour decision, not an
-  interface one, and no issue is filed for it. Decide it separately if users ask for it.
-  Update: decided in [#283](https://github.com/xiangjw/VSAFT-3/issues/283). Every edit except the history-clearing
-  ones now pushes an undo command; the interface did not change.
+- Every edit except the history-clearing ones (GLOSSARY) pushes an undo command, including hard-data edits and
+  `moveStress` ([#283](https://github.com/xiangjw/VSAFT-3/issues/283)). The interface did not change.
 
 ## Revisit when
 

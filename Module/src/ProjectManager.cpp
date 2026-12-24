@@ -110,8 +110,9 @@ private:
 };
 
 // Swaps a whole value: redo applies `after`, undo applies `before`. Unless `appliedBeforePush` is set, the first redo
-// (on push) applies `after` too, so `apply` must be idempotent. With it set, the edit is already in place when pushed
-// and the first redo does nothing.
+// (on push) applies `after` too, so `apply` must be idempotent (moveStress and the uniform initial conditions use it
+// this way: moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With it set,
+// the edit is already in place when pushed and the first redo does nothing.
 template <typename T>
 class EditValueCommand final : public QUndoCommand {
 public:
@@ -826,8 +827,8 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   };
   const int from = indexOfStress();
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
-  // Undo and redo move it back to a stored position. Adding or removing a stress clears the history, so the stress
-  // and the positions stay valid, and moveStress only returns false for "already there" (the first redo).
+  // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
+  // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
   undoStack_->push(new EditValueCommand<int>("Move stress", from, indexOfStress(), [this, stressId](const int& to) {
     stressData_->moveStress(stressId, to);
   }));
