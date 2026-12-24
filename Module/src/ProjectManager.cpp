@@ -717,6 +717,8 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
 
 // ========== Dirty State ==========
 
+// An edit that cannot be undone (a structural stress edit, a grid change) clears the history, so the stack cannot
+// track it: markDirty keeps the project Dirty until the next save.
 void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& change) {
   const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
   change();
@@ -817,15 +819,15 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->getStress(stressId)) {
     return false;
   }
-  const auto position = [this, stressId] {
+  const auto indexOfStress = [this, stressId] {
     const auto& stresses = stressData_->getAllStresses();
     return static_cast<int>(std::ranges::find(stresses, stressId, &Model::Stress::id) - stresses.begin());
   };
-  const int from = position();
+  const int from = indexOfStress();
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
   // Undo and redo move it back to a stored position. Adding or removing a stress clears the history, so the stress
-  // and the positions stay valid. The first redo finds it already in place.
-  undoStack_->push(new EditValueCommand<int>("Move stress", from, position(), [this, stressId](const int& to) {
+  // and the positions stay valid, and moveStress only returns false for "already there" (the first redo).
+  undoStack_->push(new EditValueCommand<int>("Move stress", from, indexOfStress(), [this, stressId](const int& to) {
     stressData_->moveStress(stressId, to);
   }));
   return true;
