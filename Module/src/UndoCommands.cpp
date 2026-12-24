@@ -32,13 +32,25 @@ bool reinsertMaterial(Model::MaterialData& data, const Model::MaterialDefinition
   return true;
 }
 
+// Re-insert a BC under its own id, at its original position (ids ascend in insertion order).
+// Refuses an id that is already present, so a stale command cannot duplicate it.
+// Mirrors reinsertMaterial above: the two stores share no base and differ in every accessor and signal, so a template
+// would need four accessor parameters for seven lines.
+bool reinsertBC(Model::BoundaryConditionData& data, const Model::BoundaryCondition& bc) {
+  if (data.getBC(bc.getId())) return false;
+  data.directAddBC(bc);
+  std::ranges::sort(data.getAllBCs(), {}, &Model::BoundaryCondition::getId);
+  emit data.bcsChanged();
+  return true;
+}
+
 // Drops a command whose undo or redo did not apply: QUndoStack deletes an obsolete command, so the stack never
 // claims a state the data did not reach. A dropped undo still moves the index, possibly onto the saved point, so
-// the project is marked Dirty until the next save (materialCommand_failedUndoKeepsProjectDirty).
-void dropUnless(const bool applied, QUndoCommand& command, ProjectManager& manager, const char* step,
-                const int materialId) {
+// the project is marked Dirty until the next save (materialCommand_failedUndoKeepsProjectDirty,
+// bcCommand_failedUndoKeepsProjectDirty). `id` is the material or BC id, for the log.
+void dropUnless(const bool applied, QUndoCommand& command, ProjectManager& manager, const char* step, const int id) {
   if (applied) return;
-  qWarning("%s: material %d could not be applied", step, materialId);
+  qWarning("%s: id %d could not be applied", step, id);
   command.setObsolete(true);
   manager.markDirty();
 }
@@ -141,7 +153,7 @@ AddMaterialCommand::AddMaterialCommand(const int materialId,
                                        const Model::MaterialDefinition& material,
                                        ProjectManager* manager,
                                        QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , materialId_(materialId)
     , material_(material)
     , manager_(manager) {
@@ -153,11 +165,7 @@ void AddMaterialCommand::undo() {
              materialId_);
 }
 
-void AddMaterialCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already added by ProjectManager::addMaterial
-    return;
-  }
+void AddMaterialCommand::reapply() {
   dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, *manager_, "AddMaterialCommand::redo", materialId_);
 }
 
@@ -167,7 +175,7 @@ void AddMaterialCommand::redo() {
 
 UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Snapshot previous, Snapshot updated,
                                              ProjectManager* manager, QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , materialId_(materialId)
     , previous_(std::move(previous))
     , updated_(std::move(updated))
@@ -183,12 +191,53 @@ void UpdateMaterialCommand::undo() {
   dropUnless(write(previous_), *this, *manager_, "UpdateMaterialCommand::undo", materialId_);
 }
 
-void UpdateMaterialCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already written by ProjectManager::updateMaterial
-    return;
-  }
+void UpdateMaterialCommand::reapply() {
   dropUnless(write(updated_), *this, *manager_, "UpdateMaterialCommand::redo", materialId_);
+}
+
+// ============================================================================
+// AddBCCommand
+// ============================================================================
+
+AddBCCommand::AddBCCommand(const Model::BoundaryCondition& bc, ProjectManager* manager, QUndoCommand* parent)
+  : AppliedBeforePushCommand(parent)
+    , bc_(bc)
+    , manager_(manager) {
+  setText(QString("Add BC: %1").arg(QString::fromStdString(bc.getName())));
+}
+
+void AddBCCommand::undo() {
+  // Removing the BC signals bcsChanged itself. Nodes assigned later were cleared by their own commands, which
+  // are undone first, so no assignment refers to it.
+  // Test: addBC_assignThenUndoBothLeavesNoAssignment.
+  dropUnless(manager_->bcData().removeBC(bc_.getId()), *this, *manager_, "AddBCCommand::undo", bc_.getId());
+}
+
+void AddBCCommand::reapply() {
+  dropUnless(reinsertBC(manager_->bcData(), bc_), *this, *manager_, "AddBCCommand::redo", bc_.getId());
+}
+
+// ============================================================================
+// UpdateBCCommand
+// ============================================================================
+
+UpdateBCCommand::UpdateBCCommand(const Model::BoundaryCondition& previous, const Model::BoundaryCondition& updated,
+                                 ProjectManager* manager, QUndoCommand* parent)
+  : AppliedBeforePushCommand(parent)
+    , previous_(previous)
+    , updated_(updated)
+    , manager_(manager) {
+  setText(QString("Edit BC: %1").arg(QString::fromStdString(updated.getName())));
+}
+
+void UpdateBCCommand::undo() {
+  dropUnless(manager_->bcData().updateBC(previous_.getId(), previous_), *this, *manager_, "UpdateBCCommand::undo",
+             previous_.getId());
+}
+
+void UpdateBCCommand::reapply() {
+  dropUnless(manager_->bcData().updateBC(updated_.getId(), updated_), *this, *manager_, "UpdateBCCommand::redo",
+             updated_.getId());
 }
 
 // ============================================================================

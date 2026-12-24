@@ -1182,7 +1182,7 @@ private slots:
     }
 
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.
-    // #283: the add and the removals are all undoable now, so each step is undone explicitly.
+    // Adding and removing materials and BCs are undoable edits, so the rollback is checked by undoing each step explicitly.
     void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
@@ -1201,12 +1201,14 @@ private slots:
         const int newBC = pm.addBC(Model::BoundaryCondition("New BC", Model::BCType::Head));
         QCOMPARE(newMaterial, deletedMaterial + 1);
         QCOMPARE(newBC, deletedBC + 1);
-        QVERIFY(pm.undoStack()->undo()); // the new material, now on the stack
+        QVERIFY(pm.undoStack()->undo()); // the new BC, now on the stack
+        QVERIFY(pm.undoStack()->undo()); // the new material
         QVERIFY(pm.undoStack()->undo()); // the BC removal
         QVERIFY(pm.undoStack()->undo()); // the material removal
         QVERIFY(pm.materialData().getMaterial(deletedMaterial));
         QVERIFY(pm.bcData().getBC(deletedBC));
         QVERIFY(!pm.materialData().getMaterial(newMaterial));
+        QVERIFY(!pm.bcData().getBC(newBC));
     }
 
     void failureWhileApplyingLoad_keepsCellPropertyValues() {

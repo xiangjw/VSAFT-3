@@ -47,6 +47,8 @@ public:
 
   // For deserialization: add well with its existing ID preserved
   void directAddWell(const WellDefinition& well);
+  // Replaces every well, keeping their ids, and emits wellsChanged (undo and redo of well edits). Ids are not reused.
+  void setWells(std::vector<WellDefinition> wells);
 
   // Import/Export
   // Fills an empty WellData; a failed import leaves it partly filled, so import into a temporary.

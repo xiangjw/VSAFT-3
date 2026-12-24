@@ -14,17 +14,17 @@ data) reached through `instance()` would shrink the surface a change touches.
 
 ## Reasons
 
-- **The domains are thin.** Wells, hard data and `moveStress` validate, write the Model object and call
-  `markDirty`. What is worth keeping in one place is shared: the undo commands (`EditStressCommand`,
-  `EditInitialConditionsCommand`), `commitHistoryClearingEdit`, dirty tracking, and the rule that `removeWell`
-  also removes the well from every stress.
+- **The domains are thin.** Wells, hard data and `moveStress` validate, then push an undo command (`pushWellEdit`,
+  `pushHardDataEdit`, `EditValueCommand`), or call `commitHistoryClearingEdit` for a history-clearing edit. What is
+  worth keeping in one place is shared: the undo commands (`EditStressCommand`, `EditInitialConditionsCommand`),
+  `commitHistoryClearingEdit`, dirty tracking, and the rule that `removeWell` also removes the well from every stress.
 - **Deletion test.** A facade would pass calls back into that machinery. Deleting it would make nothing
   disappear.
 - **No second adapter.** Each split would have one implementation, so the seam would be hypothetical.
 - **Change signals already sit in the Model objects.** `wellsChanged`, `stressesChanged`, `hardDataChanged` and
   `initialConditionsChanged` belong to the Model classes, and the GUI connects to them directly.
 - **The writable accessors are not used to bypass undo.** The GUI does not write wells, hard data or initial
-  conditions through them. Only `UndoCommands.cpp` (7 calls) and test setup (about 127 calls) do, so removing
+  conditions through them. Only the undo commands in `UndoCommands.cpp` and test setup do, so removing
   them would rework fixtures without fixing a defect.
 
 ## Consequences
@@ -33,8 +33,10 @@ data) reached through `instance()` would shrink the surface a change touches.
   [ADR 003](003-project-manager-stays-a-singleton.md)).
 - `assignWellToStress`, `removeWellFromStress` and `setNodeInitialState` have no non-test callers. They share
   the undoable path the GUI uses, so tests that call them exercise the real write path. They stay.
-- Hard-data edits and `moveStress` cannot be undone, while other edits can. This is a behaviour decision, not an
-  interface one, and no issue is filed for it. Decide it separately if users ask for it.
+- Every `ProjectManager` edit method except the history-clearing ones (GLOSSARY) pushes an undo command, including
+  hard-data edits and `moveStress` ([#283](https://github.com/xiangjw/VSAFT-3/issues/283)). A direct write to the
+  hard-data or initial-condition Model data bypasses this: it marks the project Dirty but cannot be undone. Nothing
+  enforces the split; review checks new edit methods. The interface did not change.
 
 ## Revisit when
 

@@ -110,6 +110,11 @@ void HardData::clear() {
   emit hardDataChanged();
 }
 
+void HardData::setDataPoints(std::vector<HardDataPoint> points) {
+  dataPoints_ = std::move(points);
+  emit hardDataChanged();
+}
+
 int HardData::addDataPoint(const HardDataPoint& point) {
   dataPoints_.push_back(point);
   emit hardDataChanged();
@@ -119,13 +124,6 @@ int HardData::addDataPoint(const HardDataPoint& point) {
 void HardData::updateDataPoint(const int index, const HardDataPoint& point) {
   if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
     dataPoints_[index] = point;
-    emit hardDataChanged();
-  }
-}
-
-void HardData::removeDataPoint(const int index) {
-  if (index >= 0 && index < static_cast<int>(dataPoints_.size())) {
-    dataPoints_.erase(dataPoints_.begin() + index);
     emit hardDataChanged();
   }
 }

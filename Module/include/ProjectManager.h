@@ -198,13 +198,19 @@ public:
   // projectReplaced once. `contents` is left holding the previous members.
   void replaceContents(ProjectContents& contents);
 
-  // Edits fall into three groups: undoable (push an undo command, e.g. updateStress), dirty-only (markDirty, no
-  // undo command, e.g. output times and settings), and history-clearing (commitHistoryClearingEdit, e.g. removeStress).
+  // Edit methods here fall into two groups: undoable (push an undo command, e.g. updateStress, updateModelSettings)
+  // and history-clearing (commitHistoryClearingEdit, e.g. removeStress) (#283). Nothing enforces the split: check a
+  // new edit method against it in review.
+  // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
+  // hard-data or initial-condition change made outside an undo command.
+  // Most undoable edits have a test in tests/tst_project_edits.cpp that checks the edit restores the data and tracks
+  // Dirty (grep the edit's name, or "_undoRedo").
   // See GLOSSARY.md: Dirty, History-clearing edit.
 
   // Dirty = the undo stack is off its clean (saved) state, or a non-undoable change happened since.
   bool isDirty() const { return nonUndoableDirty_ || !undoStack_->isClean(); }
-  // Records a change that has no undo command (settings, direct data edits).
+  // Records a change the undo stack cannot track: a history-clearing edit, an undo or redo step that could not be
+  // applied (dropUnless), or a hard-data or initial-condition change made outside an undo command.
   void markDirty();
   // The project was just saved: the current undo state becomes the clean one.
   void markClean();
@@ -306,6 +312,9 @@ signals:
   // The whole Project was replaced (successful load, new Project, grid replacement). Emitted once, after state and
   // Dirty status are final; a failed open emits nothing.
   void projectReplaced();
+  // Undo or redo changed the model settings, time stepping or output control. The edit itself does not emit it:
+  // its caller refreshes its own view.
+  void settingsRestoredByHistory();
 
 private:
   ProjectManager();
@@ -332,6 +341,20 @@ private:
   bool replacingData_{false}; // newProject/load rebuild the data: initial-condition signals are not edits
   bool holdDirtySignal_{false}; // a multi-step change (grid replacement) publishes only its final dirty state
   void emitIfDirtyChanged();
+  // Pushes an undoable replacement of every hard-data point with `after`.
+  void pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after);
+  // Runs `edit` on the wells and pushes it as one undoable step.
+  void pushWellEdit(const QString& text, const std::function<void()>& edit);
+  // Applies `after` and pushes it as one undoable step; undo and redo emit settingsRestoredByHistory.
+  void pushTimeStepEdit(const QString& text, const Model::TimeStepData& after);
+  // Pushes an undoable uniform initial-condition change from `before` to `after` through `set`; no-op if equal.
+  void pushUniformInitialEdit(double before, double after, bool (Model::InitialConditionData::*set)(double));
+  // Edits a copy of the output times and pushes it only if the output times changed.
+  void editOutputTimes(const QString& text, const std::function<void(Model::TimeStepData&)>& change);
+  // Runs `change` with replacingData_ set, so the stack-tracked data it writes is not marked dirty.
+  void applyTrackedByStack(const std::function<void()>& change);
+  // Sets the model settings and re-derives the cell values that follow the model type.
+  void applyModelSettings(const Model::ModelSettings& settings);
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
   // Dirty, publishing only the final dirty state.
   int insertStress(const Model::Stress& prepared);

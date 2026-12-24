@@ -7,6 +7,7 @@
 #include <bitset>
 #include <map>
 #include <optional>
+#include <utility>
 
 #include "BoundaryConditionData.h"
 #include "MaterialData.h"
@@ -23,6 +24,23 @@ class ProjectManager;
 
 // Which cell properties are preserved independently of their material.
 using PropertyMask = std::bitset<Model::HYDRO_PROPERTY_COUNT>;
+
+// An edit that ProjectManager writes before the push: the first redo() (the push itself) does nothing, and each
+// later redo() calls reapply(). A subclass whose first redo must apply the edit calls applyOnPush().
+class MODULE_API AppliedBeforePushCommand : public QUndoCommand {
+public:
+  using QUndoCommand::QUndoCommand;
+  void redo() final {
+    if (!std::exchange(firstRedoSkipped_, false)) reapply();
+  }
+
+protected:
+  void applyOnPush() { firstRedoSkipped_ = false; }
+
+private:
+  virtual void reapply() = 0;
+  bool firstRedoSkipped_ = true;
+};
 
 // ============================================================================
 // Material Assignment Command
@@ -70,8 +88,8 @@ private:
 // ============================================================================
 // Add Material Command
 // ============================================================================
-// The material is added before the push (its id is needed by the caller); the first redo() does nothing.
-class MODULE_API AddMaterialCommand : public QUndoCommand {
+// The material is added before the push (its id is needed by the caller).
+class MODULE_API AddMaterialCommand : public AppliedBeforePushCommand {
 public:
   AddMaterialCommand(int materialId,
                      const Model::MaterialDefinition& material,
@@ -79,20 +97,20 @@ public:
                      QUndoCommand* parent = nullptr);
 
   void undo() override;
-  void redo() override;
 
 private:
+  void reapply() override;
+
   int materialId_;
   Model::MaterialDefinition material_; // Stored with its assigned id
-  bool firstRedo_ = true;
   ProjectManager* manager_;
 };
 
 // ============================================================================
 // Update Material Command
 // ============================================================================
-// The definition and its cells are written before the push; the first redo() does nothing.
-class MODULE_API UpdateMaterialCommand : public QUndoCommand {
+// The definition and its cells are written before the push.
+class MODULE_API UpdateMaterialCommand : public AppliedBeforePushCommand {
 public:
   // The material before or after the edit. fields: the random-field cache then, nullopt when neither is random.
   struct Snapshot {
@@ -104,15 +122,50 @@ public:
                         QUndoCommand* parent = nullptr);
 
   void undo() override;
-  void redo() override;
 
 private:
+  void reapply() override;
   bool write(const Snapshot& snapshot);
 
   int materialId_;
   Snapshot previous_;
   Snapshot updated_;
-  bool firstRedo_ = true;
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Add BC Command
+// ============================================================================
+// The BC is added before the push (its id is needed by the caller).
+class MODULE_API AddBCCommand : public AppliedBeforePushCommand {
+public:
+  AddBCCommand(const Model::BoundaryCondition& bc, ProjectManager* manager, QUndoCommand* parent = nullptr);
+
+  void undo() override;
+
+private:
+  void reapply() override;
+
+  Model::BoundaryCondition bc_; // Stored with its assigned id
+  ProjectManager* manager_;
+};
+
+// ============================================================================
+// Update BC Command
+// ============================================================================
+// The BC is written before the push.
+class MODULE_API UpdateBCCommand : public AppliedBeforePushCommand {
+public:
+  UpdateBCCommand(const Model::BoundaryCondition& previous, const Model::BoundaryCondition& updated,
+                  ProjectManager* manager, QUndoCommand* parent = nullptr);
+
+  void undo() override;
+
+private:
+  void reapply() override;
+
+  Model::BoundaryCondition previous_;
+  Model::BoundaryCondition updated_;
   ProjectManager* manager_;
 };
 

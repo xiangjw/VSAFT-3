@@ -23,6 +23,7 @@
 #include "UndoCommands.h"
 #include <QUndoStack>
 #include <QScopedValueRollback>
+#include <QSignalBlocker>
 #include <numeric>
 #include <ranges>
 #include <algorithm>
@@ -33,6 +34,7 @@
 #include <optional>
 #include <set>
 #include <unordered_set>
+#include <utility>
 #include <vtkUnstructuredGrid.h>
 using Model::GridData;
 using Model::MaterialData;
@@ -107,18 +109,32 @@ private:
   Apply apply_;
 };
 
-class EditUniformInitialCommand final : public QUndoCommand {
+// Swaps a whole value: redo applies `after`, undo applies `before`. When the push applies the edit (`OnPush`), `apply`
+// must be idempotent (moveStress, the uniform initial conditions, hard data and wells use it this way:
+// moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With `BeforePush` the
+// edit is already in place when pushed and the first redo does nothing (time stepping, model settings).
+// Every call site passes one explicitly: pushTimeStepEdit and updateModelSettings write first (BeforePush); the uniform
+// initial conditions, moveStress, pushHardDataEdit and pushWellEdit let the push apply it (OnPush). pushWellEdit runs
+// the edit with signals blocked, so wellsChanged fires once, on the push.
+enum class EditApplied { OnPush, BeforePush };
+
+template <typename T>
+class EditValueCommand final : public AppliedBeforePushCommand {
 public:
-  EditUniformInitialCommand(double before, double after, std::function<void(double)> apply)
-      : before_(before), after_(after), apply_(std::move(apply)) {
-    setText("Edit uniform initial condition");
+  EditValueCommand(const QString& text, T before, T after, std::function<void(const T&)> apply,
+                   const EditApplied applied)
+      : before_(std::move(before)), after_(std::move(after)), apply_(std::move(apply)) {
+    setText(text);
+    if (applied == EditApplied::OnPush) applyOnPush();
   }
   void undo() override { apply_(before_); }
-  void redo() override { apply_(after_); }
+
 private:
-  double before_;
-  double after_;
-  std::function<void(double)> apply_;
+  void reapply() override { apply_(after_); }
+
+  T before_;
+  T after_;
+  std::function<void(const T&)> apply_;
 };
 }
 
@@ -139,13 +155,16 @@ ProjectManager::ProjectManager()
     hardData_(std::make_unique<Model::HardData>()),
     undoStack_(std::make_unique<ProjectUndoStack>()) {
   connect(undoStack_.get(), &QUndoStack::cleanChanged, this, &ProjectManager::emitIfDirtyChanged);
-  // Initial-condition edits are undoable: the uniform setters and commitInitialConditions push undo commands. The
-  // data emits only for an actual change (a renumbering by a grid edit blocks it), so every edit, from any caller,
-  // dirties the project; load and newProject end clean themselves (the whole-data replacement they do is not an
-  // edit, so it is not tracked while it runs).
+  // Initial-condition edits are undoable: the uniform setters and commitInitialConditions push undo commands, and
+  // their apply step runs under replacingData_, so the stack tracks them. This connection is the backstop for a
+  // change made outside an undo command (a direct write to the data): it still dirties the project. The data emits
+  // only for an actual change (a renumbering by a grid edit blocks it); load and newProject end clean themselves
+  // (the whole-data replacement they do is not an edit, so it is not tracked while it runs).
   connect(&initialConditionData_, &Model::InitialConditionData::initialConditionsChanged, this, [this] {
     if (!replacingData_) markDirty();
   });
+  // Hard-data edits are undoable too (pushHardDataEdit applies under replacingData_); like the initial conditions,
+  // a change made outside an undo command still dirties the project.
   connect(hardData_.get(), &Model::HardData::hardDataChanged, this, [this] {
     if (!replacingData_) markDirty();
   });
@@ -257,7 +276,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
   std::optional<Model::MaterialData::RandomFieldState> fieldsAfter;
   if (hasFields) fieldsAfter = materialData_->saveRandomFields();
-  // The push marks the project Dirty: firstRedo_ makes the command's first redo a no-op, so push always moves the
+  // The push marks the project Dirty: the command's first redo is a no-op (AppliedBeforePushCommand), so push moves the
   // stack index, which isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals,
   // materialEditsTrackDirtyStateAcrossSaveAndNoOps). The early returns above change nothing. Keep the stored copy,
   // as AddMaterialCommand does: redo writes what the model holds.
@@ -310,8 +329,10 @@ int ProjectManager::addBC(const BoundaryCondition& bc) {
   if (!bc.isValid()) {
     return -1;
   }
-  int newId = bcData_->addBC(bc);
-  markDirty();
+  const int newId = bcData_->addBC(bc);
+  // The stored copy carries the assigned id, so undo and redo re-add it under the same id. The push marks the
+  // project Dirty (addBC_undoRedoRestoresTheBCAndTracksDirty).
+  undoStack_->push(new AddBCCommand(*bcData_->getBC(newId), this));
   return newId;
 }
 
@@ -344,9 +365,11 @@ bool ProjectManager::updateBC(const int bcId, const BoundaryCondition& bc) {
   auto normalized = bc;
   normalized.setId(bcId); // the stored id is kept, so an unset id in the argument is not a change
   return writeIfChanged(*current, normalized, [&] {
-    const bool success = bcData_->updateBC(bcId, normalized); // bcData_ emits bcsChanged()
-    if (success) markDirty();
-    return success;
+    const BoundaryCondition previous = *current;
+    if (!bcData_->updateBC(bcId, normalized)) return false; // bcData_ emits bcsChanged()
+    // The push marks the project Dirty (updateBC_undoRedoRestoresTheDefinitionAndTracksDirty).
+    undoStack_->push(new UpdateBCCommand(previous, *bcData_->getBC(bcId), this));
+    return true;
   });
 }
 
@@ -428,18 +451,34 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
   if (!candidate.baseTimeSteppingMessage().empty()) return false;
   if (candidate == *timeStepData_) return true; // writing back the stored values changes nothing
 
-  *timeStepData_ = candidate;
-  markDirty();
+  pushTimeStepEdit("Edit time stepping", candidate);
   return true;
+}
+
+// Time stepping and output control are one small value, so each edit stores it whole before and after.
+void ProjectManager::pushTimeStepEdit(const QString& text, const TimeStepData& after) {
+  TimeStepData before = *timeStepData_;
+  *timeStepData_ = after;
+  undoStack_->push(new EditValueCommand<TimeStepData>(
+      text, std::move(before), after,
+      [this](const TimeStepData& value) {
+        *timeStepData_ = value;
+        emit settingsRestoredByHistory();
+      },
+      EditApplied::BeforePush));
+}
+
+// Edits a copy of the time stepping and pushes it when the output times change (a duplicate changes nothing).
+void ProjectManager::editOutputTimes(const QString& text, const std::function<void(TimeStepData&)>& change) {
+  TimeStepData candidate = *timeStepData_;
+  change(candidate);
+  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit(text, candidate);
 }
 
 bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
   if (!timeStepData_->isOutputTimeInRange(time)) return false;
-
-  const auto before = timeStepData_->outputTimes();
-  timeStepData_->addOutputTime(time);
-  if (timeStepData_->outputTimes() != before) markDirty(); // a duplicate is merged and changes nothing
+  editOutputTimes("Add output time", [time](TimeStepData& candidate) { candidate.addOutputTime(time); });
   return true;
 }
 
@@ -450,17 +489,16 @@ bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double
       return false;
     }
   }
-  const auto before = timeStepData_->outputTimes();
-  timeStepData_->clearOutputTimes();
-  for (const double time : times) timeStepData_->addOutputTime(time); // sorted, duplicates merged
-  if (timeStepData_->outputTimes() != before) markDirty();
+  editOutputTimes("Import output times", [&times](TimeStepData& candidate) {
+    candidate.clearOutputTimes();
+    for (const double time : times) candidate.addOutputTime(time); // sorted, duplicates merged
+  });
   return true;
 }
 
 bool ProjectManager::removeOutputTime(const size_t index) {
   if (index >= timeStepData_->outputTimes().size()) return false;
-  timeStepData_->removeOutputTime(index);
-  markDirty();
+  editOutputTimes("Remove output time", [index](TimeStepData& candidate) { candidate.removeOutputTime(index); });
   return true;
 }
 
@@ -477,8 +515,7 @@ bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const
       && timeStepData_->hasChosenOutputMode()) {
     return true;
   }
-  *timeStepData_ = candidate;
-  markDirty();
+  pushTimeStepEdit("Edit output control", candidate);
   return true;
 }
 
@@ -532,6 +569,19 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (settings == modelSettings_) {
     return true; // writing back the stored value changes nothing, so the project stays clean
   }
+  Model::ModelSettings before = modelSettings_;
+  applyModelSettings(settings);
+  undoStack_->push(new EditValueCommand<Model::ModelSettings>(
+      "Edit settings", std::move(before), settings,
+      [this](const Model::ModelSettings& value) {
+        applyModelSettings(value);
+        emit settingsRestoredByHistory();
+      },
+      EditApplied::BeforePush));
+  return true;
+}
+
+void ProjectManager::applyModelSettings(const Model::ModelSettings& settings) {
   const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
   if (inverseChanged && gridData_->isInitialized()) {
@@ -541,35 +591,32 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
                              std::views::iota(0L, gridData_->cellPropertyCount()));
     emit gridData_->cellPropertiesChanged();
   }
-  markDirty();
-  return true;
 }
 
 long ProjectManager::initialConditionNodeCount() const {
   return gridData_->isInitialized() ? gridData_->totalRefinedNodes() : 0;
 }
 
-bool ProjectManager::setUniformInitialHead(double head) {
-  const double before = initialConditionData_.uniformHead();
-  if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
-  if (head == before) return true;
-  auto apply = [this](double value) {
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.setUniformHead(value);
+void ProjectManager::pushUniformInitialEdit(const double before, const double after,
+                                            bool (Model::InitialConditionData::*set)(double)) {
+  if (after == before) return;
+  auto apply = [this, set](const double& value) {
+    applyTrackedByStack([&] { (initialConditionData_.*set)(value); });
   };
-  undoStack_->push(new EditUniformInitialCommand(before, head, std::move(apply)));
+  undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, after, std::move(apply),
+                                                EditApplied::OnPush));
+}
+
+bool ProjectManager::setUniformInitialHead(double head) {
+  if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
+  pushUniformInitialEdit(initialConditionData_.uniformHead(), head, &Model::InitialConditionData::setUniformHead);
   return true;
 }
 
 bool ProjectManager::setUniformInitialConcentration(double concentration) {
-  const double before = initialConditionData_.uniformConcentration();
   if (!Model::InitialConditionData::isValidUniform(initialConditionData_.uniformHead(), concentration)) return false;
-  if (concentration == before) return true;
-  auto apply = [this](double value) {
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.setUniformConcentration(value);
-  };
-  undoStack_->push(new EditUniformInitialCommand(before, concentration, std::move(apply)));
+  pushUniformInitialEdit(initialConditionData_.uniformConcentration(), concentration,
+                         &Model::InitialConditionData::setUniformConcentration);
   return true;
 }
 
@@ -599,8 +646,7 @@ bool ProjectManager::commitInitialConditions(const std::map<long, std::optional<
       if (value) values.nodeOverrides[nodeId] = *value;
       else values.nodeOverrides.erase(nodeId);
     }
-    const QScopedValueRollback guard(replacingData_, true);
-    initialConditionData_.deserialize(values);
+    applyTrackedByStack([&] { initialConditionData_.deserialize(values); });
   };
   undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
   return true;
@@ -676,6 +722,8 @@ bool ProjectManager::applyNodeInitialEdits(const std::vector<std::pair<long, Mod
 
 // ========== Dirty State ==========
 
+// An edit that cannot be undone (adding or removing a stress, removing a well, importing wells from CSV, replacing the
+// grid) clears the history, so the stack cannot track it: markDirty keeps the project Dirty until the next save.
 void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& change) {
   const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
   change();
@@ -776,20 +824,38 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->getStress(stressId)) {
     return false;
   }
-  if (stressData_->moveStress(stressId, newPosition)) markDirty(); // a move to the same place changes nothing
+  const int from = stressData_->indexOf(stressId);
+  if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
+  // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
+  // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
+  undoStack_->push(new EditValueCommand<int>(
+      "Move stress", from, stressData_->indexOf(stressId),
+      [this, stressId](const int& position) { stressData_->moveStress(stressId, position); }, EditApplied::OnPush));
   return true;
 }
 
 
 // ========== Hard Data Operations ==========
 
+// Hard data is a short list addressed by index, so each edit stores the whole list before and after it.
+void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after) {
+  auto before = hardData_->getAllDataPoints();
+  if (before == after) return; // nothing changes, so no undo step and no Dirty (importIdenticalHardDataIsNoOp)
+  auto apply = [this](const std::vector<Model::HardDataPoint>& points) {
+    applyTrackedByStack([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
+  };
+  undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
+      text, std::move(before), std::move(after), std::move(apply), EditApplied::OnPush));
+}
+
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
   if (!point.isValid()) {
     return -1;
   }
-  int index = hardData_->addDataPoint(point);
-  markDirty();
-  return index;
+  auto points = hardData_->getAllDataPoints();
+  points.push_back(point);
+  pushHardDataEdit("Add hard data point", std::move(points));
+  return hardData_->count() - 1;
 }
 
 bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
@@ -798,8 +864,9 @@ bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataP
     return false;
   }
   return writeIfChanged(*current, point, [&] {
-    hardData_->updateDataPoint(index, point);
-    markDirty();
+    auto points = hardData_->getAllDataPoints();
+    points[static_cast<size_t>(index)] = point;
+    pushHardDataEdit("Edit hard data point", std::move(points));
     return true;
   });
 }
@@ -808,17 +875,19 @@ bool ProjectManager::removeHardDataPoint(const int index) {
   if (!hardData_->getDataPoint(index)) {
     return false;
   }
-  hardData_->removeDataPoint(index);
-  markDirty();
+  auto points = hardData_->getAllDataPoints();
+  points.erase(points.begin() + index);
+  pushHardDataEdit("Remove hard data point", std::move(points));
   return true;
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
-  bool success = hardData_->importFromCSV(filename, errorMessage);
-  if (success) {
-    markDirty();
-  }
-  return success;
+  // Tests: hardDataEdits_undoRedoRestoreThePointsAndTrackDirty (success), failedHardDataImportLeavesProjectCleanAndDataIntact
+  // (failure).
+  Model::HardData imported; // a bad file changes nothing
+  if (!imported.importFromCSV(filename, errorMessage)) return false;
+  pushHardDataEdit("Import hard data", imported.getAllDataPoints());
+  return true;
 }
 
 bool ProjectManager::exportHardDataToCSV(const std::string& filename, std::string& errorMessage) const {
@@ -830,9 +899,29 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
     return -1;
   }
 
-  int newId = wellData_->addWell(well);
-  markDirty();
+  // removeWell and importWellsFromCSV clear the history, so the snapshots in the stack never name a removed well.
+  // Tests: removeWell_clearsHistoryAndStaysDirty, importWells_goodFileReplacesWellsAndClearsAssignmentsAndHistory.
+  int newId = -1;
+  pushWellEdit("Add well", [&] { newId = wellData_->addWell(well); });
   return newId;
+}
+
+// Runs `change` without dirty-marking: the undo stack tracks the edit, so the data's change signals must not mark it.
+void ProjectManager::applyTrackedByStack(const std::function<void()>& change) {
+  const QScopedValueRollback guard(replacingData_, true);
+  change();
+}
+
+// Runs `edit` silently, then pushes the step; the push's first redo applies the result and emits wellsChanged once.
+void ProjectManager::pushWellEdit(const QString& text, const std::function<void()>& edit) {
+  auto before = wellData_->getAllWells();
+  {
+    const QSignalBlocker silent(wellData_.get());
+    edit();
+  }
+  auto apply = [this](const std::vector<Model::WellDefinition>& wells) { wellData_->setWells(wells); };
+  undoStack_->push(new EditValueCommand<std::vector<Model::WellDefinition>>(
+      text, std::move(before), wellData_->getAllWells(), std::move(apply), EditApplied::OnPush));
 }
 
 bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& well) {
@@ -843,8 +932,7 @@ bool ProjectManager::updateWell(const int wellId, const Model::WellDefinition& w
   auto normalized = well;
   normalized.setId(wellId); // the stored id is kept, so an unset id in the argument is not a change
   return writeIfChanged(*current, normalized, [&] {
-    wellData_->updateWell(wellId, normalized);
-    markDirty();
+    pushWellEdit("Edit well", [&] { wellData_->updateWell(wellId, normalized); });
     return true;
   });
 }

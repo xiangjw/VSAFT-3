@@ -29,6 +29,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -880,6 +881,38 @@ private slots:
         QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellB));
     }
 
+    // #283/#42: assigning and removing a well on a stress are undoable (they go through updateStress).
+    void wellAssignment_undoRedoRestoresTheStressAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int stressId = pm.addStress(Model::Stress());
+        Model::WellDefinition well;
+        well.setName("A");
+        const int wellId = pm.addWell(well);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+
+        Model::WellStressAssignment monitoring;
+        monitoring.setWellId(wellId);
+        monitoring.setMonitoring(true);
+        QVERIFY(pm.assignWellToStress(stressId, wellId, monitoring));
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+
+        pm.markClean();
+        QVERIFY(pm.removeWellFromStress(stressId, wellId));
+        QVERIFY(!pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(pm.stressData().getStress(stressId)->hasWell(wellId));
+        QVERIFY(!pm.isDirty());
+    }
+
     // A refused well edit must say why, even when the refusal comes from another well's entry.
     void removeWellFromStressReportsWhyRefused() {
         auto& pm = Module::ProjectManager::instance();
@@ -1153,6 +1186,374 @@ private slots:
         QVERIFY(pm.updateBC(bc, stored));
         QVERIFY(!pm.isDirty());
         QCOMPARE(spy.count(), 0);
+    }
+
+    // #283: adding and editing a BC are undoable, restore the BC under its own id, and redo re-applies them.
+    void addBC_undoRedoRestoresTheBCAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged);
+
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(bc > 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+
+        stack->undo();
+        QVERIFY(pm.bcData().getBC(bc) == nullptr);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+
+        stack->redo();
+        QVERIFY(pm.bcData().getBC(bc) != nullptr);
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+        QVERIFY(pm.isDirty());
+    }
+
+    void updateBC_undoRedoRestoresTheDefinitionAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const int before = stack->count();
+
+        Model::BoundaryCondition renamed("renamed", Model::BCType::Head);
+        QVERIFY(pm.updateBC(bc, renamed));
+        QCOMPARE(stack->count(), before + 1);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("renamed"));
+
+        stack->undo();
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+        QVERIFY(!pm.isDirty());
+
+        stack->redo();
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("renamed"));
+        QVERIFY(pm.isDirty());
+    }
+
+    // #283: a BC undo that cannot apply is dropped and the project stays Dirty, as for materials.
+    void bcCommand_failedUndoKeepsProjectDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.bcData().removeBC(bc)); // behind the command's back
+        pm.undoStack()->undo();
+        QVERIFY(pm.isDirty());
+    }
+
+    // #283: undoing an added BC after assigning it leaves no node pointing at it. The undo stack, not AddBCCommand,
+    // undoes the assignment first; this test guards the pair's result, not that ordering alone.
+    void addBC_assignThenUndoBothLeavesNoAssignment() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        const int stressId = pm.addStress(Model::Stress());
+        pm.stressData().setCurrentStress(stressId);
+        const auto& nodes = pm.stressData().getStress(stressId)->nodeBCAssignments;
+        const int bc = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QCOMPARE(pm.assignBCToNodes(bc, {3}), Module::BCEditResult::Changed);
+
+        pm.undoStack()->undo(); // the assignment
+        pm.undoStack()->undo(); // the add
+        QVERIFY(nodes.empty());
+        QVERIFY(!pm.bcData().getBC(bc));
+
+        pm.undoStack()->redo();
+        pm.undoStack()->redo();
+        QCOMPARE(nodes, (std::map<long, int>{{3, bc}}));
+    }
+
+    // #283: adding, editing, removing and importing hard data are undoable; undo returns the project to clean and
+    // emits hardDataChanged so the panel refreshes.
+    void hardDataEdits_undoRedoRestoreThePointsAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.hardData(), &Model::HardData::hardDataChanged);
+        Model::HardDataPoint point;
+        point.x = 1.0;
+
+        const int index = pm.addHardDataPoint(point);
+        QCOMPARE(index, 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QCOMPARE(pm.hardData().count(), 0);
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+        stack->redo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 1.0);
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        Model::HardDataPoint moved = point;
+        moved.x = 2.0;
+        QVERIFY(pm.updateHardDataPoint(0, moved));
+        QCOMPARE(stack->count(), 2);
+        stack->undo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 1.0);
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+
+        pm.markClean();
+        QVERIFY(pm.removeHardDataPoint(0));
+        QCOMPARE(stack->count(), 3);
+        QCOMPARE(pm.hardData().count(), 0);
+        stack->undo();
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+        QVERIFY(!pm.isDirty());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = dir.filePath("hard.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z\n7,0,0\n8,0,0\n";
+        }
+        pm.markClean();
+        std::string error;
+        QVERIFY2(pm.importHardDataFromCSV(path, error), error.c_str());
+        QCOMPARE(pm.hardData().count(), 2);
+        QCOMPARE(stack->count(), 3); // replaces the undone removal's redo
+        stack->undo();
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(pm.hardData().getDataPoint(0)->x, 2.0);
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Importing the points already in the project changes nothing, so it must not push an undo step or mark Dirty.
+    void importIdenticalHardDataIsNoOp() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint point;
+        point.x = 1.0;
+        QCOMPARE(pm.addHardDataPoint(point), 0);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const int before = stack->count();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const std::string path = dir.filePath("same.csv").toStdString();
+        {
+            std::ofstream file(path);
+            file << "X,Y,Z\n1,0,0\n";
+        }
+        std::string error;
+        QVERIFY2(pm.importHardDataFromCSV(path, error), error.c_str());
+        QCOMPARE(pm.hardData().count(), 1);
+        QCOMPARE(stack->count(), before);
+        QVERIFY(!pm.isDirty());
+    }
+
+    // #283: adding and editing a well are undoable; redo restores the well under its own id, and undo emits
+    // wellsChanged so the well list refreshes.
+    void wellEdits_undoRedoRestoreTheWellAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm.wellData(), &Model::WellData::wellsChanged);
+        Model::WellDefinition well;
+        well.setName("W1");
+
+        const int id = pm.addWell(well);
+        QVERIFY(id > 0);
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        stack->undo();
+        QVERIFY(!pm.wellData().getWell(id));
+        QVERIFY(!pm.isDirty());
+        QVERIFY(spy.count() >= 2);
+        stack->redo();
+        QVERIFY(pm.wellData().getWell(id));
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W1"));
+        QVERIFY(pm.isDirty());
+
+        pm.markClean();
+        Model::WellDefinition renamed = *pm.wellData().getWell(id);
+        renamed.setName("W2");
+        QVERIFY(pm.updateWell(id, renamed));
+        QCOMPARE(stack->count(), 2);
+        stack->undo();
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W1"));
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(pm.wellData().getWell(id)->name(), std::string("W2"));
+
+        stack->undo();
+        stack->undo();
+        QVERIFY(pm.addWell(well) > id); // an undone well's id is not reused
+    }
+
+    // Time-stepping and output-control edits are undoable; undo and redo announce settingsRestoredByHistory for the panels,
+    // the edit itself does not (its caller refreshes).
+    void timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByHistory);
+        const double initialTotal = pm.timeStepData().totalSimulationTime();
+
+        QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+        QVERIFY(pm.setOutputControl(Model::TimeStepData::OutputMode::UserSpecified, 10.0));
+        QVERIFY(pm.addOutputTime(10.0));
+        QVERIFY(pm.addOutputTime(20.0));
+        QVERIFY(pm.removeOutputTime(0));
+        QVERIFY(pm.replaceOutputTimes({30.0, 40.0}));
+        QCOMPARE(stack->count(), 6);
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(pm.isDirty());
+
+        stack->undo(); // replace
+        QCOMPARE(pm.timeStepData().outputTimes(), std::vector<double>{20.0});
+        QCOMPARE(spy.count(), 1);
+        stack->undo(); // remove
+        QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{10.0, 20.0}));
+        stack->undo(); // add 20
+        stack->undo(); // add 10
+        QVERIFY(pm.timeStepData().outputTimes().empty());
+        stack->undo(); // output control
+        QVERIFY(pm.timeStepData().outputMode() != Model::TimeStepData::OutputMode::UserSpecified);
+        stack->undo(); // time steps
+        QCOMPARE(pm.timeStepData().totalSimulationTime(), initialTotal);
+        QVERIFY(!pm.isDirty());
+
+        while (stack->canRedo()) stack->redo();
+        QCOMPARE(pm.timeStepData().totalSimulationTime(), 100.0);
+        QCOMPARE(pm.timeStepData().outputMode(), Model::TimeStepData::OutputMode::UserSpecified);
+        QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{30.0, 40.0}));
+        QVERIFY(pm.isDirty());
+        QCOMPARE(spy.count(), 12);
+    }
+
+    // A model-settings edit is undoable, and undo puts back the cell values that follow the model type.
+    void modelSettingsEdit_undoRedoRestoresTheSettingsAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByHistory);
+        const auto before = pm.modelSettings();
+        auto changed = before;
+        changed.setMaxIterations(before.maxIterations() + 1);
+
+        QVERIFY(pm.updateModelSettings(changed));
+        QCOMPARE(stack->count(), 1);
+        QCOMPARE(spy.count(), 0);
+        stack->undo();
+        QVERIFY(pm.modelSettings() == before);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(spy.count(), 1);
+        stack->redo();
+        QVERIFY(pm.modelSettings() == changed);
+        QVERIFY(pm.isDirty());
+    }
+
+    // #283 review: undoing the switch to Inverse puts back the inherited cell value that followed the model type.
+    void modelSettingsEdit_undoRestoresCellValuesThatFollowTheModelType() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        sand.setPropertyEstimation(kxProperty, true); // only an estimated property reads its mean in an inverse run
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2}}}));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, sandId));
+        const double forward = kx(pm, 0);
+
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        const double estimated = kx(pm, 0);
+        QVERIFY(estimated != forward); // the switch changed the inherited value, so undo has something to restore
+
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), forward);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), estimated);
+    }
+
+    // Pins that the inverse-model switch and its undo leave the project clean: its cell writes must not mark Dirty.
+    void modelTypeSwitch_undoRestoresCleanState() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        pm.markClean();
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        QVERIFY(pm.isDirty());
+        pm.undoStack()->undo();
+        QVERIFY(!pm.isDirty());
+    }
+
+    // Pins that an explicit cell value survives the inverse-model switch and its undo and redo, while inherited
+    // cells follow the model type.
+    void explicitCellOverrideSurvivesModelTypeSwitch() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        constexpr auto kxProperty = Model::HydroProperty::Kx;
+        Model::MaterialDefinition sand(0, "Sand");
+        sand.setHomogeneous(false);
+        sand.setProperty(kxProperty, Model::RandomValue(1.0, 0.5, 12345, Model::CovarianceType::Exponential,
+                                                        1.0, 1.0, 1.0, kxProperty));
+        sand.setPropertyEstimation(kxProperty, true);
+        const int sandId = pm.addMaterial(sand);
+        QVERIFY(pm.materialData().setCachedRandomFields({{sandId, kxProperty, {0.1, 0.2}}}));
+        QVERIFY(pm.assignMaterialToCells({0, 1}, sandId));
+        CellEdit::setProperty(pm, 0, kxProperty, 7.0);
+        const double inherited = kx(pm, 1);
+
+        auto inverse = pm.modelSettings();
+        inverse.setModelType(Model::ModelSettings::ModelType::Inverse);
+        QVERIFY(pm.updateModelSettings(inverse));
+        QCOMPARE(kx(pm, 0), 7.0);
+        QVERIFY(kx(pm, 1) != inherited);
+
+        pm.undoStack()->undo();
+        QCOMPARE(kx(pm, 0), 7.0);
+        QCOMPARE(kx(pm, 1), inherited);
+        pm.undoStack()->redo();
+        QCOMPARE(kx(pm, 0), 7.0);
+    }
+
+    // Moving a stress is undoable: undo puts it back in its old place.
+    void moveStress_undoRedoRestoresTheOrderAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int first = pm.addStress(Model::Stress());
+        const int second = pm.addStress(Model::Stress());
+        QVERIFY(first >= 0 && second >= 0);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const auto order = [&] {
+            std::vector<int> ids;
+            for (const auto& stress : pm.stressData().getAllStresses()) ids.push_back(stress.id);
+            return ids;
+        };
+        const auto original = order();
+
+        QVERIFY(pm.moveStress(second, 0));
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        const auto moved = order();
+        QVERIFY(moved != original);
+        stack->undo();
+        QCOMPARE(order(), original);
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(order(), moved);
+        QVERIFY(pm.isDirty());
     }
 
     // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
@@ -3975,7 +4376,8 @@ private slots:
         QVERIFY(!stack->canUndo());
     }
 
-    void removeBC_redoThenUndoRestoresTheDefinitionEditedInBetween() {
+    // #283: updateBC is undoable, so an edit after the undo drops the removal's redo and the edit undoes alone.
+    void removeBC_editAfterUndoDropsTheRedoBranch() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
         const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
@@ -3985,11 +4387,31 @@ private slots:
         auto edited = *pm.bcData().getBC(bc);
         edited.setName("h2");
         QVERIFY(pm.updateBC(bc, edited));
+        QVERIFY(!pm.undoStack()->canRedo());
 
-        pm.undoStack()->redo();
-        QVERIFY(!pm.bcData().getBC(bc));
         pm.undoStack()->undo();
-        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h2"));
+        QCOMPARE(pm.bcData().getBC(bc)->getName(), std::string("h"));
+    }
+
+    // #283 gap: a BC added after a removal, then the removal undone, keeps both ids apart (mirrors the material case).
+    void removeBC_addAfterRemovalThenUndoRestoresBoth() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 2, 1));
+        auto* stack = pm.undoStack();
+        const int head = pm.addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        QVERIFY(pm.removeBC(head));
+        const int flux = pm.addBC(Model::BoundaryCondition("q", Model::BCType::Flux));
+        QVERIFY(flux != head);
+
+        stack->undo(); // add flux
+        stack->undo(); // remove head
+        QCOMPARE(pm.bcData().getBC(head)->getName(), std::string("h"));
+        QVERIFY(pm.bcData().getBC(flux) == nullptr);
+
+        stack->redo();
+        stack->redo();
+        QVERIFY(pm.bcData().getBC(head) == nullptr);
+        QCOMPARE(pm.bcData().getBC(flux)->getName(), std::string("q"));
     }
 
     void gridUndo_keepsAManualCellPropertyOnAnAssignedCell() {

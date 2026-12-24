@@ -71,6 +71,10 @@ Stress* StressData::getStress(const int stressId) {
   return it != stresses_.end() ? &*it : nullptr;
 }
 
+int StressData::indexOf(const int stressId) const {
+  return static_cast<int>(std::ranges::find(stresses_, stressId, &Stress::id) - stresses_.begin());
+}
+
 bool StressData::moveStress(const int stressId, int newPosition) {
   auto it = findStress(stressId);
   if (it == stresses_.end())

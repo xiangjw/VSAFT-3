@@ -34,6 +34,12 @@ void WellData::directAddWell(const WellDefinition& well) {
   nextId_ = std::max(nextId_, well.id() + 1);
 }
 
+void WellData::setWells(std::vector<WellDefinition> wells) {
+  wells_ = std::move(wells);
+  for (const auto& well : wells_) nextId_ = std::max(nextId_, well.id() + 1);
+  emit wellsChanged();
+}
+
 void WellData::takeWellsFrom(WellData& other) {
   swapData(other);
   emit wellsChanged();
