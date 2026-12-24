@@ -151,7 +151,7 @@ AddMaterialCommand::AddMaterialCommand(const int materialId,
                                        const Model::MaterialDefinition& material,
                                        ProjectManager* manager,
                                        QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , materialId_(materialId)
     , material_(material)
     , manager_(manager) {
@@ -163,11 +163,7 @@ void AddMaterialCommand::undo() {
              materialId_);
 }
 
-void AddMaterialCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already added by ProjectManager::addMaterial
-    return;
-  }
+void AddMaterialCommand::reapply() {
   dropUnless(reinsertMaterial(manager_->materialData(), material_), *this, *manager_, "AddMaterialCommand::redo", materialId_);
 }
 
@@ -177,7 +173,7 @@ void AddMaterialCommand::redo() {
 
 UpdateMaterialCommand::UpdateMaterialCommand(const int materialId, Snapshot previous, Snapshot updated,
                                              ProjectManager* manager, QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , materialId_(materialId)
     , previous_(std::move(previous))
     , updated_(std::move(updated))
@@ -193,11 +189,7 @@ void UpdateMaterialCommand::undo() {
   dropUnless(write(previous_), *this, *manager_, "UpdateMaterialCommand::undo", materialId_);
 }
 
-void UpdateMaterialCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already written by ProjectManager::updateMaterial
-    return;
-  }
+void UpdateMaterialCommand::reapply() {
   dropUnless(write(updated_), *this, *manager_, "UpdateMaterialCommand::redo", materialId_);
 }
 
@@ -206,7 +198,7 @@ void UpdateMaterialCommand::redo() {
 // ============================================================================
 
 AddBCCommand::AddBCCommand(const Model::BoundaryCondition& bc, ProjectManager* manager, QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , bc_(bc)
     , manager_(manager) {
   setText(QString("Add BC: %1").arg(QString::fromStdString(bc.getName())));
@@ -219,11 +211,7 @@ void AddBCCommand::undo() {
   dropUnless(manager_->bcData().removeBC(bc_.getId()), *this, *manager_, "AddBCCommand::undo", bc_.getId());
 }
 
-void AddBCCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already added by ProjectManager::addBC
-    return;
-  }
+void AddBCCommand::reapply() {
   dropUnless(reinsertBC(manager_->bcData(), bc_), *this, *manager_, "AddBCCommand::redo", bc_.getId());
 }
 
@@ -233,7 +221,7 @@ void AddBCCommand::redo() {
 
 UpdateBCCommand::UpdateBCCommand(const Model::BoundaryCondition& previous, const Model::BoundaryCondition& updated,
                                  ProjectManager* manager, QUndoCommand* parent)
-  : QUndoCommand(parent)
+  : AppliedBeforePushCommand(parent)
     , previous_(previous)
     , updated_(updated)
     , manager_(manager) {
@@ -245,11 +233,7 @@ void UpdateBCCommand::undo() {
              previous_.getId());
 }
 
-void UpdateBCCommand::redo() {
-  if (firstRedo_) {
-    firstRedo_ = false; // already written by ProjectManager::updateBC
-    return;
-  }
+void UpdateBCCommand::reapply() {
   dropUnless(manager_->bcData().updateBC(updated_.getId(), updated_), *this, *manager_, "UpdateBCCommand::redo",
              updated_.getId());
 }

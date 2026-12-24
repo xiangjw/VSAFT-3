@@ -135,6 +135,11 @@ private:
   std::function<void(const T&)> apply_;
   bool appliedBeforePush_;
 };
+
+// A stress's place in the stress list (0 = first): the value a "Move stress" edit swaps.
+struct StressPosition {
+  int index;
+};
 }
 
 // ========== Singleton Instance ==========
@@ -275,7 +280,7 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
   }
   std::optional<Model::MaterialData::RandomFieldState> fieldsAfter;
   if (hasFields) fieldsAfter = materialData_->saveRandomFields();
-  // The push marks the project Dirty: firstRedo_ makes the command's first redo a no-op, so push always moves the
+  // The push marks the project Dirty: the command's first redo is a no-op (AppliedBeforePushCommand), so push moves the
   // stack index, which isDirty() follows (materialEdits_undoRedoTrackDirtyAndSignals,
   // materialEditsTrackDirtyStateAcrossSaveAndNoOps). The early returns above change nothing. Keep the stored copy,
   // as AddMaterialCommand does: redo writes what the model holds.
@@ -827,8 +832,9 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
   // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
   // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
-  undoStack_->push(new EditValueCommand<int>("Move stress", from, stressData_->indexOf(stressId),
-                                             [this, stressId](const int& to) { stressData_->moveStress(stressId, to); }));
+  undoStack_->push(new EditValueCommand<StressPosition>(
+      "Move stress", {from}, {stressData_->indexOf(stressId)},
+      [this, stressId](const StressPosition& to) { stressData_->moveStress(stressId, to.index); }));
   return true;
 }
 
