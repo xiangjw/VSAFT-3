@@ -202,6 +202,7 @@ private slots:
         QCOMPARE(pm.initialConditionData().getNodeState(0), state);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void matchingValueEditedBetweenGridUndoRedoRemainsManual() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -225,6 +226,7 @@ private slots:
         QCOMPARE(kx(pm, 1), 1.0);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void explicitMatchingValueSurvivesRefinementUndoRedo() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -270,6 +272,7 @@ private slots:
         checkCell(1);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void explicitMatchingValueSurvivesProjectReload() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -293,6 +296,7 @@ private slots:
         QCOMPARE(kx(pm, 0), 1.0);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void explicitCellValueMatchingMaterialSurvivesAssignmentUndo() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -397,6 +401,7 @@ private slots:
 
     // Re-assigning the Material a cell already has is a change when the cell carries an override, even one that
     // equals the Material value: assignment resets to Material and clears the mask.
+    // #283: material add and update are undoable, so these expectations changed.
     void sameMaterialReassignClearsOverrideThatMatchesMaterial() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -428,6 +433,7 @@ private slots:
     }
 
     // One NaN rule: a cell value bit-identical to its Material default is inherited, NaN or not, in every path.
+    // #283: material add and update are undoable, so these expectations changed.
     void nanMaterialDefaultStaysInheritedThroughGridUndo() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -1792,6 +1798,7 @@ private slots:
         QCOMPARE(materialIdOf(pm, 1), id);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void assignMaterial_undoRedoRestoreIdsAndProperties() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
@@ -2344,6 +2351,7 @@ private slots:
         QCOMPARE(ic.getNodeHead(count - 1), 9.0);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void materialEditsTrackDirtyStateAcrossSaveAndNoOps() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 1, 1, 1));
@@ -3078,6 +3086,7 @@ private slots:
         QVERIFY(!pm.isDirty());
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void dirty_markDirtyCoversNonUndoableChange() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
@@ -3503,6 +3512,7 @@ private slots:
         QVERIFY(pm.isDirty());
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void editMaterial_afterRefineKeepsPropertyStorageInSync() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 2));
@@ -3522,6 +3532,7 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::out_of_range, pm.getCellProperties(8));
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void loadFailure_leavesOpenProjectUntouched() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 3, 3, 1));
@@ -3633,6 +3644,7 @@ private slots:
         QCOMPARE(kx(pm, 3), 3.0e-3);
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void assignMaterialUndo_keepsMaterialEditsMadeAfterTheAssignment() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 2, 2, 1));
@@ -3950,6 +3962,7 @@ private slots:
         verifyManual();
     }
 
+    // #283: material add and update are undoable, so these expectations changed.
     void assignMaterialUndo_refinedChildFollowsEditedMaterial() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 4, 1, 1));

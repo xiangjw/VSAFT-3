@@ -1182,6 +1182,7 @@ private slots:
     }
 
     // The file does not hold per-cell property values: the rollback must still give back the open project's own.
+    // #283: the add and the removals are all undoable now, so each step is undone explicitly.
     void failureWhileApplyingLoad_preservesIdsNeededByUndo() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();

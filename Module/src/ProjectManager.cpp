@@ -244,21 +244,26 @@ bool ProjectManager::updateMaterial(const int materialId, const MaterialDefiniti
     return true;
   }
 
-  if (!writeMaterial(materialId, material)) {
+  if (!writeMaterial(materialId, material, affectedCells)) {
     return false;
   }
-  // The write has happened; the command's first redo() must not apply it again.
-  // Keep the stored copy, as AddMaterialCommand does: redo must write what the model holds.
+  // No markDirty() here: the push below marks the project dirty through the undo stack, which is
+  // what isDirty() follows. Keep the stored copy, as AddMaterialCommand does: redo writes what the model holds.
   undoStack_->push(new UpdateMaterialCommand(materialId, previous, *materialData_->getMaterial(materialId), this));
   return true;
 }
 
 bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material) {
-  bool gridExists = gridData_->isInitialized();
   std::vector<long> affectedCells;
-  if (gridExists) {
+  if (gridData_->isInitialized()) {
     affectedCells = materialData_->getCellsWithMaterial(materialId);
   }
+  return writeMaterial(materialId, material, affectedCells);
+}
+
+bool ProjectManager::writeMaterial(const int materialId, const MaterialDefinition& material,
+                                   const std::vector<long>& affectedCells) {
+  const bool gridExists = gridData_->isInitialized();
 
   // Base grid (ignoring refinement) as the random fields see it
   std::optional<Model::MaterialData::FieldGrid> field;

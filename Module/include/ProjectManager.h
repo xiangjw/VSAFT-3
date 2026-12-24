@@ -367,6 +367,9 @@ private:
   friend class UpdateMaterialCommand;
   // Writes a material definition and its cells without marking Dirty or pushing undo: the caller owns both.
   bool writeMaterial(int materialId, const Model::MaterialDefinition& material);
+  // affectedCells: the cells using materialId, as found just before the write.
+  bool writeMaterial(int materialId, const Model::MaterialDefinition& material,
+                     const std::vector<long>& affectedCells);
 
   Model::ModelSettings modelSettings_;
   Model::InitialConditionData initialConditionData_;
