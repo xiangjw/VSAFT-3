@@ -14,10 +14,10 @@ data) reached through `instance()` would shrink the surface a change touches.
 
 ## Reasons
 
-- **The domains are thin.** Wells, hard data and `moveStress` validate, write the Model object and call
-  `markDirty`. What is worth keeping in one place is shared: the undo commands (`EditStressCommand`,
-  `EditInitialConditionsCommand`), `commitHistoryClearingEdit`, dirty tracking, and the rule that `removeWell`
-  also removes the well from every stress.
+- **The domains are thin.** Wells, hard data and `moveStress` validate, then push an undo command (`pushWellEdit`,
+  `pushHardDataEdit`, `EditValueCommand`), or call `commitHistoryClearingEdit` for a history-clearing edit. What is
+  worth keeping in one place is shared: the undo commands (`EditStressCommand`, `EditInitialConditionsCommand`),
+  `commitHistoryClearingEdit`, dirty tracking, and the rule that `removeWell` also removes the well from every stress.
 - **Deletion test.** A facade would pass calls back into that machinery. Deleting it would make nothing
   disappear.
 - **No second adapter.** Each split would have one implementation, so the seam would be hypothetical.
