@@ -1314,6 +1314,100 @@ private slots:
         QVERIFY(pm.addWell(well) > id); // an undone well's id is not reused
     }
 
+    // Time-stepping and output-control edits are undoable; undo and redo announce settingsChanged for the panels,
+    // the edit itself does not (its caller refreshes).
+    void timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsChanged);
+        const double initialTotal = pm.timeStepData().totalSimulationTime();
+
+        QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
+        QVERIFY(pm.setOutputControl(Model::TimeStepData::OutputMode::UserSpecified, 10.0));
+        QVERIFY(pm.addOutputTime(10.0));
+        QVERIFY(pm.addOutputTime(20.0));
+        QVERIFY(pm.removeOutputTime(0));
+        QVERIFY(pm.replaceOutputTimes({30.0, 40.0}));
+        QCOMPARE(stack->count(), 6);
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(pm.isDirty());
+
+        stack->undo(); // replace
+        QCOMPARE(pm.timeStepData().outputTimes(), std::vector<double>{20.0});
+        QCOMPARE(spy.count(), 1);
+        stack->undo(); // remove
+        QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{10.0, 20.0}));
+        stack->undo(); // add 20
+        stack->undo(); // add 10
+        QVERIFY(pm.timeStepData().outputTimes().empty());
+        stack->undo(); // output control
+        QVERIFY(pm.timeStepData().outputMode() != Model::TimeStepData::OutputMode::UserSpecified);
+        stack->undo(); // time steps
+        QCOMPARE(pm.timeStepData().totalSimulationTime(), initialTotal);
+        QVERIFY(!pm.isDirty());
+
+        while (stack->canRedo()) stack->redo();
+        QCOMPARE(pm.timeStepData().totalSimulationTime(), 100.0);
+        QCOMPARE(pm.timeStepData().outputMode(), Model::TimeStepData::OutputMode::UserSpecified);
+        QCOMPARE(pm.timeStepData().outputTimes(), (std::vector<double>{30.0, 40.0}));
+        QVERIFY(pm.isDirty());
+        QCOMPARE(spy.count(), 12);
+    }
+
+    // A model-settings edit is undoable, and undo puts back the cell values that follow the model type.
+    void modelSettingsEdit_undoRedoRestoresTheSettingsAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsChanged);
+        const auto before = pm.modelSettings();
+        auto changed = before;
+        changed.setMaxIterations(before.maxIterations() + 1);
+
+        QVERIFY(pm.updateModelSettings(changed));
+        QCOMPARE(stack->count(), 1);
+        QCOMPARE(spy.count(), 0);
+        stack->undo();
+        QVERIFY(pm.modelSettings() == before);
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(spy.count(), 1);
+        stack->redo();
+        QVERIFY(pm.modelSettings() == changed);
+        QVERIFY(pm.isDirty());
+    }
+
+    // Moving a stress is undoable: undo puts it back in its old place.
+    void moveStress_undoRedoRestoresTheOrderAndTracksDirty() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int first = pm.addStress(Model::Stress());
+        const int second = pm.addStress(Model::Stress());
+        QVERIFY(first >= 0 && second >= 0);
+        pm.markClean();
+        auto* stack = pm.undoStack();
+        const auto order = [&] {
+            std::vector<int> ids;
+            for (const auto& stress : pm.stressData().getAllStresses()) ids.push_back(stress.id);
+            return ids;
+        };
+        const auto original = order();
+
+        QVERIFY(pm.moveStress(second, 0));
+        QCOMPARE(stack->count(), 1);
+        QVERIFY(pm.isDirty());
+        const auto moved = order();
+        QVERIFY(moved != original);
+        stack->undo();
+        QCOMPARE(order(), original);
+        QVERIFY(!pm.isDirty());
+        stack->redo();
+        QCOMPARE(order(), moved);
+        QVERIFY(pm.isDirty());
+    }
+
     // Bug fix: a hard-data write-back of the stored point must not dirty the project or emit hardDataChanged.
     void writingBackStoredHardDataPointLeavesProjectCleanAndSilent() {
         auto& pm = Module::ProjectManager::instance();

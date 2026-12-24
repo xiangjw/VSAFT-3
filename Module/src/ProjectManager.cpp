@@ -34,6 +34,7 @@
 #include <optional>
 #include <set>
 #include <unordered_set>
+#include <utility>
 #include <vtkUnstructuredGrid.h>
 using Model::GridData;
 using Model::MaterialData;
@@ -124,6 +125,14 @@ private:
   T after_;
   std::function<void(const T&)> apply_;
 };
+
+// For EditValueCommand when the edit is applied before the push: the first redo does nothing, later ones run `apply`.
+template <typename T, typename Apply>
+std::function<void(const T&)> skipFirstRedo(Apply apply) {
+  return [apply = std::move(apply), first = true](const T& value) mutable {
+    if (!std::exchange(first, false)) apply(value);
+  };
+}
 }
 
 // ========== Singleton Instance ==========
@@ -436,18 +445,29 @@ bool ProjectManager::updateTimeStepSettings(const double initialDt, const double
   if (!candidate.baseTimeSteppingMessage().empty()) return false;
   if (candidate == *timeStepData_) return true; // writing back the stored values changes nothing
 
-  *timeStepData_ = candidate;
-  markDirty();
+  pushTimeStepEdit("Edit time stepping", candidate);
   return true;
+}
+
+// Time stepping and output control are one small value, so each edit stores it whole before and after.
+void ProjectManager::pushTimeStepEdit(const QString& text, const TimeStepData& after) {
+  TimeStepData before = *timeStepData_;
+  *timeStepData_ = after;
+  undoStack_->push(new EditValueCommand<TimeStepData>(text, std::move(before), after,
+                                                      skipFirstRedo<TimeStepData>([this](const TimeStepData& value) {
+                                                        *timeStepData_ = value;
+                                                        emit settingsChanged();
+                                                      })));
 }
 
 bool ProjectManager::addOutputTime(const double time) {
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
   if (!timeStepData_->isOutputTimeInRange(time)) return false;
 
-  const auto before = timeStepData_->outputTimes();
-  timeStepData_->addOutputTime(time);
-  if (timeStepData_->outputTimes() != before) markDirty(); // a duplicate is merged and changes nothing
+  TimeStepData candidate = *timeStepData_;
+  candidate.addOutputTime(time);
+  // A duplicate is merged and changes nothing.
+  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit("Add output time", candidate);
   return true;
 }
 
@@ -458,17 +478,18 @@ bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double
       return false;
     }
   }
-  const auto before = timeStepData_->outputTimes();
-  timeStepData_->clearOutputTimes();
-  for (const double time : times) timeStepData_->addOutputTime(time); // sorted, duplicates merged
-  if (timeStepData_->outputTimes() != before) markDirty();
+  TimeStepData candidate = *timeStepData_;
+  candidate.clearOutputTimes();
+  for (const double time : times) candidate.addOutputTime(time); // sorted, duplicates merged
+  if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit("Import output times", candidate);
   return true;
 }
 
 bool ProjectManager::removeOutputTime(const size_t index) {
   if (index >= timeStepData_->outputTimes().size()) return false;
-  timeStepData_->removeOutputTime(index);
-  markDirty();
+  TimeStepData candidate = *timeStepData_;
+  candidate.removeOutputTime(index);
+  pushTimeStepEdit("Remove output time", candidate);
   return true;
 }
 
@@ -485,8 +506,7 @@ bool ProjectManager::setOutputControl(const TimeStepData::OutputMode mode, const
       && timeStepData_->hasChosenOutputMode()) {
     return true;
   }
-  *timeStepData_ = candidate;
-  markDirty();
+  pushTimeStepEdit("Edit output control", candidate);
   return true;
 }
 
@@ -540,6 +560,18 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
   if (settings == modelSettings_) {
     return true; // writing back the stored value changes nothing, so the project stays clean
   }
+  Model::ModelSettings before = modelSettings_;
+  applyModelSettings(settings);
+  undoStack_->push(new EditValueCommand<Model::ModelSettings>(
+      "Edit settings", std::move(before), settings,
+      skipFirstRedo<Model::ModelSettings>([this](const Model::ModelSettings& value) {
+        applyModelSettings(value);
+        emit settingsChanged();
+      })));
+  return true;
+}
+
+void ProjectManager::applyModelSettings(const Model::ModelSettings& settings) {
   const bool inverseChanged = settings.isInverse() != modelSettings_.isInverse();
   modelSettings_ = settings;
   if (inverseChanged && gridData_->isInitialized()) {
@@ -549,8 +581,6 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
                              std::views::iota(0L, gridData_->cellPropertyCount()));
     emit gridData_->cellPropertiesChanged();
   }
-  markDirty();
-  return true;
 }
 
 long ProjectManager::initialConditionNodeCount() const {
@@ -785,7 +815,17 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->getStress(stressId)) {
     return false;
   }
-  if (stressData_->moveStress(stressId, newPosition)) markDirty(); // a move to the same place changes nothing
+  const auto position = [this, stressId] {
+    const auto& stresses = stressData_->getAllStresses();
+    return static_cast<int>(std::ranges::find(stresses, stressId, &Model::Stress::id) - stresses.begin());
+  };
+  const int from = position();
+  if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
+  // Undo and redo move it back to a stored position. Adding or removing a stress clears the history, so the stress
+  // and the positions stay valid. The first redo finds it already in place.
+  undoStack_->push(new EditValueCommand<int>("Move stress", from, position(), [this, stressId](const int& to) {
+    stressData_->moveStress(stressId, to);
+  }));
   return true;
 }
 

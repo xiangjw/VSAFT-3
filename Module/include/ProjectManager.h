@@ -306,6 +306,9 @@ signals:
   // The whole Project was replaced (successful load, new Project, grid replacement). Emitted once, after state and
   // Dirty status are final; a failed open emits nothing.
   void projectReplaced();
+  // Undo or redo changed the model settings, time stepping or output control. The edit itself does not emit it:
+  // its caller refreshes its own view.
+  void settingsChanged();
 
 private:
   ProjectManager();
@@ -336,6 +339,10 @@ private:
   void pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after);
   // Runs `edit` on the wells and pushes it as one undoable step.
   void pushWellEdit(const QString& text, const std::function<void()>& edit);
+  // Applies `after` and pushes it as one undoable step; undo and redo emit settingsChanged.
+  void pushTimeStepEdit(const QString& text, const Model::TimeStepData& after);
+  // Sets the model settings and re-derives the cell values that follow the model type.
+  void applyModelSettings(const Model::ModelSettings& settings);
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
   // Dirty, publishing only the final dirty state.
   int insertStress(const Model::Stress& prepared);
