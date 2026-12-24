@@ -40,7 +40,6 @@ public:
 
 signals:
   void statusMessage(const QString& message, int timeout);
-  void simulationFinished(bool success);
 
 private slots:
   // Output Control

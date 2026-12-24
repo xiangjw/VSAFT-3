@@ -99,7 +99,6 @@ void ControlPanel::runSimulation() {
   SimulationRunner runner(simulationDirectory_, solverBackend(), top);
   connect(&runner, &SimulationRunner::simulationCompleted, this, [this](const bool success) {
     emit statusMessage(success ? "Simulation completed successfully!" : "Simulation failed or was aborted", 5000);
-    emit simulationFinished(success);
   });
   runner.exec();
 }
