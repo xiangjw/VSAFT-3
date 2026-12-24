@@ -204,7 +204,8 @@ public:
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
   // Tests that check an undoable edit restores the data and tracks Dirty include
-  // addBC_undoRedoRestoresTheBCAndTracksDirty, hardDataEdits_undoRedoRestoreThePointsAndTrackDirty,
+  // addBC_undoRedoRestoresTheBCAndTracksDirty,
+  // updateBC_undoRedoRestoresTheDefinitionAndTracksDirty, hardDataEdits_undoRedoRestoreThePointsAndTrackDirty,
   // wellEdits_undoRedoRestoreTheWellAndTrackDirty, timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty,
   // modelSettingsEdit_undoRedoRestoresTheSettingsAndTracksDirty, moveStress_undoRedoRestoresTheOrderAndTracksDirty.
   // See GLOSSARY.md: Dirty, History-clearing edit.

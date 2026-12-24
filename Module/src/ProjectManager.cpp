@@ -879,6 +879,7 @@ bool ProjectManager::removeHardDataPoint(const int index) {
 }
 
 bool ProjectManager::importHardDataFromCSV(const std::string& filename, std::string& errorMessage) {
+  // Tests: hardDataEdits_undoRedoRestoreThePointsAndTrackDirty (success), failedHardDataImportLeavesProjectCleanAndDataIntact (failure).
   Model::HardData imported; // a bad file changes nothing
   if (!imported.importFromCSV(filename, errorMessage)) return false;
   pushHardDataEdit("Import hard data", imported.getAllDataPoints());
@@ -895,6 +896,7 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
   }
 
   // removeWell and importWellsFromCSV clear the history, so the snapshots in the stack never name a removed well.
+  // Tests: removeWell_clearsHistoryAndStaysDirty, importWells_goodFileReplacesWellsAndClearsAssignmentsAndHistory.
   int newId = -1;
   pushWellEdit("Add well", [&] { newId = wellData_->addWell(well); });
   return newId;

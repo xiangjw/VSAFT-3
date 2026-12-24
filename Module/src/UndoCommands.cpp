@@ -215,6 +215,7 @@ AddBCCommand::AddBCCommand(const Model::BoundaryCondition& bc, ProjectManager* m
 void AddBCCommand::undo() {
   // Removing the BC signals bcsChanged itself. Nodes assigned later were cleared by their own commands, which
   // are undone first, so no assignment refers to it.
+  // Test: removeBC_assignNewerThenUndoBoth.
   dropUnless(manager_->bcData().removeBC(bc_.getId()), *this, *manager_, "AddBCCommand::undo", bc_.getId());
 }
 
