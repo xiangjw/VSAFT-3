@@ -1346,14 +1346,14 @@ private slots:
         QVERIFY(pm.addWell(well) > id); // an undone well's id is not reused
     }
 
-    // Time-stepping and output-control edits are undoable; undo and redo announce settingsRestoredByUndo for the panels,
+    // Time-stepping and output-control edits are undoable; undo and redo announce settingsRestoredByHistory for the panels,
     // the edit itself does not (its caller refreshes).
     void timeStepEdits_undoRedoRestoreTheValuesAndTrackDirty() {
         auto& pm = Module::ProjectManager::instance();
         pm.newProject();
         pm.markClean();
         auto* stack = pm.undoStack();
-        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByUndo);
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByHistory);
         const double initialTotal = pm.timeStepData().totalSimulationTime();
 
         QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
@@ -1394,7 +1394,7 @@ private slots:
         pm.newProject();
         pm.markClean();
         auto* stack = pm.undoStack();
-        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByUndo);
+        QSignalSpy spy(&pm, &Module::ProjectManager::settingsRestoredByHistory);
         const auto before = pm.modelSettings();
         auto changed = before;
         changed.setMaxIterations(before.maxIterations() + 1);

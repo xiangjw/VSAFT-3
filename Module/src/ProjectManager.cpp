@@ -113,6 +113,9 @@ private:
 // (on push) applies `after` too, so `apply` must be idempotent (moveStress and the uniform initial conditions use it
 // this way: moveStress_undoRedoRestoresTheOrderAndTracksDirty, applyUniformInitialConditionsCanBeUndone). With it set,
 // the edit is already in place when pushed and the first redo does nothing.
+// Passed as `appliedBeforePush`: the edit is already in place when the command is pushed.
+inline constexpr bool kAppliedBeforePush = true;
+
 template <typename T>
 class EditValueCommand final : public QUndoCommand {
 public:
@@ -460,9 +463,9 @@ void ProjectManager::pushTimeStepEdit(const QString& text, const TimeStepData& a
       text, std::move(before), after,
       [this](const TimeStepData& value) {
         *timeStepData_ = value;
-        emit settingsRestoredByUndo();
+        emit settingsRestoredByHistory();
       },
-      true));
+      kAppliedBeforePush));
 }
 
 // Edits a copy of the time stepping and pushes it when the output times change (a duplicate changes nothing).
@@ -572,9 +575,9 @@ bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
       "Edit settings", std::move(before), settings,
       [this](const Model::ModelSettings& value) {
         applyModelSettings(value);
-        emit settingsRestoredByUndo();
+        emit settingsRestoredByHistory();
       },
-      true));
+      kAppliedBeforePush));
   return true;
 }
 
@@ -599,7 +602,7 @@ bool ProjectManager::setUniformInitialHead(double head) {
   if (!Model::InitialConditionData::isValidUniform(head, initialConditionData_.uniformConcentration())) return false;
   if (head == before) return true;
   auto apply = [this](const double& value) {
-    applyUntracked([&] { initialConditionData_.setUniformHead(value); });
+    applyTrackedByStack([&] { initialConditionData_.setUniformHead(value); });
   };
   undoStack_->push(new EditValueCommand<double>("Edit uniform initial condition", before, head, std::move(apply)));
   return true;
@@ -610,7 +613,7 @@ bool ProjectManager::setUniformInitialConcentration(double concentration) {
   if (!Model::InitialConditionData::isValidUniform(initialConditionData_.uniformHead(), concentration)) return false;
   if (concentration == before) return true;
   auto apply = [this](const double& value) {
-    applyUntracked([&] { initialConditionData_.setUniformConcentration(value); });
+    applyTrackedByStack([&] { initialConditionData_.setUniformConcentration(value); });
   };
   undoStack_->push(
       new EditValueCommand<double>("Edit uniform initial condition", before, concentration, std::move(apply)));
@@ -643,7 +646,7 @@ bool ProjectManager::commitInitialConditions(const std::map<long, std::optional<
       if (value) values.nodeOverrides[nodeId] = *value;
       else values.nodeOverrides.erase(nodeId);
     }
-    applyUntracked([&] { initialConditionData_.deserialize(values); });
+    applyTrackedByStack([&] { initialConditionData_.deserialize(values); });
   };
   undoStack_->push(new EditInitialConditionsCommand(std::move(oldValues), std::move(newValues), std::move(apply)));
   return true;
@@ -821,15 +824,11 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
   if (!stressData_->getStress(stressId)) {
     return false;
   }
-  const auto indexOfStress = [this, stressId] {
-    const auto& stresses = stressData_->getAllStresses();
-    return static_cast<int>(std::ranges::find(stresses, stressId, &Model::Stress::id) - stresses.begin());
-  };
-  const int from = indexOfStress();
+  const int from = stressData_->indexOf(stressId);
   if (!stressData_->moveStress(stressId, newPosition)) return true; // a move to the same place changes nothing
   // Undo and redo move it back to a stored position. moveStress returns false only for "already there", which is
   // what makes the first redo a no-op (moveStress_undoRedoRestoresTheOrderAndTracksDirty).
-  undoStack_->push(new EditValueCommand<int>("Move stress", from, indexOfStress(), [this, stressId](const int& to) {
+  undoStack_->push(new EditValueCommand<int>("Move stress", from, stressData_->indexOf(stressId), [this, stressId](const int& to) {
     stressData_->moveStress(stressId, to);
   }));
   return true;
@@ -841,7 +840,7 @@ bool ProjectManager::moveStress(const int stressId, const int newPosition) {
 // Hard data is a short list addressed by index, so each edit stores the whole list before and after it.
 void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after) {
   auto apply = [this](const std::vector<Model::HardDataPoint>& points) {
-    applyUntracked([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
+    applyTrackedByStack([&] { hardData_->setDataPoints(points); }); // the stack, not markDirty, tracks this edit
   };
   undoStack_->push(new EditValueCommand<std::vector<Model::HardDataPoint>>(
       text, hardData_->getAllDataPoints(), std::move(after), std::move(apply)));
@@ -903,7 +902,7 @@ int ProjectManager::addWell(const Model::WellDefinition& well) {
 }
 
 // Runs `change` without dirty-marking: the undo stack tracks the edit, so the data's change signals must not mark it.
-void ProjectManager::applyUntracked(const std::function<void()>& change) {
+void ProjectManager::applyTrackedByStack(const std::function<void()>& change) {
   const QScopedValueRollback guard(replacingData_, true);
   change();
 }

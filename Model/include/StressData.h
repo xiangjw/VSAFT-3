@@ -71,6 +71,7 @@ public:
 
   // Reorder stresses
   bool moveStress(int stressId, int newPosition); // false when the order does not change
+  int indexOf(int stressId) const; // position in the order, or the stress count when absent
 
   // ========== Statistics ==========
 

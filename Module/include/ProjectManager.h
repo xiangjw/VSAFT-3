@@ -315,7 +315,7 @@ signals:
   void projectReplaced();
   // Undo or redo changed the model settings, time stepping or output control. The edit itself does not emit it:
   // its caller refreshes its own view.
-  void settingsRestoredByUndo();
+  void settingsRestoredByHistory();
 
 private:
   ProjectManager();
@@ -346,12 +346,12 @@ private:
   void pushHardDataEdit(const QString& text, std::vector<Model::HardDataPoint> after);
   // Runs `edit` on the wells and pushes it as one undoable step.
   void pushWellEdit(const QString& text, const std::function<void()>& edit);
-  // Applies `after` and pushes it as one undoable step; undo and redo emit settingsRestoredByUndo.
+  // Applies `after` and pushes it as one undoable step; undo and redo emit settingsRestoredByHistory.
   void pushTimeStepEdit(const QString& text, const Model::TimeStepData& after);
   // Edits a copy of the output times and pushes it only if the output times changed.
   void editOutputTimes(const QString& text, const std::function<void(Model::TimeStepData&)>& change);
   // Runs `change` with replacingData_ set, so the stack-tracked data it writes is not marked dirty.
-  void applyUntracked(const std::function<void()>& change);
+  void applyTrackedByStack(const std::function<void()>& change);
   // Sets the model settings and re-derives the cell values that follow the model type.
   void applyModelSettings(const Model::ModelSettings& settings);
   // A history-clearing edit (GLOSSARY): runs `change`, drops the undo history and leaves the Project
