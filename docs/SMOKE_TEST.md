@@ -85,7 +85,7 @@ Record one row in the result log.
 
 ## Result log
 
-Commit first, then log the row with its exact commit hash (the row lands in a follow-up commit). `tools/lint-ui.ps1` rejects a new row that has no hash or says "Uncommitted".
+Commit first, then log the row with its exact commit hash (the row lands in a follow-up commit). `tools/lint-ui.ps1` rejects a new row that has no full 40-character hash or says "Uncommitted". Add the row with `sh tools/add-smoke-row.sh '| date | `hash` | ... |'`; it inserts the row at the top of the table.
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|

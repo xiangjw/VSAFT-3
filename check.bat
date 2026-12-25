@@ -9,16 +9,36 @@ call "D:\Programs\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcv
 if errorlevel 1 goto setup_failed
 set "LIB=D:\Programs\Intel\oneAPI\compiler\2026.2\lib;%LIB%"
 set "build_dir=%~dp0build\win-intel-release"
+rem Build and CTest output goes to logs in the build dir; a summary prints. Set CHECK_VERBOSE=1 for the full stream.
+set "blog=%build_dir%\check-build.log"
+set "tlog=%build_dir%\check-ctest.log"
+set "bout=" & set "tout="
+if not defined CHECK_VERBOSE set bout=^>"%blog%" 2^>^&1
+if not defined CHECK_VERBOSE set tout=^>"%tlog%" 2^>^&1
 if not "%~1"=="" goto focused
-cmake --build "%build_dir%" || exit /b 1
-ctest --test-dir "%build_dir%" --output-on-failure --no-tests=error || exit /b 1
+cmake --build "%build_dir%" %bout% || goto build_failed
+ctest --test-dir "%build_dir%" --output-on-failure --no-tests=error %tout% || goto test_failed
+call :summary
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\lint-ui.ps1" || exit /b 1
 exit /b 0
 
 :focused
-cmake --build "%build_dir%" --target "%~1" || exit /b 1
+cmake --build "%build_dir%" --target "%~1" %bout% || goto build_failed
 if "%~2"=="" goto target_only
-ctest --test-dir "%build_dir%" --output-on-failure --no-tests=error -R "%~2" || exit /b 1
+ctest --test-dir "%build_dir%" --output-on-failure --no-tests=error -R "%~2" %tout% || goto test_failed
+call :summary
+exit /b 0
+
+:build_failed
+if not defined CHECK_VERBOSE powershell -NoProfile -Command "Get-Content -Tail 80 -LiteralPath $env:blog"
+exit /b 1
+
+:test_failed
+if not defined CHECK_VERBOSE type "%tlog%"
+exit /b 1
+
+:summary
+if not defined CHECK_VERBOSE powershell -NoProfile -Command "Get-Content -Tail 6 -LiteralPath $env:tlog"
 exit /b 0
 
 :target_only
