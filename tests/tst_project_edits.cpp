@@ -3588,6 +3588,37 @@ private slots:
         QVERIFY(pm.bcData().getBC(keep));
     }
 
+    // Pins the signal order the comments in RemoveBCCommand::undo/redo describe: a slot running on bcsChanged already
+    // sees the assignments in their final state, and bcAssignmentsChanged follows it.
+    void removeBC_undoRedoSignalOrder() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        const int bc = pm.bcData().addBC(Model::BoundaryCondition("h", Model::BCType::Head));
+        const int s = pm.stressData().addStress(Model::Stress());
+        const auto& nodes = pm.stressData().getStress(s)->nodeBCAssignments;
+        pm.stressData().getStress(s)->nodeBCAssignments = {{1, bc}, {2, bc}};
+
+        QStringList log;
+        const QObject ctx;
+        connect(&pm.bcData(), &Model::BoundaryConditionData::bcsChanged, &ctx, [&] {
+            log << QString("bcsChanged bc=%1 nodes=%2").arg(pm.bcData().getBC(bc) ? 1 : 0).arg(nodes.size());
+        });
+        connect(&pm, &Module::ProjectManager::bcAssignmentsChanged, &ctx, [&] {
+            log << QString("bcAssignmentsChanged nodes=%1").arg(nodes.size());
+        });
+
+        QVERIFY(pm.removeBC(bc));
+        QCOMPARE(log, (QStringList{"bcsChanged bc=0 nodes=0", "bcAssignmentsChanged nodes=0"}));
+
+        log.clear();
+        pm.undoStack()->undo();
+        QCOMPARE(log, (QStringList{"bcsChanged bc=1 nodes=2", "bcAssignmentsChanged nodes=2"}));
+
+        log.clear();
+        pm.undoStack()->redo();
+        QCOMPARE(log, (QStringList{"bcsChanged bc=0 nodes=0", "bcAssignmentsChanged nodes=0"}));
+    }
+
     // ---- dirty state comes from the undo stack ----
 
     void dirty_editMakesDirty_undoBackToSavedClears() {
