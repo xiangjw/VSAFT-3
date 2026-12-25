@@ -199,8 +199,8 @@ public:
   void replaceContents(ProjectContents& contents);
 
   // Edit methods here fall into two groups: undoable (push an undo command, e.g. updateStress, updateModelSettings)
-  // and history-clearing (commitHistoryClearingEdit, e.g. removeStress) (#283). Nothing enforces the split: check a
-  // new edit method against it in review.
+  // and history-clearing (commitHistoryClearingEdit, e.g. removeStress) (#283). tests/tst_edit_kinds.cpp pins each
+  // edit's side by name; add a row there for every new edit method (a missing row is still a review item).
   // markDirty below also covers what the stack cannot track: a history-clearing edit, a failed undo or redo, and a
   // hard-data or initial-condition change made outside an undo command.
   // Most undoable edits have a test in tests/tst_project_edits.cpp that checks the edit restores the data and tracks
