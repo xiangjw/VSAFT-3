@@ -16,6 +16,10 @@ add_executable(tst_history_clearing_edit tst_history_clearing_edit.cpp)
 target_link_libraries(tst_history_clearing_edit PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME history_clearing_edit COMMAND tst_history_clearing_edit)
 
+add_executable(tst_edit_kinds tst_edit_kinds.cpp)
+target_link_libraries(tst_edit_kinds PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME edit_kinds COMMAND tst_edit_kinds)
+
 add_executable(tst_publish_simulation_input tst_publish_simulation_input.cpp)
 target_link_libraries(tst_publish_simulation_input PRIVATE Qt6::Core Qt6::Test Module)
 add_test(NAME publish_simulation_input COMMAND tst_publish_simulation_input)
@@ -334,7 +338,7 @@ target_link_libraries(tst_input_contract PRIVATE Qt6::Core Qt6::Test Module SLE3
 add_test(NAME input_contract COMMAND tst_input_contract)
 
 # All standalone test builds deploy the same runtime as the app and solver.
-set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit tst_publish_simulation_input
+set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit tst_edit_kinds tst_publish_simulation_input
     tst_simulation_eligibility tst_selection_edit tst_simulation_runner tst_grid_coloring tst_grid_layers
     tst_well_classifier tst_time_series_csv tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
