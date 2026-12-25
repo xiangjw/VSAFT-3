@@ -10,3 +10,4 @@ One line per accepted decision. Open the ADR for the reasons and consequences be
 - [006](006-model-classes-write-their-own-input-files.md) — Each Model class writes the Input files for its own data; `SimulationInput.cpp` orders the calls and owns the file list, with no central writer.
 - [007](007-solver-execution-isolated-by-default.md) — Solver execution runs in an isolated child process by default.
 - [008](008-well-series-rule-stays-in-model.md) — The Well series rule lives in `Model`'s `WellSeries` and `problemAfterSetting`; no second check in the dialog or `WellAssignmentSession`.
+- [009](009-dirty-tracking-keeps-replacing-data-flag.md) — Dirty tracking keeps `replacingData_` and the two signal backstops; no dirty-policy object.
