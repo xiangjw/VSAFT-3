@@ -24,6 +24,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
@@ -707,14 +708,15 @@ private slots:
     QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
   }
 
-  // The toolbar's view-mode actions and the property combo must agree on which mode is showing.
-  static QAction* viewModeAction(MainWindow& window, const QString& text) {
+  // The window's QAction with exactly this text (menu or toolbar), or nullptr.
+  static QAction* actionByText(MainWindow& window, const QString& text) {
     for (auto* action : window.findChildren<QAction*>()) {
       if (action->text() == text) return action;
     }
     return nullptr;
   }
 
+  // The toolbar's view-mode actions and the property combo must agree on which mode is showing.
   void leavingMaterialViewStartsOnFirstRealProperty() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -726,8 +728,8 @@ private slots:
       return nullptr;
     }();
     QVERIFY(combo);
-    auto* materialView = viewModeAction(window, "Material View");
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* materialView = actionByText(window, "Material View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(materialView && propertyView);
     QVERIFY(materialView->isChecked());
     QCOMPARE(combo->currentIndex(), 0);  // Material is the first item
@@ -750,8 +752,8 @@ private slots:
       return nullptr;
     }();
     QVERIFY(combo);
-    auto* materialView = viewModeAction(window, "Material View");
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* materialView = actionByText(window, "Material View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(materialView && propertyView);
     QVERIFY(materialView->isChecked());
 
@@ -778,7 +780,7 @@ private slots:
     settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
     project.updateModelSettings(settings);
     emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(propertyView);
     combo->setCurrentIndex(combo->findData(longitudinal));
     QVERIFY(propertyView->isChecked());
@@ -1235,6 +1237,30 @@ private slots:
     QVERIFY(!viewportAtPanelRefresh.isEmpty());
     for (const auto& cells : viewportAtPanelRefresh) QVERIFY(cells.isEmpty());
     QVERIFY(!project.isDirty());
+  }
+
+  // Edit > Hard Data shows the Settings tab, where the hard data table lives; a forward model says why it has none.
+  void editHardDataMenuShowsTheHardDataPanel() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    {
+      MainWindow window;
+      auto* action = actionByText(window, "&Hard Data");
+      QVERIFY(action);
+      action->trigger();
+      QVERIFY(window.statusBar()->currentMessage().contains("inverse"));
+    }
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    MainWindow window;
+    auto* tabs = window.findChild<QTabWidget*>();
+    auto* action = actionByText(window, "&Hard Data");
+    QVERIFY(tabs && action);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("General"));
+    action->trigger();
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Settings"));
   }
 
   // Pressing OK on an edit must keep every measured value, including the ones the dialog does not show

@@ -1,5 +1,6 @@
 ﻿#include "ThemeLoader.h"
 #include "MaterialPropertiesDialog.h"
+#include "HydroPropertyInput.h"
 #include "ProjectManager.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -59,20 +60,17 @@ MaterialPropertiesDialog::MaterialPropertiesDialog(Model::MaterialDefinition& ma
 
 void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
                                                  const QString& labelText,
-                                                 const double defaultValue,
-                                                 const double minValue,
-                                                 const double maxValue,
-                                                 const int decimals,
-                                                 int propertyIndex) {
+                                                 const Model::HydroProperty property) {
   // Main property row: Label | Value | Random | Estimate | Mean(ln) label | Mean(ln) value
   layout->addWidget(new QLabel(labelText), row, 0);
 
+  const int propertyIndex = static_cast<int>(property);
   PropertyWidgets& widgets = propertyWidgets_[propertyIndex];
 
   widgets.spinMean = new QDoubleSpinBox(this);
-  widgets.spinMean->setRange(minValue, maxValue);
-  widgets.spinMean->setDecimals(decimals);
-  widgets.spinMean->setValue(defaultValue);
+  HydroPropertyInput::configure(widgets.spinMean, property);
+  static const Model::HydroPropertySet defaults;
+  widgets.spinMean->setValue(defaults[property].mean);
   widgets.spinMean->setMinimumWidth(120);
   widgets.spinMean->setMaximumWidth(120);
   connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
@@ -299,11 +297,11 @@ void MaterialPropertiesDialog::setupUI() {
   auto* saturatedLayout = new QGridLayout(saturatedGroup);
   int row = 0;
 
-  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", 1.0e-5, 1e-15, 1e10, 10, 0);
-  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Y:", 1.0e-5, 1e-15, 1e10, 10, 1);
-  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Z:", 1.0e-5, 1e-15, 1e10, 10, 2);
-  createPropertyRow(saturatedLayout, row, "Porosity:", 0.3, 0.0, 1.0, 4, 3);
-  createPropertyRow(saturatedLayout, row, "Specific Storage:", 1.0e-5, 1e-15, 1.0, 10, 4);
+  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity X:", Model::HydroProperty::Kx);
+  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Y:", Model::HydroProperty::Ky);
+  createPropertyRow(saturatedLayout, row, "Hydraulic Conductivity Z:", Model::HydroProperty::Kz);
+  createPropertyRow(saturatedLayout, row, "Porosity:", Model::HydroProperty::Porosity);
+  createPropertyRow(saturatedLayout, row, "Specific Storage:", Model::HydroProperty::Ss);
 
   scrollLayout->addWidget(saturatedGroup);
 
@@ -312,12 +310,12 @@ void MaterialPropertiesDialog::setupUI() {
   auto* relativeKLayout = new QGridLayout(relativeKGroup);
   row = 0;
 
-  createPropertyRow(relativeKLayout, row, "Alpha X:", 1.0, 0.0, 1000.0, 4, 5);
-  createPropertyRow(relativeKLayout, row, "Beta X:", 1.0, 0.0, 1000.0, 4, 6);
-  createPropertyRow(relativeKLayout, row, "Alpha Y:", 1.0, 0.0, 1000.0, 4, 7);
-  createPropertyRow(relativeKLayout, row, "Beta Y:", 1.0, 0.0, 1000.0, 4, 8);
-  createPropertyRow(relativeKLayout, row, "Alpha Z:", 1.0, 0.0, 1000.0, 4, 9);
-  createPropertyRow(relativeKLayout, row, "Beta Z:", 1.0, 0.0, 1000.0, 4, 10);
+  createPropertyRow(relativeKLayout, row, "Alpha X:", Model::HydroProperty::AlphaX);
+  createPropertyRow(relativeKLayout, row, "Beta X:", Model::HydroProperty::BetaX);
+  createPropertyRow(relativeKLayout, row, "Alpha Y:", Model::HydroProperty::AlphaY);
+  createPropertyRow(relativeKLayout, row, "Beta Y:", Model::HydroProperty::BetaY);
+  createPropertyRow(relativeKLayout, row, "Alpha Z:", Model::HydroProperty::AlphaZ);
+  createPropertyRow(relativeKLayout, row, "Beta Z:", Model::HydroProperty::BetaZ);
 
   scrollLayout->addWidget(relativeKGroup);
 
@@ -326,10 +324,10 @@ void MaterialPropertiesDialog::setupUI() {
   auto* moistureLayout = new QGridLayout(moistureGroup);
   row = 0;
 
-  createPropertyRow(moistureLayout, row, "Alpha M:", 1.0, 0.0, 1000.0, 4, 11);
-  createPropertyRow(moistureLayout, row, "Beta m:", 1.0, 0.0, 1000.0, 4, 12);
-  createPropertyRow(moistureLayout, row, "Saturated Water Content:", 0.45, 0.0, 1.0, 4, 13);
-  createPropertyRow(moistureLayout, row, "Residual Water Content:", 0.05, 0.0, 1.0, 4, 14);
+  createPropertyRow(moistureLayout, row, "Alpha M:", Model::HydroProperty::AlphaM);
+  createPropertyRow(moistureLayout, row, "Beta m:", Model::HydroProperty::BetaM);
+  createPropertyRow(moistureLayout, row, "Saturated Water Content:", Model::HydroProperty::SaturatedContent);
+  createPropertyRow(moistureLayout, row, "Residual Water Content:", Model::HydroProperty::ResidualContent);
 
   scrollLayout->addWidget(moistureGroup);
 
@@ -338,11 +336,11 @@ void MaterialPropertiesDialog::setupUI() {
   auto* transportLayout = new QGridLayout(transportGroup_);
   row = 0;
 
-  createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", 1.0, 0.0, 1000.0, 4, 15);
-  createPropertyRow(transportLayout, row, "Transverse Dispersivity:", 0.1, 0.0, 1000.0, 4, 16);
-  createPropertyRow(transportLayout, row, "Molecular Diffusion:", 1.0e-9, 0.0, 1.0, 10, 17);
-  createPropertyRow(transportLayout, row, "Bulk Density:", 1650.0, 0.0, 10000.0, 2, 18);
-  createPropertyRow(transportLayout, row, "Distribution Coefficient:", 0.0, 0.0, 1000.0, 6, 19);
+  createPropertyRow(transportLayout, row, "Longitudinal Dispersivity:", Model::HydroProperty::Longitudinal);
+  createPropertyRow(transportLayout, row, "Transverse Dispersivity:", Model::HydroProperty::Transverse);
+  createPropertyRow(transportLayout, row, "Molecular Diffusion:", Model::HydroProperty::Diffusion);
+  createPropertyRow(transportLayout, row, "Bulk Density:", Model::HydroProperty::BulkDensity);
+  createPropertyRow(transportLayout, row, "Distribution Coefficient:", Model::HydroProperty::DistributionCoef);
 
   scrollLayout->addWidget(transportGroup_);
 

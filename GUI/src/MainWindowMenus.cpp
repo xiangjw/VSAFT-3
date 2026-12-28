@@ -157,7 +157,9 @@ void MainWindow::createMenus() {
   addStubAction(":/icons/Pump.png", "&Pumping/Injection", "Edit pumping and injection", "Edit pumping/injection");
   addStubAction(":/icons/monitoring.png", "&Monitoring", "Edit monitoring points", "Edit monitoring points");
   addStubAction(":/icons/Observation.png", "&Observation", "Edit observation points", "Edit observation points");
-  addStubAction(":/icons/Hard.png", "&Hard Data", "Edit hard data", "Edit hard data");
+  auto actHardData = editMenu->addAction(QIcon(":/icons/Hard.png"), "&Hard Data");
+  actHardData->setStatusTip("Edit hard data");
+  connect(actHardData, &QAction::triggered, this, &MainWindow::showHardDataPanel);
   addStubAction(":/icons/Group.png", "&Group", "Edit group definition", "Edit group definition");
   editMenu->addSeparator();
 

@@ -16,31 +16,38 @@ namespace {
 struct Row {
   const char* key;
   const char* display;
+  const char* abbreviation;
   double defaultValue;
+  // Editing range shared by both dialogs and HardDataPoint validation: the Material dialog's former
+  // limits, the wider of the two dialogs'. A UI limit only; the solver has no matching range check.
+  // tst_hard_data checks min <= default <= max for every entry (catalogueEntriesAreWellFormed) and
+  // that a Kx above the maximum is invalid (newEntryMustLieWithinTheTableRange); no test pins the
+  // limit values themselves.
+  HydroPropertyRange range;
   bool transport;  // only meaningful when the simulation has solute transport
   bool estimated;  // typically estimated in inverse problems
 };
 constexpr Row kCatalogue[HYDRO_PROPERTY_COUNT] = {
-    {"Kx", "Hydraulic Conductivity X", 1e-5, false, true},
-    {"Ky", "Hydraulic Conductivity Y", 1e-5, false, true},
-    {"Kz", "Hydraulic Conductivity Z", 1e-6, false, true},
-    {"Porosity", "Porosity", 0.3, false, true},
-    {"Ss", "Specific Storage", 1e-4, false, true},
-    {"AlphaX", "Alpha X (Relative K)", 1.0, false, false},
-    {"BetaX", "Beta X (Relative K)", 2.0, false, false},
-    {"AlphaY", "Alpha Y (Relative K)", 1.0, false, false},
-    {"BetaY", "Beta Y (Relative K)", 2.0, false, false},
-    {"AlphaZ", "Alpha Z (Relative K)", 1.0, false, false},
-    {"BetaZ", "Beta Z (Relative K)", 2.0, false, false},
-    {"AlphaM", "Alpha (Moisture)", 1.0, false, true},
-    {"BetaM", "Beta (Moisture)", 2.0, false, true},
-    {"SaturatedContent", "Saturated Water Content", 0.4, false, false},
-    {"ResidualContent", "Residual Water Content", 0.05, false, false},
-    {"Longitudinal", "Longitudinal Dispersivity", 1.0, true, false},
-    {"Transverse", "Transverse Dispersivity", 0.1, true, false},
-    {"Diffusion", "Molecular Diffusion", 1e-9, true, false},
-    {"BulkDensity", "Bulk Density", 1500.0, true, false},
-    {"DistributionCoef", "Distribution Coefficient", 0.0, true, false}};
+    {"Kx", "Hydraulic Conductivity X", "Kx", 1e-5, {1e-15, 1e10, 15}, false, true},
+    {"Ky", "Hydraulic Conductivity Y", "Ky", 1e-5, {1e-15, 1e10, 15}, false, true},
+    {"Kz", "Hydraulic Conductivity Z", "Kz", 1e-6, {1e-15, 1e10, 15}, false, true},
+    {"Porosity", "Porosity", "n", 0.3, {0.0, 1.0, 4}, false, true},
+    {"Ss", "Specific Storage", "Ss", 1e-5, {1e-15, 1.0, 15}, false, true},
+    {"AlphaX", "Alpha X (Relative K)", "αX", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"BetaX", "Beta X (Relative K)", "βX", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"AlphaY", "Alpha Y (Relative K)", "αY", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"BetaY", "Beta Y (Relative K)", "βY", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"AlphaZ", "Alpha Z (Relative K)", "αZ", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"BetaZ", "Beta Z (Relative K)", "βZ", 1.0, {0.0, 1000.0, 4}, false, false},
+    {"AlphaM", "Alpha (Moisture)", "αM", 1.0, {0.0, 1000.0, 4}, false, true},
+    {"BetaM", "Beta (Moisture)", "βM", 1.0, {0.0, 1000.0, 4}, false, true},
+    {"SaturatedContent", "Saturated Water Content", "θs", 0.45, {0.0, 1.0, 4}, false, false},
+    {"ResidualContent", "Residual Water Content", "θr", 0.05, {0.0, 1.0, 4}, false, false},
+    {"Longitudinal", "Longitudinal Dispersivity", "αL", 1.0, {0.0, 1000.0, 4}, true, false},
+    {"Transverse", "Transverse Dispersivity", "αT", 0.1, {0.0, 1000.0, 4}, true, false},
+    {"Diffusion", "Molecular Diffusion", "D", 1e-9, {0.0, 1.0, 10}, true, false},
+    {"BulkDensity", "Bulk Density", "ρb", 1650.0, {0.0, 10000.0, 2}, true, false},
+    {"DistributionCoef", "Distribution Coefficient", "Kd", 0.0, {0.0, 1000.0, 6}, true, false}};
 
 const Row& row(const HydroProperty property) {
   const int index = static_cast<int>(property);
@@ -124,6 +131,14 @@ ConstitutiveModel stringToConstitutiveModel(const std::string& str) {
 
 std::string getHydroPropertyDisplayName(const HydroProperty property) {
   return row(property).display;
+}
+
+std::string hydroPropertyAbbreviation(const HydroProperty property) {
+  return row(property).abbreviation;
+}
+
+HydroPropertyRange hydroPropertyRange(const HydroProperty property) {
+  return row(property).range;
 }
 
 bool isTransportProperty(const HydroProperty property) noexcept {
