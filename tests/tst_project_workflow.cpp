@@ -24,6 +24,7 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
@@ -1235,6 +1236,30 @@ private slots:
     QVERIFY(!viewportAtPanelRefresh.isEmpty());
     for (const auto& cells : viewportAtPanelRefresh) QVERIFY(cells.isEmpty());
     QVERIFY(!project.isDirty());
+  }
+
+  // Edit > Hard Data shows the Settings tab, where the hard data table lives; a forward model says why it has none.
+  void editHardDataMenuShowsTheHardDataPanel() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    {
+      MainWindow window;
+      auto* action = viewModeAction(window, "&Hard Data");
+      QVERIFY(action);
+      action->trigger();
+      QVERIFY(window.statusBar()->currentMessage().contains("inverse"));
+    }
+    auto settings = project.modelSettings();
+    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
+    project.updateModelSettings(settings);
+    MainWindow window;
+    auto* tabs = window.findChild<QTabWidget*>();
+    auto* action = viewModeAction(window, "&Hard Data");
+    QVERIFY(tabs && action);
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("General"));
+    action->trigger();
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Settings"));
   }
 
   // Pressing OK on an edit must keep every measured value, including the ones the dialog does not show
