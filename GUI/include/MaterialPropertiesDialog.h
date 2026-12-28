@@ -41,7 +41,6 @@ private:
   void updateEstimateCheckboxVisibility() const;
   void createPropertyRow(QGridLayout* layout, int& row,
                          const QString& labelText,
-                         double defaultValue,
                          Model::HydroProperty property);
 
   Model::MaterialDefinition& material_;
