@@ -850,7 +850,7 @@ void ProjectManager::pushHardDataEdit(const QString& text, std::vector<Model::Ha
 }
 
 int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
-  if (!point.isValid()) {
+  if (!point.entryMessage().empty()) { // new input: also the table range check
     return -1;
   }
   auto points = hardData_->getAllDataPoints();
@@ -861,7 +861,7 @@ int ProjectManager::addHardDataPoint(const Model::HardDataPoint& point) {
 
 bool ProjectManager::updateHardDataPoint(const int index, const Model::HardDataPoint& point) {
   const auto* current = hardData_->getDataPoint(index);
-  if (!point.isValid() || !current) {
+  if (!point.entryMessage().empty() || !current) {
     return false;
   }
   return writeIfChanged(*current, point, [&] {

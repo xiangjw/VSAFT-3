@@ -5820,6 +5820,21 @@ private slots:
         QVERIFY(pm.updateHardDataPoint(id, good));
     }
 
+    // New input through the seam gets the table range check (entryMessage), not just isValid().
+    void hardDataEditsRejectValuesOutsideTheTableRange() {
+        auto& pm = Module::ProjectManager::instance();
+        pm.newProject();
+        Model::HardDataPoint outOfRange;
+        outOfRange.hydraulicConductivityX =
+            Model::hydroPropertyRange(Model::HydroProperty::Kx).maxValue * 10.0;
+        QVERIFY(outOfRange.isValid()); // still loadable from a saved project
+        QCOMPARE(pm.addHardDataPoint(outOfRange), -1);
+        const int id = pm.addHardDataPoint(Model::HardDataPoint{});
+        QVERIFY(id >= 0);
+        QVERIFY(!pm.updateHardDataPoint(id, outOfRange));
+        QVERIFY(!pm.hardData().getDataPoint(id)->hydraulicConductivityX);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TstProjectEdits)
