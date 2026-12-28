@@ -110,7 +110,8 @@ std::string HardDataPoint::rangeMessage() const {
     const auto& measured = value(property);
     if (!measured) continue;
     const auto range = hydroPropertyRange(property);
-    if (*measured < range.minValue || *measured > range.maxValue) {
+    // Written as "inside" so NaN (which fails every comparison) counts as outside the range.
+    if (!(*measured >= range.minValue && *measured <= range.maxValue)) {
       std::ostringstream message;
       message << hydroPropertyToString(property) << " must be between " << range.minValue
               << " and " << range.maxValue;

@@ -83,6 +83,14 @@ private slots:
         QCOMPARE(p.entryMessage(), p.validationMessage());
     }
 
+    // NaN fails every comparison, so a plain "< min || > max" check lets it through.
+    void rangeMessageRejectsNaN() {
+        Model::HardDataPoint p;
+        p.x = p.y = p.z = 0.0;
+        p.hydraulicConductivityX = std::nan("");
+        QVERIFY(!p.rangeMessage().empty());
+    }
+
     void csvImportRejectsAValueAboveTheTableMaximum() {
         const auto range = Model::hydroPropertyRange(Model::HydroProperty::Kx);
         QTemporaryFile file;
