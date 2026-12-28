@@ -26,6 +26,8 @@ private slots:
     QCOMPARE(Model::hydroPropertyToString(Model::HydroProperty::DistributionCoef), std::string("DistributionCoef"));
     QCOMPARE(Model::getHydroPropertyDisplayName(Model::HydroProperty::Kx), std::string("Hydraulic Conductivity X"));
     const Model::HydroPropertySet defaults;
+    // Spec: the starting values MaterialDefinition::initializeDefaultProperties used before the table
+    // (Kz 1e-6, BulkDensity 1650); the table replaced those literals, so they must not drift.
     QCOMPARE(defaults.getValue(Model::HydroProperty::Kz), 1e-6);
     QCOMPARE(defaults.getValue(Model::HydroProperty::BulkDensity), 1650.0);
     QVERIFY(Model::isEstimatedProperty(Model::HydroProperty::Ss));

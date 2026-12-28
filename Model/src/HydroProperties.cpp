@@ -22,7 +22,7 @@ struct Row {
   // limits, the wider of the two dialogs'. A UI limit only; solver/src code/check_input.for has no
   // matching range check. tst_hard_data checks min <= default <= max for every entry
   // (catalogueEntriesAreWellFormed) and that a Kx above maxValue is invalid
-  // (valueAboveTheTableMaximumIsInvalid); no test pins the limit values themselves.
+  // (newEntryMustLieWithinTheTableRange); no test pins the limit values themselves.
   double minValue;
   double maxValue;
   int decimals;
