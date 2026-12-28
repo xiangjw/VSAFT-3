@@ -36,6 +36,23 @@ private slots:
             QVERIFY(seen.insert(&p.value(property)).second);
         QCOMPARE(int(seen.size()), Model::HYDRO_PROPERTY_COUNT);
     }
+
+    void catalogueEntriesAreWellFormed() {
+        std::set<std::string> abbreviations;
+        const Model::HydroPropertySet defaults;
+        for (const auto property : Model::allHydroProperties()) {
+            QVERIFY(!Model::getHydroPropertyDisplayName(property).empty());
+            const auto abbreviation = Model::hydroPropertyAbbreviation(property);
+            QVERIFY(!abbreviation.empty());
+            QVERIFY(abbreviations.insert(abbreviation).second);
+
+            const auto range = Model::hydroPropertyRange(property);
+            QVERIFY(range.decimals >= 0);
+            QVERIFY(range.minValue <= range.maxValue);
+            QVERIFY(defaults[property].mean >= range.minValue);
+            QVERIFY(defaults[property].mean <= range.maxValue);
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(HardDataTest)

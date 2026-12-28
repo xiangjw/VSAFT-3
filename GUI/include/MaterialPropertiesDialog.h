@@ -42,9 +42,6 @@ private:
   void createPropertyRow(QGridLayout* layout, int& row,
                          const QString& labelText,
                          double defaultValue,
-                         double minValue,
-                         double maxValue,
-                         int decimals,
                          int propertyIndex);
 
   Model::MaterialDefinition& material_;

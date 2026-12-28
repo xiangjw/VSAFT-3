@@ -235,6 +235,21 @@ MODEL_EXPORT ConstitutiveModel stringToConstitutiveModel(const std::string& str)
 MODEL_EXPORT std::string getHydroPropertyDisplayName(HydroProperty property);
 
 /**
+ * @brief Editing range and displayed decimals for a property, shared by the GUI dialogs and validation
+ */
+struct MODEL_EXPORT HydroPropertyRange {
+  double minValue;
+  double maxValue;
+  int decimals;
+};
+MODEL_EXPORT HydroPropertyRange hydroPropertyRange(HydroProperty property);
+
+/**
+ * @brief Short label for a property, e.g. "Kx" or "ρb"-style abbreviations used in tables
+ */
+MODEL_EXPORT std::string hydroPropertyAbbreviation(HydroProperty property);
+
+/**
  * @brief Every property, in enum order (index = static_cast<int>(property))
  */
 MODEL_EXPORT const std::array<HydroProperty, HYDRO_PROPERTY_COUNT>& allHydroProperties();
