@@ -13,33 +13,9 @@ MaterialDefinition::MaterialDefinition(const int id, const std::string& name)
 }
 
 void MaterialDefinition::initializeDefaultProperties() {
-  // ========== Saturated Flow Properties ==========
-  properties_[HydroProperty::Kx] = RandomValue(1e-5); // 1e-5 m/s
-  properties_[HydroProperty::Ky] = RandomValue(1e-5); // 1e-5 m/s
-  properties_[HydroProperty::Kz] = RandomValue(1e-6); // 1e-6 m/s (lower vertical K)
-  properties_[HydroProperty::Porosity] = RandomValue(0.3); // 30%
-  properties_[HydroProperty::Ss] = RandomValue(1e-5); // 1e-5 1/m (FIXED: was SpecificStorage)
-
-  // ========== Relative Conductivity Parameters ==========
-  properties_[HydroProperty::AlphaX] = RandomValue(1.0); // 1.0 1/m
-  properties_[HydroProperty::BetaX] = RandomValue(1.0); // 1.0 1/m
-  properties_[HydroProperty::AlphaY] = RandomValue(1.0); // 1.0 1/m
-  properties_[HydroProperty::BetaY] = RandomValue(1.0); // 1.0 1/m
-  properties_[HydroProperty::AlphaZ] = RandomValue(1.0); // 1.0 1/m
-  properties_[HydroProperty::BetaZ] = RandomValue(1.0); // 1.0 1/m
-
-  // ========== Moisture Release Curve Parameters ==========
-  properties_[HydroProperty::AlphaM] = RandomValue(1.0); // 1.0 1/m (Van Genuchten alpha)
-  properties_[HydroProperty::BetaM] = RandomValue(1.0); // 1.0 1/m (Van Genuchten n)
-  properties_[HydroProperty::SaturatedContent] = RandomValue(0.45); // 45% (saturated water content)
-  properties_[HydroProperty::ResidualContent] = RandomValue(0.05); // 5% (residual water content)
-
-  // ========== Transport Parameters ==========
-  properties_[HydroProperty::Longitudinal] = RandomValue(1.0); // 1.0 m (longitudinal dispersivity)
-  properties_[HydroProperty::Transverse] = RandomValue(0.1); // 0.1 m (transverse dispersivity)
-  properties_[HydroProperty::Diffusion] = RandomValue(1e-9); // 1e-9 m²/s (molecular diffusion)
-  properties_[HydroProperty::BulkDensity] = RandomValue(1650.0); // 1650 kg/m³ (bulk density)
-  properties_[HydroProperty::DistributionCoef] = RandomValue(0.0); // 0.0 m³/kg (distribution coefficient)
+  // One source of truth for the starting values: the shared property table.
+  const HydroPropertySet defaults;
+  for (const auto property : allHydroProperties()) properties_[property] = defaults[property];
 }
 
 double MaterialDefinition::getPropertyValue(const HydroProperty property) const {

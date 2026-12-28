@@ -281,11 +281,6 @@ void MaterialData::initializeWithDefaultMaterial(int numCells) {
     // Create default "Material1" (ID 1) - RED color
     MaterialDefinition defaultMat(kDefaultMaterialId, "Material1");
     defaultMat.setColor(QColor(255, 0, 0)); // Red
-    defaultMat.setKx(1.0e-5);
-    defaultMat.setKy(1.0e-5);
-    defaultMat.setKz(1.0e-6);
-    defaultMat.setSpecificStorage(1.0e-5);
-    defaultMat.setPorosity(0.3);
     defaultMat.setHomogeneous(true);
     defaultMat.setConstitutiveModel(ConstitutiveModel::VanGenuchten);
     materials_.push_back(defaultMat);
