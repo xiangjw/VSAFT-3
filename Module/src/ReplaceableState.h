@@ -8,8 +8,9 @@
 
 namespace Module {
 
-// The one list of the Project's replaceable members: what grid replace and grid-edit commit swap in, and what
+// The one list of the Project's mesh-dependent members: what grid replace and grid-edit commit swap in, and what
 // they hand back. Add a member here and in applyReplaceableState, and every path that goes through it carries it.
+// Whole-Project replacement (load, New Project) is a different list: ProjectManager::replaceContents swaps every section.
 // Geometry (spacing, refinement, mesh) is not part of it: the callers differ on how that is published.
 struct ReplaceableState {
   std::vector<Model::HydroPropertySet> properties; // cell properties
