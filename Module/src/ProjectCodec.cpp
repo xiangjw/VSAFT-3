@@ -227,6 +227,7 @@ static bool decodeGrid(QDataStream& ds, ProjectContents& c, qint64& savedNodes) 
     for (auto& b : zr)
       ds >> b;
 
+    // Redundant with countFits below, which rejects a truncated file; kept as the early exit.
     if (ds.status() != QDataStream::Ok)
       return false;
     // Cell counts and point ids are stored as int, including in GridBuilder's index arithmetic.
