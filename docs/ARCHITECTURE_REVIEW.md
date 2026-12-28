@@ -6,4 +6,6 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 Before presenting a candidate, re-read every file and line it cites yourself, whoever found it. A sub-agent's account of a guard or a missing check is a lead, not a fact.
 
-Save the report to `.scratch/architecture-candidates/architecture-review-YYYYMMDD.html` in the repo as well as the OS temp folder, and name that repo path in the final message. The temp copy may be cleaned up; the repo copy is the record. When the user names a candidate by its number (the number in the report's heading, such as "3. ..."), open the report in `.scratch/architecture-candidates/` with the latest YYYYMMDD in its file name first, and quote its path when summarizing a review.
+Save the report to `.scratch/architecture-candidates/architecture-review-YYYYMMDD.html` in the repo as well as the OS temp folder, and name that repo path in the final message. The temp copy may be cleaned up; the repo copy is the record.
+
+When the user names a candidate by its number (the `N.` prefix of its heading in the report), open the newest report in `.scratch/architecture-candidates/` (highest YYYYMMDD in its file name) and find that candidate there. In the final message, name the report's repo path.
