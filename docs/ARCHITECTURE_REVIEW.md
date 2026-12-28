@@ -6,4 +6,4 @@ Before recommending a change, trace the current callers and tests, and check rel
 
 Before presenting a candidate, re-read every file and line it cites yourself, whoever found it. A sub-agent's account of a guard or a missing check is a lead, not a fact.
 
-Save the report to `.scratch/architecture-candidates/architecture-review-<date>.html` in the repo as well as the OS temp folder, and name that repo path in the final message. The temp copy is not kept.
+Save the report to `.scratch/architecture-candidates/architecture-review-YYYYMMDD.html` in the repo as well as the OS temp folder, and name that repo path in the final message. The temp copy may be cleaned up; the repo copy is the record.
