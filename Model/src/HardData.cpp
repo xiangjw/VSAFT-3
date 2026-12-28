@@ -96,6 +96,19 @@ std::string HardDataPoint::validationMessage() const {
   if (porosity.has_value() && *porosity > 1.0)
     return "Porosity must be between 0 and 1";
 
+  // Every measured value must lie within the range the property table gives it.
+  for (const auto property : allHydroProperties()) {
+    const auto& measured = value(property);
+    if (!measured) continue;
+    const auto range = hydroPropertyRange(property);
+    if (*measured < range.minValue || *measured > range.maxValue) {
+      std::ostringstream message;
+      message << hydroPropertyToString(property) << " must be between " << range.minValue
+              << " and " << range.maxValue;
+      return message.str();
+    }
+  }
+
   return "Valid";
 }
 

@@ -53,6 +53,17 @@ private slots:
             QVERIFY(defaults[property].mean <= range.maxValue);
         }
     }
+
+    void valueAboveTheTableMaximumIsInvalid() {
+        const auto range = Model::hydroPropertyRange(Model::HydroProperty::Kx);
+        Model::HardDataPoint p;
+        p.x = p.y = p.z = 0.0;
+        p.hydraulicConductivityX = range.maxValue * 10.0;
+        QVERIFY(!p.isValid());
+        QVERIFY(p.validationMessage().find("Kx") != std::string::npos);
+        p.hydraulicConductivityX = range.maxValue;
+        QVERIFY(p.isValid());
+    }
 };
 
 QTEST_GUILESS_MAIN(HardDataTest)
