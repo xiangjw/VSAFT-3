@@ -708,6 +708,7 @@ private slots:
     QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
   }
 
+  // The window's QAction with exactly this text (menu or toolbar), or nullptr.
   static QAction* actionByText(MainWindow& window, const QString& text) {
     for (auto* action : window.findChildren<QAction*>()) {
       if (action->text() == text) return action;

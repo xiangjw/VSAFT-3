@@ -55,7 +55,8 @@ struct MODEL_EXPORT HardDataPoint {
   bool isValid() const;
   std::string validationMessage() const;
   // Stricter check for new input (dialog, CSV): "" when every value is inside the
-  // property table's range. Not part of isValid(), so old projects still load.
+  // property table's range. Not part of isValid(), so old projects still load
+  // (test outOfTableRangeValueStaysLoadable).
   std::string rangeMessage() const;
   // validationMessage() if invalid, else rangeMessage(); "" when fine.
   std::string entryMessage() const;

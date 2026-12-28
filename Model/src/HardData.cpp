@@ -71,21 +71,18 @@ const std::optional<double>& HardDataPoint::value(HydroProperty property) const 
   return this->*kFields[fieldIndex(property)];
 }
 
-bool HardDataPoint::isValid() const {
-  return validationMessage() == "Valid";
-}
-
-std::string HardDataPoint::validationMessage() const {
-  if (!std::isfinite(x))
+// "" when fine, else the first problem; the "Valid" word is added only at the public edge.
+static std::string firstProblem(const HardDataPoint& p) {
+  if (!std::isfinite(p.x))
     return "Invalid X coordinate";
-  if (!std::isfinite(y))
+  if (!std::isfinite(p.y))
     return "Invalid Y coordinate";
-  if (!std::isfinite(z))
+  if (!std::isfinite(p.z))
     return "Invalid Z coordinate";
 
   // Every measured property must be a finite, non-negative number.
   for (const auto property : allHydroProperties()) {
-    const auto& measured = value(property);
+    const auto& measured = p.value(property);
     if (!measured) continue;
     if (!std::isfinite(*measured))
       return hydroPropertyToString(property) + " must be a finite number";
@@ -93,10 +90,19 @@ std::string HardDataPoint::validationMessage() const {
       return hydroPropertyToString(property) + " cannot be negative";
   }
 
-  if (porosity.has_value() && *porosity > 1.0)
+  if (p.porosity.has_value() && *p.porosity > 1.0)
     return "Porosity must be between 0 and 1";
 
-  return "Valid";
+  return "";
+}
+
+bool HardDataPoint::isValid() const {
+  return firstProblem(*this).empty();
+}
+
+std::string HardDataPoint::validationMessage() const {
+  const auto problem = firstProblem(*this);
+  return problem.empty() ? "Valid" : problem;
 }
 
 std::string HardDataPoint::rangeMessage() const {
@@ -115,8 +121,8 @@ std::string HardDataPoint::rangeMessage() const {
 }
 
 std::string HardDataPoint::entryMessage() const {
-  const auto message = validationMessage();
-  return message == "Valid" ? rangeMessage() : message;
+  const auto problem = firstProblem(*this);
+  return problem.empty() ? rangeMessage() : problem;
 }
 
 // ========== HardData ==========

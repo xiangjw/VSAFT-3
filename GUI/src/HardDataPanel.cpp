@@ -222,7 +222,7 @@ void HardDataPanel::showEditDialog(const int index) {
 
   std::vector<PropertyWidget> propertyWidgets;
 
-  const Model::HydroPropertySet catalogueDefaults;
+  static const Model::HydroPropertySet catalogueDefaults;
   auto addProperty = [&](const Model::HydroProperty prop, const QString& label) {
     const std::optional<double> existingValue = existingPoint.value(prop);
     auto* chk = new QCheckBox("Measured", &dialog);

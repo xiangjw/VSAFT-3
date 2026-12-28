@@ -106,7 +106,6 @@ QTabWidget* MainWindow::createLeftTabs() {
 
   auto settingScrollArea = new QScrollArea(settingWidget);
   leftTabs_ = leftTabs;
-  settingTab_ = settingWidget;
   settingScrollArea_ = settingScrollArea;
   settingScrollArea->setWidgetResizable(true);
   settingScrollArea->setFrameShape(QFrame::NoFrame);
@@ -193,7 +192,7 @@ void MainWindow::showHardDataPanel() {
     statusBar()->showMessage("Hard data is used only by inverse models", 3000);
     return;
   }
-  leftTabs_->setCurrentWidget(settingTab_);
+  leftTabs_->setCurrentWidget(settingScrollArea_->parentWidget()); // the Setting tab page
   settingScrollArea_->ensureWidgetVisible(hardDataPanel_);
 }
 

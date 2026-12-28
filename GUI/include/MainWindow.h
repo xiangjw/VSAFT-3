@@ -124,7 +124,6 @@ private:
   ControlPanel* controlPanel_{nullptr};
   QScrollArea* rightScrollArea_{nullptr};
   QTabWidget* leftTabs_{nullptr};
-  QWidget* settingTab_{nullptr};
   QScrollArea* settingScrollArea_{nullptr};
   ProjectRefreshNotifier projectRefreshNotifier_{this};
 
