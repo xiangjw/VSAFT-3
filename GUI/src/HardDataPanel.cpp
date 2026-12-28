@@ -303,9 +303,8 @@ void HardDataPanel::showEditDialog(const int index) {
         stored = pw.spinbox->value();
     }
 
-    if (!point.isValid()) {
-      QMessageBox::warning(this, "Invalid Data",
-                           QString::fromStdString(point.validationMessage()));
+    if (const auto problem = point.entryMessage(); !problem.empty()) {
+      QMessageBox::warning(this, "Invalid Data", QString::fromStdString(problem));
       return;
     }
 

@@ -96,7 +96,10 @@ std::string HardDataPoint::validationMessage() const {
   if (porosity.has_value() && *porosity > 1.0)
     return "Porosity must be between 0 and 1";
 
-  // Every measured value must lie within the range the property table gives it.
+  return "Valid";
+}
+
+std::string HardDataPoint::rangeMessage() const {
   for (const auto property : allHydroProperties()) {
     const auto& measured = value(property);
     if (!measured) continue;
@@ -108,8 +111,12 @@ std::string HardDataPoint::validationMessage() const {
       return message.str();
     }
   }
+  return "";
+}
 
-  return "Valid";
+std::string HardDataPoint::entryMessage() const {
+  const auto message = validationMessage();
+  return message == "Valid" ? rangeMessage() : message;
 }
 
 // ========== HardData ==========
@@ -218,8 +225,8 @@ bool HardData::importFromCSV(const std::string& filename, std::string& errorMess
       }
       point.value(*columns[i - 3]) = measured;
     }
-    if (!point.isValid()) {
-      errorMessage = where + point.validationMessage() + ".";
+    if (const auto problem = point.entryMessage(); !problem.empty()) {
+      errorMessage = where + problem + ".";
       return false;
     }
     parsed.push_back(point);

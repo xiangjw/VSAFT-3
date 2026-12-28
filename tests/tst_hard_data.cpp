@@ -54,15 +54,28 @@ private slots:
         }
     }
 
-    void valueAboveTheTableMaximumIsInvalid() {
+    // Saved projects load through isValid(), so it must stay as lenient as it was
+    // before the property table existed: finite, non-negative, porosity <= 1.
+    void outOfTableRangeValueStaysLoadable() {
         const auto range = Model::hydroPropertyRange(Model::HydroProperty::Kx);
         Model::HardDataPoint p;
         p.x = p.y = p.z = 0.0;
         p.hydraulicConductivityX = range.maxValue * 10.0;
-        QVERIFY(!p.isValid());
-        QVERIFY(p.validationMessage().find("Kx") != std::string::npos);
-        p.hydraulicConductivityX = range.maxValue;
         QVERIFY(p.isValid());
+        p.hydraulicConductivityX = 0.0;
+        QVERIFY(p.isValid());
+    }
+
+    void newEntryMustLieWithinTheTableRange() {
+        const auto range = Model::hydroPropertyRange(Model::HydroProperty::Kx);
+        Model::HardDataPoint p;
+        p.x = p.y = p.z = 0.0;
+        p.hydraulicConductivityX = range.maxValue * 10.0;
+        QVERIFY(p.entryMessage().find("Kx") != std::string::npos);
+        p.hydraulicConductivityX = range.maxValue;
+        QVERIFY(p.entryMessage().empty());
+        p.hydraulicConductivityX = -1.0;
+        QCOMPARE(p.entryMessage(), p.validationMessage());
     }
 };
 
