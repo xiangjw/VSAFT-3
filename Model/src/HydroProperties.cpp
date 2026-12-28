@@ -18,11 +18,11 @@ struct Row {
   const char* display;
   const char* abbreviation;
   double defaultValue;
-  // Editing range: the Material dialog's former limits, which were the wider of the two dialogs'
-  // (the hard-data dialog used narrower ones, e.g. Kx 1e-12..1e6). A UI/validation limit only:
-  // solver/src code/check_input.for has no matching range check. Covered by
-  // tst_hard_data catalogueEntriesAreWellFormed (min <= default <= max) and
-  // valueAboveTheTableMaximumIsInvalid.
+  // Editing range shared by both dialogs and HardDataPoint validation: the Material dialog's former
+  // limits, the wider of the two dialogs'. A UI limit only; solver/src code/check_input.for has no
+  // matching range check. tst_hard_data checks min <= default <= max for every entry
+  // (catalogueEntriesAreWellFormed) and that a Kx above maxValue is invalid
+  // (valueAboveTheTableMaximumIsInvalid); no test pins the limit values themselves.
   double minValue;
   double maxValue;
   int decimals;

@@ -42,7 +42,7 @@ private:
   void createPropertyRow(QGridLayout* layout, int& row,
                          const QString& labelText,
                          double defaultValue,
-                         int propertyIndex);
+                         Model::HydroProperty property);
 
   Model::MaterialDefinition& material_;
   bool isNewMaterial_;

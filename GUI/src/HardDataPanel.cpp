@@ -7,6 +7,7 @@
 #include "ProjectRefreshNotifier.h"
 #include "ModelSettings.h"
 #include "HydroProperties.h"
+#include "HydroPropertyInput.h"
 #include "HardData.h"
 #include <QHBoxLayout>
 #include <QTableWidget>
@@ -224,12 +225,10 @@ void HardDataPanel::showEditDialog(const int index) {
   const Model::HydroPropertySet catalogueDefaults;
   auto addProperty = [&](const Model::HydroProperty prop, const QString& label) {
     const std::optional<double> existingValue = existingPoint.value(prop);
-    const auto range = Model::hydroPropertyRange(prop);
     auto* chk = new QCheckBox("Measured", &dialog);
     auto* spn = new QDoubleSpinBox(&dialog);
     spn->setObjectName(QString("property%1").arg(static_cast<int>(prop)));
-    spn->setRange(range.minValue, range.maxValue);
-    spn->setDecimals(range.decimals);
+    HydroPropertyInput::configure(spn, prop);
     spn->setValue(existingValue.value_or(catalogueDefaults[prop].mean));
     spn->setEnabled(existingValue.has_value());
     chk->setChecked(existingValue.has_value());

@@ -708,14 +708,14 @@ private slots:
     QCOMPARE(combo->currentData().toInt(), kx);  // the selection survives the rebuild
   }
 
-  // The toolbar's view-mode actions and the property combo must agree on which mode is showing.
-  static QAction* viewModeAction(MainWindow& window, const QString& text) {
+  static QAction* actionByText(MainWindow& window, const QString& text) {
     for (auto* action : window.findChildren<QAction*>()) {
       if (action->text() == text) return action;
     }
     return nullptr;
   }
 
+  // The toolbar's view-mode actions and the property combo must agree on which mode is showing.
   void leavingMaterialViewStartsOnFirstRealProperty() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
@@ -727,8 +727,8 @@ private slots:
       return nullptr;
     }();
     QVERIFY(combo);
-    auto* materialView = viewModeAction(window, "Material View");
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* materialView = actionByText(window, "Material View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(materialView && propertyView);
     QVERIFY(materialView->isChecked());
     QCOMPARE(combo->currentIndex(), 0);  // Material is the first item
@@ -751,8 +751,8 @@ private slots:
       return nullptr;
     }();
     QVERIFY(combo);
-    auto* materialView = viewModeAction(window, "Material View");
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* materialView = actionByText(window, "Material View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(materialView && propertyView);
     QVERIFY(materialView->isChecked());
 
@@ -779,7 +779,7 @@ private slots:
     settings.setSimulationType(Model::ModelSettings::SimulationType::TransientFlowTransientTransport);
     project.updateModelSettings(settings);
     emit window.findChild<SettingsPanel*>()->signalSettingsChanged();
-    auto* propertyView = viewModeAction(window, "Property View");
+    auto* propertyView = actionByText(window, "Property View");
     QVERIFY(propertyView);
     combo->setCurrentIndex(combo->findData(longitudinal));
     QVERIFY(propertyView->isChecked());
@@ -1245,7 +1245,7 @@ private slots:
     QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
     {
       MainWindow window;
-      auto* action = viewModeAction(window, "&Hard Data");
+      auto* action = actionByText(window, "&Hard Data");
       QVERIFY(action);
       action->trigger();
       QVERIFY(window.statusBar()->currentMessage().contains("inverse"));
@@ -1255,7 +1255,7 @@ private slots:
     project.updateModelSettings(settings);
     MainWindow window;
     auto* tabs = window.findChild<QTabWidget*>();
-    auto* action = viewModeAction(window, "&Hard Data");
+    auto* action = actionByText(window, "&Hard Data");
     QVERIFY(tabs && action);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("General"));
     action->trigger();

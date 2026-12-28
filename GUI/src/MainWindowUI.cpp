@@ -105,6 +105,9 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingLayout->setSpacing(0);
 
   auto settingScrollArea = new QScrollArea(settingWidget);
+  leftTabs_ = leftTabs;
+  settingTab_ = settingWidget;
+  settingScrollArea_ = settingScrollArea;
   settingScrollArea->setWidgetResizable(true);
   settingScrollArea->setFrameShape(QFrame::NoFrame);
   settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -182,6 +185,15 @@ QTabWidget* MainWindow::createLeftTabs() {
     if (!g->title().isEmpty() && !g->parentWidget()->inherits("QGroupBox")) Theme::makeCollapsible(g);
   }
   return leftTabs;
+}
+
+void MainWindow::showHardDataPanel() {
+  if (!hardDataPanel_ || !Module::ProjectManager::instance().modelSettings().isInverse()) {
+    statusBar()->showMessage("Hard data is used only by inverse models", 3000);
+    return;
+  }
+  leftTabs_->setCurrentWidget(settingTab_);
+  settingScrollArea_->ensureWidgetVisible(hardDataPanel_);
 }
 
 void MainWindow::createLayout() {

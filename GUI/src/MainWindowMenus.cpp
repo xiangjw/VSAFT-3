@@ -18,7 +18,6 @@
 #include "version.h"
 #include <QSplitter>
 #include <QTabWidget>
-#include <QScrollArea>
 #include <QHBoxLayout>
 #include <QMenuBar>
 #include <QToolBar>
@@ -160,21 +159,7 @@ void MainWindow::createMenus() {
   addStubAction(":/icons/Observation.png", "&Observation", "Edit observation points", "Edit observation points");
   auto actHardData = editMenu->addAction(QIcon(":/icons/Hard.png"), "&Hard Data");
   actHardData->setStatusTip("Edit hard data");
-  connect(actHardData, &QAction::triggered, this, [this] {
-    if (!hardDataPanel_ || !Module::ProjectManager::instance().modelSettings().isInverse()) {
-      statusBar()->showMessage("Hard data is used only by inverse models", 3000);
-      return;
-    }
-    // The panel sits in a scroll area on a sidebar tab: show that tab, then scroll to the panel.
-    for (QWidget* page = hardDataPanel_; page && page->parentWidget(); page = page->parentWidget()) {
-      if (auto* tabs = qobject_cast<QTabWidget*>(page->parentWidget()->parentWidget())) {
-        tabs->setCurrentWidget(page);
-        break;
-      }
-    }
-    for (QWidget* w = hardDataPanel_; w; w = w->parentWidget())
-      if (auto* scroll = qobject_cast<QScrollArea*>(w)) scroll->ensureWidgetVisible(hardDataPanel_);
-  });
+  connect(actHardData, &QAction::triggered, this, &MainWindow::showHardDataPanel);
   addStubAction(":/icons/Group.png", "&Group", "Edit group definition", "Edit group definition");
   editMenu->addSeparator();
 
