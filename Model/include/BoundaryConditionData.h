@@ -194,13 +194,6 @@ signals:
    */
   void bcsChanged();
 
-  /**
-   * @brief Emitted when node-to-BC assignments change
-   * Note: Node assignments are in Stress objects, so this signal
-   * is emitted by StressData when node assignments change
-   */
-  void bcAssignmentsChanged();
-
 private:
   std::vector<BoundaryCondition> boundaryConditions_;
   int nextBCId_{1};
