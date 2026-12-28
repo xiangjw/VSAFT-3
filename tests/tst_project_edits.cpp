@@ -5791,6 +5791,27 @@ private slots:
         QCOMPARE(pm.undoStack()->count(), 0);
     }
 
+    // Load guards its notification: a listener that throws must not turn a committed replacement into a failure.
+    void projectReplaced_gridReplacementSurvivesThrowingListener() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        ReplacedProbe thrower;
+        thrower.fire = [] { throw std::runtime_error("listener failed"); };
+        QObject::connect(&pm, SIGNAL(projectReplaced()), &thrower, SLOT(run()));
+
+        bool created = false;
+        bool escaped = false;
+        try {
+            created = pm.createNewGrid(3, 2, 1, 1.0, 1.0, 1.0);
+        } catch (...) {
+            escaped = true;
+        }
+        QObject::disconnect(&pm, SIGNAL(projectReplaced()), &thrower, SLOT(run()));
+        QVERIFY2(!escaped, "a projectReplaced listener's exception escaped replaceGrid");
+        QVERIFY(created);
+        QCOMPARE(pm.gridData().totalCells(), 6);
+    }
+
     // Hard data follows the same seam rule as materials, BCs and stresses: an invalid point is refused.
     void addHardDataPoint_rejectsInvalidPoint() {
         auto& pm = Module::ProjectManager::instance();

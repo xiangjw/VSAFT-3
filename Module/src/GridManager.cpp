@@ -299,7 +299,7 @@ void ProjectManager::replaceGrid(const vtkSmartPointer<vtkUnstructuredGrid>& gri
     gridData_->swapData(replacement);
     applyReplaceableState(*this, state, true);
   });
-  emit projectReplaced();
+  notifyReplacement([&] { emit projectReplaced(); });
 }
 
 namespace {
