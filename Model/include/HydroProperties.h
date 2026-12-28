@@ -245,7 +245,7 @@ struct MODEL_EXPORT HydroPropertyRange {
 MODEL_EXPORT HydroPropertyRange hydroPropertyRange(HydroProperty property);
 
 /**
- * @brief Short label for a property, e.g. "Kx" or "ρb"-style abbreviations used in tables
+ * @brief Short, unique label for a property used in tables (e.g. "Kx", "n", "ρb")
  */
 MODEL_EXPORT std::string hydroPropertyAbbreviation(HydroProperty property);
 

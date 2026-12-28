@@ -18,7 +18,12 @@ struct Row {
   const char* display;
   const char* abbreviation;
   double defaultValue;
-  double minValue;  // editing range: the wider of the GUI dialogs' ranges
+  // Editing range: the Material dialog's former limits, which were the wider of the two dialogs'
+  // (the hard-data dialog used narrower ones, e.g. Kx 1e-12..1e6). A UI/validation limit only:
+  // solver/src code/check_input.for has no matching range check. Covered by
+  // tst_hard_data catalogueEntriesAreWellFormed (min <= default <= max) and
+  // valueAboveTheTableMaximumIsInvalid.
+  double minValue;
   double maxValue;
   int decimals;
   bool transport;  // only meaningful when the simulation has solute transport
