@@ -3203,6 +3203,59 @@ private slots:
         QCOMPARE(dirtyChanged.count(), 0);
     }
 
+    // Characterisation of ProjectUndoStack::step: with nothing to undo or redo it reports success and emits nothing.
+    void gridStep_emptyStackUndoRedoIsASilentNoOp() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        QCOMPARE(pm.undoStack()->count(), 0);
+        QSignalSpy grid(&pm, &Module::ProjectManager::gridChanged);
+        QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
+        QSignalSpy index(pm.undoStack(), &QUndoStack::indexChanged);
+        const bool wasDirty = pm.isDirty();
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(grid.count() + dirty.count() + index.count(), 0);
+        QCOMPARE(pm.isDirty(), wasDirty);
+
+        // The same holds at both ends of a non-empty history.
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {2.0, 1.0}));
+        QVERIFY(!pm.undoStack()->canRedo());
+        grid.clear();
+        QVERIFY(pm.undoStack()->redo());
+        QCOMPARE(grid.count(), 0);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{2.0, 1.0}));
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!pm.undoStack()->canUndo());
+        grid.clear();
+        QVERIFY(pm.undoStack()->undo());
+        QCOMPARE(grid.count(), 0);
+        QCOMPARE(pm.gridData().xSpacing(), (std::vector<double>{1.0, 1.0}));
+    }
+
+    // Characterisation: a grid step publishes the dirty state once, and landing on the saved state is clean.
+    void gridStep_publishesDirtyOnceAndLandsClean() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        QVERIFY(GridAxisEdit::refine(pm, 'X', 0, 0, 2));
+        pm.markClean();
+        QVERIFY(GridAxisEdit::setSpacing(pm, 'X', {3.0, 1.0}));
+        QVERIFY(pm.isDirty());
+        QSignalSpy dirty(&pm, &Module::ProjectManager::dirtyChanged);
+        QSignalSpy index(pm.undoStack(), &QUndoStack::indexChanged);
+
+        QVERIFY(pm.undoStack()->undo());
+        QVERIFY(!pm.isDirty());
+        QCOMPARE(dirty.count(), 1);
+        QCOMPARE(dirty.last().at(0).toBool(), false);
+        QCOMPARE(index.count(), 1);
+
+        QVERIFY(pm.undoStack()->redo());
+        QVERIFY(pm.isDirty());
+        QCOMPARE(dirty.count(), 2);
+        QCOMPARE(dirty.last().at(0).toBool(), true);
+        QCOMPARE(index.count(), 2);
+    }
+
     void gridHistory_restoresMaterialRunsAndTransfersLaterEdits() {
         auto& pm = Module::ProjectManager::instance();
         QVERIFY(newUnitGrid(pm, 3, 1, 1));
