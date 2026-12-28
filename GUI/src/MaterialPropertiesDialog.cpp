@@ -69,7 +69,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
 
   widgets.spinMean = new QDoubleSpinBox(this);
   HydroPropertyInput::configure(widgets.spinMean, property);
-  widgets.spinMean->setValue(Model::HydroPropertySet{}[property].mean);
+  static const Model::HydroPropertySet defaults;
+  widgets.spinMean->setValue(defaults[property].mean);
   widgets.spinMean->setMinimumWidth(120);
   widgets.spinMean->setMaximumWidth(120);
   connect(widgets.spinMean, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,

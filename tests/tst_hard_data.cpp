@@ -1,5 +1,8 @@
 #include "HardData.h"
+#include "MaterialDefinition.h"
+#include <QTemporaryFile>
 #include <QtTest/QtTest>
+#include <cmath>
 #include <iterator>
 #include <set>
 
@@ -49,6 +52,8 @@ private slots:
             const auto range = Model::hydroPropertyRange(property);
             QVERIFY(range.decimals >= 0);
             QVERIFY(range.minValue <= range.maxValue);
+            // A spin box rounds to its decimals; a smaller minimum would silently become 0.
+            if (range.minValue > 0.0) QVERIFY(range.minValue >= std::pow(10.0, -range.decimals));
             QVERIFY(defaults[property].mean >= range.minValue);
             QVERIFY(defaults[property].mean <= range.maxValue);
         }
@@ -76,6 +81,26 @@ private slots:
         QVERIFY(p.entryMessage().empty());
         p.hydraulicConductivityX = -1.0;
         QCOMPARE(p.entryMessage(), p.validationMessage());
+    }
+
+    void csvImportRejectsAValueAboveTheTableMaximum() {
+        const auto range = Model::hydroPropertyRange(Model::HydroProperty::Kx);
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        file.write(QByteArray("X,Y,Z,Kx\n0,0,0,") + QByteArray::number(range.maxValue * 10.0) + "\n");
+        file.close();
+        Model::HardData data;
+        std::string error;
+        QVERIFY(!data.importFromCSV(file.fileName().toStdString(), error));
+        QVERIFY(error.find("Kx") != std::string::npos);
+        QVERIFY(data.isEmpty());
+    }
+
+    void newMaterialStartsFromTheTableDefaults() {
+        const Model::HydroPropertySet defaults;
+        const Model::MaterialDefinition material(1, "m");
+        for (const auto property : Model::allHydroProperties())
+            QCOMPARE(material.getPropertyValue(property), defaults[property].mean);
     }
 };
 

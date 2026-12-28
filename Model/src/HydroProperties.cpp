@@ -30,11 +30,11 @@ struct Row {
   bool estimated;  // typically estimated in inverse problems
 };
 constexpr Row kCatalogue[HYDRO_PROPERTY_COUNT] = {
-    {"Kx", "Hydraulic Conductivity X", "Kx", 1e-5, 1e-15, 1e10, 10, false, true},
-    {"Ky", "Hydraulic Conductivity Y", "Ky", 1e-5, 1e-15, 1e10, 10, false, true},
-    {"Kz", "Hydraulic Conductivity Z", "Kz", 1e-6, 1e-15, 1e10, 10, false, true},
+    {"Kx", "Hydraulic Conductivity X", "Kx", 1e-5, 1e-15, 1e10, 15, false, true},
+    {"Ky", "Hydraulic Conductivity Y", "Ky", 1e-5, 1e-15, 1e10, 15, false, true},
+    {"Kz", "Hydraulic Conductivity Z", "Kz", 1e-6, 1e-15, 1e10, 15, false, true},
     {"Porosity", "Porosity", "n", 0.3, 0.0, 1.0, 4, false, true},
-    {"Ss", "Specific Storage", "Ss", 1e-5, 1e-15, 1.0, 10, false, true},
+    {"Ss", "Specific Storage", "Ss", 1e-5, 1e-15, 1.0, 15, false, true},
     {"AlphaX", "Alpha X (Relative K)", "αX", 1.0, 0.0, 1000.0, 4, false, false},
     {"BetaX", "Beta X (Relative K)", "βX", 1.0, 0.0, 1000.0, 4, false, false},
     {"AlphaY", "Alpha Y (Relative K)", "αY", 1.0, 0.0, 1000.0, 4, false, false},

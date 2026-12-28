@@ -188,7 +188,8 @@ QTabWidget* MainWindow::createLeftTabs() {
 }
 
 void MainWindow::showHardDataPanel() {
-  if (!hardDataPanel_ || !Module::ProjectManager::instance().modelSettings().isInverse()) {
+  if (!hardDataPanel_) return; // not built yet
+  if (!Module::ProjectManager::instance().modelSettings().isInverse()) {
     statusBar()->showMessage("Hard data is used only by inverse models", 3000);
     return;
   }
