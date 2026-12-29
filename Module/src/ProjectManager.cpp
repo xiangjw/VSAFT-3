@@ -730,7 +730,12 @@ void ProjectManager::commitHistoryClearingEdit(const std::function<void()>& chan
   const DirtyBatch batch(*this); // clearing history alone would publish a false clean before markDirty
   change();
   markDirty();
-  undoStack_->clear();
+  const bool wasClean = undoStack_->isClean();
+  {
+    const QSignalBlocker quiet(undoStack_.get());
+    undoStack_->clear();
+  }
+  undoStack_->publishState(wasClean, &ProjectManager::notifyReplacement); // the edit is committed: isolate listeners
 }
 
 void ProjectManager::markDirty() {

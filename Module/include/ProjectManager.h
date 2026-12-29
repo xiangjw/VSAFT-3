@@ -359,7 +359,8 @@ private:
   // Dirty, publishing only the final dirty state.
   int insertStress(const Model::Stress& prepared);
   void commitHistoryClearingEdit(const std::function<void()>& change);
-  // Runs one notification after a replacement commits; a throwing listener is logged, not propagated.
+  // Runs one notification after a replacement or history-clearing edit commits; a throwing listener is logged, not
+  // propagated.
   static void notifyReplacement(const std::function<void()>& callback);
 
   // Holds dirtyChanged while alive, then publishes the final state once (nothing if it did not change).
