@@ -5865,6 +5865,30 @@ private slots:
         QCOMPARE(pm.gridData().totalCells(), 6);
     }
 
+    // A history-clearing edit publishes its final dirty state after the change is committed: a throwing dirtyChanged
+    // listener must not turn the committed edit into a failure (or terminate from a destructor).
+    void historyClearingEdit_survivesThrowingDirtyListener() {
+        auto& pm = Module::ProjectManager::instance();
+        QVERIFY(newUnitGrid(pm, 2, 1, 1));
+        pm.markClean();
+        ReplacedProbe thrower;
+        thrower.fire = [] { throw std::runtime_error("listener failed"); };
+        QObject::connect(&pm, SIGNAL(dirtyChanged(bool)), &thrower, SLOT(run()));
+
+        int stressId = -1;
+        bool escaped = false;
+        try {
+            stressId = pm.addStress(Model::Stress());
+        } catch (...) {
+            escaped = true;
+        }
+        QObject::disconnect(&pm, SIGNAL(dirtyChanged(bool)), &thrower, SLOT(run()));
+        QVERIFY2(!escaped, "a dirtyChanged listener's exception escaped a history-clearing edit");
+        QVERIFY(stressId >= 0);
+        QVERIFY(pm.isDirty());
+        QCOMPARE(pm.undoStack()->count(), 0);
+    }
+
     // Hard data follows the same seam rule as materials, BCs and stresses: an invalid point is refused.
     void addHardDataPoint_rejectsInvalidPoint() {
         auto& pm = Module::ProjectManager::instance();

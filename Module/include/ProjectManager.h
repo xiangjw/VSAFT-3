@@ -368,7 +368,8 @@ private:
     explicit DirtyBatch(ProjectManager& pm) : pm_(pm) { pm_.holdDirtySignal_ = true; }
     ~DirtyBatch() {
       pm_.holdDirtySignal_ = false;
-      pm_.emitIfDirtyChanged();
+      // A destructor must not throw: a failing listener is reported, not propagated.
+      notifyReplacement([this] { pm_.emitIfDirtyChanged(); });
     }
     DirtyBatch(const DirtyBatch&) = delete;
     DirtyBatch& operator=(const DirtyBatch&) = delete;
