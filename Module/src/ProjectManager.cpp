@@ -549,18 +549,19 @@ void ProjectManager::replaceContents(ProjectContents& c) {
   // Repairs leave the opened project different from its file on disk.
   nonUndoableDirty_ = !c.repairs.empty();
   replacingData_ = false;
-  const auto notify = [](const auto& callback) {
-    try {
-      callback();
-    } catch (...) {
-      qWarning("Project loaded, but a notification handler failed");
-    }
-  };
-  undoStack_->publishState(wasClean, notify);
+  undoStack_->publishState(wasClean, &ProjectManager::notifyReplacement);
   holdDirtySignal_ = wasHoldingDirtySignal;
-  notify([&] { emitIfDirtyChanged(); });
+  notifyReplacement([&] { emitIfDirtyChanged(); });
   // One notification, after state and Dirty status are final; listeners refresh from it instead of per-member replays.
-  notify([&] { emit projectReplaced(); });
+  notifyReplacement([&] { emit projectReplaced(); });
+}
+
+void ProjectManager::notifyReplacement(const std::function<void()>& callback) {
+  try {
+    callback();
+  } catch (...) {
+    qWarning("Project changed, but a notification handler failed");
+  }
 }
 
 bool ProjectManager::updateModelSettings(const Model::ModelSettings& settings) {
