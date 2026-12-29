@@ -2,6 +2,7 @@
 #include "AxisCoordinates.h"
 #include "GridData.h"
 #include "SimulationMesh.h"
+#include "WellNodeMap.h"
 #include "BoundaryConditionData.h"
 #include <algorithm>
 #include <array>
@@ -208,41 +209,13 @@ void StressData::clearAllWellAssignments() {
 
 namespace {
 
-// The solver's node for a well: the nearest node of the refined grid, X changing fastest, 1-based.
-class WellNodes {
-public:
-  WellNodes(const GridData& grid, const SimulationMesh& mesh)
-      : xs_(axisCoordinates(grid.originX(), grid.xSpacing(), grid.xRefinement())),
-        ys_(axisCoordinates(grid.originY(), grid.ySpacing(), grid.yRefinement())),
-        zs_(axisCoordinates(grid.originZ(), grid.zSpacing(), grid.zRefinement())), mesh_(mesh) {}
-
-  // 0 when the well lies outside the grid.
-  qsizetype operator()(const WellDefinition& well) const {
-    const auto i = nearest(xs_, well.x());
-    const auto j = nearest(ys_, well.y());
-    const auto k = nearest(zs_, well.z());
-    if (i < 0 || j < 0 || k < 0) return 0;
-    return mesh_.nodeNumber(i + std::ssize(xs_) * (j + std::ssize(ys_) * k));
-  }
-
-private:
-  static qsizetype nearest(const std::vector<double>& coords, const double value) {
-    if (!(value >= coords.front() && value <= coords.back())) return -1;
-    const auto hi = std::lower_bound(coords.begin(), coords.end(), value);
-    if (hi != coords.begin() && value - *(hi - 1) <= *hi - value) return hi - coords.begin() - 1;
-    return hi - coords.begin();
-  }
-  std::vector<double> xs_, ys_, zs_;
-  const SimulationMesh& mesh_;
-};
-
 template <typename Visitor>
-void visitMonitoringWells(const Stress& stress, const WellData& wellData, const WellNodes& nodes,
+void visitMonitoringWells(const Stress& stress, const WellData& wellData, const WellNodeMap& nodes,
                           Visitor visit) {
   for (const auto& [wellId, assignment] : stress.wellAssignments) {
     const auto* well = wellData.getWell(wellId);
     if (!well || !assignment.isMonitoring() || !assignment.isActive()) continue;
-    const auto node = nodes(*well);
+    const auto node = nodes.solverNode(*well);
     if (node != 0) visit(node, *well, assignment);
   }
 }
@@ -276,7 +249,7 @@ void visitBoundaryRecords(const std::vector<Stress>& stresses, const SimulationM
 std::vector<StressData::MonitoringNodeConflict> StressData::monitoringNodeConflicts(
     const WellData& wellData, const GridData& gridData, const SimulationMesh& mesh) const {
   std::vector<MonitoringNodeConflict> conflicts;
-  const WellNodes nodes(gridData, mesh);
+  const WellNodeMap nodes(gridData, mesh);
   for (const auto& stress : stresses_) {
     std::map<vtkIdType, std::vector<std::string>> byNode;
     visitMonitoringWells(stress, wellData, nodes, [&](vtkIdType node, const WellDefinition& well,
@@ -369,7 +342,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     return false;
   }
 
-  const WellNodes nodes(gridData, mesh);
+  const WellNodeMap nodes(gridData, mesh);
   QTextStream out(&file);
   out.setRealNumberPrecision(std::numeric_limits<double>::max_digits10);
   out << stresses_.size() << '\n' << (pulse ? 1 : 0) << '\n';
@@ -383,7 +356,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
     for (const auto& [wellId, assignment] : stress.wellAssignments) {
       const auto* well = wellData.getWell(wellId);
       if (!well || !assignment.hasPumping() || !assignment.isActive()) continue;
-      const auto node = nodes(*well);
+      const auto node = nodes.solverNode(*well);
       if (node == 0) continue;
 
       const auto& rates = assignment.pumpingRates();
@@ -413,7 +386,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
     return false;
   }
 
-  const WellNodes nodes(gridData, mesh);
+  const WellNodeMap nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
   for (const auto& stress : stresses_) {
@@ -442,7 +415,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
     return false;
   }
 
-  const WellNodes nodes(gridData, mesh);
+  const WellNodeMap nodes(gridData, mesh);
   QTextStream out(&file);
   int stressNumber = 0;
 

@@ -22,6 +22,7 @@ set(MODEL_SOURCES
     src/WellData.cpp
     src/Stress.cpp
     src/StressData.cpp
+    src/WellNodeMap.cpp
     src/HardData.cpp
     src/HydroProperties.cpp
     src/WellStressAssignment.cpp
@@ -47,6 +48,7 @@ set(MODEL_HEADERS
     include/WellData.h
     include/Stress.h
     include/StressData.h
+    include/WellNodeMap.h
     include/HardData.h
     include/HydroProperties.h
     include/WellStressAssignment.h

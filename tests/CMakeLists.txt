@@ -34,6 +34,10 @@ target_link_libraries(tst_axis_map PRIVATE Qt6::Core Qt6::Test Module)
 target_include_directories(tst_axis_map PRIVATE ${PROJECT_SOURCE_DIR}/Module/src)
 add_test(NAME axis_map COMMAND tst_axis_map)
 
+add_executable(tst_well_node_map tst_well_node_map.cpp)
+target_link_libraries(tst_well_node_map PRIVATE Qt6::Core Qt6::Test Module)
+add_test(NAME well_node_map COMMAND tst_well_node_map)
+
 add_executable(tst_hydro_properties tst_hydro_properties.cpp)
 target_link_libraries(tst_hydro_properties PRIVATE Qt6::Core Qt6::Test Model)
 add_test(NAME hydro_properties COMMAND tst_hydro_properties)
@@ -343,7 +347,7 @@ set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit t
     tst_well_classifier tst_time_series_csv tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
     tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_axis_map tst_hydro_properties tst_refinement_level tst_random_field_grid tst_grid_axis tst_hard_data
-    tst_simulation_material_rows tst_well_series tst_well_assignment_session)
+    tst_simulation_material_rows tst_well_series tst_well_assignment_session tst_well_node_map)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)
