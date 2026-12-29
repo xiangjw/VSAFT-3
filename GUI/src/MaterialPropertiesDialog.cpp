@@ -1,4 +1,5 @@
 ﻿#include "ThemeLoader.h"
+#include "DialogSizing.h"
 #include "MaterialPropertiesDialog.h"
 #include "HydroPropertyInput.h"
 #include "ProjectManager.h"
@@ -358,7 +359,7 @@ void MaterialPropertiesDialog::setupUI() {
   mainLayout->addWidget(buttonBox);
 
   setMinimumSize(640, 480);
-  resize(760, 640);
+  DialogSizing::rememberSize(this, "MaterialProperties", QSize(760, 640));
 
   updateEstimateCheckboxVisibility();
 }

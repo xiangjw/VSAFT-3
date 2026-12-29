@@ -94,7 +94,7 @@ void PropertyLegendWidget::onEditSettings() {
   // Create settings dialog
   QDialog dialog(this);
   dialog.setWindowTitle("Property Legend Settings");
-  dialog.resize(350, 250);
+  dialog.adjustSize();
 
   auto* layout = new QFormLayout(&dialog);
 

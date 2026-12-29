@@ -163,7 +163,7 @@ void HardDataPanel::showEditDialog(const int index) {
 
   QDialog dialog(this);
   dialog.setWindowTitle(isEdit ? "Edit Hard Data Point" : "Add Hard Data Point");
-  dialog.resize(450, 600);
+  dialog.adjustSize();
 
   auto* layout = new QVBoxLayout(&dialog);
   auto* scrollArea = new QScrollArea(&dialog);

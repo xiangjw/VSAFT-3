@@ -1,11 +1,10 @@
 ﻿#include "ThemeLoader.h"
+#include "DialogSizing.h"
 #include "WellAssignDialog.h"
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QGuiApplication>
-#include <QScreen>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -212,9 +211,7 @@ WellAssignDialog::WellAssignDialog(const int stressId, QWidget* parent)
                                                                stressId)) {
 
   setWindowTitle("Well Assignments - Stress Period");
-  // Fit small laptop screens: at most 90% of the available area.
-  const QRect avail = QGuiApplication::primaryScreen()->availableGeometry();
-  resize(qMin(1100, avail.width() * 9 / 10), qMin(700, avail.height() * 9 / 10));
+  DialogSizing::rememberSize(this, "WellAssignments", QSize(1100, 700));
 
   setupUI();
   loadStress();

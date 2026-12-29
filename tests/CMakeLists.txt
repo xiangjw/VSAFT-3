@@ -77,6 +77,7 @@ add_test(NAME selection_edit COMMAND tst_selection_edit)
 
 # The dialog sources are compiled in directly: they live in the VSaft3 executable.
 add_executable(tst_simulation_runner tst_simulation_runner.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SimulationRunner.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/SolverExecution.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/SimulationRunner.h)
@@ -243,6 +244,7 @@ add_executable(tst_materials_panel tst_materials_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/MaterialsPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/MaterialPropertiesDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/MaterialsPanel.h
@@ -251,6 +253,7 @@ target_include_directories(tst_materials_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI
 target_link_libraries(tst_materials_panel PRIVATE Qt6::Widgets Qt6::Test Module Model)
 
 add_executable(tst_initial_condition_table tst_initial_condition_table.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/InitialConditionTableDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/InitialConditionTableDialog.h)
@@ -272,6 +275,7 @@ add_executable(tst_bc_manager_panel tst_bc_manager_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/BCManagerPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/BCDefinitionDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ThemeLoader.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/BCManagerPanel.h
@@ -289,6 +293,7 @@ add_executable(tst_stress_panel tst_stress_panel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/ProjectRefreshNotifier.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/ProjectRefreshNotifier.h
     ${PROJECT_SOURCE_DIR}/GUI/src/StressPanel.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellAssignDialog.cpp
     ${PROJECT_SOURCE_DIR}/GUI/src/WellPanel.cpp
     ${PROJECT_SOURCE_DIR}/GUI/include/WellPanel.h

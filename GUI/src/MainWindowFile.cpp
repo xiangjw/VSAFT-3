@@ -39,7 +39,7 @@ namespace {
 void showProjectRepairs(QWidget* parent, const std::vector<Module::WellSeriesRepair>& repairs) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Project Loaded With Changes"));
-  dialog.resize(680, 420);
+  dialog.adjustSize();
   auto* layout = new QVBoxLayout(&dialog);
   auto* summary = new QLabel(QObject::tr("Well series repairs: %1. Save the project to keep the changes.")
                                  .arg(repairs.size()), &dialog);

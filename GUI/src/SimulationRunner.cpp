@@ -1,4 +1,5 @@
 ﻿#include "SimulationRunner.h"
+#include "DialogSizing.h"
 
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -21,7 +22,7 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory, SolverBacken
   setWindowTitle("SLE3D Simulation");
   setWindowIcon(QApplication::windowIcon());  // the program icon, not the parent window's
   setMinimumSize(640, 360);
-  resize(760, 440);
+  DialogSizing::rememberSize(this, "SolverRun", QSize(760, 440));
   setModal(true);
 
   auto* layout = new QVBoxLayout(this);

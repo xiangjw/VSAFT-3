@@ -15,7 +15,7 @@ GridDialog::GridDialog(QWidget* parent) : QDialog(parent) {
   setupUI();
   setWindowTitle("Grid Configuration");
   setModal(true);
-  resize(700, 600);
+  adjustSize();
 }
 
 void GridDialog::setupUI() {

@@ -162,6 +162,10 @@ White with Faint Stripe alternate rows, hairline grid, 6px radius, and a Header 
 ### Group Boxes and Sidebar Sections
 Collapsible: a chevron indicator (down when open, right when closed), a top hairline and a 600 Section Ink title on the canvas colour.
 
+### Dialogs
+
+Open every dialog through `DialogSizing::rememberSize()` with a preferred size. It clamps to 90% of the screen and saves the size on close. Short forms call `adjustSize()` so their content sets the size. Keep minimum widths at 640 px or less, and do not use fixed-size windows.
+
 ### Messages
 Errors use #b42318 text (`role="error"`). Valid-range confirmation uses green (#060, `role="rangeTextOk"`).
 

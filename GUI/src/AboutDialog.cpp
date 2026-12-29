@@ -7,8 +7,6 @@
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QBrush>
-#include <QImage>
-#include <QPainter>
 
 AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* parent) :
   QDialog(parent) {
@@ -18,51 +16,6 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   setWindowModality(Qt::ApplicationModal);
   resize(800, 520);
   setModal(true);
-  setWindowFlags(Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint);
-
-  // Set background - try to load image, fallback to gradient
-  QPalette palette = this->palette();
-  QImage backgroundImage(":/icons/waer.png");
-
-  QStringList possiblePaths = {
-      ":/icons/water.png", // Try this first (your resources.qrc has this)
-      ":/icons/waer.png", // Fallback
-      ":/Resources/water.png" // Old path
-  };
-
-  bool imageLoaded = false;
-  for (const QString& path : possiblePaths) {
-    QImage img(path);
-    if (!img.isNull()) {
-      backgroundImage = img;
-      imageLoaded = true;
-      qDebug() << "Background image loaded successfully from" << path << ":" << backgroundImage.size();
-      break;
-    }
-  }
-
-  if (!imageLoaded) {
-    qDebug() << "No background image could be loaded - using gradient fallback";
-    // Create a nice water-like gradient background as fallback
-    QLinearGradient gradient(0, 0, 0, height());
-    gradient.setColorAt(0.0, QColor(135, 206, 235)); // Sky blue
-    gradient.setColorAt(0.5, QColor(100, 180, 220)); // Medium blue
-    gradient.setColorAt(1.0, QColor(70, 130, 180)); // Steel blue
-
-    QPixmap pixmap(size());
-    QPainter painter(&pixmap);
-    painter.fillRect(pixmap.rect(), gradient);
-
-    palette.setBrush(QPalette::Window, QBrush(pixmap));
-  } else {
-    // Scale image to fit dialog
-    QPixmap scaledBg = QPixmap::fromImage(backgroundImage).scaled(
-        size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    palette.setBrush(QPalette::Window, QBrush(scaledBg));
-  }
-
-  setPalette(palette);
-  setAutoFillBackground(true);
 
   // Create button box
   auto* buttonbox = new QDialogButtonBox(this);
