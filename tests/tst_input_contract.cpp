@@ -184,6 +184,11 @@ private slots:
     QVERIFY(!pm.addOutputTime(std::numeric_limits<double>::infinity()));
     QVERIFY(pm.timeStepData().outputTimes().empty());
     QVERIFY(pm.addOutputTime(0.5));
+    std::string addMessage;
+    QVERIFY(!pm.addOutputTime(0.25, &addMessage));
+    QCOMPARE(addMessage, std::string("Output times must be between the initial time step and the total simulation time"));
+    QVERIFY(pm.addOutputTime(0.75, &addMessage));
+    QVERIFY(addMessage.empty());
     using M = Model::TimeStepData::OutputMode;
     QVERIFY(!pm.setOutputControl(M::Interval, 0.0));
     QVERIFY(!pm.setOutputControl(M::Interval, 101.0));
@@ -223,9 +228,9 @@ private slots:
     pm.newProject();
     QVERIFY(pm.updateTimeStepSettings(0.5, 5.0, 1.01, 100.0, 6));
     QVERIFY(pm.addOutputTime(7.0));
-    double rejected = 0.0;
-    QVERIFY(!pm.replaceOutputTimes({1.0, 100.5, 0.25}, &rejected));
-    QCOMPARE(rejected, 100.5);
+    std::string message;
+    QVERIFY(!pm.replaceOutputTimes({1.0, 100.5, 0.25}, &message));
+    QCOMPARE(message, std::string("Output time 100.5 is outside [0.5, 100]."));
     const auto nan = Module::parseOutputTimes("1\nnan\n");
     QVERIFY(!nan.error.isEmpty() || !pm.replaceOutputTimes(nan.times)); // a "nan" line never reaches the list
     QCOMPARE(pm.timeStepData().outputTimes(), std::vector<double>{7.0});

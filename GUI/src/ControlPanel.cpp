@@ -237,8 +237,9 @@ void ControlPanel::onAddOutputTime() {
   bool ok;
   const double val = QInputDialog::getDouble(this, "New Time", "Enter Time:", steps.totalSimulationTime(),
                                              steps.initialTimeStep(), steps.totalSimulationTime(), 6, &ok);
-  if (ok && !project.addOutputTime(val))
-    emit statusMessage("Output times must be between the initial time step and the total simulation time", 5000);
+  std::string message;
+  if (ok && !project.addOutputTime(val, &message))
+    emit statusMessage(QString::fromStdString(message), 5000);
   refreshOutputControl();
 }
 
@@ -268,11 +269,9 @@ void ControlPanel::onImportOutputTimes() {
     return;
   }
   auto& project = Module::ProjectManager::instance();
-  double rejected = 0.0;
-  if (!project.replaceOutputTimes(parsed.times, &rejected)) {
-    const auto& steps = project.timeStepData();
-    QMessageBox::warning(this, "Error", QString("Output time %1 is outside [%2, %3].")
-                                            .arg(rejected).arg(steps.initialTimeStep()).arg(steps.totalSimulationTime()));
+  std::string message;
+  if (!project.replaceOutputTimes(parsed.times, &message)) {
+    QMessageBox::warning(this, "Error", QString::fromStdString(message));
     return;
   }
   refreshOutputControl();

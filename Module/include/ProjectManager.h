@@ -156,10 +156,11 @@ public:
   /// Commit the five values if TimeStepData accepts them; otherwise change nothing and put the reason in `message`.
   bool updateTimeStepSettings(double initialDt, double maxDt, double multiplier,
                               double totalTime, int reductionFactor, std::string* message = nullptr);
-  bool addOutputTime(double time);
+  /// Add a time inside [initial time step, total time]; otherwise change nothing and put the reason in `message`.
+  bool addOutputTime(double time, std::string* message = nullptr);
   bool removeOutputTime(size_t index);
-  /// Replace the whole list, or change nothing and report the first time out of range in `rejected`.
-  bool replaceOutputTimes(const std::vector<double>& times, double* rejected = nullptr);
+  /// Replace the whole list, or change nothing and put the first out-of-range time's reason in `message`.
+  bool replaceOutputTimes(const std::vector<double>& times, std::string* message = nullptr);
   /// Choose which times the solver writes; otherwise change nothing and put the reason in `message`.
   bool setOutputControl(Model::TimeStepData::OutputMode mode, double interval, std::string* message = nullptr);
 
