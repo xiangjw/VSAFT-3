@@ -6,6 +6,8 @@
 #include <string>
 #include <QObject>
 
+class QFile;
+
 namespace Model {
 
 /**
@@ -34,6 +36,8 @@ public:
   void removeWell(int wellId);
   void clear();
   bool exportToFile(const std::string& filepath, std::string& errorMessage) const;
+  // Writes wells.dat to `file` (opened here); the seam that lets a test inject a write failure.
+  bool exportToFile(QFile& file, std::string& errorMessage) const;
   // Access
   WellDefinition* getWell(int wellId);
   const WellDefinition* getWell(int wellId) const;
