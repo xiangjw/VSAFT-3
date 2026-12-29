@@ -594,8 +594,7 @@ void GridData::initializeRefinement() {
 bool GridData::exportGridFile(const std::string& filepath, std::string& errorMessage,
                               const SimulationMesh& mesh) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create grid.dat";
+  if (!openSimulationFile(file, "grid.dat", errorMessage)) {
     return false;
   }
 
@@ -613,8 +612,7 @@ bool GridData::exportNodeFile(const std::string& filepath, const InitialConditio
   }
 
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create node.dat";
+  if (!openSimulationFile(file, "node.dat", errorMessage)) {
     return false;
   }
 

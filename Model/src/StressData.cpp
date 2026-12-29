@@ -279,12 +279,10 @@ bool StressData::exportBoundaryFiles(const std::string& boundaryPath, const std:
                                      const SimulationMesh& mesh) const {
   QFile boundary(QString::fromStdString(boundaryPath));
   QFile bc(QString::fromStdString(bcPath));
-  if (!boundary.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create boundary.dat";
+  if (!openSimulationFile(boundary, "boundary.dat", errorMessage)) {
     return false;
   }
-  if (!bc.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create bc.dat";
+  if (!openSimulationFile(bc, "bc.dat", errorMessage)) {
     return false;
   }
 
@@ -337,8 +335,7 @@ bool StressData::exportSourcesFile(const std::string& filepath, const WellData& 
                                    const SimulationMesh& mesh, const bool hasTransport, const bool pulse, const double endTime,
                                    std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create sources.dat";
+  if (!openSimulationFile(file, "sources.dat", errorMessage)) {
     return false;
   }
 
@@ -381,8 +378,7 @@ bool StressData::exportMonitoringFile(const std::string& filepath, const WellDat
                                       const GridData& gridData, const SimulationMesh& mesh,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create obwell.dat";
+  if (!openSimulationFile(file, "obwell.dat", errorMessage)) {
     return false;
   }
 
@@ -410,8 +406,7 @@ bool StressData::exportObservationFile(const std::string& filepath, const WellDa
                                        const GridData& gridData, const SimulationMesh& mesh, const bool hasTransport,
                                        std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create InvObs.dat";
+  if (!openSimulationFile(file, "InvObs.dat", errorMessage)) {
     return false;
   }
 

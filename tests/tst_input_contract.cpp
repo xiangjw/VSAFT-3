@@ -126,6 +126,20 @@ private slots:
     QVERIFY2(time.readAll().endsWith("6\n" + tail), "time.dat tail");
   }
 
+  // The open step is shared (openSimulationFile): a writer that cannot create its file names that file.
+  void solverFileWriterNamesTheFileItCannotCreate() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    std::string error;
+    QVERIFY(!pm.wellData().exportToFile(dir.filePath("missing/wells.dat").toStdString(), error));
+    QCOMPARE(error, std::string("Cannot create wells.dat"));
+    error.clear();
+    QVERIFY(!pm.timeStepData().exportToFile(dir.filePath("missing/time.dat").toStdString(), true, true, error));
+    QCOMPARE(error, std::string("Cannot create time.dat"));
+  }
+
   // Regression: the edit-time guard must be the same rule eligibility applies at Run, so a value the solver
   // would refuse never lands in the model.
   void timeStepEditsUseTheEligibilityRule() {
