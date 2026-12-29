@@ -1,5 +1,6 @@
 ﻿#include "WellData.h"
 #include "CsvText.h"
+#include "SimulationFileWrite.h"
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -209,8 +210,7 @@ double WellData::distanceSquared(const double x1, const double y1, const double 
 
 bool WellData::exportToFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create wells.dat";
+  if (!openSimulationFile(file, "wells.dat", errorMessage)) {
     return false;
   }
 

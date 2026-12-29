@@ -370,8 +370,7 @@ bool MaterialData::exportElementFile(const std::string& filepath, vtkUnstructure
   }
 
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create element.dat";
+  if (!openSimulationFile(file, "element.dat", errorMessage)) {
     return false;
   }
 
@@ -403,8 +402,7 @@ bool MaterialData::exportMaterialFile(const std::string& filepath, const bool ha
                                       const SimulationMaterialRows& materials,
                                       std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create material.dat";
+  if (!openSimulationFile(file, "material.dat", errorMessage)) {
     return false;
   }
 

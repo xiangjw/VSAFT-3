@@ -115,8 +115,7 @@ bool TimeStepData::exportToFile(const std::string& filepath, const bool usesTime
   }
 
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create time.dat";
+  if (!openSimulationFile(file, "time.dat", errorMessage)) {
     return false;
   }
 

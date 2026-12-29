@@ -74,8 +74,7 @@ QString simulationTypeToString(const ModelSettings::SimulationType type) {
 
 bool ModelSettings::exportProblemFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create problem.dat";
+  if (!openSimulationFile(file, "problem.dat", errorMessage)) {
     return false;
   }
 
@@ -99,8 +98,7 @@ bool ModelSettings::exportInverseFiles(const std::string& directory, std::string
   }
   const auto write = [&](const char* name, const QString& text) {
     QFile file(QString::fromStdString(directory + "/" + name));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-      errorMessage = std::string("Cannot create ") + name;
+    if (!openSimulationFile(file, name, errorMessage)) {
       return false;
     }
     QTextStream out(&file);
@@ -136,8 +134,7 @@ bool ModelSettings::exportSimulationFile(const std::string& filepath, std::strin
     return false;
   }
   QFile file(QString::fromStdString(filepath));
-  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create simulation.dat";
+  if (!openSimulationFile(file, "simulation.dat", errorMessage)) {
     return false;
   }
 
