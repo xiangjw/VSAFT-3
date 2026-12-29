@@ -210,6 +210,10 @@ double WellData::distanceSquared(const double x1, const double y1, const double 
 
 bool WellData::exportToFile(const std::string& filepath, std::string& errorMessage) const {
   QFile file(QString::fromStdString(filepath));
+  return exportToFile(file, errorMessage);
+}
+
+bool WellData::exportToFile(QFile& file, std::string& errorMessage) const {
   if (!openSimulationFile(file, "wells.dat", errorMessage)) {
     return false;
   }
@@ -224,7 +228,7 @@ bool WellData::exportToFile(const std::string& filepath, std::string& errorMessa
         << "\"\n";
   }
 
-  return true;
+  return finishSimulationFile(out, file, errorMessage);
 }
 
 } // namespace Model

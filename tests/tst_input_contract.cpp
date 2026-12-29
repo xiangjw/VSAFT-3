@@ -140,6 +140,20 @@ private slots:
     QCOMPARE(error, std::string("Cannot create time.dat"));
   }
 
+  // Regression: a wells.dat write that fails after the open is reported, not taken as success.
+  void wellsFileWriteFailureIsReported() {
+    struct FailingFile : QFile {
+      using QFile::QFile;
+      qint64 writeData(const char*, qint64) override { return -1; }
+    };
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FailingFile file(dir.filePath("wells.dat"));
+    std::string error;
+    QVERIFY(!Model::WellData().exportToFile(file, error));
+    QVERIFY2(error.rfind("Cannot finish writing", 0) == 0, error.c_str());
+  }
+
   // Regression: the edit-time guard must be the same rule eligibility applies at Run, so a value the solver
   // would refuse never lands in the model.
   void timeStepEditsUseTheEligibilityRule() {
