@@ -11,6 +11,7 @@ class WellDefinition;
 
 // The one rule for which solver node a well sits on: the nearest node of the refined grid (a tie goes to the lower
 // coordinate), numbered as the SimulationMesh numbers it (X changing fastest, 1-based).
+// Holds a reference to `mesh`: it must not outlive it.
 class MODEL_EXPORT WellNodeMap {
 public:
   WellNodeMap(const GridData& grid, const SimulationMesh& mesh);
