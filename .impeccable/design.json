@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T00:00:00Z",
+  "title": "Design System: VSAFT3",
+  "extensions": {
+    "colorMeta": {
+      "accent-blue": {
+        "role": "primary",
+        "displayName": "Notebook Blue",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "#10234f",
+          "#173a8c",
+          "#1d4ed8",
+          "#2563eb",
+          "#5b8af0",
+          "#9db8f2",
+          "#d6e2fb",
+          "#eef3fe"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Paper Canvas",
+        "canonical": "#f4f6f9",
+        "tonalRamp": [
+          "#1f2933",
+          "#334155",
+          "#475569",
+          "#6b7686",
+          "#9aa5b1",
+          "#c3cbd6",
+          "#e5e9ef",
+          "#f4f6f9"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1f2933",
+        "tonalRamp": [
+          "#10161c",
+          "#1f2933",
+          "#334155",
+          "#475569",
+          "#6b7686",
+          "#9aa5b1",
+          "#c3cbd6",
+          "#e5e9ef"
+        ]
+      },
+      "error-red": {
+        "role": "neutral",
+        "displayName": "Error Red",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "#3b0d09",
+          "#6e1710",
+          "#8f1d13",
+          "#b42318",
+          "#d4574c",
+          "#e8908a",
+          "#f5c5c1",
+          "#fdeceb"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Body",
+        "purpose": "All fields, labels and table cells."
+      },
+      "label-strong": {
+        "displayName": "Label Strong",
+        "purpose": "Group titles, table headers, checked toggles, selected tabs."
+      },
+      "title-accent": {
+        "displayName": "Accent Title",
+        "purpose": "Rare panel titles."
+      },
+      "range-text": {
+        "displayName": "Range Text",
+        "purpose": "Valid-range hints beside inputs."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default outlined button for ordinary actions.",
+      "html": "<button class=\"ds-btn\">Apply</button>",
+      "css": ".ds-btn { font: 9pt 'Segoe UI', sans-serif; color: #1f2933; background: #fff; border: 1px solid #c3cbd6; border-radius: 6px; padding: 1px 6px; min-height: 18px; } .ds-btn:hover { background: #eef3fe; border-color: #2563eb; } .ds-btn:active { background: #dbe6fc; } .ds-btn:focus-visible { outline: none; border-color: #2563eb; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action to take next; outlined, never solid.",
+      "html": "<button class=\"ds-btn-primary\">Run Simulation</button>",
+      "css": ".ds-btn-primary { font: 600 9pt 'Segoe UI', sans-serif; color: #1746a2; background: #fff; border: 1px solid #6f93d8; border-radius: 6px; padding: 1px 6px; min-height: 18px; } .ds-btn-primary:hover { background: #dbe8ff; border-color: #2563eb; } .ds-btn-primary:active { background: #d1e2fc; } .ds-btn-primary:focus-visible { outline: none; border-color: #2563eb; }"
+    },
+    {
+      "name": "Pick Mode Toggle (checked)",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Checked mode button: tinted fill with blue outline.",
+      "html": "<button class=\"ds-pick\">Face</button>",
+      "css": ".ds-pick { font: bold 9pt 'Segoe UI', sans-serif; color: #163b7a; background: #d6e4ff; border: 1px solid #2563eb; border-radius: 6px; padding: 1px 6px; min-height: 18px; } .ds-pick:hover { background: #c7daff; } .ds-pick:focus-visible { outline: none; border-color: #163b7a; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Line, spin and combo fields share this look.",
+      "html": "<input class=\"ds-input\" value=\"0.01\">",
+      "css": ".ds-input { font: 9pt 'Segoe UI', sans-serif; color: #1f2933; background: #fff; border: 1px solid #c3cbd6; border-radius: 6px; padding: 1px 4px; min-height: 18px; } .ds-input:focus-visible { outline: none; border-color: #2563eb; } .ds-input:disabled { background: #eef2f6; color: #59697e; }"
+    },
+    {
+      "name": "Selected Tab",
+      "kind": "nav",
+      "refersTo": "tab-selected",
+      "description": "Text tab with a 2px blue underline when selected.",
+      "html": "<div class=\"ds-tabs\"><span class=\"ds-tab\">Grid</span><span class=\"ds-tab ds-tab-on\">Materials</span></div>",
+      "css": ".ds-tabs { display: flex; font: 9pt 'Segoe UI', sans-serif; } .ds-tab { padding: 6px 14px; color: #475569; border-bottom: 2px solid transparent; } .ds-tab:hover { color: #1d4ed8; } .ds-tab-on { color: #2563eb; border-bottom-color: #2563eb; font-weight: 600; }"
+    },
+    {
+      "name": "Sidebar Section Header",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Collapsible section: chevron, top hairline and a semibold title.",
+      "html": "<div class=\"ds-section\"><span class=\"ds-chev\">&#9662;</span> Output Control</div>",
+      "css": ".ds-section { font: 600 9pt 'Segoe UI', sans-serif; color: #334155; border-top: 1px solid #bcc7d6; padding: 8px 2px 0; background: #f4f6f9; } .ds-chev { display: inline-block; width: 12px; margin-right: 4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lab Notebook",
+    "overview": "VSAFT3 is a Windows Qt desktop tool that graduate students use to build and run 3D groundwater models. The chrome should feel like a well-kept notebook: pale paper-like surfaces, hairline rules instead of boxes, and one quiet blue that marks what is selected or what to do next. The 3D viewport is the subject; the panels around it stay calm so the model is read first.",
+    "keyCharacteristics": [
+      "Flat: no shadows; separation by hairline borders and tonal steps.",
+      "One accent blue, used for focus, selection and the primary action.",
+      "Selection is tinted and outlined; solid blue fills are rare.",
+      "Compact density (9pt text, 18px control height) for panels full of numeric inputs.",
+      "Roles (`role` property in QSS) carry meaning; widgets are never styled one-off."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Blue marks focus, selection and the primary action only. Do not use it for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tint, Not Fill Rule",
+        "body": "Selected and checked states use a pale blue tint with a blue outline; solid blue is reserved for menu selection and text selection.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do style new widgets through `role` properties set with `Theme::setRole()`, and add the rule to every theme file.",
+      "Do keep Segoe UI at 9pt and 18px control height so numeric panels stay compact.",
+      "Do mark selected and checked states with the tint plus blue outline (#d6e4ff and #2563eb).",
+      "Do separate sections with a 1px hairline (#d5dbe3 or #bcc7d6) rather than a box.",
+      "Do keep the 20px sidebar gutter for headings, actions and chevrons."
+    ],
+    "donts": [
+      "Don't add shadows, gradients or glossy fills.",
+      "Don't use solid blue fills for buttons or toggles.",
+      "Don't hard-code colours in C++ for chrome; use the QSS roles.",
+      "Don't introduce a second accent colour.",
+      "Don't use raw hex such as #f0f0f0, #ccc or #0000ff for new roles; draw from the palette above. The legacy summary, fileInfo and minValue roles in default.qss still use such values, so do not copy them."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "e5ca104f112b721f694ff18d77cf4e7a714adca268572ea35f0da117fc33437d"
+  }
+}
