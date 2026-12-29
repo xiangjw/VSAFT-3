@@ -10,6 +10,7 @@ set(MODULE_SOURCES
     src/OutputTimesFile.cpp
     src/ProjectSections.cpp
     src/GridManager.cpp
+    src/ProjectUndoStack.cpp
     src/UndoCommands.cpp
     src/ProjectFile.cpp
     src/SimulationEligibility.cpp
@@ -21,6 +22,7 @@ set(MODULE_HEADERS
     include/ProjectManager.h
     include/ModuleExport.h
     include/UndoCommands.h
+    include/ProjectUndoStack.h
     include/ProjectCodec.h
     include/OutputTimesFile.h
     include/ProjectFile.h
