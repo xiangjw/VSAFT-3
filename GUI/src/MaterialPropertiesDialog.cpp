@@ -83,6 +83,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   connect(widgets.chkRandom, &QCheckBox::toggled, this,
           [this, propertyIndex](const bool checked) {
             onRandomCheckboxChanged(propertyIndex, checked);
+            // Only a user toggle resizes; loading runs before show and keeps the remembered size.
+            if (isVisible()) adjustSize();
           });
   layout->addWidget(widgets.chkRandom, row, 2);
 
@@ -239,9 +241,6 @@ void MaterialPropertiesDialog::onRandomCheckboxChanged(const int propertyIndex, 
            widgets.lblCorrY, widgets.spinCorrY, widgets.lblCorrZ, widgets.spinCorrZ}) {
     w->setVisible(checked);
   }
-
-  // Adjust dialog size
-  adjustSize();
 }
 
 void MaterialPropertiesDialog::setupUI() {
