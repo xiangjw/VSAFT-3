@@ -32,6 +32,34 @@ private slots:
     QCOMPARE(map.solverNode(well(0, 2.1, 0)), 0);            // outside on Y
     QCOMPARE(map.solverNode(well(0, 0, 2.1)), 0);            // outside on Z
   }
+
+  void refinedAxisAndTiesOnEveryAxis() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 2, 2, 1.0, 1.0, 1.0));
+    QVERIFY(pm.applyDisplayedAxisEdit('X', {1, 1, 1}, {2, 1, 1}).accepted()); // X nodes 0, 0.5, 1, 2, 3
+    const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
+    const Model::WellNodeMap map(pm.gridData(), mesh);
+
+    QCOMPARE(map.solverNode(well(0.5, 0, 0)), 2);   // a refined node
+    QCOMPARE(map.solverNode(well(0.8, 0, 0)), 3);   // nearer 1 than 0.5
+    QCOMPARE(map.solverNode(well(0.75, 0, 0)), 2);  // tie inside the refined layer goes lower
+    QCOMPARE(map.solverNode(well(3, 2, 2)), 45);    // last node of 5 x 3 x 3
+    QCOMPARE(map.solverNode(well(0, 1.5, 0)), 6);   // Y tie goes lower
+    QCOMPARE(map.solverNode(well(0, 0, 1.5)), 16);  // Z tie goes lower
+  }
+
+  void nodeOutsideTheMeshIsZero() {
+    auto& pm = Module::ProjectManager::instance();
+    pm.newProject();
+    QVERIFY(pm.createNewGrid(3, 2, 2, 1.0, 1.0, 1.0));
+    pm.materialData().assignMaterialToCell(0, 0); // the corner node (0,0,0) only touches cell 0
+    const Model::SimulationMesh mesh(pm.gridData().grid(), pm.materialData());
+    const Model::WellNodeMap map(pm.gridData(), mesh);
+
+    QCOMPARE(map.solverNode(well(0, 0, 0)), 0); // inside the grid, but not a solver node
+    QCOMPARE(map.solverNode(well(1, 0, 0)), 1); // numbering skips the dropped node
+  }
 };
 
 QTEST_MAIN(TstWellNodeMap)
