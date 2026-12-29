@@ -15,6 +15,10 @@ QString settingsKey(const char* key) {
   return QStringLiteral("DialogSizes/") + QString::fromLatin1(key);
 }
 
+QSettings settings() {
+  return QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+}
+
 // At most 90% of the primary screen, so OK and Cancel stay visible on a small laptop.
 QSize clampToScreen(const QSize size) {
   const QScreen* screen = QGuiApplication::primaryScreen();
@@ -27,13 +31,11 @@ QSize clampToScreen(const QSize size) {
 
 void rememberSize(QDialog* dialog, const char* key, const QSize preferred) {
   const QString name = settingsKey(key);
-  const QSize saved = QSettings(QCoreApplication::organizationName(),
-                                QCoreApplication::applicationName()).value(name).toSize();
+  const QSize saved = settings().value(name).toSize();
   dialog->resize(clampToScreen(saved.isValid() ? saved : preferred));
 
   QObject::connect(dialog, &QDialog::finished, dialog, [dialog, name]() {
-    QSettings(QCoreApplication::organizationName(), QCoreApplication::applicationName())
-        .setValue(name, dialog->size());
+    settings().setValue(name, dialog->size());
   });
 }
 

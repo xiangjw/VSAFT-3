@@ -305,7 +305,13 @@ add_executable(tst_stress_panel tst_stress_panel.cpp
 target_include_directories(tst_stress_panel PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
 target_link_libraries(tst_stress_panel PRIVATE Qt6::Widgets Qt6::Charts Qt6::Test Module Model)
 
-foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel tst_bc_manager_panel)
+add_executable(tst_dialog_sizing tst_dialog_sizing.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/src/DialogSizing.cpp
+    ${PROJECT_SOURCE_DIR}/GUI/include/DialogSizing.h)
+target_include_directories(tst_dialog_sizing PRIVATE ${PROJECT_SOURCE_DIR}/GUI/include)
+target_link_libraries(tst_dialog_sizing PRIVATE Qt6::Widgets Qt6::Test)
+
+foreach(tgt tst_legend_panel tst_materials_panel tst_stress_panel tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel tst_bc_manager_panel tst_dialog_sizing)
     if(TARGET Qt6::QOffscreenIntegrationPlugin)
         add_test(NAME ${tgt} COMMAND ${tgt} -platform offscreen)
     else()
@@ -352,7 +358,7 @@ set(TEST_TARGETS tst_vsp_roundtrip tst_project_edits tst_history_clearing_edit t
     tst_well_classifier tst_time_series_csv tst_selection_controller tst_material_legend tst_legend_panel tst_materials_panel
     tst_stress_panel tst_picking_service tst_initial_condition_table tst_project_status_bar tst_view_panel tst_grid_panel
     tst_bc_manager_panel tst_vtk_view tst_project_workflow tst_material_corners tst_fwdobs_inverse tst_well_markers_3d tst_input_contract tst_tecplot_results tst_tecplot_launcher tst_cell_provenance tst_axis_map tst_hydro_properties tst_refinement_level tst_random_field_grid tst_grid_axis tst_hard_data
-    tst_simulation_material_rows tst_well_series tst_well_assignment_session tst_well_node_map)
+    tst_simulation_material_rows tst_well_series tst_well_assignment_session tst_well_node_map tst_dialog_sizing)
 if(TARGET runtime_deploy)
     foreach(tgt ${TEST_TARGETS})
         add_dependencies(${tgt} runtime_deploy)

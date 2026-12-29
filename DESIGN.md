@@ -164,7 +164,7 @@ Collapsible: a chevron indicator (down when open, right when closed), a top hair
 
 ### Dialogs
 
-Open every dialog through `DialogSizing::rememberSize()` with a preferred size. It clamps to 90% of the screen and saves the size on close. Short forms call `adjustSize()` so their content sets the size. Keep minimum widths at 640 px or less, and do not use fixed-size windows.
+Open every dialog through `DialogSizing::rememberSize()` with a preferred size. It clamps to 90% of the screen and saves the size on close. Short forms call `adjustSize()` so their content sets the size. Keep minimum widths at 640 px or less, and do not use fixed-size windows. The About dialog is the one exception: its water photo is scaled to a fixed 800x520 frame.
 
 ### Messages
 Errors use #b42318 text (`role="error"`). Valid-range confirmation uses green (#060, `role="rangeTextOk"`).

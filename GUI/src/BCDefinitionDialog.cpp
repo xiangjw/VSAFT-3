@@ -201,7 +201,6 @@ void BCDefinitionDialog::updateUIForBCType() {
   transportGroup_->setVisible(Model::bcTypeUsesTransport(bcType));
   flowGroup_->setTitle(Model::bcTypeFlowIsHead(bcType) ? "Head Values" : "Flux Values");
   transportGroup_->setTitle(Model::bcTypeTransportIsFlux(bcType) ? "Concentration Flux Values" : "Concentration Values");
-
 }
 
 void BCDefinitionDialog::updateColorButton() const {
