@@ -47,6 +47,7 @@ set(GUI_SOURCES
     src/MaterialLegendPanel.cpp
     src/BoundaryLegendPanel.cpp
     src/WellLegendPanel.cpp
+    src/DialogSizing.cpp
     src/SimulationRunner.cpp
     src/TecplotLauncher.cpp
     src/ThemeLoader.cpp
@@ -103,6 +104,7 @@ set(GUI_HEADERS
     include/MaterialLegendPanel.h
     include/BoundaryLegendPanel.h
     include/WellLegendPanel.h
+    include/DialogSizing.h
     include/SimulationRunner.h
     include/TecplotLauncher.h
     include/ThemeLoader.h

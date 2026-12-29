@@ -2,6 +2,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QInputDialog>
+#include <QSettings>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
@@ -183,6 +184,19 @@ private slots:
         QCOMPARE(mat.getPropertyValue(Model::HydroProperty::Porosity), 0.3); // caller's material untouched
         porosity->setValue(0.3);
         QVERIFY(dialog.validate().isEmpty());
+    }
+
+    // Enabling a random property while loading must not override the size the user left the dialog at.
+    void dialogKeepsRememberedSizeWhenARandomPropertyIsLoaded() {
+        QSettings settings(QCoreApplication::organizationName(), QCoreApplication::applicationName());
+        settings.setValue("DialogSizes/MaterialProperties", QSize(720, 640));
+        Model::MaterialDefinition mat(1, "M");
+        Model::RandomValue kx = mat.getProperty(Model::HydroProperty::Kx);
+        kx.isRandom = true;
+        mat.setProperty(Model::HydroProperty::Kx, kx);
+        MaterialPropertiesDialog dialog(mat, false);
+        settings.remove("DialogSizes");
+        QCOMPARE(dialog.size(), QSize(720, 640));
     }
 };
 

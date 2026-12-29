@@ -1,4 +1,5 @@
 ﻿#include "ThemeLoader.h"
+#include "DialogSizing.h"
 #include "WellAssignDialog.h"
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -210,7 +211,7 @@ WellAssignDialog::WellAssignDialog(const int stressId, QWidget* parent)
                                                                stressId)) {
 
   setWindowTitle("Well Assignments - Stress Period");
-  resize(1400, 800); // Wider to accommodate tabs
+  DialogSizing::rememberSize(this, "WellAssignments", QSize(1100, 700));
 
   setupUI();
   loadStress();

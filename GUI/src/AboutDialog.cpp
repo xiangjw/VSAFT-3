@@ -16,7 +16,7 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   // Configure dialog properties
   setWindowTitle(title);
   setWindowModality(Qt::ApplicationModal);
-  resize(1024, 640);
+  resize(800, 520);
   setModal(true);
   setWindowFlags(Qt::Dialog | Qt::MSWindowsFixedSizeDialogHint);
 
@@ -73,8 +73,8 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   // Create label for text content with semi-transparent white background
   auto* label = new QLabel(this);
   label->setText(text);
-  label->setMinimumSize(300, 400);
-  label->setMaximumSize(400, 550);
+  label->setMinimumSize(300, 320);
+  label->setMaximumSize(380, 440);
   label->setWordWrap(true);
   label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
   label->setMargin(15);
@@ -89,7 +89,7 @@ AboutDialog::AboutDialog(const QString& title, const QString& text, QWidget* par
   auto* mainLayout = new QHBoxLayout(this);
 
   // Add left spacing
-  mainLayout->addSpacing(620);
+  mainLayout->addSpacing(420);
 
   // Right side layout for text and button
   auto* rightLayout = new QVBoxLayout();

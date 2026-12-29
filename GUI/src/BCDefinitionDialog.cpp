@@ -1,4 +1,5 @@
 ﻿#include "ThemeLoader.h"
+#include "DialogSizing.h"
 #include "BCDefinitionDialog.h"
 #include "ProjectManager.h"
 #include "Types.h"
@@ -20,7 +21,7 @@ BCDefinitionDialog::BCDefinitionDialog(const int bcId, QWidget* parent)
     , selectedColor_(128, 128, 128) {
   setWindowTitle(bcId < 0 ? "Add Boundary Condition" : "Edit Boundary Condition");
   setModal(true);
-  resize(500, 600);
+  DialogSizing::rememberSize(this, "BoundaryCondition", QSize(500, 600));
 
   setupUI();
   loadBCData();
@@ -200,13 +201,6 @@ void BCDefinitionDialog::updateUIForBCType() {
   transportGroup_->setVisible(Model::bcTypeUsesTransport(bcType));
   flowGroup_->setTitle(Model::bcTypeFlowIsHead(bcType) ? "Head Values" : "Flux Values");
   transportGroup_->setTitle(Model::bcTypeTransportIsFlux(bcType) ? "Concentration Flux Values" : "Concentration Values");
-
-  // ✅ Adjust dialog size based on visible groups
-  if (flowGroup_->isVisible() && transportGroup_->isVisible()) {
-    resize(500, 750); // Both visible - taller
-  } else {
-    resize(500, 500); // Only one visible - shorter
-  }
 }
 
 void BCDefinitionDialog::updateColorButton() const {

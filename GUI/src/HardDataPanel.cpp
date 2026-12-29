@@ -163,7 +163,6 @@ void HardDataPanel::showEditDialog(const int index) {
 
   QDialog dialog(this);
   dialog.setWindowTitle(isEdit ? "Edit Hard Data Point" : "Add Hard Data Point");
-  dialog.resize(450, 600);
 
   auto* layout = new QVBoxLayout(&dialog);
   auto* scrollArea = new QScrollArea(&dialog);
@@ -286,6 +285,7 @@ void HardDataPanel::showEditDialog(const int index) {
   connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   layout->addWidget(buttonBox);
 
+  dialog.adjustSize();
   if (dialog.exec() == QDialog::Accepted) {
     // Start from the existing point so properties the dialog does not show (transport, when the
     // simulation has none) are kept.

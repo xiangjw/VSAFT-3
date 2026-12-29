@@ -1,4 +1,5 @@
 #include "InitialConditionTableDialog.h"
+#include "DialogSizing.h"
 #include "ThemeLoader.h"
 #include <QPushButton>
 #include "ProjectManager.h"
@@ -33,7 +34,8 @@ public:
 InitialConditionTableDialog::InitialConditionTableDialog(QWidget* parent)
   : QDialog(parent) {
   setWindowTitle("Initial Conditions - All Nodes");
-  setMinimumSize(800, 600);
+  setMinimumSize(520, 360);
+  DialogSizing::rememberSize(this, "InitialConditions", QSize(800, 600));
   setModal(true);
 
   setupUI();

@@ -1,4 +1,5 @@
 ﻿#include "ThemeLoader.h"
+#include "DialogSizing.h"
 #include "MaterialPropertiesDialog.h"
 #include "HydroPropertyInput.h"
 #include "ProjectManager.h"
@@ -82,6 +83,8 @@ void MaterialPropertiesDialog::createPropertyRow(QGridLayout* layout, int& row,
   connect(widgets.chkRandom, &QCheckBox::toggled, this,
           [this, propertyIndex](const bool checked) {
             onRandomCheckboxChanged(propertyIndex, checked);
+            // Only a user toggle resizes; loading runs before show and keeps the remembered size.
+            if (isVisible()) adjustSize();
           });
   layout->addWidget(widgets.chkRandom, row, 2);
 
@@ -238,9 +241,6 @@ void MaterialPropertiesDialog::onRandomCheckboxChanged(const int propertyIndex, 
            widgets.lblCorrY, widgets.spinCorrY, widgets.lblCorrZ, widgets.spinCorrZ}) {
     w->setVisible(checked);
   }
-
-  // Adjust dialog size
-  adjustSize();
 }
 
 void MaterialPropertiesDialog::setupUI() {
@@ -357,7 +357,8 @@ void MaterialPropertiesDialog::setupUI() {
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   mainLayout->addWidget(buttonBox);
 
-  setMinimumSize(1000, 600);
+  setMinimumSize(640, 480);
+  DialogSizing::rememberSize(this, "MaterialProperties", QSize(760, 640));
 
   updateEstimateCheckboxVisibility();
 }
