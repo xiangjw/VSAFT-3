@@ -109,7 +109,7 @@ A cool grey-blue neutral ramp with a single saturated blue accent and one error 
 - **Header Grey** (#eef1f5): table header sections.
 - **Hairline** (#d5dbe3): panel, menu and table borders. **Control Hairline** (#c3cbd6) borders inputs and buttons.
 - **Ink** (#1f2933): body text. **Section Ink** (#334155) for group titles, **Muted Ink** (#475569) for hints, **Disabled Ink** (#6b7686).
-- **Hover Tint** (#e8eefc), **Pressed Tint** (#d6e2fb) and **Soft Blue Outline** (#9db8f2): hover and checked states.
+- **Hover Tint** (#eef3fe on buttons, #e8eefc on tool buttons and menus), **Pressed Tint** (#d6e2fb) and **Soft Blue Outline** (#9db8f2): hover and checked states.
 
 ### Named Rules
 **The One Blue Rule.** Blue marks focus, selection and the primary action only. Do not use it for decoration.
@@ -145,7 +145,7 @@ Corners are gently rounded: 6px on buttons, inputs, tool buttons, panes and tabl
 
 ### Buttons
 Quiet and outlined. A default button is a white pill-corner (6px) rectangle with a Control Hairline border and 18px minimum height. Hover turns the border blue and fills Hover Tint. Pressed and checked use Pressed Tint. Focus switches the border to Notebook Blue. Disabled uses #f1f3f6 with Disabled Ink.
-- **Primary / action** (`role="primary"`, `"action"`): white fill, soft blue border, Primary Ink Blue 600 text. It stays outlined rather than solid.
+- **Primary / action** (`role="primary"`, `"action"`): white fill, Primary Border (#6f93d8), Primary Ink Blue 600 text. It stays outlined rather than solid.
 - **Quiet** (`role="quiet"`): transparent, muted text, grey hover.
 - **Pick mode / view mode** (`role="pickMode"`, `"viewMode"`): checked state is a tint (#d6e4ff) with a blue outline and bold deep-blue text.
 - **Sidebar action** (`role="sidebarAction"`): flat, left-aligned, bold, top hairline.
@@ -157,7 +157,7 @@ Text, spin and combo boxes are white with a Control Hairline border, 6px radius 
 Menu bar and menus are white with a hairline edge; selected menu items are solid blue with white text. Tabs are text-only with a 2px blue underline on the selected tab. Toolbar uses 24px icons in 6px-radius tool buttons with the same tint hover.
 
 ### Tables and Lists
-White with Faint Stripe alternate rows, hairline grid, 6px radius, and a Header Grey header with 600 weight. Selection is Pressed Tint with dark text. Colour swatches are 3px-radius icons with a #555 outline.
+White with Faint Stripe alternate rows, hairline grid, 6px radius, and a Header Grey header with 600 weight. Selection is #dbe6fc with dark text. Colour swatches are 3px-radius icons with a #555 outline.
 
 ### Group Boxes and Sidebar Sections
 Collapsible: a chevron indicator (down when open, right when closed), a top hairline and a 600 Section Ink title on the canvas colour.
@@ -179,4 +179,4 @@ Errors use #b42318 text (`role="error"`). Valid-range confirmation uses green (#
 - **Don't** use solid blue fills for buttons or toggles.
 - **Don't** hard-code colours in C++ for chrome; use the QSS roles.
 - **Don't** introduce a second accent colour.
-- **Don't** use raw hex such as #f0f0f0, #ccc or #0000ff for new roles; draw from the palette above.
+- **Don't** use raw hex such as #f0f0f0, #ccc or #0000ff for new roles; draw from the palette above. The legacy `summary`, `fileInfo` and `minValue` roles in default.qss still use such values, so do not copy them.

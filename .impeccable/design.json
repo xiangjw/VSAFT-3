@@ -171,12 +171,12 @@
       "Don't use solid blue fills for buttons or toggles.",
       "Don't hard-code colours in C++ for chrome; use the QSS roles.",
       "Don't introduce a second accent colour.",
-      "Don't use raw hex such as #f0f0f0, #ccc or #0000ff for new roles; draw from the palette above."
+      "Don't use raw hex such as #f0f0f0, #ccc or #0000ff for new roles; draw from the palette above. The legacy summary, fileInfo and minValue roles in default.qss still use such values, so do not copy them."
     ]
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "e096fe7ff4a61f9fe043fa43648c0a0bd5cd2cc20bc3e877e641c85a6eb0e81f"
+    "digest": "e5ca104f112b721f694ff18d77cf4e7a714adca268572ea35f0da117fc33437d"
   }
 }
