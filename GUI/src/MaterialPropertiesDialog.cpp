@@ -357,7 +357,8 @@ void MaterialPropertiesDialog::setupUI() {
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   mainLayout->addWidget(buttonBox);
 
-  setMinimumSize(1000, 600);
+  setMinimumSize(640, 480);
+  resize(760, 640);
 
   updateEstimateCheckboxVisibility();
 }
