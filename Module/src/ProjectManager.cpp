@@ -476,17 +476,26 @@ void ProjectManager::editOutputTimes(const QString& text, const std::function<vo
   if (candidate.outputTimes() != timeStepData_->outputTimes()) pushTimeStepEdit(text, candidate);
 }
 
-bool ProjectManager::addOutputTime(const double time) {
+bool ProjectManager::addOutputTime(const double time, std::string* const message) {
+  if (message) message->clear();
   // The solver's check_input rejects a forward-run output time below dt or beyond tmax.
-  if (!timeStepData_->isOutputTimeInRange(time)) return false;
+  if (!timeStepData_->isOutputTimeInRange(time)) {
+    if (message) *message = "Output times must be between the initial time step and the total simulation time";
+    return false;
+  }
   editOutputTimes("Add output time", [time](TimeStepData& candidate) { candidate.addOutputTime(time); });
   return true;
 }
 
-bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, double* const rejected) {
+bool ProjectManager::replaceOutputTimes(const std::vector<double>& times, std::string* const message) {
+  if (message) message->clear();
   for (const double time : times) {
     if (!timeStepData_->isOutputTimeInRange(time)) {
-      if (rejected) *rejected = time;
+      if (message) {
+        *message = QString("Output time %1 is outside [%2, %3].")
+                       .arg(time).arg(timeStepData_->initialTimeStep()).arg(timeStepData_->totalSimulationTime())
+                       .toStdString();
+      }
       return false;
     }
   }
