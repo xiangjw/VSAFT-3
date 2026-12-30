@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `918512165f796cb38fe18322367af287283a3fc6` on `feature/critique-fixes` (Release build, Cua Driver background delivery, no foreground input) | Partial | Observed: Head type row in Problem Definition; Run disabled grey with label; Layers boxes greyed then 1 to 5 after Create Grid; Run enabled; axes clear of the grid with Z visible; Polygon greyed. Viewport Create Grid click had no effect in background delivery, sidebar Create Grid worked. Blue and dark themes not checked |
 | 2026-12-30 | `918512165f796cb38fe18322367af287283a3fc6` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Toolbar label style and Layers tooltip refactor; not launched |
 | 2026-12-30 | `7f3351bf9870fdd6764a14ef858ba4f9c9d54adb` on `feature/critique-fixes` (Release build, on-screen check by user) | Pass | Head type in Problem Definition verified on screen by the user; individual checks not itemized, no launch by the agent |
 | 2026-12-30 | `7f3351bf9870fdd6764a14ef858ba4f9c9d54adb` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Head type moved into Problem Definition; Run entries share one action, not launched |
