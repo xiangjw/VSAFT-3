@@ -54,6 +54,16 @@ void showAboutDialog(QWidget* parent) {
   dlg.exec();
 }
 
+// The manual and examples ship beside the program; a missing copy is reported in the status bar.
+void openInstalledFile(const QString& name, QStatusBar* status) {
+  const QString path = QCoreApplication::applicationDirPath() + "/" + name;
+  if (!QFileInfo::exists(path)) {
+    status->showMessage(QString("%1 not found at %2").arg(name, QDir::toNativeSeparators(path)), 5000);
+    return;
+  }
+  QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
 } // namespace
 
 // ============ Menu Creation ============
@@ -317,15 +327,8 @@ void MainWindow::createMenus() {
   // --- Help Menu ---
   auto helpMenu = menuBar()->addMenu("&Help");
 
-  // The manual and examples ship beside the program; a missing copy is reported in the status bar.
-  auto openInstalled = [this](const QString& name) {
-    const QString path = QCoreApplication::applicationDirPath() + "/" + name;
-    if (!QFileInfo::exists(path)) {
-      statusBar()->showMessage(QString("%1 not found at %2").arg(name, QDir::toNativeSeparators(path)), 5000);
-      return;
-    }
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-  };
+  auto openInstalled = [this](const QString& name) { openInstalledFile(name, statusBar()); };
+
   auto actManual = helpMenu->addAction("&User Manual...");
   actManual->setStatusTip("Open the VSAFT3 user manual");
   connect(actManual, &QAction::triggered, this, [openInstalled] { openInstalled("VSAFT3_Manual.pptx"); });
