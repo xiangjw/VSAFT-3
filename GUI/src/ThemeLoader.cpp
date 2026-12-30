@@ -90,6 +90,14 @@ void setRole(QWidget* widget, const char* role) {
   }
 }
 
+QColor iconInk(const Ink ink) {
+  static constexpr const char* roles[] = {"iconInk", "iconInkDisabled", "iconInkChecked"};
+  QLabel probe;
+  setRole(&probe, roles[static_cast<int>(ink)]);
+  probe.ensurePolished();
+  return probe.palette().color(QPalette::WindowText);
+}
+
 QIcon colorSwatch(const QColor& color) {
   QPixmap pixmap(colorSwatchSize * 2, colorSwatchSize * 2);
   pixmap.setDevicePixelRatio(2);

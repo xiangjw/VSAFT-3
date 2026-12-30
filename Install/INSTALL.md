@@ -13,8 +13,9 @@
    administrator permission. If Windows warns that the installer is unsigned,
    verify its source before continuing.
 2. The installed folder contains `VSaft3.exe` (the GUI), `RUNSLE3D.exe`,
-   `SLE3D.dll` (the solver), the MKL runtime, the `Examples` folder, `README.md`
-   and this file.
+   `SLE3D.dll` (the solver), the MKL runtime, the `Examples` folder, the
+   user manual (`VSAFT3_Manual.pptx`, opened from Help), `README.md` and this
+   file.
 
 ## Start VSAFT3
 

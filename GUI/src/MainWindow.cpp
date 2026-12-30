@@ -1,5 +1,6 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
+#include "Shortcuts.h"
 #include "ProjectViewState.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
@@ -153,7 +154,10 @@ void MainWindow::writeSettings() const {
 
 void MainWindow::updateMenuState() const {
   if (actSave_) {
-    actSave_->setEnabled(Module::ProjectManager::instance().isDirty() && !currentFile_.isEmpty());
+    const bool dirty = Module::ProjectManager::instance().isDirty();
+    actSave_->setEnabled(dirty && !currentFile_.isEmpty());
+    actSave_->setToolTip(dirty && currentFile_.isEmpty() ? tr("Save current project (new project: use Save As first)")
+                                                          : tr("Save current project"));
   }
 }
 
@@ -168,7 +172,8 @@ void MainWindow::updateSaveState() const {
 
   if (actRun_) {
     actRun_->setEnabled(hasGrid);
-    actRun_->setToolTip(hasGrid ? tr("Run Simulation") : tr("Run Simulation (define a grid first)"));
+    actRun_->setToolTip(hasGrid ? tr("Run Simulation (%1)").arg(Shortcuts::kRun)
+                                : tr("Run Simulation (%1; define a grid first)").arg(Shortcuts::kRun));
   }
   if (actPropertyView_) {
     actPropertyView_->setEnabled(hasGrid);
@@ -207,15 +212,16 @@ void MainWindow::tintToolbarIcons(const bool light) {
       if (action->icon().isNull()) continue;
       if (!action->property("baseIcon").isValid()) action->setProperty("baseIcon", action->icon());
       const QIcon base = action->property("baseIcon").value<QIcon>();
-      if (!light) {
-        action->setIcon(base);
-        continue;
-      }
       const QSize size(48, 48);
-      QIcon icon;
-      icon.addPixmap(tinted(base.pixmap(size), QColor("#e6e6e6"), true), QIcon::Normal, QIcon::Off);
-      icon.addPixmap(tinted(base.pixmap(size), QColor("#6a6a6a"), false), QIcon::Disabled, QIcon::Off);
-      icon.addPixmap(base.pixmap(size, QIcon::Normal, QIcon::On), QIcon::Normal, QIcon::On);  // checked tile is tinted: keep the dark glyph
+      QIcon icon = light ? QIcon() : base;
+      if (light) {
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Normal), true), QIcon::Normal, QIcon::Off);
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Disabled), false), QIcon::Disabled, QIcon::Off);
+      }
+      // The checked tile is tinted, so the glyph takes the theme's checked ink
+      if (action->isCheckable()) {
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Checked), false), QIcon::Normal, QIcon::On);
+      }
       action->setIcon(icon);
     }
   }
@@ -274,4 +280,10 @@ void MainWindow::updateBCLegend() const {
 
 void MainWindow::updateBCComboBox() const {
   BCManagerPanel::populateAssignCombo(bcCombo_);
+  // populateAssignCombo blocks the combo's signals, so the Assign state is refreshed here as well.
+  updateAssignBCState();
+}
+
+void MainWindow::updateAssignBCState() const {
+  if (btnAssignBC_) btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0);
 }

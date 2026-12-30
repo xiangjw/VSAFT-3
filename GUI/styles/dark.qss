@@ -172,3 +172,8 @@ QScrollBar::handle:horizontal { background: #6a6a6a; border-radius: 5px; min-wid
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QTableCornerButton::section { background-color: #4a4a4a; border: 1px solid #5c5c5c; }
+
+/* Toolbar icon ink, read by Theme::iconInk() */
+QLabel[role="iconInk"] { color: #e6e6e6; }
+QLabel[role="iconInkDisabled"] { color: #6a6a6a; }
+QLabel[role="iconInkChecked"] { color: #17100a; }

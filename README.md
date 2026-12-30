@@ -128,7 +128,7 @@ This project follows a **three-layer architecture** for maintainability and test
 
 ## 🧮 Solver
 
-The flow solver is `SLE3D.dll`, loaded in-process by the GUI. Choose the matrix solver in **Control tab → SLE Control → Solver**:
+The flow solver is `SLE3D.dll`, loaded in-process by the GUI. Choose the matrix solver in **Run tab → SLE Control → Solver**:
 
 | Option | Backend |
 |---|---|

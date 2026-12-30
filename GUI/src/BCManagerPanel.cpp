@@ -98,10 +98,6 @@ void BCManagerPanel::populateAssignCombo(QComboBox* combo) {
   // Clear and repopulate
   combo->clear();
 
-  // Always add "(Remove BC)" option first
-  combo->addItem("(Remove BC)", -1);
-  combo->insertSeparator(1);
-
   // Add all BCs from ProjectManager
   auto& bcData = Module::ProjectManager::instance().bcData();
   const auto& allBCs = bcData.getAllBCs();
@@ -118,11 +114,7 @@ void BCManagerPanel::populateAssignCombo(QComboBox* combo) {
 
   // Restore selection if still valid
   int index = combo->findData(currentBCId);
-  if (index >= 0) {
-    combo->setCurrentIndex(index);
-  } else {
-    combo->setCurrentIndex(0); // Default to "(Remove BC)"
-  }
+  combo->setCurrentIndex(index >= 0 ? index : 0); // Empty combo stays at -1
 
   combo->blockSignals(false);
 }

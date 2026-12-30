@@ -1,4 +1,5 @@
 #include "SimulationInput.h"
+#include "SimulationInputFiles.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
 #include "GridData.h"
@@ -32,14 +33,18 @@ constexpr const char* kBoundary = "boundary.dat";
 constexpr const char* kBc = "bc.dat";
 constexpr const char* kInverseObservations = "InvObs.dat";
 
+constexpr const char* kControl = "vsaft3.con";
+constexpr const char* kOutput = "output.dat";
+constexpr const char* kPlot = "plot.dat";
+
 // vsaft3.con lists these in the order the solver expects. output.dat and plot.dat are written by the solver.
 constexpr const char* kControlList[] = {kGrid, kProblem, kSimulation, kSources, kTime, kMaterial, kObwell,
-                                        kNode, kElement, kBoundary, kBc, "output.dat", "plot.dat"};
+                                        kNode, kElement, kBoundary, kBc, kOutput, kPlot};
 
 bool writeControlFile(const std::string& path, bool isForward, std::string& errorMessage) {
   QFile file(QString::fromStdString(path));
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    errorMessage = "Cannot create vsaft3.con";
+    errorMessage = std::string("Cannot create ") + kControl;
     return false;
   }
   QTextStream out(&file);
@@ -51,6 +56,15 @@ bool writeControlFile(const std::string& path, bool isForward, std::string& erro
 
 } // namespace
 
+QStringList filesARunReplaces(const QString& folder) {
+  QStringList found;
+  for (const char* name : {kControl, kOutput, kPlot}) {
+    if (QFileInfo::exists(QDir(folder).filePath(QLatin1String(name))))
+      found << QLatin1String(name);
+  }
+  return found;
+}
+
 bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh& mesh,
                           const std::string& directory, std::string& errorMessage) {
   const auto& settings = pm.modelSettings();
@@ -58,7 +72,7 @@ bool writeSimulationInput(const ProjectManager& pm, const Model::SimulationMesh&
   const bool hasTransport = settings.hasTransport();
   const auto path = [&](const char* name) { return directory + "/" + name; };
 
-  if (!writeControlFile(path("vsaft3.con"), isForward, errorMessage))
+  if (!writeControlFile(path(kControl), isForward, errorMessage))
     return false;
 
   const auto& grid = pm.gridData();

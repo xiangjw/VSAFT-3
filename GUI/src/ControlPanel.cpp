@@ -1,5 +1,6 @@
 ﻿#include "ControlPanel.h"
 #include "EligibilityPrompt.h"
+#include "ProceedPrompt.h"
 #include "ProjectRefreshNotifier.h"
 #include "ThemeLoader.h"
 #include "WellPanel.h"
@@ -7,12 +8,15 @@
 #include "ProjectManager.h"
 #include "OutputTimesFile.h"
 #include "SimulationEligibility.h"
+#include "SimulationInputFiles.h"
 #include "SimulationRunner.h"
 #include <array>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QSettings>
 #include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -68,12 +72,22 @@ void ControlPanel::runSimulation() {
   }
 
   QString dir = QFileDialog::getExistingDirectory(
-      top, "Select Simulation Directory",
-      simulationDirectory_.isEmpty() ? QDir::currentPath() : simulationDirectory_,
+      top, tr("Choose a Run Folder (input files and results are saved here)"),
+      suggestedRunFolder(simulationDirectory_, projectFile_),
       QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
   if (dir.isEmpty()) {
     emit statusMessage("Simulation cancelled", 2000);
     return;
+  }
+  if (const auto existing = Module::filesARunReplaces(dir); !existing.isEmpty()) {
+    if (!ProceedPrompt::ask(
+            top, tr("Replace Previous Run?"),
+            tr("This folder already holds a run (%1). Running replaces its input files and results.")
+                .arg(existing.join(", ")),
+            tr("Replace and Run"))) {
+      emit statusMessage("Simulation cancelled", 2000);
+      return;
+    }
   }
   simulationDirectory_ = dir;
 
@@ -102,6 +116,21 @@ void ControlPanel::runSimulation() {
   });
   runner.exec();
 }
+
+void ControlPanel::setProjectFile(const QString& projectFile) {
+  if (projectFile != projectFile_)
+    simulationDirectory_.clear();
+  projectFile_ = projectFile;
+}
+
+QString ControlPanel::suggestedRunFolder(const QString& lastUsed, const QString& projectFile) {
+  if (!lastUsed.isEmpty())
+    return lastUsed;
+  if (!projectFile.isEmpty())
+    return QFileInfo(projectFile).absolutePath();
+  return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+}
+
 
 SolverBackend ControlPanel::solverBackend() const {
   return SolverChoices.at(cmbSolver_->currentIndex()).second;

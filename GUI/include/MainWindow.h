@@ -47,6 +47,8 @@ private slots:
   void onNewProject();
   void onOpenProject();
   void openProjectFile(const QString& fileName);
+  // Where file dialogs start: the open project's folder, else the working directory.
+  QString projectFolder() const;
   void onSaveProject();
   void onSaveAsProject();
   void onOpenRecentFile();
@@ -76,7 +78,6 @@ private slots:
   void rebuildPropertyCombo();
   void refreshSettingsConsumers(); // everything that follows ModelSettings; used after a Settings edit and a project open
   void showPropertyLegendDialog();
-  void showHardDataPanel(); // Edit > Hard Data: Settings tab scrolled to the panel; a status message for forward models
 
 private:
   void createMenus();
@@ -108,6 +109,7 @@ private:
   void updateSaveState() const;
   void updateBCLegend() const;
   void updateBCComboBox() const;
+  void updateAssignBCState() const;  // Assign BC is enabled only when a real BC is chosen
 
   // UI Components
   VTKView* vtkView_{nullptr};
@@ -123,13 +125,12 @@ private:
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
   QScrollArea* rightScrollArea_{nullptr};
-  QTabWidget* leftTabs_{nullptr};
-  QScrollArea* settingScrollArea_{nullptr};
   ProjectRefreshNotifier projectRefreshNotifier_{this};
 
   // Quick assignment combos
   QComboBox* materialCombo_{nullptr};
   QComboBox* bcCombo_{nullptr};
+  QPushButton* btnAssignBC_{nullptr};  // enabled only when a real BC is chosen in bcCombo_
 
   // Actions
   QAction* actSave_{nullptr};

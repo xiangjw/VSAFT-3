@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QWidget>
+#include "Types.h"
 
 class QLabel;
 
@@ -13,6 +14,8 @@ public:
 
   void setInfo(const QString& html) const;
   void clearInfo() const;
+  /// The idle text names what hovering reveals: nodes while node picking, cells otherwise.
+  void setPickTarget(SelectionMode target) const;
 
   /// Hover/pick text. title is "Cell ID" or "Selected Cell ID". propertyName empty = no property line.
   void showCellInfo(const QString& title, long cellId, double x, double y, double z, const QString& material,
@@ -22,4 +25,6 @@ public:
 
 private:
   QLabel* label_{nullptr};
+  mutable SelectionMode target_{SelectionMode::Cell};
+  mutable bool idle_{true};
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include "SimulationEligibility.h"
 
+class QString;
 class QWidget;
 
 namespace EligibilityPrompt {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QTableWidget>
 
@@ -20,6 +21,10 @@ QString apply(const QString& themeName, QWidget* parent);
 /// Marks a widget with a style role. The theme files (styles/*.qss) style it through
 /// selectors such as QLabel[role="hint"]. Safe to call again when the role changes.
 void setRole(QWidget* widget, const char* role);
+
+/// Ink for toolbar icons, read from the current style sheet (QLabel[role="iconInk"], "iconInkDisabled", "iconInkChecked").
+enum class Ink { Normal, Disabled, Checked };
+QColor iconInk(Ink ink);
 
 inline constexpr int colorSwatchSize = 16;
 QIcon colorSwatch(const QColor& color);

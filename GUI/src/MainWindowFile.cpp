@@ -120,6 +120,8 @@ void MainWindow::setCurrentFile(const QString& fileName) {
     title += " - untitled";
   }
   setWindowTitle(title);
+  if (controlPanel_)
+    controlPanel_->setProjectFile(currentFile_);
 
   // Update recent files list if we have a file
   if (!currentFile_.isEmpty()) {

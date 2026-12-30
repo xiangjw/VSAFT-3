@@ -1,4 +1,5 @@
 #include "EligibilityPrompt.h"
+#include "ProceedPrompt.h"
 #include <QCoreApplication>
 #include <QMessageBox>
 
@@ -14,10 +15,8 @@ bool confirmRun(QWidget* parent, const Module::SimulationEligibility& eligibilit
     QMessageBox::critical(parent, tr("Cannot Run Simulation"), eligibility.blocking.join("\n\n"));
     return false;
   case Module::EligibilityStep::Confirm:
-    return QMessageBox::warning(parent, tr("Simulation Input Warning"),
-                                eligibility.advisory.join("\n\n") + tr("\n\nContinue to Run anyway?"),
-                                QMessageBox::Ignore | QMessageBox::Cancel, QMessageBox::Cancel) ==
-           QMessageBox::Ignore;
+    return ProceedPrompt::ask(parent, tr("Simulation Input Warning"),
+                        eligibility.advisory.join("\n\n") + tr("\n\nContinue to Run anyway?"), tr("Run Anyway"));
   case Module::EligibilityStep::Proceed:
     break;
   }

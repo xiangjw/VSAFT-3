@@ -32,8 +32,15 @@ public:
   void refreshWells() const;
   void refreshInverseControl(); // also refreshes Output Control: both follow the model and simulation type
 
-  /// Ask for a simulation directory, export the input files there and run the solver dialog.
+  /// Ask for a run folder, export the input files there and run the solver dialog. Confirms first when
+  /// the folder already holds a previous run.
   void runSimulation();
+
+  /// The saved project file, so the run folder dialog opens beside it. A different project forgets the last folder.
+  void setProjectFile(const QString& projectFile);
+
+  /// Where the run folder dialog opens: the last run folder, else the project's folder, else Documents.
+  static QString suggestedRunFolder(const QString& lastUsed, const QString& projectFile);
 
   /// The solver backend selected in the combo box.
   SolverBackend solverBackend() const;
@@ -53,7 +60,8 @@ private:
   void refreshOutputControl();
   void saveInverseControl();
 
-  QString simulationDirectory_; // Last used simulation directory
+  QString simulationDirectory_; // Last used run folder
+  QString projectFile_;
 
   // Wells and Stresses panels (always visible)
   WellPanel* wellPanel_{nullptr};

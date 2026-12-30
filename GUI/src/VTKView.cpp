@@ -80,7 +80,7 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
     pickingHint->raise();
   });
 
-  emptyHint_ = new QLabel(tr("No grid yet\nCreate a grid on the General tab or open a project"), vtkWidget_);
+  emptyHint_ = new QLabel(tr("No grid yet\nCreate a grid on the Grid tab or open a project"), vtkWidget_);
   emptyHint_->setAlignment(Qt::AlignCenter);
   emptyHint_->setAttribute(Qt::WA_TransparentForMouseEvents);
   Theme::setRole(emptyHint_, "emptyState");

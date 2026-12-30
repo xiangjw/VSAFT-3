@@ -39,6 +39,7 @@ set(GUI_SOURCES
     src/HardDataPanel.cpp
     src/ControlPanel.cpp
     src/EligibilityPrompt.cpp
+    src/ProceedPrompt.cpp
     src/AboutDialog.cpp
     src/MaterialPropertiesDialog.cpp
     src/BCDefinitionDialog.cpp
@@ -95,6 +96,8 @@ set(GUI_HEADERS
     include/HardDataPanel.h
     include/ControlPanel.h
     include/EligibilityPrompt.h
+    include/ProceedPrompt.h
+    include/Shortcuts.h
     include/AboutDialog.h
     include/MaterialPropertiesDialog.h
     include/BCDefinitionDialog.h

@@ -27,7 +27,7 @@ GridPanel::GridPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) :
 
 void GridPanel::setupUI() {
   auto* mainLayout = new QVBoxLayout(this);
-  mainLayout->setSpacing(Theme::sidebarSectionSpacing); // same as the Settings and Control tabs
+  mainLayout->setSpacing(Theme::sidebarSectionSpacing); // same as the Properties and Run tabs
   mainLayout->setContentsMargins(0, 0, 0, 0);
 
   // ========== Grid Summary Section ==========

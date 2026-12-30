@@ -105,8 +105,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingLayout->setSpacing(0);
 
   auto settingScrollArea = new QScrollArea(settingWidget);
-  leftTabs_ = leftTabs;
-  settingScrollArea_ = settingScrollArea;
   settingScrollArea->setWidgetResizable(true);
   settingScrollArea->setFrameShape(QFrame::NoFrame);
   settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -121,6 +119,11 @@ QTabWidget* MainWindow::createLeftTabs() {
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
 
+  // Hard data refines the material properties, so it sits directly under Materials (inverse models only).
+  hardDataPanel_ = new HardDataPanel(settingContentWidget, &projectRefreshNotifier_);
+  hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  settingContentLayout->addWidget(hardDataPanel_);
+
   bcPanel_ = new BCManagerPanel(settingContentWidget, &projectRefreshNotifier_);
   bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(bcPanel_);
@@ -128,10 +131,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   initialConditionPanel_ = new InitialConditionPanel(settingContentWidget, &projectRefreshNotifier_);
   initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(initialConditionPanel_);
-
-  hardDataPanel_ = new HardDataPanel(settingContentWidget, &projectRefreshNotifier_);
-  hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::refreshSettingsConsumers);
   // Undo/redo of a settings, time-step or output-control edit: the panel shows the restored values, then the
@@ -174,9 +173,9 @@ QTabWidget* MainWindow::createLeftTabs() {
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs
-  leftTabs->addTab(generalWidget, "General");
-  leftTabs->addTab(settingWidget, "Settings");
-  leftTabs->addTab(controlWidget, "Control");
+  leftTabs->addTab(generalWidget, "Grid");
+  leftTabs->addTab(settingWidget, "Properties");
+  leftTabs->addTab(controlWidget, "Run");
   // Tab content grows as the project fills in, so re-measure when a tab is shown
   connect(leftTabs, &QTabWidget::currentChanged, this,
           [this] { QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize); });
@@ -184,16 +183,6 @@ QTabWidget* MainWindow::createLeftTabs() {
     if (!g->title().isEmpty() && !g->parentWidget()->inherits("QGroupBox")) Theme::makeCollapsible(g);
   }
   return leftTabs;
-}
-
-void MainWindow::showHardDataPanel() {
-  if (!hardDataPanel_) return; // not built yet
-  if (!Module::ProjectManager::instance().modelSettings().isInverse()) {
-    statusBar()->showMessage("Hard data is used only by inverse models", 3000);
-    return;
-  }
-  leftTabs_->setCurrentWidget(settingScrollArea_->parentWidget()); // the Setting tab page
-  settingScrollArea_->ensureWidgetVisible(hardDataPanel_);
 }
 
 void MainWindow::createLayout() {
@@ -316,22 +305,37 @@ QScrollArea* MainWindow::createRightDock() {
   assignment->addWidget(boundaryPage);
   bcCombo_ = new QComboBox(boundaryPage);
   bcCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  bcCombo_->setToolTip("Choose boundary condition to assign or remove");
+  bcCombo_->setToolTip("Choose the boundary condition to assign");
   bcCombo_->setAccessibleName(tr("Boundary condition for selected nodes"));
   bcCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   boundaryRow->addWidget(bcCombo_, 1);
   updateBCComboBox();
 
-  auto* btnAssignBC = new QPushButton(tr("Apply BC"), boundaryPage);
-  btnAssignBC->setToolTip(tr("Apply or remove a boundary condition on the selected nodes"));
-  Theme::setRole(btnAssignBC, "action");
-  connect(btnAssignBC, &QPushButton::clicked, this, [this] {
-    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcCombo_->currentData().toInt(), applyToAllLayers_, this);
+  // Assign BC applies the chosen BC; Remove BC clears it. Each button has one verb.
+  auto runBoundaryEdit = [this](const int bcId) {
+    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcId, applyToAllLayers_, this);
     if (!r.message.isEmpty()) {
       statusBar()->showMessage(r.message, r.timeoutMs);
     }
+  };
+  btnAssignBC_ = new QPushButton(tr("Assign BC"), boundaryPage);
+  btnAssignBC_->setAccessibleName(tr("Assign Boundary Condition"));
+  btnAssignBC_->setToolTip(tr("Assign the chosen boundary condition to the selected nodes"));
+  Theme::setRole(btnAssignBC_, "action");
+  connect(btnAssignBC_, &QPushButton::clicked, this, [this, runBoundaryEdit] {
+    runBoundaryEdit(bcCombo_->currentData().toInt());
   });
-  boundaryRow->addWidget(btnAssignBC);
+  boundaryRow->addWidget(btnAssignBC_);
+
+  auto* btnRemoveBC = new QPushButton(tr("Remove BC"), boundaryPage);
+  btnRemoveBC->setAccessibleName(tr("Remove Boundary Condition"));
+  btnRemoveBC->setToolTip(tr("Remove the boundary condition from the selected nodes"));
+  constexpr int kRemoveBC = -1;  // runBoundaryEdit's id for removing the BC from the selected nodes
+  connect(btnRemoveBC, &QPushButton::clicked, this, [runBoundaryEdit] { runBoundaryEdit(kRemoveBC); });
+  boundaryRow->addWidget(btnRemoveBC);
+
+  connect(bcCombo_, &QComboBox::currentIndexChanged, this, [this] { updateAssignBCState(); });
+  updateAssignBCState();
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();
@@ -339,6 +343,7 @@ QScrollArea* MainWindow::createRightDock() {
     else if (target == SelectionMode::Node) assignment->setCurrentWidget(boundaryPage);
     else assignment->setCurrentWidget(assignmentHint);
     viewPanel_->showPickingMode(vtkView_->getPickingMode(), target);
+    infoPanel_->setPickTarget(target);
   });
 
   for (auto* g : rightWidget->findChildren<QGroupBox*>()) {
