@@ -192,17 +192,14 @@ void MainWindow::createMenus() {
   auto viewDirectionMenu = viewMenu->addMenu("Set &View");
   struct ViewEntry {
     const char* menuText;
-    const char* name;
     ViewDirection direction;
   };
-  for (const auto& entry : {ViewEntry{"&Top", "Top", ViewDirection::Top}, ViewEntry{"&Bottom", "Bottom", ViewDirection::Bottom},
-                            ViewEntry{"&Front", "Front", ViewDirection::Front}, ViewEntry{"B&ack", "Back", ViewDirection::Back},
-                            ViewEntry{"&Left", "Left", ViewDirection::Left}, ViewEntry{"&Right", "Right", ViewDirection::Right}}) {
+  for (const auto& entry : {ViewEntry{"&Top", ViewDirection::Top}, ViewEntry{"&Bottom", ViewDirection::Bottom},
+                            ViewEntry{"&Front", ViewDirection::Front}, ViewEntry{"B&ack", ViewDirection::Back},
+                            ViewEntry{"&Left", ViewDirection::Left}, ViewEntry{"&Right", ViewDirection::Right}}) {
     viewDirectionMenu->addAction(entry.menuText, this, [this, entry] {
-      viewPanel_->setViewDirection(entry.direction);
-      vtkView_->setView(entry.direction);
-      viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
-      statusBar()->showMessage(QString("View set to: %1").arg(entry.name), 2000);
+      viewPanel_->setViewDirection(entry.direction); // moves the picker; the panel's own handler turns the viewport
+      emit viewPanel_->signalSetView(entry.direction);
     });
   }
 
