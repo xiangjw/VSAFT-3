@@ -28,6 +28,9 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
+#include <QMenu>
+#include <QMenuBar>
 #include <QVTKOpenGLNativeWidget.h>
 #include <vtkActorCollection.h>
 #include <vtkCamera.h>
@@ -828,6 +831,104 @@ private slots:
     for (const char* text : {"Cu&t", "&Copy", "&Paste", "Cut", "Copy", "Paste", "&Wireframe", "&User Guide",
                              "&Boundary Condition", "&Well", "&Pumping/Injection", "&Monitoring", "&Observation", "&Group"}) {
       QVERIFY2(!actionByText(window, text), text);
+    }
+  }
+
+  // Every entry of a menu, submenus included, as its visible text.
+  static QStringList labelsWithin(QMenu* menu) {
+    QStringList labels;
+    for (auto* action : menu->actions()) {
+      if (action->isSeparator()) continue;
+      labels << action->text();
+      if (auto* sub = action->menu()) labels << labelsWithin(sub);
+    }
+    return labels;
+  }
+
+  // Two entries in one menu with the same &-letter cannot both be reached from the keyboard.
+  static void collectMnemonicClashes(QMenu* menu, QStringList& clashes) {
+    QHash<QChar, QString> seen;
+    for (auto* action : menu->actions()) {
+      if (action->isSeparator()) continue;
+      const QString text = action->text();
+      const int amp = text.indexOf('&');
+      if (amp >= 0 && amp + 1 < text.size() && text.at(amp + 1) != '&') {
+        const QChar key = text.at(amp + 1).toLower();
+        if (seen.contains(key)) clashes << QString("%1: '%2' and '%3'").arg(key).arg(seen.value(key), text);
+        else seen.insert(key, text);
+      }
+      if (auto* sub = action->menu()) collectMnemonicClashes(sub, clashes);
+    }
+  }
+
+  void menuMnemonicsAreUniquePerMenu() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    QStringList clashes;
+    for (auto* action : window.menuBar()->actions()) {
+      if (auto* menu = action->menu()) collectMnemonicClashes(menu, clashes);
+    }
+    QCOMPARE(clashes, QStringList{});
+  }
+
+  // Help offers the manual and the examples by name; the manual and examples are opened from the install folder.
+  void helpMenuOffersManualAndExamples() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    QVERIFY(actionByText(window, "&User Manual..."));
+    QVERIFY(actionByText(window, "&Examples..."));
+  }
+
+  // Run is findable without knowing its icon: a key, and a label beside the toolbar icon.
+  void runSimulationHasF5AndALabelOnTheToolbar() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    auto* run = actionByText(window, "&Run Simulation");
+    QVERIFY(run);
+    QCOMPARE(run->shortcut(), QKeySequence(Qt::Key_F5));
+    QVERIFY(run->toolTip().contains("F5"));
+    QToolButton* button = nullptr;
+    for (auto* toolbar : window.findChildren<QToolBar*>()) {
+      if (auto* candidate = qobject_cast<QToolButton*>(toolbar->widgetForAction(run))) button = candidate;
+    }
+    QVERIFY(button);
+    QVERIFY(button->toolButtonStyle() != Qt::ToolButtonIconOnly);
+  }
+
+  // The toolbar's About button duplicated Help > About; About lives in the Help menu only.
+  void toolbarDoesNotRepeatAbout() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    for (auto* toolbar : window.findChildren<QToolBar*>()) {
+      for (auto* action : toolbar->actions()) {
+        QVERIFY2(action->text() != "About", "About is on the toolbar");
+      }
+    }
+    QVERIFY(actionByText(window, "&About..."));
+  }
+
+  // Pick modes have keys, so the keyboard can switch between them.
+  void pickModesHaveKeyboardShortcuts() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    for (const char* text : {"&Node Picking", "&Cell Picking", "&Polygon Selection"}) {
+      auto* action = actionByText(window, text);
+      QVERIFY(action);
+      QVERIFY2(!action->shortcut().isEmpty(), text);
+    }
+  }
+
+  // Result entries say what they open; the solver file names belong in the status tip.
+  void resultMenuLabelsDoNotNameSolverFiles() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    QMenu* result = nullptr;
+    for (auto* action : window.menuBar()->actions()) {
+      if (action->text() == "R&esult") result = action->menu();
+    }
+    QVERIFY(result);
+    for (const auto& label : labelsWithin(result)) {
+      QVERIFY2(!label.contains(".dat"), qPrintable(label));
     }
   }
 

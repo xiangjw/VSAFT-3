@@ -33,6 +33,12 @@
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QFrame>
+#include <QToolButton>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QFileInfo>
+#include <QDir>
+#include <QCoreApplication>
 namespace {
 
 void showAboutDialog(QWidget* parent) {
@@ -187,7 +193,7 @@ void MainWindow::createMenus() {
   viewMenu->addSeparator();
 
   // View submenu for standard views
-  auto viewDirectionMenu = viewMenu->addMenu("Set &View");
+  auto viewDirectionMenu = viewMenu->addMenu("Set Vie&w");
   struct ViewEntry {
     const char* menuText;
     ViewDirection direction;
@@ -232,6 +238,7 @@ void MainWindow::createMenus() {
   auto toolsMenu = menuBar()->addMenu("&Tools");
 
   auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
+  actNodePick->setShortcut(QKeySequence("Ctrl+1"));
   actNodePick->setStatusTip("Enable node picking mode");
   connect(actNodePick, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -240,6 +247,7 @@ void MainWindow::createMenus() {
   });
 
   auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
+  actCellPick->setShortcut(QKeySequence("Ctrl+2"));
   actCellPick->setStatusTip("Enable cell picking mode");
   connect(actCellPick, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -248,6 +256,7 @@ void MainWindow::createMenus() {
   });
 
   auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
+  actPolygonSelect->setShortcut(QKeySequence("Ctrl+3"));
   actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
   connect(actPolygonSelect, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -272,6 +281,8 @@ void MainWindow::createMenus() {
   const QIcon runIcon(":/icons/Run.png");
   actRun_ = analysisMenu->addAction(runIcon, "&Run Simulation");
   actRun_->setStatusTip("Run groundwater flow simulation");
+  actRun_->setShortcut(QKeySequence(Qt::Key_F5));
+  actRun_->setToolTip("Run Simulation (F5)");
   actRun_->setEnabled(false);
   connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 
@@ -288,14 +299,17 @@ void MainWindow::createMenus() {
 
   // Forward submenu
   auto forwardMenu = resultMenu->addMenu("&Forward");
-  forwardMenu->addAction("&State Variable Process (FwdObs-Stress.dat)", this,
-                         pickedFile("Forward Observation Data File", TecplotResults::kStateVariableMacro));
+  // Labels say what the entry shows; the solver file it reads is in the status tip.
+  forwardMenu->addAction("&State Variable Process", this,
+                         pickedFile("Forward Observation Data File", TecplotResults::kStateVariableMacro))
+      ->setStatusTip("Opens FwdObs-Stress.dat");
 
   auto contourMenu = forwardMenu->addMenu("&3D");
   contourMenu->addAction("&Hydraulic Property Field", this,
                          [this] { tecplot_.plotPropertyField(this); });
-  contourMenu->addAction("&State Variable Fields (Plot-Stress.dat)", this,
-                         pickedFile("Forward State Data File", TecplotResults::kPropertyField.macro));
+  contourMenu->addAction("&State Variable Fields", this,
+                         pickedFile("Forward State Data File", TecplotResults::kPropertyField.macro))
+      ->setStatusTip("Opens Plot-Stress.dat");
 
   // Inverse submenu
   auto inverseMenu = resultMenu->addMenu("&Inverse");
@@ -305,17 +319,38 @@ void MainWindow::createMenus() {
                           simulationFile(TecplotResults::kConductivity));
   estimateMenu->addAction("Specific Storage (&Ss)", this, simulationFile(TecplotResults::kStorage));
   estimateMenu->addAction("&Mean Field", this, simulationFile(TecplotResults::kMean));
-  estimateMenu->addAction("&Others (estimate.dat)", this, pickedFile("Estimate Data File", TecplotResults::kPropertyField.macro));
+  estimateMenu->addAction("&Others", this, pickedFile("Estimate Data File", TecplotResults::kPropertyField.macro))
+      ->setStatusTip("Opens estimate.dat");
 
   auto performanceMenu = inverseMenu->addMenu("&Performance");
   auto scatterMenu = performanceMenu->addMenu("Scatter &Plot");
   scatterMenu->addAction("&Head", this, simulationFile(TecplotResults::kScatterHead));
   scatterMenu->addAction("&Drawdown", this, simulationFile(TecplotResults::kScatterDrawdown));
-  scatterMenu->addAction("&Others (scatterplot.dat)", this, pickedFile("Scatter Plot Data File", TecplotResults::kScatterHead.macro));
-  performanceMenu->addAction("Iteration &Process", this, simulationFile(TecplotResults::kCriteria));
+  scatterMenu->addAction("&Others", this, pickedFile("Scatter Plot Data File", TecplotResults::kScatterHead.macro))
+      ->setStatusTip("Opens scatterplot.dat");
+  performanceMenu->addAction("Iteration Pro&cess", this, simulationFile(TecplotResults::kCriteria));
 
   // --- Help Menu ---
   auto helpMenu = menuBar()->addMenu("&Help");
+
+  // The manual and examples ship beside the program; a missing copy is reported in the status bar.
+  auto openInstalled = [this](const QString& name) {
+    const QString path = QCoreApplication::applicationDirPath() + "/" + name;
+    if (!QFileInfo::exists(path)) {
+      statusBar()->showMessage(QString("%1 not found at %2").arg(name, QDir::toNativeSeparators(path)), 5000);
+      return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+  };
+  auto actManual = helpMenu->addAction("&User Manual...");
+  actManual->setStatusTip("Open the VSAFT3 user manual");
+  connect(actManual, &QAction::triggered, this, [openInstalled] { openInstalled("VSAFT3_Manual.pptx"); });
+
+  auto actExamples = helpMenu->addAction("&Examples...");
+  actExamples->setStatusTip("Open the example projects folder");
+  connect(actExamples, &QAction::triggered, this, [openInstalled] { openInstalled("Examples"); });
+
+  helpMenu->addSeparator();
 
   helpMenu->addAction("&Tecplot Directory...", this, &MainWindow::onTecplotDirectory);
 
@@ -359,8 +394,11 @@ void MainWindow::createToolbar() {
 
   toolbar->addSeparator();
 
-  // Run action
+  // Run action: the label sits beside the icon so the button is findable without knowing the icon.
   toolbar->addAction(actRun_);
+  if (auto* runButton = qobject_cast<QToolButton*>(toolbar->widgetForAction(actRun_))) {
+    runButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  }
 
   toolbar->addSeparator();
   // ========== Undo/Redo actions with spacing ==========
@@ -384,10 +422,6 @@ void MainWindow::createToolbar() {
   toolbar->addWidget(spacer2);
 
   toolbar->addSeparator();
-  // About action
-  auto actAbout = toolbar->addAction(QIcon(":/icons/about.png"), "About");
-  actAbout->setToolTip("About VSAFT3 application");
-  connect(actAbout, &QAction::triggered, this, [this] { showAboutDialog(this); });
 
   // ========== NEW: View Mode Toggle ==========
   toolbar->addSeparator();
