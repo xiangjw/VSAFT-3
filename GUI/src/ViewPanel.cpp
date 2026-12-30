@@ -236,8 +236,9 @@ void ViewPanel::displayLayerRange(const GridLayers::LayerRange range, const int 
   const bool hasGrid = layerCount > 0;
   spinMinLayer_->setEnabled(hasGrid);
   spinMaxLayer_->setEnabled(hasGrid);
-  spinMinLayer_->setToolTip(hasGrid ? tr("First visible layer") : tr("Create a grid to choose visible layers"));
-  spinMaxLayer_->setToolTip(hasGrid ? tr("Last visible layer") : tr("Create a grid to choose visible layers"));
+  const QString noGrid = tr("Create a grid to choose visible layers");
+  spinMinLayer_->setToolTip(hasGrid ? tr("First visible layer") : noGrid);
+  spinMaxLayer_->setToolTip(hasGrid ? tr("Last visible layer") : noGrid);
 }
 
 void ViewPanel::showCustomView() const {
