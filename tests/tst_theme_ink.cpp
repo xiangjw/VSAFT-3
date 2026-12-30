@@ -25,6 +25,8 @@ private slots:
                             "#ddd", "#f9f9f9", "#dbe8ff", "#d1e2fc", "#dbe6fc", "#6b7686"})
       QVERIFY2(!qss.contains(hex), hex);
     QVERIFY(!qss.contains("indicator:checked { background: #2563eb"));
+    // DESIGN.md "Visually rejected: gradients"; the checked radio must be a flat tint.
+    QVERIFY2(!qss.contains("gradient"), "gradient fill in default theme");
   }
   void darkThemeInk() {
     useTheme("dark");
