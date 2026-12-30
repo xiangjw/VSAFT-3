@@ -89,8 +89,10 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   Theme::setRole(emptyCreateButton_, "action");
   connect(emptyCreateButton_, &QPushButton::clicked, this, &VTKView::createGridRequested);
   auto* emptyLayout = new QVBoxLayout(vtkWidget_);
+  emptyLayout->addStretch(1);
   emptyLayout->addWidget(emptyHint_, 0, Qt::AlignCenter);
   emptyLayout->addWidget(emptyCreateButton_, 0, Qt::AlignCenter);
+  emptyLayout->addStretch(1);
 
   glWindow_ = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
   vtkWidget_->setRenderWindow(glWindow_);

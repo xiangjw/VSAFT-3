@@ -222,7 +222,7 @@ void MainWindow::createLayout() {
   infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   infoGroupLayout->addWidget(infoPanel_);
   rightColumnLayout->addWidget(infoGroup);
-  rightColumn->setMaximumWidth(268);
+  rightColumn->setMaximumWidth(320); // wide enough that Pick and Assign and Visibility are not clipped
 
   splitter->addWidget(leftColumn);
   splitter->addWidget(vtkView_);
@@ -234,7 +234,7 @@ void MainWindow::createLayout() {
 
   // Optimized initial sizes for 1920x1080 (total width ~1920)
   QList<int> sizes;
-  sizes << 400 << 1260 << 260; // Total: 1920px
+  sizes << 400 << 1200 << 320; // Total: 1920px
   splitter->setSizes(sizes);
 
   setCentralWidget(splitter);
