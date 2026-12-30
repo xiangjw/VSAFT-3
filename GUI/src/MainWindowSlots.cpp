@@ -152,7 +152,7 @@ void MainWindow::createUniformGrid(const int nx, const int ny, const int nz, con
     // 6. Update menu state, save state, status bar (createNewGrid marked the project dirty)
     updateMenuState();
     updateSaveState();
-    statusBar()->showMessage("Grid created");
+    statusBar()->showMessage(QStringLiteral("Grid created: %1 × %2 × %3 cells").arg(nx).arg(ny).arg(nz));
   } else {
     QMessageBox::warning(this, "Error",
                          reason.empty() ? QStringLiteral("Failed to create grid") : QString::fromStdString(reason));

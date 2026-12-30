@@ -115,7 +115,7 @@ void SettingsPanel::setupUI() {
   Theme::setRole(lblSettingsMessage_, "error");
   controlLayout->addRow(lblSettingsMessage_);
   mainLayout->addWidget(controlGroup_);
-  Theme::makeCollapsible(controlGroup_, false);
+  Theme::makeCollapsible(controlGroup_, true); // the run controls are the main action; keep them open
 
   // ========== Head Type ==========
   headTypeGroup_ = new QGroupBox("Head Type", this);

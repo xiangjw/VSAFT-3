@@ -387,6 +387,7 @@ void MainWindow::createToolbar() {
   toolbar->addAction(actRun_);
   if (auto* runButton = qobject_cast<QToolButton*>(toolbar->widgetForAction(actRun_))) {
     runButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    Theme::setRole(runButton, "toolbarPrimary");
   }
 
   toolbar->addSeparator();
@@ -441,6 +442,12 @@ void MainWindow::createToolbar() {
 
   Theme::setRole(toolbar->widgetForAction(actMaterialView), "viewMode");
   Theme::setRole(toolbar->widgetForAction(actPropertyView_), "viewMode");
+  // Icon-only view buttons were unlabelled; show the name beside the icon like Run.
+  for (QAction* viewAction : {actMaterialView, actPropertyView_}) {
+    if (auto* viewButton = qobject_cast<QToolButton*>(toolbar->widgetForAction(viewAction))) {
+      viewButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    }
+  }
   connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
 
   // ========== NEW: Property Selection ComboBox ==========

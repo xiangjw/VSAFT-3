@@ -272,7 +272,7 @@ QScrollArea* MainWindow::createRightDock() {
   auto* assignmentLayout = new QHBoxLayout();
   assignmentLayout->addWidget(assignment);
   viewPanel_->addAssignmentControls(assignmentLayout);
-  auto* assignmentHint = new QLabel(tr("Nodes → BCs · Cells → materials"), assignment);
+  auto* assignmentHint = new QLabel(tr("Nodes → boundary conditions · Cells → materials"), assignment);
   Theme::setRole(assignmentHint, "muted");
   assignment->addWidget(assignmentHint);
 

@@ -66,6 +66,7 @@ QTabWidget::pane {
 
 QScrollArea[role="sidebarPane"] { border: 1px solid #46506a; background-color: #1e1e2e; }
 QLabel[role="sidebarHeading"] { color: #8cc4ff; font-weight: bold; }
+QToolButton[role="toolbarPrimary"] { background-color: #2563eb; border: 1px solid #2563eb; color: #121c2b; font-weight: bold; }
 QToolButton[role="viewMode"]:checked, QPushButton[role="pickMode"]:checked {
     background-color: #2563eb; color: #121c2b; font-weight: bold;
 }
