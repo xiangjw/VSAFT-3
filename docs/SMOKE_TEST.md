@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `7f3351bf9870fdd6764a14ef858ba4f9c9d54adb` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Head type moved into Problem Definition; Run entries share one action, not launched |
 | 2026-12-30 | `87a25df8030ac1ce885a9adba21821b6a70fbc25` on `feature/critique-fixes` (build + check.bat only, includes edb3733) | Partial | Layers spin boxes disabled with a create-a-grid tooltip until a grid exists (tst_view_panel covers it); model axes offset raised from 5% to 12% of the grid size. Not launched: axis label placement and Layers state not checked on screen |
 | 2026-12-30 | `cc4a019e2480760f276ca8f335a809b40ca353b6` on `feature/critique-fixes` (build + check.bat only) | Partial | QSS disabled rule for toolbarPrimary, blue Run tinted, empty-state label Create Grid. Not launched: on-screen check of disabled Run and blue theme not done |
 | 2026-12-30 | `3002a8eec6f69d19e33ea0c982f5c8534ca2244b` on `feature/critique-fixes` (Release binaries\Release\VSaft3.exe, Cua Driver foreground input) | Pass | Viewport Create grid switched left tabs to Grid; Grid Create Grid (10x10x5) status bar read "Grid created: 10 × 10 × 5 cells". Not checked: Inspect pane, dark and blue themes |
