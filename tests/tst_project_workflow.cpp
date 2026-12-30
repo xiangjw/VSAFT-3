@@ -763,6 +763,55 @@ private slots:
     QVERIFY(!materialView->isChecked());
   }
 
+  // Menu entries must do what they say: Set View turns the viewport, and unimplemented commands are not offered.
+  void setViewMenuTurnsTheViewport() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    auto* bottom = actionByText(window, "&Bottom");
+    QVERIFY(bottom);
+
+    bottom->trigger();
+
+    QCOMPARE(view->getCurrentViewDirection(), ViewDirection::Bottom);
+    for (auto* combo : window.findChildren<QComboBox*>()) {
+      if (combo->toolTip() == "Select camera view direction") {
+        QCOMPARE(combo->currentText(), QString("Bottom"));
+        QCOMPARE(window.statusBar()->currentMessage(), QString("View set to: Bottom"));
+        return;
+      }
+    }
+    QFAIL("camera view picker not found");
+  }
+
+  void resetCameraControlsUseTheHouseIcon() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    auto* reset = actionByText(window, "Reset &Camera");
+    QVERIFY(reset);
+    QVERIFY(!reset->icon().isNull());
+    QCOMPARE(QIcon(":/icons/house.png").pixmap(16, 16).toImage(), reset->icon().pixmap(16, 16).toImage());
+    for (auto* button : window.findChildren<QPushButton*>()) {
+      if (button->accessibleName() == "Reset camera to default view") {
+        QVERIFY(!button->icon().isNull());
+        return;
+      }
+    }
+    QFAIL("reset camera button not found");
+  }
+
+  void unimplementedCommandsAreNotOffered() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    for (const char* text : {"Cu&t", "&Copy", "&Paste", "Cut", "Copy", "Paste", "&Wireframe", "&User Guide",
+                             "&Boundary Condition", "&Well", "&Pumping/Injection", "&Monitoring", "&Observation", "&Group"}) {
+      QVERIFY2(!actionByText(window, text), text);
+    }
+  }
+
   // Hiding a transport property must leave a real property selected and the view still consistent.
   void hiddenTransportPropertyFallsBackToRealProperty() {
     auto& project = Module::ProjectManager::instance();
