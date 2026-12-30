@@ -17,7 +17,7 @@ colors:
   ink: "#1f2933"
   ink-section: "#334155"
   ink-muted: "#475569"
-  ink-disabled: "#6b7686"
+  ink-disabled: "#59697e"
   error-red: "#b42318"
 typography:
   body:

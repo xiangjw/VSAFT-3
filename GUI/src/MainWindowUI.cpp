@@ -330,12 +330,12 @@ QScrollArea* MainWindow::createRightDock() {
   auto* btnRemoveBC = new QPushButton(tr("Remove BC"), boundaryPage);
   btnRemoveBC->setAccessibleName(tr("Remove Boundary Condition"));
   btnRemoveBC->setToolTip(tr("Remove the boundary condition from the selected nodes"));
-  connect(btnRemoveBC, &QPushButton::clicked, this, [runBoundaryEdit] { runBoundaryEdit(-1); });
+  constexpr int kRemoveBC = -1;  // runBoundaryEdit's id for removing the BC from the selected nodes
+  connect(btnRemoveBC, &QPushButton::clicked, this, [runBoundaryEdit] { runBoundaryEdit(kRemoveBC); });
   boundaryRow->addWidget(btnRemoveBC);
 
-  connect(bcCombo_, &QComboBox::currentIndexChanged, this,
-          [this] { btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0); });
-  btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0);
+  connect(bcCombo_, &QComboBox::currentIndexChanged, this, [this] { updateAssignBCState(); });
+  updateAssignBCState();
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();

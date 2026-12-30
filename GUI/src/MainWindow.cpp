@@ -1,5 +1,6 @@
 ﻿#include "MainWindow.h"
 #include "ThemeLoader.h"
+#include "Shortcuts.h"
 #include "ProjectViewState.h"
 #include "ProjectManager.h"
 #include "StressPanel.h"
@@ -171,7 +172,8 @@ void MainWindow::updateSaveState() const {
 
   if (actRun_) {
     actRun_->setEnabled(hasGrid);
-    actRun_->setToolTip(hasGrid ? tr("Run Simulation (F5)") : tr("Run Simulation (F5; define a grid first)"));
+    actRun_->setToolTip(hasGrid ? tr("Run Simulation (%1)").arg(Shortcuts::kRun)
+                                : tr("Run Simulation (%1; define a grid first)").arg(Shortcuts::kRun));
   }
   if (actPropertyView_) {
     actPropertyView_->setEnabled(hasGrid);
@@ -279,5 +281,9 @@ void MainWindow::updateBCLegend() const {
 void MainWindow::updateBCComboBox() const {
   BCManagerPanel::populateAssignCombo(bcCombo_);
   // populateAssignCombo blocks the combo's signals, so the Assign state is refreshed here as well.
+  updateAssignBCState();
+}
+
+void MainWindow::updateAssignBCState() const {
   if (btnAssignBC_) btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0);
 }

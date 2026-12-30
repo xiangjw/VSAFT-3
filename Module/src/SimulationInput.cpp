@@ -1,4 +1,5 @@
 #include "SimulationInput.h"
+#include "SimulationInputFiles.h"
 #include "ProjectManager.h"
 #include "BoundaryConditionData.h"
 #include "GridData.h"

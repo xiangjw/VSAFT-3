@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 #include "GridAxisEdit.h"
+#include "SimulationInputFiles.h"
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -798,7 +799,7 @@ private slots:
     auto* assign = buttonByText("Assign BC");
     auto* remove = buttonByText("Remove BC");
     QVERIFY(assign && remove);
-    QVERIFY(!assign->isEnabled());  // "(Remove BC)" is the only choice, so there is nothing to assign
+    QVERIFY(!assign->isEnabled());  // no BC is chosen in the combo, so there is nothing to assign
   }
 
   // Menu entries must do what they say: Set View turns the viewport, and unimplemented commands are not offered.

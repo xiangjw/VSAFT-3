@@ -1,6 +1,7 @@
 ﻿#include "ViewPanel.h"
 #include "ThemeLoader.h"
 #include "Types.h"
+#include "Shortcuts.h"
 #include "GridLayers.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -27,8 +28,13 @@ void ViewPanel::addVisibilityControls(QVBoxLayout* layout) {
   group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto* groupLayout = new QVBoxLayout(group);
   groupLayout->addWidget(chkShowGridLines_);
+  auto* layerRange = new QHBoxLayout();
+  layerRange->setSpacing(Theme::sidebarFieldSpacing);
+  layerRange->addWidget(spinMinLayer_, 1);
+  layerRange->addWidget(new QLabel(tr("to"), this));
+  layerRange->addWidget(spinMaxLayer_, 1);
   auto* rangeForm = new QFormLayout();
-  rangeForm->addRow(tr("Layers:"), layerRangeRow_);
+  rangeForm->addRow(tr("Layers:"), layerRange);
   Theme::alignSidebarForm(rangeForm);
   groupLayout->addLayout(rangeForm);
   Theme::makeCollapsible(group);
@@ -90,12 +96,6 @@ void ViewPanel::setupUI() {
   spinMaxLayer_->setToolTip("Last visible layer");
   spinMaxLayer_->setAccessibleName(tr("Last visible layer"));
 
-  auto* layerRange = new QHBoxLayout();
-  layerRange->setSpacing(Theme::sidebarFieldSpacing);
-  layerRange->addWidget(spinMinLayer_, 1);
-  layerRange->addWidget(new QLabel(tr("to"), this));
-  layerRange->addWidget(spinMaxLayer_, 1);
-  layerRangeRow_ = layerRange;  // placed under Visibility by addVisibilityControls
   Theme::alignSidebarForm(cameraLayout);
   mainLayout->addWidget(cameraGroup_);
 
@@ -124,14 +124,14 @@ void ViewPanel::setupUI() {
 
   btnPickNode_ = new QPushButton(tr("Nodes"), this);
   btnPickNode_->setAccessibleName(tr("Node Picking"));
-  btnPickNode_->setToolTip(tr("Pick nodes to assign boundary conditions (Ctrl+1)"));
+  btnPickNode_->setToolTip(tr("Pick nodes to assign boundary conditions (%1)").arg(Shortcuts::kNodePick));
   btnPickNode_->setCheckable(true);
   Theme::setRole(btnPickNode_, "pickMode");
   pickingModes->addWidget(btnPickNode_, 1);
 
   btnPickCell_ = new QPushButton(tr("Cells"), this);
   btnPickCell_->setAccessibleName(tr("Cell Picking"));
-  btnPickCell_->setToolTip(tr("Pick cells to assign material (Ctrl+2)"));
+  btnPickCell_->setToolTip(tr("Pick cells to assign material (%1)").arg(Shortcuts::kCellPick));
   btnPickCell_->setCheckable(true);
   Theme::setRole(btnPickCell_, "pickMode");
   pickingModes->addWidget(btnPickCell_, 1);
@@ -283,7 +283,9 @@ void ViewPanel::showPickingMode(const SelectionMode mode, const SelectionMode ta
   btnPickCell_->setChecked(target == SelectionMode::Cell);
   btnPolygonSelect_->setChecked(mode == SelectionMode::Polygon);
   btnPolygonSelect_->setEnabled(mode != SelectionMode::None);
-  btnPolygonSelect_->setToolTip(mode == SelectionMode::None ? tr("Pick Nodes or Cells first (Ctrl+3)") : tr("Draw a polygon around the selection (Ctrl+3)"));
+  btnPolygonSelect_->setToolTip(
+      mode == SelectionMode::None ? tr("Pick Nodes or Cells first (%1)").arg(Shortcuts::kPolygonSelect)
+                                  : tr("Draw a polygon around the selection (%1)").arg(Shortcuts::kPolygonSelect));
   chkApplyAllLayers_->setEnabled(mode != SelectionMode::None);
 }
 

@@ -24,6 +24,7 @@ set(MODULE_HEADERS
     include/UndoCommands.h
     include/ProjectUndoStack.h
     include/ProjectCodec.h
+    include/SimulationInputFiles.h
     include/OutputTimesFile.h
     include/ProjectFile.h
     include/SimulationEligibility.h

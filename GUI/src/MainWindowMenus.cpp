@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Shortcuts.h"
 #include <QSignalBlocker>
 #include "TecplotLauncher.h"
 #include "VTKView.h"
@@ -232,7 +233,7 @@ void MainWindow::createMenus() {
   auto toolsMenu = menuBar()->addMenu("&Tools");
 
   auto actNodePick = toolsMenu->addAction(QIcon(":/icons/node.png"), "&Node Picking");
-  actNodePick->setShortcut(QKeySequence("Ctrl+1"));
+  actNodePick->setShortcut(QKeySequence(Shortcuts::kNodePick));
   actNodePick->setStatusTip("Enable node picking mode");
   connect(actNodePick, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -241,7 +242,7 @@ void MainWindow::createMenus() {
   });
 
   auto actCellPick = toolsMenu->addAction(QIcon(":/icons/cell.png"), "&Cell Picking");
-  actCellPick->setShortcut(QKeySequence("Ctrl+2"));
+  actCellPick->setShortcut(QKeySequence(Shortcuts::kCellPick));
   actCellPick->setStatusTip("Enable cell picking mode");
   connect(actCellPick, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -250,7 +251,7 @@ void MainWindow::createMenus() {
   });
 
   auto actPolygonSelect = toolsMenu->addAction(QIcon(":/icons/polygon.png"), "&Polygon Selection");
-  actPolygonSelect->setShortcut(QKeySequence("Ctrl+3"));
+  actPolygonSelect->setShortcut(QKeySequence(Shortcuts::kPolygonSelect));
   actPolygonSelect->setStatusTip("Draw polygon to select multiple cells/nodes");
   connect(actPolygonSelect, &QAction::triggered, this, [this] {
     if (viewPanel_) {
@@ -275,8 +276,8 @@ void MainWindow::createMenus() {
   const QIcon runIcon(":/icons/Run.png");
   actRun_ = analysisMenu->addAction(runIcon, "&Run Simulation");
   actRun_->setStatusTip("Run groundwater flow simulation");
-  actRun_->setShortcut(QKeySequence(Qt::Key_F5));
-  actRun_->setToolTip("Run Simulation (F5)");
+  actRun_->setShortcut(QKeySequence(Shortcuts::kRun));
+  actRun_->setToolTip(QStringLiteral("Run Simulation (%1)").arg(Shortcuts::kRun));
   actRun_->setEnabled(false);
   connect(actRun_, &QAction::triggered, this, &MainWindow::onRunSimulation);
 

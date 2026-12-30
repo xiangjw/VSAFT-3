@@ -75,7 +75,6 @@ private:
   QComboBox* cmbViewDirection_{nullptr};
   QSpinBox* spinMinLayer_{nullptr};
   QSpinBox* spinMaxLayer_{nullptr};
-  QLayout* layerRangeRow_{nullptr};  ///< Built in setupUI, placed under Visibility by addVisibilityControls
   bool fullRange_{true};  ///< The user chose every layer; set by user/reset actions only, never inferred from clamped values
   GridLayers::LayerRange requestedRange_{1, 1};
   void refreshFullRange();

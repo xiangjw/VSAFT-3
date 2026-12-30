@@ -109,6 +109,7 @@ private:
   void updateSaveState() const;
   void updateBCLegend() const;
   void updateBCComboBox() const;
+  void updateAssignBCState() const;  // Assign BC is enabled only when a real BC is chosen
 
   // UI Components
   VTKView* vtkView_{nullptr};

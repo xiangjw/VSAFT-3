@@ -59,9 +59,6 @@ struct NodeSnapshot {
   std::unordered_map<long, Model::State> overrides;
 };
 
-// The files in `folder` that a run there replaces: vsaft3.con and the solver outputs it names.
-MODULE_API QStringList filesARunReplaces(const QString& folder);
-
 class GridEditCommand;
 struct ProjectContents;
 
