@@ -305,7 +305,7 @@ QScrollArea* MainWindow::createRightDock() {
   assignment->addWidget(boundaryPage);
   bcCombo_ = new QComboBox(boundaryPage);
   bcCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  bcCombo_->setToolTip("Choose boundary condition to assign or remove");
+  bcCombo_->setToolTip("Choose the boundary condition to assign");
   bcCombo_->setAccessibleName(tr("Boundary condition for selected nodes"));
   bcCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   boundaryRow->addWidget(bcCombo_, 1);
@@ -334,8 +334,8 @@ QScrollArea* MainWindow::createRightDock() {
   boundaryRow->addWidget(btnRemoveBC);
 
   connect(bcCombo_, &QComboBox::currentIndexChanged, this,
-          [this] { btnAssignBC_->setEnabled(bcCombo_->currentData().toInt() >= 0); });
-  btnAssignBC_->setEnabled(bcCombo_->currentData().toInt() >= 0);
+          [this] { btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0); });
+  btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0);
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();

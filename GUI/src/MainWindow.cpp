@@ -275,5 +275,5 @@ void MainWindow::updateBCLegend() const {
 void MainWindow::updateBCComboBox() const {
   BCManagerPanel::populateAssignCombo(bcCombo_);
   // populateAssignCombo blocks the combo's signals, so the Assign state is refreshed here as well.
-  if (btnAssignBC_) btnAssignBC_->setEnabled(bcCombo_->currentData().toInt() >= 0);
+  if (btnAssignBC_) btnAssignBC_->setEnabled(bcCombo_->currentIndex() >= 0);
 }

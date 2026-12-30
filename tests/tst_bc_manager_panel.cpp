@@ -19,7 +19,9 @@ private slots:
     const auto& conditions = project.bcData().getAllBCs();
     QVERIFY(!conditions.empty());
     for (const auto& condition : conditions) QVERIFY(combo.findData(condition.getId()) >= 0);
-    QCOMPARE(combo.itemData(0).toInt(), -1);
+    // No placeholder entry: the first item is a real BC and no item carries the -1 "remove" id.
+    QCOMPARE(combo.findData(-1), -1);
+    QCOMPARE(combo.itemData(0).toInt(), conditions.front().getId());
   }
 
   // Saved files and the BC list use these names; the status line uses the longer labels.
