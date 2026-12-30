@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `78f3bf2129a460500f179fd463cf54fda44e9b9a` on `main` (merged in 3d97bed, default theme) | Partial | Viewed on screen at 1024px. Model type Forward radio shows a light-blue tint with no white centre ring; Inverse stays white. Close-up not captured. |
 | 2026-12-30 | `250645a35dc4449bc31e56155fc5ac3b00fe7d5e` on `feature/ui-critique-fixes` (default theme) | Partial | Checked radio indicator now flat #d6e4ff; tst_theme_ink and check.bat (45/45, lint-ui ok). Not seen on screen. |
 | 2026-12-30 | `f3fd731ec05ba187da0da09b3aafa2531d4870ee` on `feature/ui-critique-fixes` (behaviour-preserving refactor: shared Ctrl+1/2/3 and F5 names, ProceedPrompt, Assign BC enable state, Remove BC id, layer range row built in place) | Partial | Automated only, not seen on screen: `.\check.bat` passed (45/45 CTest, lint-ui ok). Unverified: Assign BC enable state, Remove BC, Layers row, shortcut tooltips and the Replace Previous Run prompt in the running VSaft window. |
 | 2026-12-30 | `018635e7d9a089010c00fdf31e42df0a1e174897` on `feature/ui-critique-fixes` (SimulationInput owns the run-file names; shared proceed dialog) | Partial | Automated only, not seen on screen: `.\check.bat` passed on f3fd731 (45/45 CTest, lint-ui ok). Unverified: Run Simulation and Replace Previous Run prompts in the running window. |
