@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `918512165f796cb38fe18322367af287283a3fc6` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Toolbar label style and Layers tooltip refactor; not launched |
 | 2026-12-30 | `7f3351bf9870fdd6764a14ef858ba4f9c9d54adb` on `feature/critique-fixes` (Release build, on-screen check by user) | Pass | Head type in Problem Definition verified on screen by the user; individual checks not itemized, no launch by the agent |
 | 2026-12-30 | `7f3351bf9870fdd6764a14ef858ba4f9c9d54adb` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Head type moved into Problem Definition; Run entries share one action, not launched |
 | 2026-12-30 | `87a25df8030ac1ce885a9adba21821b6a70fbc25` on `feature/critique-fixes` (build + check.bat only, includes edb3733) | Partial | Layers spin boxes disabled with a create-a-grid tooltip until a grid exists (tst_view_panel covers it); model axes offset raised from 5% to 12% of the grid size. Not launched: axis label placement and Layers state not checked on screen |
