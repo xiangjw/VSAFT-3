@@ -140,7 +140,7 @@ QLabel[role="rangeText"] { color: #aaaaaa; font-size: 10pt; }
 QLabel[role="rangeTextOk"] { color: #7ddc7d; font-size: 10pt; }
 QLabel[role="minValue"] { color: #6a8cff; }
 QLabel[role="maxValue"] { color: #ff6a6a; }
-QPushButton[role="primary"] { font-weight: bold; }
+QPushButton[role="primary"], QPushButton[role="action"] { font-weight: bold; }
 
 /* About dialog sits on a background image, so the label and OK button keep the same light look in every theme */
 QLabel[role="about"] { background-color: rgba(255, 255, 255, 230); color: #000000; padding: 15px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 180); }
