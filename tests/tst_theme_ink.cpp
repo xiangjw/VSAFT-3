@@ -14,7 +14,17 @@ class TstThemeInk : public QObject {
 private slots:
   void defaultThemeHasDarkCheckedInk() {
     useTheme("default");
-    QCOMPARE(Theme::iconInk(Theme::Ink::Checked), QColor("#163b7a"));
+    QCOMPARE(Theme::iconInk(Theme::Ink::Checked), QColor("#1746a2"));
+  }
+  // DESIGN.md: draw from the palette; checked states are tinted, not filled.
+  void defaultThemeStaysOnPalette() {
+    QFile file(QString::fromUtf8(VSAFT_STYLES_DIR) + "/default.qss");
+    QVERIFY(file.open(QFile::ReadOnly | QFile::Text));
+    const QString qss = QString::fromUtf8(file.readAll()).toLower();
+    for (const char* hex : {"#163b7a", "#2a7fff", "#0000ff", "#ff0000", "#f0f0f0", "#ccc;",
+                            "#ddd", "#f9f9f9", "#dbe8ff", "#d1e2fc", "#dbe6fc", "#6b7686"})
+      QVERIFY2(!qss.contains(hex), hex);
+    QVERIFY(!qss.contains("indicator:checked { background: #2563eb"));
   }
   void darkThemeInk() {
     useTheme("dark");
