@@ -22,5 +22,5 @@ $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -D
 if (-not $crt) { throw "MSVC x64 CRT redistributable not found under $vs" }
 Get-ChildItem -LiteralPath $crt.FullName -File -Filter '*.dll' | Copy-Item -Destination $stage
 
-Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $PSScriptRoot 'INSTALL.md') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $root 'VSAFT3_Manual.pptx'), (Join-Path $PSScriptRoot 'INSTALL.md') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'Examples') -Destination $stage -Recurse
