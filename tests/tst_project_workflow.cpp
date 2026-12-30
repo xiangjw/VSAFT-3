@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QDataStream>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLineEdit>
@@ -1328,6 +1329,26 @@ private slots:
     QVERIFY(panel.solverBackend() == SolverBackend::Mkl);
     solver->setCurrentText("Legacy");
     QVERIFY(panel.solverBackend() == SolverBackend::Legacy);
+  }
+
+  void runFolderOpensWhereTheUserWorks() {
+    // Last run folder wins; else the saved project's folder; else Documents, never the app's own directory.
+    QCOMPARE(ControlPanel::suggestedRunFolder("D:/runs/a", "C:/proj/m.vsp"), QString("D:/runs/a"));
+    QCOMPARE(ControlPanel::suggestedRunFolder({}, "C:/proj/m.vsp"), QString("C:/proj"));
+    const auto fallback = ControlPanel::suggestedRunFolder({}, {});
+    QVERIFY(!fallback.isEmpty());
+    QVERIFY(fallback != QDir::currentPath());
+  }
+
+  void runFolderNamesTheFilesARunReplaces() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(ControlPanel::filesARunReplaces(dir.path()).isEmpty());
+    for (const auto* name : {"vsaft3.con", "output.dat", "notes.txt"}) {
+      QFile file(dir.filePath(name));
+      QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    QCOMPARE(ControlPanel::filesARunReplaces(dir.path()), QStringList({"output.dat", "vsaft3.con"}));
   }
 
   void gridReplacementUpdatesViewportBeforePanels() {

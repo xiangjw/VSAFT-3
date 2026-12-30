@@ -13,6 +13,8 @@
 #include <QCoreApplication>
 #include <QSettings>
 #include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -68,12 +70,26 @@ void ControlPanel::runSimulation() {
   }
 
   QString dir = QFileDialog::getExistingDirectory(
-      top, "Select Simulation Directory",
-      simulationDirectory_.isEmpty() ? QDir::currentPath() : simulationDirectory_,
+      top, tr("Choose a Run Folder (input files and results are saved here)"),
+      suggestedRunFolder(simulationDirectory_, projectFile_),
       QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
   if (dir.isEmpty()) {
     emit statusMessage("Simulation cancelled", 2000);
     return;
+  }
+  if (const auto existing = filesARunReplaces(dir); !existing.isEmpty()) {
+    QMessageBox box(QMessageBox::Warning, tr("Replace Previous Run?"),
+                    tr("This folder already holds a run (%1). Running replaces its input files and results.")
+                        .arg(existing.join(", ")),
+                    QMessageBox::NoButton, top);
+    box.addButton(tr("Replace and Run"), QMessageBox::AcceptRole);
+    auto* cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
+    box.exec();
+    if (box.clickedButton() == cancel) {
+      emit statusMessage("Simulation cancelled", 2000);
+      return;
+    }
   }
   simulationDirectory_ = dir;
 
@@ -101,6 +117,29 @@ void ControlPanel::runSimulation() {
     emit statusMessage(success ? "Simulation completed successfully!" : "Simulation failed or was aborted", 5000);
   });
   runner.exec();
+}
+
+void ControlPanel::setProjectFile(const QString& projectFile) {
+  if (projectFile != projectFile_)
+    simulationDirectory_.clear();
+  projectFile_ = projectFile;
+}
+
+QString ControlPanel::suggestedRunFolder(const QString& lastUsed, const QString& projectFile) {
+  if (!lastUsed.isEmpty())
+    return lastUsed;
+  if (!projectFile.isEmpty())
+    return QFileInfo(projectFile).absolutePath();
+  return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+}
+
+QStringList ControlPanel::filesARunReplaces(const QString& folder) {
+  QStringList found;
+  for (const auto* name : {"output.dat", "vsaft3.con"}) {
+    if (QFileInfo::exists(QDir(folder).filePath(QLatin1String(name))))
+      found << QLatin1String(name);
+  }
+  return found;
 }
 
 SolverBackend ControlPanel::solverBackend() const {
