@@ -174,9 +174,9 @@ QTabWidget* MainWindow::createLeftTabs() {
   connect(controlPanel_, &ControlPanel::statusMessage, statusBar(), &QStatusBar::showMessage);
 
   // Add tabs
-  leftTabs->addTab(generalWidget, "General");
-  leftTabs->addTab(settingWidget, "Settings");
-  leftTabs->addTab(controlWidget, "Control");
+  leftTabs->addTab(generalWidget, "Grid");
+  leftTabs->addTab(settingWidget, "Properties");
+  leftTabs->addTab(controlWidget, "Run");
   // Tab content grows as the project fills in, so re-measure when a tab is shown
   connect(leftTabs, &QTabWidget::currentChanged, this,
           [this] { QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize); });

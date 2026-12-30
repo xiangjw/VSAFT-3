@@ -1427,9 +1427,25 @@ private slots:
     auto* tabs = window.findChild<QTabWidget*>();
     auto* action = actionByText(window, "&Hard Data");
     QVERIFY(tabs && action);
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("General"));
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Grid"));
     action->trigger();
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Settings"));
+    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Properties"));
+  }
+
+  // The sidebar tabs follow the workflow: build the grid, assign properties, then set up the run.
+  void sidebarTabsFollowTheWorkflow() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    auto* tabs = window.findChild<QTabWidget*>();
+    QVERIFY(tabs);
+    QStringList names;
+    for (int i = 0; i < tabs->count(); ++i) names << tabs->tabText(i);
+    QCOMPARE(names, (QStringList{"Grid", "Properties", "Run"}));
+    bool hintNamesGridTab = false;
+    for (auto* label : window.findChildren<QLabel*>()) {
+      if (label->text().contains("No grid yet")) hintNamesGridTab = label->text().contains("Grid tab");
+    }
+    QVERIFY(hintNamesGridTab);
   }
 
   // Pressing OK on an edit must keep every measured value, including the ones the dialog does not show
