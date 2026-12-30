@@ -1935,6 +1935,19 @@ private slots:
     QVERIFY(!run->isEnabled());
     QVERIFY(!saveAs->isEnabled());
   }
+  // A disabled toolbar button must say what it is waiting for.
+  void runToolTipSaysWhyItIsDisabled() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    for (const bool withGrid : {false, true}) {
+      if (withGrid) QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+      MainWindow window;
+      QAction* run = actionByText(window, "&Run Simulation");
+      QVERIFY(run);
+      QCOMPARE(run->isEnabled(), withGrid);
+      QCOMPARE(run->toolTip().contains("grid", Qt::CaseInsensitive), !withGrid);
+    }
+  }
   // Regression: the toolbar built its own Save and Save As actions, so they ignored the grid and dirty rules.
   void toolbarSaveButtonsFollowTheMenuRules() {
     auto& project = Module::ProjectManager::instance();
