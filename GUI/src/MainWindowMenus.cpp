@@ -150,11 +150,6 @@ void MainWindow::createMenus() {
   actRedo_->setShortcut(QKeySequence::Redo);
   editMenu->addAction(actUndo_);
   editMenu->addAction(actRedo_);
-  editMenu->addSeparator();
-
-  auto actHardData = editMenu->addAction(QIcon(":/icons/Hard.png"), "&Hard Data");
-  actHardData->setStatusTip("Edit hard data");
-  connect(actHardData, &QAction::triggered, this, &MainWindow::showHardDataPanel);
 
   // --- View Menu ---
   auto viewMenu = menuBar()->addMenu("&View");

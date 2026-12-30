@@ -76,7 +76,6 @@ private slots:
   void rebuildPropertyCombo();
   void refreshSettingsConsumers(); // everything that follows ModelSettings; used after a Settings edit and a project open
   void showPropertyLegendDialog();
-  void showHardDataPanel(); // Edit > Hard Data: Settings tab scrolled to the panel; a status message for forward models
 
 private:
   void createMenus();
@@ -123,8 +122,6 @@ private:
   HardDataPanel* hardDataPanel_{nullptr};
   ControlPanel* controlPanel_{nullptr};
   QScrollArea* rightScrollArea_{nullptr};
-  QTabWidget* leftTabs_{nullptr};
-  QScrollArea* settingScrollArea_{nullptr};
   ProjectRefreshNotifier projectRefreshNotifier_{this};
 
   // Quick assignment combos

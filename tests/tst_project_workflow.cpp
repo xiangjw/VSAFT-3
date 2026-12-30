@@ -14,6 +14,7 @@
 #include <QDialog>
 #include <QGroupBox>
 #include <QIcon>
+#include <QLayout>
 #include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
@@ -50,6 +51,7 @@
 #include "WellVisualizer.h"
 #include "HardDataPanel.h"
 #include "MainWindow.h"
+#include "MaterialsPanel.h"
 #include "ProjectFile.h"
 #include "ProjectManager.h"
 #include "ProjectViewState.h"
@@ -1442,28 +1444,25 @@ private slots:
     QVERIFY(!project.isDirty());
   }
 
-  // Edit > Hard Data shows the Settings tab, where the hard data table lives; a forward model says why it has none.
-  void editHardDataMenuShowsTheHardDataPanel() {
-    auto& project = Module::ProjectManager::instance();
-    project.newProject();
-    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
-    {
-      MainWindow window;
-      auto* action = actionByText(window, "&Hard Data");
-      QVERIFY(action);
-      action->trigger();
-      QVERIFY(window.statusBar()->currentMessage().contains("inverse"));
-    }
-    auto settings = project.modelSettings();
-    settings.setModelType(Model::ModelSettings::ModelType::Inverse);
-    project.updateModelSettings(settings);
+  // Hard Data is a property input, so it sits in the Properties tab right under Materials; Edit holds only Undo and Redo.
+  void hardDataPanelSitsUnderMaterialsAndEditMenuHasNoEntry() {
+    Module::ProjectManager::instance().newProject();
     MainWindow window;
-    auto* tabs = window.findChild<QTabWidget*>();
-    auto* action = actionByText(window, "&Hard Data");
-    QVERIFY(tabs && action);
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Grid"));
-    action->trigger();
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QString("Properties"));
+    QVERIFY(!actionByText(window, "&Hard Data"));
+    auto* materials = window.findChild<MaterialsPanel*>();
+    auto* hardData = window.findChild<HardDataPanel*>();
+    QVERIFY(materials && hardData);
+    auto* layout = hardData->parentWidget()->layout();
+    QVERIFY(layout);
+    int materialsIndex = -1;
+    int hardDataIndex = -1;
+    for (int i = 0; i < layout->count(); ++i) {
+      QWidget* widget = layout->itemAt(i)->widget();
+      if (widget == materials) materialsIndex = i;
+      if (widget == hardData) hardDataIndex = i;
+    }
+    QVERIFY(materialsIndex >= 0 && hardDataIndex >= 0);
+    QCOMPARE(hardDataIndex, materialsIndex + 1);
   }
 
   // The sidebar tabs follow the workflow: build the grid, assign properties, then set up the run.

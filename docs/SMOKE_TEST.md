@@ -25,7 +25,7 @@ Every GUI, Module or Model change gets one result-log row below, even when the r
 
 ## 3. Edit
 
-1. The **Edit** menu holds Undo, Redo and **Hard Data** only (an inverse model switches to the Properties tab; a forward model shows a status message). There are no Cut, Copy or Paste entries, and Help has no User Guide.
+1. The **Edit** menu holds Undo and Redo only. Hard Data is in the Properties tab, directly under Materials, and shows only for inverse models. There are no Cut, Copy or Paste entries, and Help has no User Guide.
 2. Open an editor from the relevant panel. Cancel once and confirm its value was preserved. Open it again, change one value, press OK, and confirm **Save** is enabled.
 
 ## 4. Run simulation

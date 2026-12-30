@@ -105,8 +105,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   settingLayout->setSpacing(0);
 
   auto settingScrollArea = new QScrollArea(settingWidget);
-  leftTabs_ = leftTabs;
-  settingScrollArea_ = settingScrollArea;
   settingScrollArea->setWidgetResizable(true);
   settingScrollArea->setFrameShape(QFrame::NoFrame);
   settingScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -121,6 +119,11 @@ QTabWidget* MainWindow::createLeftTabs() {
   materialsPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(materialsPanel_);
 
+  // Hard data refines the material properties, so it sits directly under Materials (inverse models only).
+  hardDataPanel_ = new HardDataPanel(settingContentWidget, &projectRefreshNotifier_);
+  hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+  settingContentLayout->addWidget(hardDataPanel_);
+
   bcPanel_ = new BCManagerPanel(settingContentWidget, &projectRefreshNotifier_);
   bcPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(bcPanel_);
@@ -128,10 +131,6 @@ QTabWidget* MainWindow::createLeftTabs() {
   initialConditionPanel_ = new InitialConditionPanel(settingContentWidget, &projectRefreshNotifier_);
   initialConditionPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   settingContentLayout->addWidget(initialConditionPanel_);
-
-  hardDataPanel_ = new HardDataPanel(settingContentWidget, &projectRefreshNotifier_);
-  hardDataPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-  settingContentLayout->addWidget(hardDataPanel_);
 
   connect(settingsPanel_, &SettingsPanel::signalSettingsChanged, this, &MainWindow::refreshSettingsConsumers);
   // Undo/redo of a settings, time-step or output-control edit: the panel shows the restored values, then the
@@ -184,16 +183,6 @@ QTabWidget* MainWindow::createLeftTabs() {
     if (!g->title().isEmpty() && !g->parentWidget()->inherits("QGroupBox")) Theme::makeCollapsible(g);
   }
   return leftTabs;
-}
-
-void MainWindow::showHardDataPanel() {
-  if (!hardDataPanel_) return; // not built yet
-  if (!Module::ProjectManager::instance().modelSettings().isInverse()) {
-    statusBar()->showMessage("Hard data is used only by inverse models", 3000);
-    return;
-  }
-  leftTabs_->setCurrentWidget(settingScrollArea_->parentWidget()); // the Setting tab page
-  settingScrollArea_->ensureWidgetVisible(hardDataPanel_);
 }
 
 void MainWindow::createLayout() {
