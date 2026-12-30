@@ -16,11 +16,20 @@ InfoPanel::InfoPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void InfoPanel::setInfo(const QString& html) const {
+  idle_ = false;
   label_->setText(html);
 }
 
+void InfoPanel::setPickTarget(const SelectionMode target) const {
+  target_ = target;
+  if (idle_) {
+    clearInfo();
+  }
+}
+
 void InfoPanel::clearInfo() const {
-  setInfo(tr("<i>Hover over a cell</i>"));
+  label_->setText(target_ == SelectionMode::Node ? tr("<i>Hover over a node</i>") : tr("<i>Hover over a cell</i>"));
+  idle_ = true;
 }
 
 void InfoPanel::showCellInfo(const QString& title, const long cellId, const double x, const double y, const double z,

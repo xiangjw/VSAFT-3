@@ -343,6 +343,7 @@ QScrollArea* MainWindow::createRightDock() {
     else if (target == SelectionMode::Node) assignment->setCurrentWidget(boundaryPage);
     else assignment->setCurrentWidget(assignmentHint);
     viewPanel_->showPickingMode(vtkView_->getPickingMode(), target);
+    infoPanel_->setPickTarget(target);
   });
 
   for (auto* g : rightWidget->findChildren<QGroupBox*>()) {
