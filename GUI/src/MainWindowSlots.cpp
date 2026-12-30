@@ -73,13 +73,17 @@ void MainWindow::onOpenProject() {
   QString fileName = QFileDialog::getOpenFileName(
       this,
       "Open Project",
-      currentFile_.isEmpty() ? QDir::currentPath() : QFileInfo(currentFile_).absolutePath(),
+      projectFolder(),
       "VSAFT Project (*.vsp);;VSAFT3 File (*.VS3);;All Files (*.*)"
       );
 
   if (!fileName.isEmpty()) {
     openProjectFile(fileName);
   }
+}
+
+QString MainWindow::projectFolder() const {
+  return currentFile_.isEmpty() ? QDir::currentPath() : QFileInfo(currentFile_).absolutePath();
 }
 
 void MainWindow::openProjectFile(const QString& fileName) {
@@ -211,7 +215,7 @@ void MainWindow::onSaveView() {
   QString fileName = QFileDialog::getSaveFileName(
       this,
       "Save View Settings",
-      QDir::currentPath(),
+      projectFolder(),
       "View Files (*.vvw);;All Files (*.*)"
       );
 
@@ -246,7 +250,7 @@ void MainWindow::onLoadView() {
   QString fileName = QFileDialog::getOpenFileName(
       this,
       "Load View Settings",
-      QDir::currentPath(),
+      projectFolder(),
       "View Files (*.vvw);;All Files (*.*)"
       );
 

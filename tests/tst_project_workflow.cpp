@@ -906,6 +906,24 @@ private slots:
     QCOMPARE(clashes, QStringList{});
   }
 
+  // Open, Save View and Load View start in the open project's folder, not the process working directory.
+  void fileDialogsStartInTheProjectFolder() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const QString path = files.filePath("folder.vsp");
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    QVERIFY(Module::saveProjectFile(path, {}).ok());
+    MainWindow window;
+    QString folder;
+    QVERIFY(QMetaObject::invokeMethod(&window, "projectFolder", Qt::DirectConnection, Q_RETURN_ARG(QString, folder)));
+    QCOMPARE(folder, QDir::currentPath());
+    QVERIFY(QMetaObject::invokeMethod(&window, "openProjectFile", Qt::DirectConnection, Q_ARG(QString, path)));
+    QVERIFY(QMetaObject::invokeMethod(&window, "projectFolder", Qt::DirectConnection, Q_RETURN_ARG(QString, folder)));
+    QCOMPARE(QDir(folder), QDir(files.path()));
+  }
+
   // Help offers the manual and the examples by name; the manual and examples are opened from the install folder.
   void helpMenuOffersManualAndExamples() {
     Module::ProjectManager::instance().newProject();

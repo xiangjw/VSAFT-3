@@ -47,6 +47,8 @@ private slots:
   void onNewProject();
   void onOpenProject();
   void openProjectFile(const QString& fileName);
+  // Where file dialogs start: the open project's folder, else the working directory.
+  QString projectFolder() const;
   void onSaveProject();
   void onSaveAsProject();
   void onOpenRecentFile();
