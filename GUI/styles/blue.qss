@@ -66,7 +66,8 @@ QTabWidget::pane {
 
 QScrollArea[role="sidebarPane"] { border: 1px solid #46506a; background-color: #1e1e2e; }
 QLabel[role="sidebarHeading"] { color: #8cc4ff; font-weight: bold; }
-QToolButton[role="toolbarPrimary"] { background-color: #2563eb; border: 1px solid #2563eb; color: #121c2b; font-weight: bold; }
+QToolButton[role="toolbarPrimary"] { background-color: #2d2d44; border: 1px solid #2563eb; color: #8cc4ff; font-weight: bold; }
+QToolButton[role="toolbarPrimary"]:disabled { background-color: #262638; border: 1px solid #3a4a5a; color: #9494b0; font-weight: normal; }
 QToolButton[role="viewMode"]:checked, QPushButton[role="pickMode"]:checked {
     background-color: #2563eb; color: #121c2b; font-weight: bold;
 }

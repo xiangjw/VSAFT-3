@@ -85,7 +85,8 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   emptyHint_->setAlignment(Qt::AlignCenter);
   emptyHint_->setAttribute(Qt::WA_TransparentForMouseEvents);
   Theme::setRole(emptyHint_, "emptyState");
-  emptyCreateButton_ = new QPushButton(tr("Create grid"), vtkWidget_);
+  emptyCreateButton_ = new QPushButton(tr("Create Grid"), vtkWidget_);
+  emptyCreateButton_->setMinimumWidth(140);
   Theme::setRole(emptyCreateButton_, "action");
   connect(emptyCreateButton_, &QPushButton::clicked, this, &VTKView::createGridRequested);
   auto* emptyLayout = new QVBoxLayout(vtkWidget_);
