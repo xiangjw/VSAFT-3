@@ -66,6 +66,8 @@ QTabWidget::pane {
 
 QScrollArea[role="sidebarPane"] { border: 1px solid #46506a; background-color: #1e1e2e; }
 QLabel[role="sidebarHeading"] { color: #8cc4ff; font-weight: bold; }
+QToolButton[role="toolbarPrimary"] { background-color: #2d2d44; border: 1px solid #2563eb; color: #8cc4ff; font-weight: bold; }
+QToolButton[role="toolbarPrimary"]:disabled { background-color: #262638; border: 1px solid #3a4a5a; color: #9494b0; font-weight: normal; }
 QToolButton[role="viewMode"]:checked, QPushButton[role="pickMode"]:checked {
     background-color: #2563eb; color: #121c2b; font-weight: bold;
 }
@@ -139,7 +141,7 @@ QLabel[role="rangeText"] { color: #a0a0c0; font-size: 10pt; }
 QLabel[role="rangeTextOk"] { color: #7ddc7d; font-size: 10pt; }
 QLabel[role="minValue"] { color: #6a8cff; }
 QLabel[role="maxValue"] { color: #ff6a6a; }
-QPushButton[role="primary"] { font-weight: bold; }
+QPushButton[role="primary"], QPushButton[role="action"] { font-weight: bold; }
 
 /* About dialog sits on a background image, so the label and OK button keep the same light look in every theme */
 QLabel[role="about"] { background-color: rgba(255, 255, 255, 230); color: #000000; padding: 15px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 180); }

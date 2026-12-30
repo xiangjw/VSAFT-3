@@ -56,6 +56,7 @@ void MainWindow::createStatusBar() {
 
 QTabWidget* MainWindow::createLeftTabs() {
   auto leftTabs = new QTabWidget(this);
+  leftTabs->setObjectName("leftTabs");
   leftTabs->setMaximumWidth(400);
   leftTabs->setMinimumWidth(380);
 
@@ -221,7 +222,7 @@ void MainWindow::createLayout() {
   infoPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   infoGroupLayout->addWidget(infoPanel_);
   rightColumnLayout->addWidget(infoGroup);
-  rightColumn->setMaximumWidth(268);
+  rightColumn->setMaximumWidth(320); // wide enough that Pick and Assign and Visibility are not clipped
 
   splitter->addWidget(leftColumn);
   splitter->addWidget(vtkView_);
@@ -233,7 +234,7 @@ void MainWindow::createLayout() {
 
   // Optimized initial sizes for 1920x1080 (total width ~1920)
   QList<int> sizes;
-  sizes << 400 << 1260 << 260; // Total: 1920px
+  sizes << 400 << 1200 << 320; // Total: 1920px
   splitter->setSizes(sizes);
 
   setCentralWidget(splitter);
@@ -271,7 +272,7 @@ QScrollArea* MainWindow::createRightDock() {
   auto* assignmentLayout = new QHBoxLayout();
   assignmentLayout->addWidget(assignment);
   viewPanel_->addAssignmentControls(assignmentLayout);
-  auto* assignmentHint = new QLabel(tr("Nodes → BCs · Cells → materials"), assignment);
+  auto* assignmentHint = new QLabel(tr("Nodes → boundary conditions · Cells → materials"), assignment);
   Theme::setRole(assignmentHint, "muted");
   assignment->addWidget(assignmentHint);
 
@@ -336,6 +337,11 @@ QScrollArea* MainWindow::createRightDock() {
 
   connect(bcCombo_, &QComboBox::currentIndexChanged, this, [this] { updateAssignBCState(); });
   updateAssignBCState();
+  connect(vtkView_, &VTKView::createGridRequested, this, [this] {
+    if (auto* tabs = findChild<QTabWidget*>("leftTabs")) {
+      tabs->setCurrentIndex(0); // Grid tab
+    }
+  });
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();

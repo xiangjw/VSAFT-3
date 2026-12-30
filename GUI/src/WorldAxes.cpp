@@ -70,9 +70,9 @@ void WorldAxes::fitTo(const double bounds[6]) const {
   const double length = maxDim * 0.12;
   axes_->SetTotalLength(length, length, length);
 
-  // Keep the axes clear of the model corner.
+  // Keep the axes and their labels clear of the model corner: at 5% the labels drew over the edge cells.
   auto transform = vtkSmartPointer<vtkTransform>::New();
-  const double offset = maxDim * 0.05;
+  const double offset = maxDim * 0.12;
   transform->Translate(bounds[0] - offset, bounds[2] - offset, bounds[4] - offset);
   axes_->SetUserTransform(transform);
 }

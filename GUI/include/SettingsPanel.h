@@ -76,7 +76,6 @@ private:
   QLabel* lblSettingsMessage_;
   QSet<const QWidget*> editedTimeSteps_; // spinboxes the user changed since the last load; the rest keep stored values
 
-  QGroupBox* headTypeGroup_;
   QRadioButton* rbPressure_;
   QRadioButton* rbTotal_;
 

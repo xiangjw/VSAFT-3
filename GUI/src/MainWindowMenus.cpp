@@ -383,11 +383,9 @@ void MainWindow::createToolbar() {
 
   toolbar->addSeparator();
 
-  // Run action: the label sits beside the icon so the button is findable without knowing the icon.
+  // Run action: its label sits beside the icon (set with the view buttons below).
   toolbar->addAction(actRun_);
-  if (auto* runButton = qobject_cast<QToolButton*>(toolbar->widgetForAction(actRun_))) {
-    runButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  }
+  Theme::setRole(toolbar->widgetForAction(actRun_), "toolbarPrimary");
 
   toolbar->addSeparator();
   // ========== Undo/Redo actions with spacing ==========
@@ -441,6 +439,12 @@ void MainWindow::createToolbar() {
 
   Theme::setRole(toolbar->widgetForAction(actMaterialView), "viewMode");
   Theme::setRole(toolbar->widgetForAction(actPropertyView_), "viewMode");
+  // Icon-only buttons were unlabelled; Run and the view modes show the name beside the icon.
+  for (QAction* labelled : {actRun_, actMaterialView, actPropertyView_}) {
+    if (auto* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(labelled))) {
+      button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    }
+  }
   connect(viewModeGroup, &QActionGroup::triggered, this, &MainWindow::onViewModeChanged);
 
   // ========== NEW: Property Selection ComboBox ==========

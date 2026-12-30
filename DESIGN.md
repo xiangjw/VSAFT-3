@@ -131,7 +131,7 @@ The About dialog uses Arial over a background image and is outside this system.
 
 ## Layout
 
-Panels are a sidebar of collapsible sections beside the 3D viewport, with a menu bar and toolbar above and a status bar below. Sidebar sections share one 20px chevron gutter on the left so headings, actions and fields align. Control height is 18px minimum; table rows in sidebar tables are 24px with a 21px header. Spacing steps are 2, 4, 8 and 14px; menus pad items 6px by 24px. Scrollbars are thin (8px) and transparent.
+Panels are a sidebar of collapsible sections beside the 3D viewport, with a menu bar and toolbar above and a status bar below. The viewport's dark background (set in code, `VTKView`) is the one deliberate exception to the palette: it is the model's stage, not chrome. Sidebar sections share one 20px chevron gutter on the left so headings, actions and fields align. Control height is 18px minimum; table rows in sidebar tables are 24px with a 21px header. Spacing steps are 2, 4, 8 and 14px; menus pad items 6px by 24px. Scrollbars are thin (8px) and transparent.
 
 ## Elevation & Depth
 
