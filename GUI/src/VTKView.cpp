@@ -12,6 +12,7 @@
 #include "Stress.h"
 #include <QVBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QMessageBox>
 #include <QResizeEvent>
 #include <QVector3D>
@@ -84,8 +85,12 @@ VTKView::VTKView([[maybe_unused]] std::vector<Model::MaterialDefinition>* shared
   emptyHint_->setAlignment(Qt::AlignCenter);
   emptyHint_->setAttribute(Qt::WA_TransparentForMouseEvents);
   Theme::setRole(emptyHint_, "emptyState");
+  emptyCreateButton_ = new QPushButton(tr("Create grid"), vtkWidget_);
+  Theme::setRole(emptyCreateButton_, "action");
+  connect(emptyCreateButton_, &QPushButton::clicked, this, &VTKView::createGridRequested);
   auto* emptyLayout = new QVBoxLayout(vtkWidget_);
   emptyLayout->addWidget(emptyHint_, 0, Qt::AlignCenter);
+  emptyLayout->addWidget(emptyCreateButton_, 0, Qt::AlignCenter);
 
   glWindow_ = vtkSmartPointer<vtkGenericOpenGLRenderWindow>::New();
   vtkWidget_->setRenderWindow(glWindow_);
@@ -374,6 +379,7 @@ bool VTKView::loadProjectMesh() {
     display_ = GridRenderer();
     overlays_ = {};
     emptyHint_->show();
+    emptyCreateButton_->show();
   }
   updateWellsVisualization(); // wells exist without a grid; a project with a grid draws them in rebuildGridPresentation
   return false;
@@ -398,6 +404,7 @@ void VTKView::rebuildGridPresentation(const bool replaceScene) {
   axes_.fitTo(bounds_);
   axes_.show(renderer_);
   emptyHint_->hide();
+  emptyCreateButton_->hide();
   display_.setEdges(cellBoundariesVisible_);
   updateBCNodeOverlay();
   updateWellsVisualization();

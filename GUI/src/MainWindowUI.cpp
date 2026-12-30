@@ -56,6 +56,7 @@ void MainWindow::createStatusBar() {
 
 QTabWidget* MainWindow::createLeftTabs() {
   auto leftTabs = new QTabWidget(this);
+  leftTabs->setObjectName("leftTabs");
   leftTabs->setMaximumWidth(400);
   leftTabs->setMinimumWidth(380);
 
@@ -336,6 +337,11 @@ QScrollArea* MainWindow::createRightDock() {
 
   connect(bcCombo_, &QComboBox::currentIndexChanged, this, [this] { updateAssignBCState(); });
   updateAssignBCState();
+  connect(vtkView_, &VTKView::createGridRequested, this, [this] {
+    if (auto* tabs = findChild<QTabWidget*>("leftTabs")) {
+      tabs->setCurrentIndex(0); // Grid tab
+    }
+  });
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();

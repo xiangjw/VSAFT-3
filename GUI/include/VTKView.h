@@ -31,6 +31,7 @@ struct BoundaryConditionDefinition;
 }
 
 class QLabel;
+class QPushButton;
 class QVTKOpenGLNativeWidget;
 class vtkRenderer;
 class vtkGenericOpenGLRenderWindow;
@@ -119,6 +120,7 @@ private:
   GridColoring::Scene scene() const;
 
 signals:
+  void createGridRequested(); // empty-state button: the main window shows the Grid tab
   void cellBoundariesVisibilityChanged(bool visible);
   void signalViewRotated(); // the camera no longer looks along the named view direction
   void signalCellPicked(long cellId, double x, double y, double z);
@@ -181,6 +183,7 @@ private:
   std::unique_ptr<PointerTool> pointer_;  // picking mode, polygon target and press rules
   WorldAxes axes_; // corner marker and model axes
   QLabel* emptyHint_ = nullptr; // centered message until a grid exists
+  QPushButton* emptyCreateButton_ = nullptr; // opens the Grid tab from the empty state
 
   Model::ModelSettings modelSettings_{};
 
