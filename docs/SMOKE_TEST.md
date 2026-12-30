@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `3002a8eec6f69d19e33ea0c982f5c8534ca2244b` on `feature/critique-fixes` (Release binaries\Release\VSaft3.exe, Cua Driver foreground input) | Pass | Viewport Create grid switched left tabs to Grid; Grid Create Grid (10x10x5) status bar read "Grid created: 10 × 10 × 5 cells". Not checked: Inspect pane, dark and blue themes |
 | 2026-12-30 | `907b286809ef4267b321cf42cdc8b2b1e9f1245b` on `feature/critique-fixes` (Release VSaft3.exe, Cua Driver screenshot, registry backed up and restored) | Partial | Empty viewport Create grid button centred under message; right sidebar Pick and Assign and Visibility no longer clipped; Run primary, View Mode labels and Simulation Control expanded seen on screen. Not checked: clicking Create grid, status bar grid size, Inspect framing, dark and blue themes |
 | 2026-12-30 | `78f3bf2129a460500f179fd463cf54fda44e9b9a` on `main` (merged in 3d97bed, default theme) | Partial | Viewed on screen at 1024px. Model type Forward radio shows a light-blue tint with no white centre ring; Inverse stays white. Close-up not captured. |
 | 2026-12-30 | `250645a35dc4449bc31e56155fc5ac3b00fe7d5e` on `feature/ui-critique-fixes` (default theme) | Partial | Checked radio indicator now flat #d6e4ff; tst_theme_ink and check.bat (45/45, lint-ui ok). Not seen on screen. |
