@@ -65,17 +65,6 @@ constexpr int kToolbarGapLarge = 30;
 constexpr int kPropertyComboMinWidth = 200;
 constexpr int kPropertyComboMaxWidth = 350;
 
-QIcon viewModeIcon(const QString& path) {
-  QIcon icon(path);
-  QPixmap checked(path);
-  {
-    QPainter painter(&checked);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(checked.rect(), QColor("#163b7a")); // dark blue on the tinted selected tile
-  }
-  icon.addPixmap(checked, QIcon::Normal, QIcon::On);
-  return icon;
-}
 } // namespace
 
 void MainWindow::createMenus() {
@@ -432,14 +421,14 @@ void MainWindow::createToolbar() {
   // View mode toggle button group
   auto* viewModeGroup = new QActionGroup(this);
 
-  auto* actMaterialView = toolbar->addAction(viewModeIcon(":/icons/layers.png"), "Material View");
+  auto* actMaterialView = toolbar->addAction(QIcon(":/icons/layers.png"), "Material View");
   actMaterialView->setCheckable(true);
   actMaterialView->setChecked(true);
   actMaterialView->setToolTip("Color cells by material");
   actMaterialView->setData("material");
   viewModeGroup->addAction(actMaterialView);
 
-  actPropertyView_ = toolbar->addAction(viewModeIcon(":/icons/list.png"), "Property View");
+  actPropertyView_ = toolbar->addAction(QIcon(":/icons/list.png"), "Property View");
   actPropertyView_->setCheckable(true);
   actPropertyView_->setToolTip("Color cells by hydraulic property");
   actPropertyView_->setData("property");

@@ -129,3 +129,6 @@ QPushButton[role="about"]:hover { background-color: rgba(255, 255, 255, 255); bo
 QPushButton[role="about"]:pressed { background-color: rgba(200, 220, 240, 255); }
 
 QLabel[role="pickingHint"] { background: rgba(31, 41, 51, 224); color: #fff; border-left: 3px solid #60a5fa; border-radius: 12px; padding: 5px 10px; }
+
+/* Toolbar icon ink, read by Theme::iconInk() */
+QLabel[role="iconInkChecked"] { color: #163b7a; }

@@ -207,15 +207,16 @@ void MainWindow::tintToolbarIcons(const bool light) {
       if (action->icon().isNull()) continue;
       if (!action->property("baseIcon").isValid()) action->setProperty("baseIcon", action->icon());
       const QIcon base = action->property("baseIcon").value<QIcon>();
-      if (!light) {
-        action->setIcon(base);
-        continue;
-      }
       const QSize size(48, 48);
-      QIcon icon;
-      icon.addPixmap(tinted(base.pixmap(size), QColor("#e6e6e6"), true), QIcon::Normal, QIcon::Off);
-      icon.addPixmap(tinted(base.pixmap(size), QColor("#6a6a6a"), false), QIcon::Disabled, QIcon::Off);
-      icon.addPixmap(base.pixmap(size, QIcon::Normal, QIcon::On), QIcon::Normal, QIcon::On);  // checked tile is tinted: keep the dark glyph
+      QIcon icon = light ? QIcon() : base;
+      if (light) {
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Normal), true), QIcon::Normal, QIcon::Off);
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Disabled), false), QIcon::Disabled, QIcon::Off);
+      }
+      // The checked tile is tinted, so the glyph takes the theme's checked ink
+      if (action->isCheckable()) {
+        icon.addPixmap(tinted(base.pixmap(size), Theme::iconInk(Theme::Ink::Checked), false), QIcon::Normal, QIcon::On);
+      }
       action->setIcon(icon);
     }
   }
