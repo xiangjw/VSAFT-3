@@ -37,7 +37,7 @@ void ViewPanel::setupUI() {
   mainLayout->setContentsMargins(0, 0, 0, 0);
 
   // ========== Camera Controls ==========
-  cameraGroup_ = new QGroupBox("Camera", this);
+  cameraGroup_ = new QGroupBox(tr("Camera"), this);
   auto* cameraLayout = new QFormLayout(cameraGroup_);
 
   // Camera controls row: combobox on left, reset button on right
@@ -160,25 +160,6 @@ void ViewPanel::setupUI() {
   connect(btnPolygonSelect_, &QPushButton::clicked, this, &ViewPanel::onSelectionModeChanged);
   connect(btnClearSelection_, &QPushButton::clicked, this, &ViewPanel::signalClearSelection);
   connect(chkApplyAllLayers_, &QCheckBox::toggled, this, &ViewPanel::signalApplyToAllLayersChanged);
-
-  // ========== Well Legend ==========
-  wellLegendGroup_ = new QGroupBox("Well Status", this);
-  auto* wellLegendLayout = new QVBoxLayout(wellLegendGroup_);
-  wellLegendLayout->setSpacing(5);
-
-  lblNotAssignedWells_ = new QLabel("Not Assigned: 0", this);
-  lblPumpingWells_ = new QLabel("Pumping: 0", this);
-  lblMonitoringWells_ = new QLabel("Monitoring: 0", this);
-  lblBothWells_ = new QLabel("Both: 0", this);
-
-  wellLegendLayout->addWidget(lblNotAssignedWells_);
-  wellLegendLayout->addWidget(lblPumpingWells_);
-  wellLegendLayout->addWidget(lblMonitoringWells_);
-  wellLegendLayout->addWidget(lblBothWells_);
-
-  wellLegendGroup_->hide(); // duplicate of the counts in the Well Status legend below
-  mainLayout->addWidget(wellLegendGroup_);
-
 }
 
 void ViewPanel::onSelectionModeChanged() {
@@ -247,26 +228,6 @@ void ViewPanel::displayLayerRange(const GridLayers::LayerRange range, const int 
   spinMaxLayer_->setRange(range.min, std::max(1, layerCount));
   spinMinLayer_->setValue(range.min);
   spinMaxLayer_->setValue(range.max);
-}
-
-void ViewPanel::updateWellLegend(const int notAssigned, const int pumping, const int monitoring, const int both) const {
-  static auto notAssignedFmt = QStringLiteral("Not Assigned: %1");
-  static auto pumpingFmt = QStringLiteral("Pumping: %1");
-  static auto monitoringFmt = QStringLiteral("Monitoring: %1");
-  static auto bothFmt = QStringLiteral("Both: %1");
-
-  if (lblNotAssignedWells_) {
-    lblNotAssignedWells_->setText(notAssignedFmt.arg(notAssigned));
-  }
-  if (lblPumpingWells_) {
-    lblPumpingWells_->setText(pumpingFmt.arg(pumping));
-  }
-  if (lblMonitoringWells_) {
-    lblMonitoringWells_->setText(monitoringFmt.arg(monitoring));
-  }
-  if (lblBothWells_) {
-    lblBothWells_->setText(bothFmt.arg(both));
-  }
 }
 
 void ViewPanel::showCustomView() const {

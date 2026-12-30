@@ -259,8 +259,8 @@ void MaterialPropertiesDialog::setupUI() {
 
   headerLayout->addWidget(new QLabel("Color:", this));
   btnColor_ = new QPushButton("Choose...", this);
-  btnColor_->setMinimumWidth(80);
-  btnColor_->setMaximumWidth(80);
+  btnColor_->setIconSize(QSize(Theme::colorSwatchSize, Theme::colorSwatchSize));
+  btnColor_->setAccessibleName(tr("Material color"));
   connect(btnColor_, &QPushButton::clicked, this, &MaterialPropertiesDialog::onColorButtonClicked);
   headerLayout->addWidget(btnColor_);
 
@@ -424,7 +424,7 @@ void MaterialPropertiesDialog::onColorButtonClicked() {
 
 void MaterialPropertiesDialog::setColor(const QColor& color) {
   currentColor_ = color;
-  btnColor_->setStyleSheet(QString("background-color: %1;").arg(color.name()));
+  btnColor_->setIcon(Theme::colorSwatch(color));
 }
 
 void MaterialPropertiesDialog::onHomogeneousChanged([[maybe_unused]] bool checked) {

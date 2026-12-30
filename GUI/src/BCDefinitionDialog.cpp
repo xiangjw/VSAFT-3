@@ -63,8 +63,9 @@ void BCDefinitionDialog::setupUI() {
   auto* colorLabel = new QLabel("Color:", this);
   typeColorLayout->addWidget(colorLabel);
 
-  colorButton_ = new QPushButton(this);
-  colorButton_->setMinimumWidth(120);
+  colorButton_ = new QPushButton(tr("Choose..."), this);
+  colorButton_->setIconSize(QSize(Theme::colorSwatchSize, Theme::colorSwatchSize));
+  colorButton_->setAccessibleName(tr("Boundary condition color"));
 
   connect(colorButton_, &QPushButton::clicked, this, &BCDefinitionDialog::onColorButtonClicked);
 
@@ -204,21 +205,7 @@ void BCDefinitionDialog::updateUIForBCType() {
 }
 
 void BCDefinitionDialog::updateColorButton() const {
-  QString colorStyle = QString(
-          "QPushButton { "
-          "  background-color: rgb(%1, %2, %3); "
-          "  color: %4; "
-          "  text-align: left; "
-          "  padding-left: 5px; "
-          "  border: 1px solid #999; "
-          "  font-weight: bold; "
-          "}"
-          ).arg(selectedColor_.red())
-           .arg(selectedColor_.green())
-           .arg(selectedColor_.blue())
-           .arg(selectedColor_.lightness() > 128 ? "black" : "white");
-
-  colorButton_->setStyleSheet(colorStyle);
+  colorButton_->setIcon(Theme::colorSwatch(selectedColor_));
 }
 
 void BCDefinitionDialog::populateTimeValueTable(const Model::BCDefinition& bcDef, QTableWidget* table) {

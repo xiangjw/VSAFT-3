@@ -32,7 +32,7 @@ private:
 
   struct CategoryItem {
     QCheckBox* checkbox{nullptr};
-    QPushButton* colorButton{nullptr};
+    QLabel* swatch{nullptr};
     QLabel* nameLabel{nullptr};
     QLabel* countLabel{nullptr};
   };
