@@ -415,6 +415,19 @@ private slots:
     QVERIFY(!warning.contains("Not_Used"));
     QVERIFY(warning.contains("0 boundary"));
 
+    QStringList labels;
+    QTimer::singleShot(0, [&] {
+      if (auto* message = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+        for (auto* button : message->buttons())
+          labels << button->text().remove('&');
+        message->reject();
+      }
+    });
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRunSimulation"));
+    QVERIFY(labels.contains("Run Anyway"));
+    QVERIFY(labels.contains("Cancel"));
+    QVERIFY(!labels.contains("Ignore"));
+
     warning.clear();
     QTimer::singleShot(0, [&] { capture(QMessageBox::Save); });
     QVERIFY(QMetaObject::invokeMethod(&window, "onSaveProject"));
