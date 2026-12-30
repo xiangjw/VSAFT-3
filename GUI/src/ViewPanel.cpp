@@ -59,7 +59,7 @@ void ViewPanel::setupUI() {
   cameraRowLayout->addWidget(cmbViewDirection_, 1); // Stretch factor 1
 
   // Reset Camera button with expand icon
-  btnDefaultView_ = new QPushButton(QIcon(":/icons/expand.png"), "", this);
+  btnDefaultView_ = new QPushButton(QIcon(":/icons/house.png"), "", this);
   Theme::setRole(btnDefaultView_, "cameraReset");  // dark/blue themes swap in a light icon
   btnDefaultView_->setToolTip("Reset camera to default view");
   btnDefaultView_->setIconSize(QSize(18, 18));

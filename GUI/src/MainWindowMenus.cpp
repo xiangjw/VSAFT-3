@@ -153,7 +153,7 @@ void MainWindow::createMenus() {
   // --- View Menu ---
   auto viewMenu = menuBar()->addMenu("&View");
 
-  auto actResetView = viewMenu->addAction(QIcon(":/icons/reset.png"), "Reset &Camera");
+  auto actResetView = viewMenu->addAction(QIcon(":/icons/house.png"), "Reset &Camera");
   actResetView->setStatusTip("Reset camera to default view");
   connect(actResetView, &QAction::triggered, this, [this] {
     vtkView_->resetCamera();

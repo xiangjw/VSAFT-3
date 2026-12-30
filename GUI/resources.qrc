@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>icons/newgrid.png</file>
-        <file>icons/reset.png</file>
+        <file>icons/house.png</file>
         <file>icons/face.png</file>
         <file>icons/node.png</file>
         <file>icons/cell.png</file>
@@ -38,8 +38,7 @@
         <file>icons/up.png</file>
         <file>icons/well.png</file>
         <file>icons/water.png</file>
-        <file>icons/expand.png</file>
-        <file>icons/expand_light.png</file>
+        <file>icons/house_light.png</file>
         <file>icons/about.png</file>
         <file>styles/default.qss</file>
         <file>styles/blue.qss</file>
