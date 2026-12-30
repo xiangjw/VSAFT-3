@@ -1,9 +1,39 @@
 #include <QtTest/QtTest>
+#include <QCheckBox>
+#include <QGroupBox>
+#include <QSpinBox>
+#include <QVBoxLayout>
 #include "ViewPanel.h"
 
 class TstViewPanel : public QObject {
   Q_OBJECT
 private slots:
+  void layerRangeSitsWithVisibilityNotCamera() {
+    ViewPanel panel;
+    QVBoxLayout host;
+    panel.addVisibilityControls(&host);  // the main window does this when it builds the sidebar
+    QSpinBox* first = nullptr;
+    for (auto* spin : panel.findChildren<QSpinBox*>())
+      if (spin->accessibleName() == "First visible layer") first = spin;
+    QVERIFY(first);
+
+    QGroupBox* visibility = nullptr;
+    for (auto* group : panel.findChildren<QGroupBox*>())
+      if (group->title() == "Visibility") visibility = group;
+    QVERIFY(visibility);
+    QVERIFY(visibility->isAncestorOf(first));
+  }
+
+  void applyToAllLayersDescribesTheViewAxis() {
+    ViewPanel panel;
+    QCheckBox* apply = nullptr;
+    for (auto* box : panel.findChildren<QCheckBox*>())
+      if (box->text() == "Apply to all layers") apply = box;
+    QVERIFY(apply);
+    QVERIFY(!apply->toolTip().contains("visible"));
+    QVERIFY(apply->toolTip().contains("view direction"));
+  }
+
   void restoresClampedRangeWhenLayersReturn() {
     ViewPanel panel;
     panel.updateLayerRange(5);

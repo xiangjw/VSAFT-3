@@ -27,6 +27,10 @@ void ViewPanel::addVisibilityControls(QVBoxLayout* layout) {
   group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
   auto* groupLayout = new QVBoxLayout(group);
   groupLayout->addWidget(chkShowGridLines_);
+  auto* rangeForm = new QFormLayout();
+  rangeForm->addRow(tr("Layers:"), layerRangeRow_);
+  Theme::alignSidebarForm(rangeForm);
+  groupLayout->addLayout(rangeForm);
   Theme::makeCollapsible(group);
   layout->addWidget(group);
 }
@@ -91,7 +95,7 @@ void ViewPanel::setupUI() {
   layerRange->addWidget(spinMinLayer_, 1);
   layerRange->addWidget(new QLabel(tr("to"), this));
   layerRange->addWidget(spinMaxLayer_, 1);
-  cameraLayout->addRow(tr("Layers:"), layerRange);
+  layerRangeRow_ = layerRange;  // placed under Visibility by addVisibilityControls
   Theme::alignSidebarForm(cameraLayout);
   mainLayout->addWidget(cameraGroup_);
 
@@ -145,7 +149,7 @@ void ViewPanel::setupUI() {
 
   // NEW: Apply to all layers checkbox
   chkApplyAllLayers_ = new QCheckBox(tr("Apply to all layers"), this);
-  chkApplyAllLayers_->setToolTip(tr("Extend the assignment from the selection through the visible layers"));
+  chkApplyAllLayers_->setToolTip(tr("Extend the assignment from the selection through every layer along the view direction"));
   chkApplyAllLayers_->setChecked(false);
   auto* scopeRow = new QHBoxLayout();
   scopeRow->addWidget(chkApplyAllLayers_, 1);
