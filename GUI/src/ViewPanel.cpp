@@ -124,14 +124,14 @@ void ViewPanel::setupUI() {
 
   btnPickNode_ = new QPushButton(tr("Nodes"), this);
   btnPickNode_->setAccessibleName(tr("Node Picking"));
-  btnPickNode_->setToolTip(tr("Pick nodes to assign boundary conditions"));
+  btnPickNode_->setToolTip(tr("Pick nodes to assign boundary conditions (Ctrl+1)"));
   btnPickNode_->setCheckable(true);
   Theme::setRole(btnPickNode_, "pickMode");
   pickingModes->addWidget(btnPickNode_, 1);
 
   btnPickCell_ = new QPushButton(tr("Cells"), this);
   btnPickCell_->setAccessibleName(tr("Cell Picking"));
-  btnPickCell_->setToolTip(tr("Pick cells to assign material"));
+  btnPickCell_->setToolTip(tr("Pick cells to assign material (Ctrl+2)"));
   btnPickCell_->setCheckable(true);
   Theme::setRole(btnPickCell_, "pickMode");
   pickingModes->addWidget(btnPickCell_, 1);
@@ -283,7 +283,7 @@ void ViewPanel::showPickingMode(const SelectionMode mode, const SelectionMode ta
   btnPickCell_->setChecked(target == SelectionMode::Cell);
   btnPolygonSelect_->setChecked(mode == SelectionMode::Polygon);
   btnPolygonSelect_->setEnabled(mode != SelectionMode::None);
-  btnPolygonSelect_->setToolTip(mode == SelectionMode::None ? tr("Pick Nodes or Cells first") : tr("Draw a polygon around the selection"));
+  btnPolygonSelect_->setToolTip(mode == SelectionMode::None ? tr("Pick Nodes or Cells first (Ctrl+3)") : tr("Draw a polygon around the selection (Ctrl+3)"));
   chkApplyAllLayers_->setEnabled(mode != SelectionMode::None);
 }
 

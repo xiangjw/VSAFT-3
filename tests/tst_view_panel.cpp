@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include "ViewPanel.h"
@@ -32,6 +33,20 @@ private slots:
     QVERIFY(apply);
     QVERIFY(!apply->toolTip().contains("visible"));
     QVERIFY(apply->toolTip().contains("view direction"));
+  }
+
+  // The pick buttons name the Tools menu shortcuts, so they are learnable without opening the menu.
+  void pickButtonsNameTheirShortcuts() {
+    ViewPanel panel;
+    const QHash<QString, QString> keys{
+        {"Node Picking", "Ctrl+1"}, {"Cell Picking", "Ctrl+2"}, {"Polygon Selection", "Ctrl+3"}};
+    int found = 0;
+    for (auto* button : panel.findChildren<QPushButton*>()) {
+      if (!keys.contains(button->accessibleName())) continue;
+      QVERIFY2(button->toolTip().contains(keys[button->accessibleName()]), qPrintable(button->accessibleName()));
+      ++found;
+    }
+    QCOMPARE(found, 3);
   }
 
   void restoresClampedRangeWhenLayersReturn() {
