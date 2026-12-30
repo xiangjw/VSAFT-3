@@ -59,6 +59,18 @@ void SettingsPanel::setupUI() {
   modelTypeLayout->setContentsMargins(0, 0, 8, 0);  // keep the last label off the panel edge
   problemLayout->addRow(tr("Model type"), modelTypeLayout);
 
+  // Head type sits with the other problem choices; it has no section of its own
+  auto* headTypeLayout = new QHBoxLayout();
+  headTypeLayout->setSpacing(Theme::sidebarFieldSpacing);
+  rbPressure_ = new QRadioButton("Pressure Head", this);
+  rbTotal_ = new QRadioButton("Total Head", this);
+  rbPressure_->setChecked(true);
+  headTypeLayout->addWidget(rbPressure_);
+  headTypeLayout->addStretch();
+  headTypeLayout->addWidget(rbTotal_);
+  headTypeLayout->setContentsMargins(0, 0, 8, 0);  // keep the last label off the panel edge
+  problemLayout->addRow(tr("Head type"), headTypeLayout);
+
   mainLayout->addWidget(problemGroup_);
 
   // ========== Simulation Control ==========
@@ -116,23 +128,6 @@ void SettingsPanel::setupUI() {
   controlLayout->addRow(lblSettingsMessage_);
   mainLayout->addWidget(controlGroup_);
   Theme::makeCollapsible(controlGroup_, true); // the run controls are the main action; keep them open
-
-  // ========== Head Type ==========
-  headTypeGroup_ = new QGroupBox("Head Type", this);
-  auto* headForm = new QFormLayout(headTypeGroup_);
-  auto* headTypeLayout = new QHBoxLayout();
-  headTypeLayout->setSpacing(Theme::sidebarFieldSpacing);
-
-  rbPressure_ = new QRadioButton("Pressure Head", this);
-  rbTotal_ = new QRadioButton("Total Head", this);
-  rbPressure_->setChecked(true);
-  headTypeLayout->addWidget(rbPressure_);
-  headTypeLayout->addStretch();
-  headTypeLayout->addWidget(rbTotal_);
-  headForm->addRow("Type:", headTypeLayout);
-
-  mainLayout->addWidget(headTypeGroup_);
-  Theme::makeCollapsible(headTypeGroup_, false);
 
   // ========== Time Steps (for transient) ==========
   timeGroup_ = new QGroupBox("Time Steps", this);
@@ -223,7 +218,7 @@ void SettingsPanel::setupUI() {
 
   mainLayout->addStretch();
 
-  for (auto* form : {problemLayout, controlLayout, headForm, timeLayout, transportFormLayout})
+  for (auto* form : {problemLayout, controlLayout, timeLayout, transportFormLayout})
     Theme::alignSidebarForm(form, 110);
   transportFormLayout->setContentsMargins(0, 0, 0, 0);
 
