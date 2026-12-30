@@ -311,16 +311,31 @@ QScrollArea* MainWindow::createRightDock() {
   boundaryRow->addWidget(bcCombo_, 1);
   updateBCComboBox();
 
-  auto* btnAssignBC = new QPushButton(tr("Apply BC"), boundaryPage);
-  btnAssignBC->setToolTip(tr("Apply or remove a boundary condition on the selected nodes"));
-  Theme::setRole(btnAssignBC, "action");
-  connect(btnAssignBC, &QPushButton::clicked, this, [this] {
-    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcCombo_->currentData().toInt(), applyToAllLayers_, this);
+  // Assign BC applies the chosen BC; Remove BC clears it. Each button has one verb.
+  auto runBoundaryEdit = [this](const int bcId) {
+    const auto r = SelectionAssign::boundaryCondition(vtkView_, bcId, applyToAllLayers_, this);
     if (!r.message.isEmpty()) {
       statusBar()->showMessage(r.message, r.timeoutMs);
     }
+  };
+  btnAssignBC_ = new QPushButton(tr("Assign BC"), boundaryPage);
+  btnAssignBC_->setAccessibleName(tr("Assign Boundary Condition"));
+  btnAssignBC_->setToolTip(tr("Assign the chosen boundary condition to the selected nodes"));
+  Theme::setRole(btnAssignBC_, "action");
+  connect(btnAssignBC_, &QPushButton::clicked, this, [this, runBoundaryEdit] {
+    runBoundaryEdit(bcCombo_->currentData().toInt());
   });
-  boundaryRow->addWidget(btnAssignBC);
+  boundaryRow->addWidget(btnAssignBC_);
+
+  auto* btnRemoveBC = new QPushButton(tr("Remove BC"), boundaryPage);
+  btnRemoveBC->setAccessibleName(tr("Remove Boundary Condition"));
+  btnRemoveBC->setToolTip(tr("Remove the boundary condition from the selected nodes"));
+  connect(btnRemoveBC, &QPushButton::clicked, this, [runBoundaryEdit] { runBoundaryEdit(-1); });
+  boundaryRow->addWidget(btnRemoveBC);
+
+  connect(bcCombo_, &QComboBox::currentIndexChanged, this,
+          [this] { btnAssignBC_->setEnabled(bcCombo_->currentData().toInt() >= 0); });
+  btnAssignBC_->setEnabled(bcCombo_->currentData().toInt() >= 0);
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {
     const auto target = vtkView_->pickingTarget();

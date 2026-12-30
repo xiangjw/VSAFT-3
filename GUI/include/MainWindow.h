@@ -127,6 +127,7 @@ private:
   // Quick assignment combos
   QComboBox* materialCombo_{nullptr};
   QComboBox* bcCombo_{nullptr};
+  QPushButton* btnAssignBC_{nullptr};  // enabled only when a real BC is chosen in bcCombo_
 
   // Actions
   QAction* actSave_{nullptr};

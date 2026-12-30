@@ -18,6 +18,7 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
@@ -780,6 +781,24 @@ private slots:
 
     QVERIFY(propertyView->isChecked());
     QVERIFY(!materialView->isChecked());
+  }
+
+  // The boundary page has one verb per action: Assign BC applies the picked BC, Remove BC clears it.
+  void boundaryPageSplitsAssignFromRemove() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto buttonByText = [&window](const QString& text) -> QPushButton* {
+      for (auto* b : window.findChildren<QPushButton*>())
+        if (b->text() == text) return b;
+      return nullptr;
+    };
+    QVERIFY(!buttonByText("Apply BC"));
+    auto* assign = buttonByText("Assign BC");
+    auto* remove = buttonByText("Remove BC");
+    QVERIFY(assign && remove);
+    QVERIFY(!assign->isEnabled());  // "(Remove BC)" is the only choice, so there is nothing to assign
   }
 
   // Menu entries must do what they say: Set View turns the viewport, and unimplemented commands are not offered.
