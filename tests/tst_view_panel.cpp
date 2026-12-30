@@ -49,6 +49,26 @@ private slots:
     QCOMPARE(found, 3);
   }
 
+  // With no grid the layer range is inert, so it is disabled and says why.
+  void layerRangeIsDisabledUntilAGridExists() {
+    ViewPanel panel;
+    QList<QSpinBox*> spins;
+    for (auto* spin : panel.findChildren<QSpinBox*>())
+      if (spin->accessibleName().endsWith("visible layer")) spins << spin;
+    QCOMPARE(spins.size(), 2);
+    for (auto* spin : spins) {
+      QVERIFY(!spin->isEnabled());
+      QVERIFY(spin->toolTip().contains("grid"));
+    }
+    panel.updateLayerRange(5);
+    for (auto* spin : spins) {
+      QVERIFY(spin->isEnabled());
+      QVERIFY(!spin->toolTip().contains("grid"));
+    }
+    panel.updateLayerRange(0);
+    for (auto* spin : spins) QVERIFY(!spin->isEnabled());
+  }
+
   void restoresClampedRangeWhenLayersReturn() {
     ViewPanel panel;
     panel.updateLayerRange(5);

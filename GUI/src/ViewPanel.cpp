@@ -95,6 +95,7 @@ void ViewPanel::setupUI() {
   spinMaxLayer_->setValue(1);
   spinMaxLayer_->setToolTip("Last visible layer");
   spinMaxLayer_->setAccessibleName(tr("Last visible layer"));
+  displayLayerRange({1, 1}, 0);  // disabled, with the reason, until a grid exists
 
   Theme::alignSidebarForm(cameraLayout);
   mainLayout->addWidget(cameraGroup_);
@@ -232,6 +233,11 @@ void ViewPanel::displayLayerRange(const GridLayers::LayerRange range, const int 
   spinMaxLayer_->setRange(range.min, std::max(1, layerCount));
   spinMinLayer_->setValue(range.min);
   spinMaxLayer_->setValue(range.max);
+  const bool hasGrid = layerCount > 0;
+  spinMinLayer_->setEnabled(hasGrid);
+  spinMaxLayer_->setEnabled(hasGrid);
+  spinMinLayer_->setToolTip(hasGrid ? tr("First visible layer") : tr("Create a grid to choose visible layers"));
+  spinMaxLayer_->setToolTip(hasGrid ? tr("Last visible layer") : tr("Create a grid to choose visible layers"));
 }
 
 void ViewPanel::showCustomView() const {
