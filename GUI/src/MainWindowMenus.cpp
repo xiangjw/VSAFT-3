@@ -162,14 +162,12 @@ void MainWindow::createMenus() {
 
   viewMenu->addSeparator();
 
-  // NEW: Save/Load View actions
-  auto actSaveView = viewMenu->addAction(QIcon(":/icons/Save.png"), "Sa&ve View...");
-  actSaveView->setShortcut(QKeySequence("Ctrl+Shift+S"));
+  // No file icons or Ctrl+Shift+S here: those belong to the project's Save, Open and Save As.
+  auto actSaveView = viewMenu->addAction("Sa&ve View...");
   actSaveView->setStatusTip("Save current view settings");
   connect(actSaveView, &QAction::triggered, this, &MainWindow::onSaveView);
 
-  auto actLoadView = viewMenu->addAction(QIcon(":/icons/Open.png"), "&Load View...");
-  actLoadView->setShortcut(QKeySequence("Ctrl+Shift+O"));
+  auto actLoadView = viewMenu->addAction("&Load View...");
   actLoadView->setStatusTip("Load saved view settings");
   connect(actLoadView, &QAction::triggered, this, &MainWindow::onLoadView);
 

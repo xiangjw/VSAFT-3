@@ -787,6 +787,25 @@ private slots:
     QFAIL("camera view picker not found");
   }
 
+  // Save View once took Ctrl+Shift+S (Save As) and the File menu's Save and Open icons.
+  void viewSettingsActionsStayDistinctFromFileActions() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    QHash<QKeySequence, QString> owners;
+    for (auto* action : window.findChildren<QAction*>()) {
+      for (const auto& key : action->shortcuts()) {
+        QVERIFY2(!owners.contains(key), qPrintable(QString("%1 is used by %2 and %3")
+                     .arg(key.toString(), owners.value(key), action->text())));
+        owners.insert(key, action->text());
+      }
+    }
+    for (const char* text : {"Sa&ve View...", "&Load View..."}) {
+      auto* action = actionByText(window, text);
+      QVERIFY(action);
+      QVERIFY(action->icon().isNull());
+    }
+  }
+
   void resetCameraControlsUseTheHouseIcon() {
     Module::ProjectManager::instance().newProject();
     MainWindow window;
