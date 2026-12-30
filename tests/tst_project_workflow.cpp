@@ -1377,12 +1377,17 @@ private slots:
   void runFolderNamesTheFilesARunReplaces() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    QVERIFY(ControlPanel::filesARunReplaces(dir.path()).isEmpty());
+    QVERIFY(Module::filesARunReplaces(dir.path()).isEmpty());
     for (const auto* name : {"vsaft3.con", "output.dat", "notes.txt"}) {
       QFile file(dir.filePath(name));
       QVERIFY(file.open(QIODevice::WriteOnly));
     }
-    QCOMPARE(ControlPanel::filesARunReplaces(dir.path()), QStringList({"output.dat", "vsaft3.con"}));
+    QCOMPARE(Module::filesARunReplaces(dir.path()), QStringList({"vsaft3.con", "output.dat"}));
+    // plot.dat is the other solver output vsaft3.con names.
+    QTemporaryDir plotOnly;
+    QFile plot(plotOnly.filePath("plot.dat"));
+    QVERIFY(plot.open(QIODevice::WriteOnly));
+    QCOMPARE(Module::filesARunReplaces(plotOnly.path()), QStringList({"plot.dat"}));
   }
 
   void gridReplacementUpdatesViewportBeforePanels() {

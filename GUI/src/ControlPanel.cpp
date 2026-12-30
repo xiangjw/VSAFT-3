@@ -77,16 +77,12 @@ void ControlPanel::runSimulation() {
     emit statusMessage("Simulation cancelled", 2000);
     return;
   }
-  if (const auto existing = filesARunReplaces(dir); !existing.isEmpty()) {
-    QMessageBox box(QMessageBox::Warning, tr("Replace Previous Run?"),
-                    tr("This folder already holds a run (%1). Running replaces its input files and results.")
-                        .arg(existing.join(", ")),
-                    QMessageBox::NoButton, top);
-    box.addButton(tr("Replace and Run"), QMessageBox::AcceptRole);
-    auto* cancel = box.addButton(QMessageBox::Cancel);
-    box.setDefaultButton(cancel);
-    box.exec();
-    if (box.clickedButton() == cancel) {
+  if (const auto existing = Module::filesARunReplaces(dir); !existing.isEmpty()) {
+    if (!EligibilityPrompt::askToProceed(
+            top, tr("Replace Previous Run?"),
+            tr("This folder already holds a run (%1). Running replaces its input files and results.")
+                .arg(existing.join(", ")),
+            tr("Replace and Run"))) {
       emit statusMessage("Simulation cancelled", 2000);
       return;
     }
@@ -133,14 +129,6 @@ QString ControlPanel::suggestedRunFolder(const QString& lastUsed, const QString&
   return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
 }
 
-QStringList ControlPanel::filesARunReplaces(const QString& folder) {
-  QStringList found;
-  for (const auto* name : {"output.dat", "vsaft3.con"}) {
-    if (QFileInfo::exists(QDir(folder).filePath(QLatin1String(name))))
-      found << QLatin1String(name);
-  }
-  return found;
-}
 
 SolverBackend ControlPanel::solverBackend() const {
   return SolverChoices.at(cmbSolver_->currentIndex()).second;

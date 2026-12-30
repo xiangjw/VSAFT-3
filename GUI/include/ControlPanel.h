@@ -42,9 +42,6 @@ public:
   /// Where the run folder dialog opens: the last run folder, else the project's folder, else Documents.
   static QString suggestedRunFolder(const QString& lastUsed, const QString& projectFile);
 
-  /// Files in `folder` that a run overwrites (input control file and solver results), sorted.
-  static QStringList filesARunReplaces(const QString& folder);
-
   /// The solver backend selected in the combo box.
   SolverBackend solverBackend() const;
 

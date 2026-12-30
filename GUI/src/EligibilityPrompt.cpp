@@ -9,22 +9,22 @@ namespace {
 QString tr(const char* text) { return QCoreApplication::translate("EligibilityPrompt", text); }
 }
 
+bool askToProceed(QWidget* parent, const QString& title, const QString& text, const QString& proceedLabel) {
+  QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::NoButton, parent);
+  auto* proceed = box.addButton(proceedLabel, QMessageBox::AcceptRole);
+  box.setDefaultButton(box.addButton(QMessageBox::Cancel));
+  box.exec();
+  return box.clickedButton() == proceed;
+}
+
 bool confirmRun(QWidget* parent, const Module::SimulationEligibility& eligibility) {
   switch (Module::runStep(eligibility)) {
   case Module::EligibilityStep::Stop:
     QMessageBox::critical(parent, tr("Cannot Run Simulation"), eligibility.blocking.join("\n\n"));
     return false;
   case Module::EligibilityStep::Confirm:
-  {
-    QMessageBox box(QMessageBox::Warning, tr("Simulation Input Warning"),
-                    eligibility.advisory.join("\n\n") + tr("\n\nContinue to Run anyway?"), QMessageBox::NoButton,
-                    parent);
-    auto* runAnyway = box.addButton(tr("Run Anyway"), QMessageBox::AcceptRole);
-    box.addButton(QMessageBox::Cancel);
-    box.setDefaultButton(QMessageBox::Cancel);
-    box.exec();
-    return box.clickedButton() == runAnyway;
-  }
+    return askToProceed(parent, tr("Simulation Input Warning"),
+                        eligibility.advisory.join("\n\n") + tr("\n\nContinue to Run anyway?"), tr("Run Anyway"));
   case Module::EligibilityStep::Proceed:
     break;
   }
