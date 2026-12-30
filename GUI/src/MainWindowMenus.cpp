@@ -146,37 +146,9 @@ void MainWindow::createMenus() {
   editMenu->addAction(actRedo_);
   editMenu->addSeparator();
 
-  // Placeholder entries: they only show a status message
-  const auto addStubAction = [this, editMenu](const char* icon, const char* text, const char* tip, const char* status) {
-    auto act = editMenu->addAction(QIcon(icon), text);
-    act->setStatusTip(tip);
-    connect(act, &QAction::triggered, this, [this, status] { statusBar()->showMessage(status, 2000); });
-  };
-  addStubAction(":/icons/Boundary.png", "&Boundary Condition", "Edit boundary conditions", "Edit boundary conditions");
-  addStubAction(":/icons/well.png", "&Well", "Edit wells", "Edit wells");
-  addStubAction(":/icons/Pump.png", "&Pumping/Injection", "Edit pumping and injection", "Edit pumping/injection");
-  addStubAction(":/icons/monitoring.png", "&Monitoring", "Edit monitoring points", "Edit monitoring points");
-  addStubAction(":/icons/Observation.png", "&Observation", "Edit observation points", "Edit observation points");
   auto actHardData = editMenu->addAction(QIcon(":/icons/Hard.png"), "&Hard Data");
   actHardData->setStatusTip("Edit hard data");
   connect(actHardData, &QAction::triggered, this, &MainWindow::showHardDataPanel);
-  addStubAction(":/icons/Group.png", "&Group", "Edit group definition", "Edit group definition");
-  editMenu->addSeparator();
-
-  const QIcon cutIcon = QIcon::fromTheme("edit-cut", QIcon(":/icons/Cut.png"));
-  auto actCut = editMenu->addAction(cutIcon, "Cu&t");
-  actCut->setShortcuts(QKeySequence::Cut);
-  actCut->setStatusTip("Cut the current selection");
-
-  const QIcon copyIcon = QIcon::fromTheme("edit-copy", QIcon(":/icons/Copy.png"));
-  auto actCopy = editMenu->addAction(copyIcon, "&Copy");
-  actCopy->setShortcuts(QKeySequence::Copy);
-  actCopy->setStatusTip("Copy the current selection");
-
-  const QIcon pasteIcon = QIcon::fromTheme("edit-paste", QIcon(":/icons/Paste.png"));
-  auto actPaste = editMenu->addAction(pasteIcon, "&Paste");
-  actPaste->setShortcuts(QKeySequence::Paste);
-  actPaste->setStatusTip("Paste from clipboard");
 
   // --- View Menu ---
   auto viewMenu = menuBar()->addMenu("&View");
@@ -203,14 +175,6 @@ void MainWindow::createMenus() {
 
   viewMenu->addSeparator();
 
-  auto actWireframe = viewMenu->addAction("&Wireframe");
-  actWireframe->setCheckable(true);
-  actWireframe->setChecked(false);
-  actWireframe->setStatusTip("Toggle wireframe display");
-  connect(actWireframe, &QAction::toggled, this, [this](const bool enabled) {
-    statusBar()->showMessage(enabled ? "Wireframe enabled" : "Wireframe disabled", 2000);
-  });
-
   actShowEdges_ = viewMenu->addAction("Show &Edges");
   actShowEdges_->setCheckable(true);
   actShowEdges_->setChecked(true);
@@ -229,11 +193,16 @@ void MainWindow::createMenus() {
   struct ViewEntry {
     const char* menuText;
     const char* name;
+    ViewDirection direction;
   };
-  for (const auto& entry : {ViewEntry{"&Top", "Top"}, ViewEntry{"&Bottom", "Bottom"}, ViewEntry{"&Front", "Front"},
-                            ViewEntry{"B&ack", "Back"}, ViewEntry{"&Left", "Left"}, ViewEntry{"&Right", "Right"}}) {
-    viewDirectionMenu->addAction(entry.menuText, this, [this, name = entry.name] {
-      statusBar()->showMessage(QString("View set to: %1").arg(name), 2000);
+  for (const auto& entry : {ViewEntry{"&Top", "Top", ViewDirection::Top}, ViewEntry{"&Bottom", "Bottom", ViewDirection::Bottom},
+                            ViewEntry{"&Front", "Front", ViewDirection::Front}, ViewEntry{"B&ack", "Back", ViewDirection::Back},
+                            ViewEntry{"&Left", "Left", ViewDirection::Left}, ViewEntry{"&Right", "Right", ViewDirection::Right}}) {
+    viewDirectionMenu->addAction(entry.menuText, this, [this, entry] {
+      viewPanel_->setViewDirection(entry.direction);
+      vtkView_->setView(entry.direction);
+      viewPanel_->updateLayerRange(vtkView_->maxLayerCount());
+      statusBar()->showMessage(QString("View set to: %1").arg(entry.name), 2000);
     });
   }
 
@@ -355,10 +324,6 @@ void MainWindow::createMenus() {
 
   helpMenu->addAction("&Tecplot Directory...", this, &MainWindow::onTecplotDirectory);
 
-  auto actUserGuide = helpMenu->addAction("&User Guide");
-  actUserGuide->setStatusTip("Open user guide documentation");
-  connect(actUserGuide, &QAction::triggered, this, [this] { statusBar()->showMessage("Opening user guide...", 2000); });
-
   helpMenu->addSeparator();
 
   auto actAbout = helpMenu->addAction("&About...");
@@ -396,18 +361,6 @@ void MainWindow::createToolbar() {
   actToolSaveAs->setToolTip("Save project under a new name");
   mirrorEnabled(actSaveAs_, actToolSaveAs);
   connect(actToolSaveAs, &QAction::triggered, this, &MainWindow::onSaveAsProject);
-
-  toolbar->addSeparator();
-
-  // Standard edit actions
-  auto actCut = toolbar->addAction(QIcon(":/icons/Cut.png"), "Cut");
-  actCut->setToolTip("Cut selected content to clipboard");
-
-  auto actCopy = toolbar->addAction(QIcon(":/icons/Copy.png"), "Copy");
-  actCopy->setToolTip("Copy selected content to clipboard");
-
-  auto actPaste = toolbar->addAction(QIcon(":/icons/Paste.png"), "Paste");
-  actPaste->setToolTip("Paste content from clipboard");
 
   toolbar->addSeparator();
 

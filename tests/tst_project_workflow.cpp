@@ -763,6 +763,31 @@ private slots:
     QVERIFY(!materialView->isChecked());
   }
 
+  // Menu entries must do what they say: Set View turns the viewport, and unimplemented commands are not offered.
+  void setViewMenuTurnsTheViewport() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    auto* bottom = actionByText(window, "&Bottom");
+    QVERIFY(bottom);
+
+    bottom->trigger();
+
+    QCOMPARE(view->getCurrentViewDirection(), ViewDirection::Bottom);
+  }
+
+  void unimplementedCommandsAreNotOffered() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    for (const char* text : {"Cu&t", "&Copy", "&Paste", "Cut", "Copy", "Paste", "&Wireframe", "&User Guide",
+                             "&Boundary Condition", "&Well", "&Pumping/Injection", "&Monitoring", "&Observation", "&Group"}) {
+      QVERIFY2(!actionByText(window, text), text);
+    }
+  }
+
   // Hiding a transport property must leave a real property selected and the view still consistent.
   void hiddenTransportPropertyFallsBackToRealProperty() {
     auto& project = Module::ProjectManager::instance();
