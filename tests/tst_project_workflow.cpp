@@ -2135,7 +2135,8 @@ private slots:
     QVERIFY(saveAs);
     QVERIFY(!save->isEnabled()); // clean project, no file
     QVERIFY(saveAs->isEnabled()); // grid loaded
-    QCOMPARE(save->toolTip(), QStringLiteral("Save current project"));
+    // A dirty project without a file cannot Save; the tooltip points to Save As.
+    QVERIFY(save->toolTip().contains("Save As"));
     QCOMPARE(saveAs->toolTip(), QStringLiteral("Save project under a new name"));
   }
 };

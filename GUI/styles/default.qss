@@ -16,7 +16,9 @@ QToolBar { qproperty-iconSize: 24px 24px; background-color: #fff; border: none; 
 QToolBar::separator { background: #d5dbe3; width: 1px; margin: 6px 5px; }
 QToolButton { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px; }
 QToolButton:hover { background-color: #e8eefc; border-color: #c7d6f7; }
-QToolButton:pressed, QToolButton:checked { background-color: #d6e2fb; border-color: #9db8f2; }
+QToolButton:pressed { background-color: #d6e2fb; border-color: #9db8f2; }
+QToolButton:checked { background-color: #d6e4ff; border-color: #2563eb; }
+QToolButton:focus { border-color: #2563eb; }
 
 QPushButton { background-color: #fff; border: 1px solid #c3cbd6; padding: 1px 6px; min-height: 18px; border-radius: 6px; font-weight: normal; }
 QPushButton:hover { background-color: #eef3fe; border-color: #2563eb; }
@@ -55,7 +57,7 @@ QLabel[role="emptyState"] { background: rgba(255, 255, 255, 14); color: #b8c4d6;
 QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
 QCheckBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; }
 QCheckBox::indicator { border: 1px solid #9aa5b1; border-radius: 4px; background: #fff; }
-QCheckBox::indicator:checked { background: #475569; border-color: #475569; image: url(:/icons/check_white.png); }
+QCheckBox::indicator:checked { background: #2563eb; border-color: #2563eb; image: url(:/icons/check_white.png); }
 QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: #2563eb; }
 QRadioButton::indicator { border: 1px solid #9aa5b1; border-radius: 8px; background: #fff; }
 QRadioButton::indicator:checked { border: 1px solid #2563eb; background: qradialgradient(cx:.5, cy:.5, radius:.5, fx:.5, fy:.5, stop:0 #2563eb, stop:.5 #2563eb, stop:.6 #fff, stop:1 #fff); }

@@ -153,7 +153,10 @@ void MainWindow::writeSettings() const {
 
 void MainWindow::updateMenuState() const {
   if (actSave_) {
-    actSave_->setEnabled(Module::ProjectManager::instance().isDirty() && !currentFile_.isEmpty());
+    const bool dirty = Module::ProjectManager::instance().isDirty();
+    actSave_->setEnabled(dirty && !currentFile_.isEmpty());
+    actSave_->setToolTip(dirty && currentFile_.isEmpty() ? tr("Save current project (new project: use Save As first)")
+                                                          : tr("Save current project"));
   }
 }
 

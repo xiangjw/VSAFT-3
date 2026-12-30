@@ -369,6 +369,7 @@ void MainWindow::createToolbar() {
   auto actToolSave = toolbar->addAction(QIcon(":/icons/Save.png"), "Save");
   actToolSave->setToolTip("Save current project");
   mirrorEnabled(actSave_, actToolSave);
+  connect(actSave_, &QAction::changed, actToolSave, [this, actToolSave] { actToolSave->setToolTip(actSave_->toolTip()); });
   connect(actToolSave, &QAction::triggered, this, &MainWindow::onSaveProject);
 
   auto actToolSaveAs = toolbar->addAction(QIcon(":/icons/Saveas.png"), "Save As");
