@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QIcon>
+#include <QLabel>
+#include <QProgressBar>
 #include <QPixmap>
 #include <QWidget>
 #include <QDir>
@@ -272,6 +274,62 @@ private slots:
     QCOMPARE(dialog.wasSuccessful(), solverReturned);
   }
 
+  void inputCheckResult_data() {
+    QTest::addColumn<QString>("scenario");
+    QTest::addColumn<bool>("succeeds");
+    QTest::newRow("solver input check fails") << "input-error" << false;
+    QTest::newRow("stale error file from an earlier run") << "successful-run" << true;
+  }
+
+  // The solver returns normally after its input check fails and leaves
+  // O-error message.dat behind; that run is a failure, not a success.
+  void inputCheckResult() {
+    QFETCH(QString, scenario);
+    QFETCH(bool, succeeds);
+    QTemporaryDir runDir;
+    QVERIFY(runDir.isValid());
+    for (const auto& name : {QStringLiteral("SLE3D.dll"), scenario, QStringLiteral("O-error message.dat")}) {
+      QFile file(runDir.filePath(name));
+      QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+    SimulationRunner dialog(runDir.path(), SolverBackend::Legacy);
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+    QTRY_COMPARE(completed.count(), 1);
+    QCOMPARE(completed.first().first().toBool(), succeeds);
+    const QString text = output(dialog);
+    QCOMPARE(text.contains("Simulation completed successfully!"), succeeds);
+    if (!succeeds) {
+      QVERIFY(text.contains(QDir::toNativeSeparators(runDir.filePath("O-error message.dat"))));
+    }
+    QAbstractButton* openErrors = nullptr;
+    for (auto* candidate : dialog.findChild<QDialogButtonBox*>()->buttons())
+      if (candidate->text() == "Open Error File") openErrors = candidate;
+    QVERIFY(openErrors);
+    QCOMPARE(openErrors->isVisibleTo(&dialog), !succeeds);
+  }
+
+  void showsRunningStateAndElapsedTime() {
+    QSemaphore release;
+    auto solver = std::make_unique<FakeSolver>();
+    solver->script = [&](const SolverExecution::Callbacks&, FakeSolver&) {
+      release.tryAcquire(1, 5000);
+      return true;
+    };
+    SimulationRunner dialog(".", SolverBackend::Legacy, std::move(solver));
+    QSignalSpy completed(&dialog, &SimulationRunner::simulationCompleted);
+    QCOMPARE(dialog.windowTitle(), QString("Run Simulation"));
+    auto* bar = dialog.findChild<QProgressBar*>();
+    auto* elapsed = dialog.findChild<QLabel*>("elapsedLabel");
+    QVERIFY(bar);
+    QVERIFY(elapsed);
+    QTRY_VERIFY(elapsed->text().startsWith("Running"));
+    QCOMPARE(bar->maximum(), 0);  // busy indicator while the solver runs
+    release.release();
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(elapsed->text().startsWith("Finished in"));
+    QCOMPARE(bar->maximum(), 1);
+  }
+
   void backendReachesSolverOnEachRun() {
     for (const auto backend : {SolverBackend::Mkl, SolverBackend::Legacy, SolverBackend::Mkl}) {
       auto solver = std::make_unique<FakeSolver>();
@@ -427,6 +485,14 @@ int main(int argc, char** argv) {
     if (QFile::exists("echo-backend")) {
       std::printf("backend=%s\n", argv[4]);
       std::fflush(stdout);
+      QFile confirmation(app.arguments().at(3));
+      return confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? 0 : 1;
+    }
+    if (QFile::exists("input-error")) {
+      // As SLE3D's check_input: the error file stays, slemain returns normally.
+      QFile errors("O-error message.dat");
+      if (!errors.open(QIODevice::WriteOnly) || errors.write("check 1 failed\n") < 0) return 1;
+      std::puts("Error in input files. Please check \"error message.dat\" for more information.");
       QFile confirmation(app.arguments().at(3));
       return confirmation.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? 0 : 1;
     }

@@ -168,6 +168,7 @@ void MainWindow::updateSaveState() const {
 
   if (actRun_) {
     actRun_->setEnabled(hasGrid);
+    actRun_->setToolTip(hasGrid ? tr("Run Simulation") : tr("Run Simulation (define a grid first)"));
   }
   if (actPropertyView_) {
     actPropertyView_->setEnabled(hasGrid);

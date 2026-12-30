@@ -2,8 +2,15 @@
 #include "DialogSizing.h"
 
 #include <QApplication>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFile>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMetaType>
+#include <QProgressBar>
+#include <QUrl>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTextBrowser>
@@ -19,7 +26,7 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory, SolverBacken
   : QDialog(parent), workingDir_(workingDirectory), backend_(backend),
     solver_(std::move(solver)) {
   qRegisterMetaType<SolverExecution::Result>();
-  setWindowTitle("SLE3D Simulation");
+  setWindowTitle(tr("Run Simulation"));
   setWindowIcon(QApplication::windowIcon());  // the program icon, not the parent window's
   setMinimumSize(640, 360);
   DialogSizing::rememberSize(this, "SolverRun", QSize(760, 440));
@@ -32,9 +39,25 @@ SimulationRunner::SimulationRunner(const QString& workingDirectory, SolverBacken
   outputBrowser_->setReadOnly(true);
   layout->addWidget(outputBrowser_);
 
+  auto* status = new QHBoxLayout;
+  progressBar_ = new QProgressBar(this);
+  progressBar_->setRange(0, 0);  // busy indicator: the solver reports no fraction done
+  progressBar_->setTextVisible(false);
+  elapsedLabel_ = new QLabel(this);
+  elapsedLabel_->setObjectName("elapsedLabel");
+  status->addWidget(progressBar_, 1);
+  status->addWidget(elapsedLabel_);
+  layout->addLayout(status);
+  connect(&elapsedTick_, &QTimer::timeout, this, &SimulationRunner::showElapsed);
+
   buttonBox_ = new QDialogButtonBox(
       QDialogButtonBox::Abort | QDialogButtonBox::Close, this);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(false);
+  openErrorsButton_ = buttonBox_->addButton(tr("Open Error File"), QDialogButtonBox::ActionRole);
+  openErrorsButton_->hide();
+  connect(openErrorsButton_, &QPushButton::clicked, this, [this] {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(inputErrorFile()));
+  });
 
   connect(buttonBox_->button(QDialogButtonBox::Close), &QPushButton::clicked,
           this, &SimulationRunner::reject);
@@ -76,7 +99,25 @@ void SimulationRunner::startSimulation() {
           worker_, &QObject::deleteLater);
 
   workerThread_->start();
+  elapsed_.start();
+  elapsedTick_.start(1000);
+  showElapsed();
   outputBrowser_->append("Simulation started...\n");
+}
+
+QString SimulationRunner::inputErrorFile() const {
+  return QDir(workingDir_).absoluteFilePath("O-error message.dat");
+}
+
+void SimulationRunner::showElapsed() const {
+  const qint64 seconds = elapsed_.elapsed() / 1000;
+  const QString time = QString("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
+  if (running_)
+    elapsedLabel_->setText(tr("Running %1").arg(time));
+  else if (success_)
+    elapsedLabel_->setText(tr("Finished in %1").arg(time));
+  else
+    elapsedLabel_->setText(tr("Stopped after %1").arg(time));
 }
 
 void SimulationRunner::onProgress(const QString& message) const {
@@ -96,6 +137,11 @@ void SimulationRunner::onFinished(const SolverExecution::Result& result) {
 
   buttonBox_->button(QDialogButtonBox::Abort)->setEnabled(false);
   buttonBox_->button(QDialogButtonBox::Close)->setEnabled(true);
+  elapsedTick_.stop();
+  showElapsed();
+  progressBar_->setRange(0, 1);
+  progressBar_->setValue(success_ ? 1 : 0);
+  openErrorsButton_->setVisible(!success_ && QFile::exists(inputErrorFile()));
 
   if (success_) {
     outputBrowser_->append("\n✓ Simulation completed successfully!");

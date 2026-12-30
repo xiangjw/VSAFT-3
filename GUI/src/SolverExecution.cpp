@@ -156,6 +156,12 @@ SolverExecution::Result ProcessSolverExecution::run(
     return failed(callbacks, "Cannot create the Simulation worker result directory.");
   }
 
+  // SLE3D's input check (solver/src code/check_input.for) opens this file at line 51,
+  // keeps it only when the input is invalid (close(92) at line 1630), and deletes it
+  // on valid input (line 1639). It then returns normally either way.
+  const QString inputErrors = QDir(workingDir).absoluteFilePath("O-error message.dat");
+  QFile::remove(inputErrors);
+
   const QString confirmation = resultDir.filePath("completed");
   QProcess process;
   process.setWorkingDirectory(workingDir);
@@ -189,6 +195,10 @@ SolverExecution::Result ProcessSolverExecution::run(
 
   const bool cleanExit =
       process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+  if (QFile::exists(inputErrors)) {
+    return failed(callbacks, QString("The solver's input check failed. See %1")
+                                 .arg(QDir::toNativeSeparators(inputErrors)));
+  }
   if (cleanExit && QFile::exists(confirmation)) {
     return {Outcome::Completed, {}};
   }

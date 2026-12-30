@@ -787,6 +787,25 @@ private slots:
     QFAIL("camera view picker not found");
   }
 
+  // Save View once took Ctrl+Shift+S (Save As) and the File menu's Save and Open icons.
+  void viewSettingsActionsStayDistinctFromFileActions() {
+    Module::ProjectManager::instance().newProject();
+    MainWindow window;
+    QHash<QKeySequence, QString> owners;
+    for (auto* action : window.findChildren<QAction*>()) {
+      for (const auto& key : action->shortcuts()) {
+        QVERIFY2(!owners.contains(key), qPrintable(QString("%1 is used by %2 and %3")
+                     .arg(key.toString(), owners.value(key), action->text())));
+        owners.insert(key, action->text());
+      }
+    }
+    for (const char* text : {"Sa&ve View...", "&Load View..."}) {
+      auto* action = actionByText(window, text);
+      QVERIFY(action);
+      QVERIFY(action->icon().isNull());
+    }
+  }
+
   void resetCameraControlsUseTheHouseIcon() {
     Module::ProjectManager::instance().newProject();
     MainWindow window;
@@ -1915,6 +1934,19 @@ private slots:
     QCOMPARE(project.gridData().nx(), 0);
     QVERIFY(!run->isEnabled());
     QVERIFY(!saveAs->isEnabled());
+  }
+  // A disabled toolbar button must say what it is waiting for.
+  void runToolTipSaysWhyItIsDisabled() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    for (const bool withGrid : {false, true}) {
+      if (withGrid) QVERIFY(project.createNewGrid(1, 1, 1, 1.0, 1.0, 1.0));
+      MainWindow window;
+      QAction* run = actionByText(window, "&Run Simulation");
+      QVERIFY(run);
+      QCOMPARE(run->isEnabled(), withGrid);
+      QCOMPARE(run->toolTip().contains("grid", Qt::CaseInsensitive), !withGrid);
+    }
   }
   // Regression: the toolbar built its own Save and Save As actions, so they ignored the grid and dirty rules.
   void toolbarSaveButtonsFollowTheMenuRules() {

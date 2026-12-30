@@ -2,11 +2,16 @@
 
 #include "SolverExecution.h"
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QThread>
+#include <QTimer>
 #include <memory>
 
 class QTextBrowser;
 class QDialogButtonBox;
+class QLabel;
+class QProgressBar;
+class QPushButton;
 
 /**
  * @brief Runs a SolverExecution on a worker thread and turns its callbacks into
@@ -64,8 +69,15 @@ private slots:
 private:
   void startSimulation();
   void cleanup();
+  void showElapsed() const;
+  QString inputErrorFile() const;
 
   QTextBrowser* outputBrowser_;
+  QProgressBar* progressBar_;
+  QLabel* elapsedLabel_;
+  QPushButton* openErrorsButton_;
+  QTimer elapsedTick_;
+  QElapsedTimer elapsed_;
   QDialogButtonBox* buttonBox_;
   QString workingDir_;
   SolverBackend backend_;

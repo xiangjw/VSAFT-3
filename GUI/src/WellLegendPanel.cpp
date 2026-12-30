@@ -7,7 +7,7 @@
 #include <QFrame>
 
 WellLegendPanel::WellLegendPanel(QWidget* parent)
-  : QGroupBox("Well Status", parent) {
+  : QGroupBox(tr("Well Status"), parent) {
   setupUI();
   Theme::makeCollapsible(this);
   setChecked(false);
@@ -47,16 +47,8 @@ void WellLegendPanel::setupUI() {
     row.checkbox->setFixedSize(20, 20);
     row.checkbox->setToolTip("Toggle visibility");
 
-    row.colorButton = new QPushButton(this);
-    row.colorButton->setFixedSize(20, 10);
-    row.colorButton->setEnabled(false); // Color is fixed for well categories
-    const QColor color = WellClassifier::color(category);
-    row.colorButton->setStyleSheet(QString(
-        "QPushButton {"
-        "  background-color: rgb(%1, %2, %3);"
-        "  border: 1px solid #888;"
-        "  border-radius: 5px; padding: 0; min-height: 0;"
-        "}").arg(color.red()).arg(color.green()).arg(color.blue()));
+    row.swatch = new QLabel(this);  // well category colours are fixed: a swatch, not a button
+    row.swatch->setPixmap(Theme::colorSwatch(WellClassifier::color(category)).pixmap(Theme::colorSwatchSize));
 
     row.nameLabel = new QLabel(WellClassifier::legendLabel(category), this);
     row.nameLabel->setObjectName("legend-name-" + key);
@@ -65,7 +57,7 @@ void WellLegendPanel::setupUI() {
     Theme::setRole(row.countLabel, "muted");
 
     itemLayout->addWidget(row.checkbox);
-    itemLayout->addWidget(row.colorButton);
+    itemLayout->addWidget(row.swatch);
     itemLayout->addWidget(row.nameLabel, 1);
     itemLayout->addWidget(row.countLabel);
     mainLayout_->addLayout(itemLayout);

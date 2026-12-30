@@ -22,7 +22,6 @@ public:
 
   void addAssignmentControls(QLayout* controls);
   void addVisibilityControls(QVBoxLayout* layout);
-  void updateWellLegend(int notAssigned, int pumping, int monitoring, int both) const;
   void updateLayerRange(int maxLayers);
   /// New layer count after a grid edit: keep the user's range (GridLayers::rangeAfterEdit) and tell the viewport.
   void keepLayerRange(int maxLayers);
@@ -88,13 +87,5 @@ private:
   QPushButton* btnClearSelection_{nullptr};
   QCheckBox* chkApplyAllLayers_{nullptr};
 
-  QCheckBox* chkShowBoundaries_{nullptr};
   QCheckBox* chkShowGridLines_{nullptr};
-
-  QGroupBox* wellLegendGroup_{nullptr};
-  QLabel* lblNotAssignedWells_{nullptr};
-  QLabel* lblPumpingWells_{nullptr};
-  QLabel* lblMonitoringWells_{nullptr};
-  QLabel* lblBothWells_{nullptr};
-
 };
