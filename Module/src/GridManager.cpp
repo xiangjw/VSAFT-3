@@ -309,15 +309,7 @@ void applyReplaceableState(ProjectManager& manager, ReplaceableState& state, con
   manager.gridData().swapCellProperties(state.properties);
   manager.gridData().swapCellPropertyMasks(state.masks);
   manager.materialData().swapCellAssignments(state.assignments);
-  auto& stresses = manager.stressData();
-  for (const auto& stress : stresses.getAllStresses()) {
-    auto& live = stresses.getStress(stress.id)->nodeBCAssignments;
-    if (const auto it = state.nodes.bc.find(stress.id); it != state.nodes.bc.end()) {
-      live.swap(it->second);
-    } else {
-      live.clear();
-    }
-  }
+  manager.stressData().swapBCAssignments(state.nodes.bc);
   manager.initialConditionData().swapNodeOverrides(state.nodes.overrides);
 }
 

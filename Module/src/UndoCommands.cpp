@@ -263,13 +263,7 @@ void RemoveBCCommand::undo() {
   }
 
   // Assignments first, then the re-insert (which signals bcsChanged): a view refreshing on either signal sees them.
-  for (const auto& [stressId, nodes] : nodeAssignments_) {
-    if (auto* stress = manager_->stressData().getStress(stressId)) {
-      for (const auto& [nodeId, bcId] : nodes) {
-        stress->nodeBCAssignments[nodeId] = bcId;
-      }
-    }
-  }
+  manager_->stressData().restoreBCAssignments(nodeAssignments_);
   reinsertBC(data, bc_);
   emit manager_->bcAssignmentsChanged();
 }
@@ -278,15 +272,7 @@ void RemoveBCCommand::redo() {
   // Snapshot what is removed now, not what existed at construction (the definition may have been edited
   // since the last undo).
   bc_ = *manager_->bcData().getBC(bcId_);
-  nodeAssignments_.clear();
-  for (const auto& stress : manager_->stressData().getAllStresses()) {
-    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
-      if (assignedBCId == bcId_) {
-        nodeAssignments_[stress.id][nodeId] = bcId_;
-      }
-    }
-  }
-  manager_->stressData().removeBCFromAllStresses(bcId_); // before removeBC, which signals
+  nodeAssignments_ = manager_->stressData().removeBCFromAllStresses(bcId_); // before removeBC, which signals
   manager_->bcData().removeBC(bcId_);
   emit manager_->bcAssignmentsChanged();
 }
@@ -313,28 +299,12 @@ NodeBCEditCommand::NodeBCEditCommand(const int stressId, const std::vector<long>
 }
 
 void NodeBCEditCommand::undo() {
-  if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    for (const long nodeId : nodeIds_) {
-      if (const auto it = oldAssignments_.find(nodeId); it != oldAssignments_.end()) {
-        stress->nodeBCAssignments[nodeId] = it->second;
-      } else {
-        stress->nodeBCAssignments.erase(nodeId);
-      }
-    }
-  }
+  manager_->stressData().restoreNodeBCs(stressId_, nodeIds_, oldAssignments_);
   emit manager_->bcAssignmentsChanged();
 }
 
 void NodeBCEditCommand::redo() {
-  if (auto* stress = manager_->stressData().getStress(stressId_)) {
-    for (const long nodeId : nodeIds_) {
-      if (bcId_ < 0) {
-        stress->removeBCFromNode(nodeId);
-      } else {
-        stress->assignBCToNode(nodeId, bcId_);
-      }
-    }
-  }
+  manager_->stressData().setNodeBCs(stressId_, nodeIds_, bcId_);
   emit manager_->bcAssignmentsChanged();
 }
 

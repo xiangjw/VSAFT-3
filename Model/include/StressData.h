@@ -2,6 +2,7 @@
 
 #include "ModelExport.h"
 #include "Stress.h"
+#include <map>
 #include <vector>
 #include <string>
 #include "WellData.h"
@@ -100,7 +101,20 @@ public:
   bool canRemoveStress(int stressId) const;
   void removeWellFromAllStresses(int wellId);
   void clearAllWellAssignments();
-  void removeBCFromAllStresses(int bcId);
+
+  // Node-to-BC assignments, per stress id (node id -> BC id). The undo commands and the grid-state swap write
+  // through the methods below. Stress::nodeBCAssignments is still public: ProjectCodec and EditStressCommand
+  // write it directly. removeBCFromAllStresses guarantees a removed BC leaves no assignment behind.
+  using BCAssignmentSnapshot = std::map<int, std::map<long, int>>;
+  // Drops every assignment of `bcId` and returns what was dropped, for restoreBCAssignments.
+  BCAssignmentSnapshot removeBCFromAllStresses(int bcId);
+  void restoreBCAssignments(const BCAssignmentSnapshot& snapshot);
+  // Assigns `bcId` to the nodes of one stress, or clears them when `bcId` is negative.
+  void setNodeBCs(int stressId, const std::vector<long>& nodeIds, int bcId);
+  // Puts the nodes back to `before` (node -> BC); a node absent from it ends up unassigned.
+  void restoreNodeBCs(int stressId, const std::vector<long>& nodeIds, const std::map<long, int>& before);
+  // Swaps each stress's assignments with its entry in `snapshot`; a stress without an entry ends up empty.
+  void swapBCAssignments(BCAssignmentSnapshot& snapshot);
 
   // For deserialization: add stress with its existing ID preserved
   void directAddStress(const Stress& stress);

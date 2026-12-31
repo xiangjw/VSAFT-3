@@ -12,6 +12,7 @@
 #include "BoundaryConditionData.h"
 #include "MaterialData.h"
 #include "MaterialDefinition.h"
+#include "StressData.h"
 
 namespace Model {
 class MaterialDefinition;
@@ -185,7 +186,7 @@ public:
 private:
   int bcId_;
   Model::BoundaryCondition bc_;
-  std::map<int, std::map<long, int>> nodeAssignments_; // stressId -> nodeId -> bcId (all stresses)
+  Model::StressData::BCAssignmentSnapshot nodeAssignments_; // stressId -> nodeId -> bcId (all stresses)
   ProjectManager* manager_;
 };
 

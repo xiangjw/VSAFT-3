@@ -50,9 +50,57 @@ void StressData::updateStress(const int stressId, const Stress& stress) {
   }
 }
 
-void StressData::removeBCFromAllStresses(const int bcId) {
+StressData::BCAssignmentSnapshot StressData::removeBCFromAllStresses(const int bcId) {
+  BCAssignmentSnapshot removed;
   for (auto& stress : stresses_) {
+    for (const auto& [nodeId, assignedBCId] : stress.nodeBCAssignments) {
+      if (assignedBCId == bcId) removed[stress.id][nodeId] = bcId;
+    }
     stress.removeBCFromAllNodes(bcId);
+  }
+  return removed;
+}
+
+void StressData::restoreBCAssignments(const BCAssignmentSnapshot& snapshot) {
+  for (const auto& [stressId, nodes] : snapshot) {
+    if (auto* stress = getStress(stressId)) {
+      for (const auto& [nodeId, bcId] : nodes) stress->nodeBCAssignments[nodeId] = bcId;
+    }
+  }
+}
+
+void StressData::setNodeBCs(const int stressId, const std::vector<long>& nodeIds, const int bcId) {
+  auto* stress = getStress(stressId);
+  if (!stress) return;
+  for (const long nodeId : nodeIds) {
+    if (bcId < 0) {
+      stress->removeBCFromNode(nodeId);
+    } else {
+      stress->assignBCToNode(nodeId, bcId);
+    }
+  }
+}
+
+void StressData::restoreNodeBCs(const int stressId, const std::vector<long>& nodeIds,
+                                const std::map<long, int>& before) {
+  auto* stress = getStress(stressId);
+  if (!stress) return;
+  for (const long nodeId : nodeIds) {
+    if (const auto it = before.find(nodeId); it != before.end()) {
+      stress->nodeBCAssignments[nodeId] = it->second;
+    } else {
+      stress->nodeBCAssignments.erase(nodeId);
+    }
+  }
+}
+
+void StressData::swapBCAssignments(BCAssignmentSnapshot& snapshot) {
+  for (auto& stress : stresses_) {
+    if (const auto it = snapshot.find(stress.id); it != snapshot.end()) {
+      stress.nodeBCAssignments.swap(it->second);
+    } else {
+      stress.nodeBCAssignments.clear();
+    }
   }
 }
 
