@@ -17,6 +17,23 @@
 #include <functional>
 #include <QScopedValueRollback>
 
+namespace {
+// Shows 0.000001 rather than 0.0000010000: the 10 decimals stay available for typing, the padding zeros are dropped.
+class TrimmedDoubleSpinBox : public QDoubleSpinBox {
+ public:
+  using QDoubleSpinBox::QDoubleSpinBox;
+  QString textFromValue(double value) const override {
+    QString text = QDoubleSpinBox::textFromValue(value);
+    const QString point = locale().decimalPoint();
+    if (text.contains(point)) {
+      while (text.endsWith(QLatin1Char('0'))) text.chop(1);
+      if (text.endsWith(point)) text.chop(1);
+    }
+    return text;
+  }
+};
+} // namespace
+
 SettingsPanel::SettingsPanel(QWidget* parent, ProjectRefreshNotifier* refreshNotifier) : QWidget(parent) {
   setupUI();
   loadSettings();
@@ -113,7 +130,7 @@ void SettingsPanel::setupUI() {
   spnMaxIterations_->setToolTip("Maximum number of iterations");
   controlLayout->addRow(tr("Max. iterations"), spnMaxIterations_);
 
-  spnHeadTolerance_ = new QDoubleSpinBox(this);
+  spnHeadTolerance_ = new TrimmedDoubleSpinBox(this);
   spnHeadTolerance_->setRange(Model::ModelSettings::kHeadTolerance.min, Model::ModelSettings::kHeadTolerance.max);
   spnHeadTolerance_->setDecimals(10);
   spnHeadTolerance_->setValue(1e-6);

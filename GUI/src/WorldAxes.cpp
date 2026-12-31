@@ -18,18 +18,18 @@ void WorldAxes::create(vtkRenderWindowInteractor* interactor) {
   cube->SetYMinusFaceText("-Y");
   cube->SetZPlusFaceText("+Z");
   cube->SetZMinusFaceText("-Z");
-  cube->SetFaceTextScale(0.56);
+  cube->SetFaceTextScale(0.5);
   cube->SetTextEdgesVisibility(0);
-  cube->GetCubeProperty()->SetColor(0.35, 0.43, 0.55);
+  cube->GetCubeProperty()->SetColor(0.20, 0.25, 0.34);
   for (auto* face : {cube->GetXPlusFaceProperty(), cube->GetXMinusFaceProperty(),
                      cube->GetYPlusFaceProperty(), cube->GetYMinusFaceProperty(),
                      cube->GetZPlusFaceProperty(), cube->GetZMinusFaceProperty()}) {
-    face->SetColor(0.91, 0.95, 1.0);
+    face->SetColor(0.70, 0.76, 0.87);
   }
   marker_ = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
   marker_->SetOrientationMarker(cube);
   marker_->SetInteractor(interactor);
-  marker_->SetViewport(0.84, 0.02, 0.985, 0.165);
+  marker_->SetViewport(0.895, 0.02, 0.985, 0.11);
   // Leave the marker disabled until show() adds the axes to the scene.
 
   axes_ = vtkSmartPointer<vtkAxesActor>::New();

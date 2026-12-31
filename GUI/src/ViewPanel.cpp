@@ -294,6 +294,8 @@ void ViewPanel::showPickingMode(const SelectionMode mode, const SelectionMode ta
       mode == SelectionMode::None ? tr("Pick Nodes or Cells first (%1)").arg(Shortcuts::kPolygonSelect)
                                   : tr("Draw a polygon around the selection (%1)").arg(Shortcuts::kPolygonSelect));
   chkApplyAllLayers_->setEnabled(mode != SelectionMode::None);
+  const QString extend = tr("Extend the assignment from the selection through every layer along the view direction");
+  chkApplyAllLayers_->setToolTip(mode == SelectionMode::None ? tr("Pick Nodes or Cells first. %1").arg(extend) : extend);
 }
 
 void ViewPanel::setPickingMode(const SelectionMode mode) {

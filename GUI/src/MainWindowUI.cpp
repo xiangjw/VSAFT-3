@@ -176,7 +176,7 @@ QTabWidget* MainWindow::createLeftTabs() {
   // Add tabs
   leftTabs->addTab(generalWidget, "Grid");
   leftTabs->addTab(settingWidget, "Properties");
-  leftTabs->addTab(controlWidget, "Run");
+  leftTabs->addTab(controlWidget, "Run Setup"); // settings only
   // Tab content grows as the project fills in, so re-measure when a tab is shown
   connect(leftTabs, &QTabWidget::currentChanged, this,
           [this] { QTimer::singleShot(0, this, &MainWindow::updateSidebarMinimumSize); });
