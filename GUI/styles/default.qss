@@ -60,7 +60,7 @@ QCheckBox::indicator { border: 1px solid #9aa5b1; border-radius: 4px; background
 QCheckBox::indicator:checked { background: #d6e4ff; border-color: #2563eb; image: url(:/icons/check_blue.png); }
 QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: #2563eb; }
 QRadioButton::indicator { border: 1px solid #9aa5b1; border-radius: 8px; background: #fff; }
-QRadioButton::indicator:checked { border: 1px solid #2563eb; background: #d6e4ff; }
+QRadioButton::indicator:checked { border: 1px solid #2563eb; background: #d6e4ff; image: url(:/icons/radio_dot_blue.png); }
 
 QTabWidget::pane { border: 1px solid #d5dbe3; border-radius: 6px; background: #f4f6f9; top: -1px; }
 QTabBar::tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 6px 14px; color: #475569; }

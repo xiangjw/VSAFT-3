@@ -1536,7 +1536,7 @@ private slots:
     QVERIFY(tabs);
     QStringList names;
     for (int i = 0; i < tabs->count(); ++i) names << tabs->tabText(i);
-    QCOMPARE(names, (QStringList{"Grid", "Properties", "Run"}));
+    QCOMPARE(names, (QStringList{"Grid", "Properties", "Run Setup"}));
     bool hintNamesGridTab = false;
     for (auto* label : window.findChildren<QLabel*>()) {
       if (label->text().contains("No grid yet")) hintNamesGridTab = label->text().contains("Grid tab");
