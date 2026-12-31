@@ -27,7 +27,7 @@ For bug fixes and review findings, write a failing regression test first, confir
 
 ## Architecture reviews
 
-Read [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md) before any architecture review.
+Read [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md) before any architecture review, and put it in the prompt of every sub-agent that explores for one.
 
 ## Git
 
