@@ -89,6 +89,7 @@ Commit first, then log the row with its exact commit hash (the row lands in a fo
 
 | Date | Commit | Pass/Fail | Notes |
 |------|--------|-----------|-------|
+| 2026-12-30 | `f6ee4ac22f9dfd5696431e6f4d896838bafcf073` on `main` (Release build, Cua Driver foreground, element click on row 139) | Fail | Viewport Create Grid button clicked twice; no grid was created and the viewport stayed on No grid yet. The sidebar button worked in an earlier run. Blue and dark themes not checked. |
 | 2026-12-30 | `f6ee4ac22f9dfd5696431e6f4d896838bafcf073` on `main` (Release, Cua Driver foreground click) | Partial | Viewport Create Grid clicked at its on-screen position; no visible change and outcome unconfirmed. Sidebar button not re-tested. Blue and dark themes not checked. |
 | 2026-12-30 | `918512165f796cb38fe18322367af287283a3fc6` on `feature/critique-fixes` (Release build, Cua Driver background delivery, no foreground input) | Partial | Observed: Head type row in Problem Definition; Run disabled grey with label; Layers boxes greyed then 1 to 5 after Create Grid; Run enabled; axes clear of the grid with Z visible; Polygon greyed. Viewport Create Grid click had no effect in background delivery, sidebar Create Grid worked. Blue and dark themes not checked |
 | 2026-12-30 | `918512165f796cb38fe18322367af287283a3fc6` on `feature/critique-fixes` (build, ctest 45/45, lint-ui; app not launched) | Partial | Toolbar label style and Layers tooltip refactor; not launched |
