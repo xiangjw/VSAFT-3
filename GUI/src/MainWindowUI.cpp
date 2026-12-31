@@ -341,6 +341,7 @@ QScrollArea* MainWindow::createRightDock() {
     if (auto* tabs = findChild<QTabWidget*>("leftTabs")) {
       tabs->setCurrentIndex(0); // Grid tab
     }
+    gridPanel_->onCreateUniformGrid();
   });
   connect(vtkView_, &VTKView::signalPickingModeChanged, assignment,
           [this, assignment, assignmentHint, materialPage, boundaryPage] {

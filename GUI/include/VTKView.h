@@ -120,7 +120,7 @@ private:
   GridColoring::Scene scene() const;
 
 signals:
-  void createGridRequested(); // empty-state button: the main window shows the Grid tab
+  void createGridRequested(); // empty-state button: the main window shows the Grid tab and creates the form's grid
   void cellBoundariesVisibilityChanged(bool visible);
   void signalViewRotated(); // the camera no longer looks along the named view direction
   void signalCellPicked(long cellId, double x, double y, double z);

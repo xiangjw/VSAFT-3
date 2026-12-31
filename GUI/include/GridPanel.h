@@ -31,8 +31,11 @@ signals:
   /// An Apply the project accepted (one undo step); the panel has applied it and reports the result itself.
   void signalAxisEditApplied();
 
-private slots:
+public slots:
+  // Emits signalCreateGrid with the Create Uniform Grid form's values (sidebar and viewport Create Grid buttons)
   void onCreateUniformGrid();
+
+private slots:
   void onEditXSpacing();
   void onEditYSpacing();
   void onEditZSpacing();
