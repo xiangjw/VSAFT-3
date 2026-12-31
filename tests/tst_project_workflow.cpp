@@ -1194,6 +1194,26 @@ private slots:
     QCOMPARE(visibleCellIds(*view).size(), 30);
   }
 
+  // The empty viewport's "Create Grid" button must create a grid, as its label says, from the Grid tab's form.
+  void viewportCreateGridButtonCreatesTheFormGrid() {
+    auto& project = Module::ProjectManager::instance();
+    project.newProject();
+    MainWindow window;
+    auto* view = window.findChild<VTKView*>();
+    QVERIFY(view);
+    QPushButton* viewportButton = nullptr;
+    for (auto* b : view->findChildren<QPushButton*>())
+      if (b->text() == "Create Grid") viewportButton = b;
+    QVERIFY(viewportButton);
+    QCOMPARE(project.gridData().nx(), 0);
+
+    viewportButton->click();
+
+    QCOMPARE(project.gridData().nx(), 10);
+    QCOMPARE(project.gridData().ny(), 10);
+    QCOMPARE(project.gridData().nz(), 5);
+  }
+
   void defaultViewRestoresTopLayersAndPreservesProjectHistory() {
     auto& project = Module::ProjectManager::instance();
     project.newProject();
