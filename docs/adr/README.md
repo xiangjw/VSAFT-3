@@ -11,3 +11,4 @@ One line per accepted decision. Open the ADR for the reasons and consequences be
 - [007](007-solver-execution-isolated-by-default.md) — Solver execution runs in an isolated child process by default.
 - [008](008-well-series-rule-stays-in-model.md) — The Well series rule lives in `Model`'s `WellSeries` and `problemAfterSetting`; no second check in the dialog or `WellAssignmentSession`.
 - [009](009-dirty-tracking-keeps-replacing-data-flag.md) — Dirty tracking keeps `replacingData_` and the two signal backstops; no dirty-policy object.
+- [010](010-two-silencing-mechanisms-for-undoable-edits-stay.md) — Undoable edits keep two silencing mechanisms (`applyTrackedByStack` for dirty backstops, signal blocking for wells); no unified helper.
